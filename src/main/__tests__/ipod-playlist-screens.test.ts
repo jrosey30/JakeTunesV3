@@ -9,8 +9,8 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { tempDirSync } from './temp-dirs.ts'
 import { join } from 'node:path'
 import { ipodDefaultPlaylists } from '../../renderer/utils/ipodDeviceDefaults.ts'
 import { compareNames } from '../../renderer/utils/artistSort.ts'
@@ -29,7 +29,7 @@ import { compareIpodArtistNames } from '../ipod-artist-sort.ts'
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 const FIXTURE = 'src/main/__tests__/fixtures/ipod-default-playlists.fixture.json'
 const sha = (path: string): string => createHash('sha256').update(readFileSync(join(ROOT, path))).digest('hex')
-const tmp = (): string => mkdtempSync(join(tmpdir(), 'jt-ipod-pl-'))
+const tmp = (): string => tempDirSync('jt-ipod-pl-')
 
 // ── the defaults, and homemini's twin of them ─────────────────────────────
 

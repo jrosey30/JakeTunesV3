@@ -13,8 +13,8 @@ import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createHash, randomBytes } from 'node:crypto'
-import { chmod, mkdtemp, mkdir, open, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { chmod, mkdir, open, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
+import { tempDir } from './temp-dirs.ts'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -125,7 +125,7 @@ describe('one writer per file', () => {
 describe('decodeCheck', () => {
   test('a clean ALAC passes, a damaged mdat fails, MP3 is not checked', async (t) => {
     if (!binOnPath('ffmpeg')) { t.skip(FFMPEG_SKIP); return }
-    const dir = await mkdtemp(join(tmpdir(), 'jt-guard-'))
+    const dir = await tempDir('jt-guard-')
     const good = await makeUnpaddedAlac(dir)
     assert.deepEqual(await decodeCheck(good), { ok: true })
     const bad = await makeUnpaddedAlac(dir, 'bad.m4a')
@@ -161,7 +161,7 @@ describe("Apple's ALAC flush frame is not damage", () => {
   })
 
   test('decodeCheck reads ffmpeg the same way (stand-in ffmpeg)', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'jt-guard-ff-'))
+    const dir = await tempDir('jt-guard-ff-')
     const fake = async (name: string, lines: string[], code = 0): Promise<string> => {
       const bin = join(dir, name)
       await writeFile(bin, `#!/bin/sh\n${lines.map((l) => `echo ${JSON.stringify(l)} >&2`).join('\n')}\nexit ${code}\n`)
@@ -180,7 +180,7 @@ describe("Apple's ALAC flush frame is not damage", () => {
 describe('writeVerified', () => {
   test('an edit that breaks the audio never reaches the original', async (t) => {
     if (!binOnPath('ffmpeg')) { t.skip(FFMPEG_SKIP); return }
-    const dir = await mkdtemp(join(tmpdir(), 'jt-guard-'))
+    const dir = await tempDir('jt-guard-')
     const f = await makeUnpaddedAlac(dir)
     const before = sha256(await readFile(f))
     const r = await writeVerified(f, async (target) => {
@@ -194,7 +194,7 @@ describe('writeVerified', () => {
   })
 
   test('a streamed symlink is refused, not replaced by a regular file', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'jt-guard-'))
+    const dir = await tempDir('jt-guard-')
     await writeFile(join(dir, '.jt-streamed'), '')
     const link = join(dir, 'imported_1.m4a')
     await symlink(join(dir, '.jt-streamed'), link)
@@ -209,7 +209,7 @@ describe('the Oct 10–11 write-back burst', () => {
   test('writeTagsToFile never runs two writers on one file at once; different files still overlap', async (t) => {
     const py = PYTHON_CMD ?? 'python3'
     if (!binOnPath(py)) { t.skip('python3 is not on PATH'); return }
-    const dir = await mkdtemp(join(tmpdir(), 'jt-guard-lock-'))
+    const dir = await tempDir('jt-guard-lock-')
     const log = join(dir, 'spans.log')
     // Stand-in tag writer: logs when it starts and stops on which song.
     // .mp3 is not decode-checked, so this needs no ffmpeg.
@@ -251,7 +251,7 @@ describe('the Oct 10–11 write-back burst', () => {
   test('five concurrent field write-backs on an unpadded ALAC leave a file that decodes and carries every field', async (t) => {
     if (!binOnPath('ffmpeg')) { t.skip(FFMPEG_SKIP); return }
     if (!mutagenAvailable()) { t.skip(MUTAGEN_SKIP); return }
-    const dir = await mkdtemp(join(tmpdir(), 'jt-guard-'))
+    const dir = await tempDir('jt-guard-')
     // Three songs of one album, like the album saves on Oct 10–11. With
     // the guard bypassed this failed 7 of 8 runs (lost tags or broken
     // audio). The test below proves the no-overlap rule every run.
@@ -310,7 +310,7 @@ describe('import refuses audio that does not decode', () => {
 
   test('importOneFile refuses an ALAC source that does not decode and leaves no file behind', async (t) => {
     if (!binOnPath('ffmpeg')) { t.skip(FFMPEG_SKIP); return }
-    const dir = await mkdtemp(join(tmpdir(), 'jt-guard-import-'))
+    const dir = await tempDir('jt-guard-import-')
     const musicDir = join(dir, 'iPod_Control', 'Music')
     await mkdir(musicDir, { recursive: true })
     const lib = join(dir, 'library.json')
