@@ -677,7 +677,7 @@ const electronAPI = {
     }
     return ipcRenderer.invoke('import-allow-dropped-paths', paths)
   },
-  saveLibrary: (tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean): Promise<{ ok: boolean; deletedPaths?: number; preservedOrphanCount?: number; error?: string }> =>
+  saveLibrary: (tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean): Promise<{ ok: boolean; deletedPaths?: number; preservedOrphanCount?: number; error?: string; mergedOverExternal?: { reapplied: number; added: number; removed: number } }> =>
     ipcRenderer.invoke('save-library', tracks, playlists, force, adoption === true),
   syncIpod: (existingIds: number[]): Promise<{ ok: boolean; newTracks: unknown[]; playlists: { name: string; trackIds: number[] }[]; totalIpod: number; error?: string }> =>
     ipcRenderer.invoke('sync-ipod', existingIds),

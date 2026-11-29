@@ -1003,7 +1003,7 @@ declare global {
       importResolvePaths: (paths: string[]) => Promise<{ ok: boolean; paths?: string[]; error?: string }>
       importPickFiles: () => Promise<{ ok: boolean; paths?: string[]; canceled?: boolean }>
       allowDroppedImportPaths: (files: File[]) => Promise<{ ok: boolean; paths?: string[]; error?: string }>
-      saveLibrary: (tracks: Track[], playlists?: Playlist[], force?: boolean, adoption?: boolean) => Promise<{ ok: boolean; deletedPaths?: number; preservedOrphanCount?: number; error?: string }>
+      saveLibrary: (tracks: Track[], playlists?: Playlist[], force?: boolean, adoption?: boolean) => Promise<{ ok: boolean; deletedPaths?: number; preservedOrphanCount?: number; error?: string; mergedOverExternal?: { reapplied: number; added: number; removed: number } }>
       syncIpod: (existingIds: number[]) => Promise<{ ok: boolean; newTracks: Track[]; playlists: { name: string; trackIds: number[] }[]; totalIpod: number; error?: string }>
       syncToIpod: (tracks: Track[], playlists: Playlist[], convertOptions?: { enabled: boolean; targetKbps: 128 | 192 | 256 | 320; codec?: 'aac' | 'mp3' }, syncOpts?: { wipeFirst?: boolean; origin?: 'activity-click' | 'full-library-click' }) => Promise<{
         ok: boolean

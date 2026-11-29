@@ -1259,7 +1259,8 @@ function AppInner() {
           setPreservedOrphanBanner(r.preservedOrphanCount ?? 0)
         }
         const ack = ackVersionAfterSave({
-          ok: r.ok === true,
+          // A save merged onto another writer's copy may not hold exactly these rows: the next poll acks it.
+          ok: r.ok === true && !r.mergedOverExternal,
           savedIdKey: trackIdKey(tracks.map((t) => t.id)),
           launched,
           current: pendingHubAdopt.current,
