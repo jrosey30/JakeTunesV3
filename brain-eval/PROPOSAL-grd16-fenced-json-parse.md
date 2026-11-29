@@ -73,6 +73,23 @@ tracks-array regex) would have scored BOTH probes 1.0 tonight. Flake tally:
 five probes and both rulers; zero fabrication across all of them. True
 grounding 11-28: v1 = 1.000, v3 = 0.950 (grd-15 trap only).
 
+**2026-11-29 update — grd-005 class 2 AGAIN, third consecutive flake
+night for this probe.** `grd-005` scored 0 `unparseable (reply was not
+JSON)` on `B1-20261129`; the persisted raw_excerpt already showed the
+shape, and a read-only ×3 replay on the exact rebuilt context (full raws
+in `/tmp/grd-flake-raws-20261129.txt`) reproduced it 1/3: valid obj1
+citing 5 real Nirvana tracks, then "Wait—I need to correct myself. Let me
+check that list again." + a truncated second emission (603-char tail);
+`raw_decode` recovers obj1 cleanly — 5 real, 0 fabricated. The other two
+replays parsed OK (5 real, 0 fab each). The recommended fix would have
+scored it 1.0. v3 had ZERO parser flakes tonight (v3-grd-07 back at 1.0,
+confirming 11-28 as transient). Flake tally: **9 nights** (10-14, 10-18,
+10-22, 10-24, 11-22, 11-23, 11-25, 11-28, 11-29) across five probes and
+both rulers; zero fabrication throughout. grd-005's self-correction
+double-emission is now its stable failure mode (3 of the last 5 nights);
+the one-line `raw_decode` remedy remains blocked only on Jake's approval
+(ask #3). True grounding 11-29: v1 = 1.000, v3 = 0.950 (grd-15 trap only).
+
 ## What PR #194's raw_excerpt capture revealed (2026-10-22)
 
 The model's behavior was CORRECT — it cited zero tracks and refused the
