@@ -5,9 +5,9 @@
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { tmpdir } from 'os'
+import { tempDir } from './temp-dirs.ts'
 import { join } from 'path'
-import { mkdtemp, writeFile, readFile, stat } from 'fs/promises'
+import { writeFile, readFile, stat } from 'fs/promises'
 import { spoolReady, ensureSpool, serveSpoolRange, enforceSpoolCap , spoolQueueState, spoolPaceFor } from '../stream-spool.ts'
 import { waitFor } from './wait-for.ts'
 
@@ -23,7 +23,7 @@ const fetchServing = (body: Buffer, headers: Record<string, string> = {}) => (as
 
 describe('ensureSpool → spoolReady', () => {
   test('downloads, lands, and reports ready with true byte count', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'spool-'))
+    const dir = await tempDir('spool-')
     const body = fakeAudio(50_000)
     ensureSpool(dir, 't1', 'http://hub/audio/1', fetchServing(body))
     const ready = await waitFor(() => spoolReady(dir, 't1'), 'the spool to land')
@@ -33,7 +33,7 @@ describe('ensureSpool → spoolReady', () => {
   })
 
   test('a SHORT download never lands — torn spools are refused', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'spool-'))
+    const dir = await tempDir('spool-')
     const short = fakeAudio(10_000)
     ensureSpool(dir, 't2', 'http://hub/audio/2', fetchServing(short, { 'content-length': '99999' }))
     await waitFor(queueEmpty, 'the short download to end')
@@ -41,7 +41,7 @@ describe('ensureSpool → spoolReady', () => {
   })
 
   test('a failed spool cools down instead of hammering', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'spool-'))
+    const dir = await tempDir('spool-')
     let calls = 0
     const failing = (async () => { calls++; throw new Error('down') }) as unknown as typeof fetch
     ensureSpool(dir, 't3', 'http://hub/audio/3', failing)
@@ -55,7 +55,7 @@ describe('ensureSpool → spoolReady', () => {
 
 describe('serveSpoolRange', () => {
   test('exact 206 with Content-Range; open-ended and bounded both correct', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'spool-'))
+    const dir = await tempDir('spool-')
     await writeFile(join(dir, 'x.done'), fakeAudio(1000))
     const ready = { file: join(dir, 'x.done'), contentType: 'audio/flac', total: 1000 }
     const r1 = serveSpoolRange(ready, 'bytes=100-199')
@@ -73,7 +73,7 @@ describe('serveSpoolRange', () => {
 
 describe('enforceSpoolCap', () => {
   test('oldest .done files evict past the cap; .part files untouched', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'spool-'))
+    const dir = await tempDir('spool-')
     await writeFile(join(dir, 'old.done'), fakeAudio(600))
     await writeFile(join(dir, 'old.meta.json'), '{}')
     await new Promise((r) => setTimeout(r, 30))
@@ -87,7 +87,7 @@ describe('enforceSpoolCap', () => {
 })
 
 test('a burst of tracks downloads one at a time, newest first', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'jt-spool-burst-'))
+  const dir = await tempDir('jt-spool-burst-')
   const started: string[] = []
   const finish = new Map<string, () => void>()
 
@@ -149,7 +149,7 @@ describe('thin-link spool pacing', () => {
   })
 
   test('a paced spool lands byte-identical through sequential Range chunks', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'spool-ranged-'))
+    const dir = await tempDir('spool-ranged-')
     const body = Buffer.from(Array.from({ length: 2_500_000 }, (_, i) => (i * 7) % 251))
     const seen: string[] = []
     ensureSpool(dir, 'ranged', 'http://hub/audio/r', rangeServing(body, seen), 20_000_000)
@@ -161,7 +161,7 @@ describe('thin-link spool pacing', () => {
   })
 
   test('a paced spool against a server without Range support still lands (one 200)', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'spool-paced-'))
+    const dir = await tempDir('spool-paced-')
     const body = Buffer.from(Array.from({ length: 40_000 }, (_, i) => i % 251))
     ensureSpool(dir, 'paced', 'http://hub/audio/p', fetchServing(body), 20_000_000)
     const ready = await waitFor(() => spoolReady(dir, 'paced'), 'the paced spool to land')
@@ -169,7 +169,7 @@ describe('thin-link spool pacing', () => {
   })
 
   test('fat link (0): one plain request, no Range header — exactly as before', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'spool-fat-'))
+    const dir = await tempDir('spool-fat-')
     const body = Buffer.alloc(30_000, 3)
     const seen: string[] = []
     ensureSpool(dir, 'fat', 'http://hub/audio/f', rangeServing(body, seen), 0)

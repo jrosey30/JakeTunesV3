@@ -9,8 +9,8 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'child_process'
-import { mkdtemp, mkdir, readFile, readdir, rename, stat, symlink, writeFile } from 'fs/promises'
-import { tmpdir } from 'os'
+import { mkdir, readFile, readdir, rename, stat, symlink, writeFile } from 'fs/promises'
+import { tempDir } from './temp-dirs.ts'
 import { dirname, join, resolve } from 'path'
 import { registerIpodOnboardingIpc, type IpodOnboardingHost } from '../ipc/ipod-onboarding-ipc.ts'
 import type { IpcRegistrar } from '../ipc-register.ts'
@@ -59,7 +59,7 @@ async function snapshot(dir: string): Promise<Record<string, number>> {
 
 /** The handlers, registered for real, with the Mac's answers supplied here. */
 async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?: string } = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'jt-ipod-ipc-'))
+  const root = await tempDir('jt-ipod-ipc-')
   const mount = join(root, 'IPOD')
   const stateDir = join(root, 'state')
   await mkdir(stateDir)

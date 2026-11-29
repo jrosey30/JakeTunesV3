@@ -4,8 +4,8 @@
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, utimes, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readdir, truncate, utimes, writeFile } from 'node:fs/promises'
+import { tempDir } from './temp-dirs.ts'
 import { join } from 'node:path'
 import { clearCache, isFfmpegAacMirror, listCache, planPrune, pruneToCap, readCapGb, sweepPartials, touchUsed, writeCapGb } from '../sync-convert-cache.ts'
 
@@ -13,9 +13,10 @@ const idle = { syncInFlight: () => false }
 const busy = { syncInFlight: () => true }
 
 async function cache(files: Array<[string, number, number]>): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'b265-cache-'))
+  const dir = await tempDir('b265-cache-')
   for (const [name, bytes, ageMin] of files) {
-    await writeFile(join(dir, name), Buffer.alloc(bytes))
+    await writeFile(join(dir, name), '')
+    await truncate(join(dir, name), bytes)   // sparse: the size is real, the disk holds nothing
     const t = new Date(Date.now() - ageMin * 60_000)
     await utimes(join(dir, name), t, t)
   }
@@ -70,7 +71,7 @@ describe('the size cap', () => {
     assert.deepEqual(await readdir(dir), ['b.m4a'])
   })
   it('the cap is saved and read back; null turns it off', async () => {
-    const f = join(await mkdtemp(join(tmpdir(), 'b265-cap-')), 'settings.json')
+    const f = join(await tempDir('b265-cap-'), 'settings.json')
     await writeCapGb(f, 50)
     assert.equal(await readCapGb(f), 50)
     await writeCapGb(f, null)

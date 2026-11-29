@@ -7,9 +7,9 @@
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { tmpdir } from 'node:os'
+import { tempDir } from './temp-dirs.ts'
 import { join } from 'node:path'
-import { mkdtemp, mkdir, readFile, readdir, stat, writeFile, utimes } from 'node:fs/promises'
+import { mkdir, readFile, readdir, stat, writeFile, utimes } from 'node:fs/promises'
 import {
   buildPreloadPlan, runPreloadNight, scheduleOvernightPreload, startOvernightPreload, preloadTarget,
   estimateBytes, inPreloadWindow, DISK_FLOOR_BYTES, PRELOAD_BUDGET_BYTES, headerTimeoutFor, liveSetsFrom,
@@ -372,7 +372,7 @@ describe('pre-load keys match what playback requests', () => {
   })
 
   test('end to end: a pre-loaded track is served from local disk by the daytime path', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'preload-e2e-'))
+    const dir = await tempDir('preload-e2e-')
     const body = Buffer.from(Array.from({ length: 30_000 }, (_, i) => i % 253))
     const asked: string[] = []
     const fetchFn = (async (url: string) => {
@@ -403,7 +403,7 @@ describe('pre-load keys match what playback requests', () => {
 
 describe('pinned pre-loads survive the cap pass', () => {
   async function spoolWith(names: string[]): Promise<string> {
-    const dir = await mkdtemp(join(tmpdir(), 'preload-pins-'))
+    const dir = await tempDir('preload-pins-')
     let t = Date.now() / 1000 - 1000
     for (const n of names) {
       await writeFile(join(dir, `${n}.done`), Buffer.alloc(1000, 1))
@@ -446,7 +446,7 @@ describe('pinned pre-loads survive the cap pass', () => {
   })
 
   test('each night rewrites the pins: a track that fell off the list is evictable again', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'preload-repin-'))
+    const dir = await tempDir('preload-repin-')
     await writePreloadPins(dir, ['1-aac256', '2-aac256'])
     const h = harness([trk(2)], { spoolDir: dir, writePins: (keys) => writePreloadPins(dir, keys) })
     await runPreloadNight(h.deps)
@@ -461,7 +461,7 @@ describe('preloadSpool', () => {
   const opts = { paceBytesPerSec: 0, stallMs: 2_000, headerTimeoutMs: 2_000, deadlineMs: 5_000, limits: spoolLimitsFor(true) }
 
   test('every pre-load request says it is a copy; a daytime play\'s spool does not (homemini must not take it for a listener)', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'preload-purpose-'))
+    const dir = await tempDir('preload-purpose-')
     const seen: Array<{ url: string; purpose: string | null }> = []
     const fetchFn = (async (url: string, init?: RequestInit) => {
       seen.push({ url, purpose: new Headers(init?.headers).get('X-JakeTunes-Purpose') })
@@ -477,7 +477,7 @@ describe('preloadSpool', () => {
   })
 
   test('never takes the slot from a playback spool — "busy"', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'preload-busy-'))
+    const dir = await tempDir('preload-busy-')
     let release = (): void => {}
     let entered = false
     const hold = (async () => {
@@ -497,7 +497,7 @@ describe('preloadSpool', () => {
   })
 
   test('404 = missing (not a link failure); 503 = failed', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'preload-http-'))
+    const dir = await tempDir('preload-http-')
     const status = (s: number) => (async () => new Response('nope', { status: s })) as unknown as typeof fetch
     assert.deepEqual(await preloadSpool(dir, 'a', 'http://h/a', { ...opts, fetchFn: status(404) }), { kind: 'missing', status: 404 })
     const failed = await preloadSpool(dir, 'b', 'http://h/b', { ...opts, fetchFn: status(503) })
@@ -505,7 +505,7 @@ describe('preloadSpool', () => {
   })
 
   test('aborting mid-body leaves no .part and no landed file, and frees the slot', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'preload-abort-'))
+    const dir = await tempDir('preload-abort-')
     const ac = new AbortController()
     const slow = (async (_u: string, init: RequestInit) => {
       const body = new ReadableStream<Uint8Array>({
@@ -532,7 +532,7 @@ describe('preloadSpool', () => {
   }) as unknown as typeof fetch
 
   test('a paced pre-load comes down in sequential Range chunks and lands byte-identical', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'preload-ranged-'))
+    const dir = await tempDir('preload-ranged-')
     const body = Buffer.from(Array.from({ length: 2_500_000 }, (_, i) => (i * 13) % 251))
     const seen: string[] = []
     const out = await preloadSpool(dir, 'r', 'http://h/r', { ...opts, paceBytesPerSec: 50_000_000, fetchFn: rangeServing(body, seen) })
@@ -544,7 +544,7 @@ describe('preloadSpool', () => {
   })
 
   test('music starting between chunks aborts the pre-load: no .part, no landed file, slot free', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'preload-ranged-abort-'))
+    const dir = await tempDir('preload-ranged-abort-')
     const body = Buffer.alloc(2_500_000, 4)
     const seen: string[] = []
     const ac = new AbortController()
@@ -557,7 +557,7 @@ describe('preloadSpool', () => {
   })
 
   test('a body that goes silent is a stall → failed', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'preload-stall-'))
+    const dir = await tempDir('preload-stall-')
     const silent = (async () => new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array(10)) } }), { status: 200, headers: { 'content-length': '1000' } })) as unknown as typeof fetch
     const out = await preloadSpool(dir, 's', 'http://h/s', { ...opts, stallMs: 30, fetchFn: silent })
     assert.equal(out.kind, 'failed')
@@ -613,7 +613,7 @@ describe('a machine without the stream-compressed marker', () => {
   })
 
   test('the marker is read the way playback reads it', async () => {
-    const home = await mkdtemp(join(tmpdir(), 'preload-home-'))
+    const home = await tempDir('preload-home-')
     assert.deepEqual(await readStreamCompressed(home), { on: false, kbps: 256 })
     await mkdir(join(home, '.config/jaketunes'), { recursive: true })
     await writeFile(join(home, '.config/jaketunes/stream-compressed'), '')

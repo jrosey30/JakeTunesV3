@@ -19,8 +19,8 @@ import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
-import { mkdtemp, mkdir, open, readFile, readdir, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, open, readFile, readdir, writeFile } from 'node:fs/promises'
+import { tempDir } from './temp-dirs.ts'
 import { basename, dirname, join } from 'node:path'
 import { decodeCheck, importWorkPath } from '../audio-write-guard.ts'
 import {
@@ -48,7 +48,7 @@ const yieldToLoop = (): Promise<void> => new Promise((r) => setImmediate(r))
 type Encoder = NonNullable<ImportPipelineDeps['convertAudio']>
 
 async function setup(): Promise<{ dir: string; musicDir: string; lib: string }> {
-  const dir = await mkdtemp(join(tmpdir(), 'jt-publish-'))
+  const dir = await tempDir('jt-publish-')
   const musicDir = join(dir, 'iPod_Control', 'Music')
   await mkdir(musicDir, { recursive: true })
   const lib = join(dir, 'library.json')
