@@ -94,9 +94,14 @@ export async function readTop1000Name(deps: Top1000NameDeps): Promise<Top1000Nam
 
 /** The name this Mac shows, without asking homemini: a waiting rename, else homemini's last answer, else "Top 1000". */
 export async function localTop1000Name(stateDir: string): Promise<string> {
+  return (await localTop1000NameView(stateDir)).name
+}
+
+/** readTop1000Name's answer from this Mac's disk only: what the screen gets when homemini is slow to answer. */
+export async function localTop1000NameView(stateDir: string): Promise<Top1000NameView> {
   const waiting = await readCustom(join(stateDir, PENDING_FILE))
-  const custom = waiting !== undefined ? waiting : await readCustom(join(stateDir, CACHE_FILE))
-  return custom ?? TOP_1000_DEFAULT_NAME
+  if (waiting !== undefined) return view(waiting, true)
+  return view((await readCustom(join(stateDir, CACHE_FILE))) ?? null, false)
 }
 
 export type SetTop1000NameResult =
