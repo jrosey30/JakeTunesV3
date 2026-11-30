@@ -687,7 +687,8 @@
 
 /* Titlebar breadcrumb — replaces the static "JakeTunes" label. Left-aligned
    right after the ‹ › history buttons; opts out of the window drag region so
-   segments are clickable. Long names truncate. */
+   segments are clickable. Names never clip (Jake's rule): a long one ticks
+   past (Breadcrumb.tsx useNameTicker, name-ticker.css). */
 .titlebar-crumbs {
   position: absolute;
   left: 134px;
@@ -722,7 +723,7 @@
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   max-width: 200px;
   -webkit-app-region: no-drag;
 }
@@ -733,9 +734,11 @@
   color: var(--text-primary, #2a2018);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   min-width: 0;
 }
+.titlebar-crumb-link[data-lcd="still"],
+.titlebar-crumb-current[data-lcd="still"] { text-overflow: ellipsis; }
 
 /* ── Back-to-top floating button (library views) ── */
 .scroll-top-btn {

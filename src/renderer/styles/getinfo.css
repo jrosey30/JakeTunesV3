@@ -40,9 +40,7 @@
   color: #333;
   display: block;
   text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 /* ── Body ── */

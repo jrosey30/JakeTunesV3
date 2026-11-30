@@ -170,7 +170,9 @@
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  /* Names never clip: no "…". A notice or sync step too long for the pill
+     ticks past (lcdTicker.ts, name-ticker.css). */
+  text-overflow: clip;
   font-size: var(--font-body);
   color: #201d0b;
   line-height: 1.3;
@@ -224,20 +226,16 @@
   opacity: 0.66;
 }
 /* Scrolling: read left to right from the start of the name; the name slides
- * out under a 22px fade at the right edge (TickerText's mask). */
-.now-playing-info--stacked [data-lcd="ticker"] {
-  text-align: left;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
-}
+ * out under a 22px fade at the right edge (TickerText's mask) — the shared
+ * rules in name-ticker.css. */
 .now-playing-info--stacked [data-lcd="still"] {
   /* Reduce Motion (lcdTicker.ts): a long name holds still, shrunk, and if it
    * still doesn't fit its end becomes "…" rather than sliced off at the edge. */
   text-overflow: ellipsis;
 }
-.now-playing-info--stacked [data-lcd="ticker"] > * {
-  display: inline-block;
-  will-change: transform;
+/* A notice holding still under Reduce Motion: the same. */
+.now-playing-info--activity[data-lcd="still"] {
+  text-overflow: ellipsis;
 }
 
 .now-playing-empty { height: 100%; }

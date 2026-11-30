@@ -194,10 +194,8 @@
 
 .queue-item-title {
   font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: #222;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 .queue-item--playing .queue-item-title {
@@ -207,9 +205,7 @@
 .queue-item-artist {
   font-size: 10px;
   color: #777;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 .queue-item-time {

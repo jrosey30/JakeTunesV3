@@ -375,10 +375,7 @@
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
-.album-page-setlist-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.album-page-setlist-name {  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .album-page-setlist-time {
   text-align: right;

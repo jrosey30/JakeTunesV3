@@ -152,10 +152,8 @@
 .imp-list-item:last-child { border-bottom: none; }
 .imp-list-name {
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   min-width: 0;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .imp-list-remove {
   width: 18px;

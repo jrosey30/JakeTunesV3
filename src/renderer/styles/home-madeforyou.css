@@ -72,7 +72,8 @@
   position: absolute; left: 11px; right: 11px; bottom: 10px;
   color: #fff; font-size: 14px; font-weight: 700; line-height: 1.22;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  display: block;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 /* Daily AI tapes (2026-10-22, the phone's rail): the same card as a mix, with
    the tape page's cassette badge on the art's corner and the title BELOW the

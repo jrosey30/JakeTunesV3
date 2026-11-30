@@ -38,6 +38,7 @@ import { setMixtapeId, getMixtapeId, getMixtapes, subscribeMixtapes, refreshMixt
 import { getAiMixtapes, subscribeAiMixtapes, ensureAiMixtapesLoaded, removeKeptAiTape } from '../../aiMixtapes'
 import { keptAiTapes, type AiMixtape } from '../../../common/ai-mixtapes'
 import { CD_PRESENCE_START, stepCdPresence } from '../../../common/auto-nav'
+import { useNameTicker } from '../playback/lcdTicker'
 import { quizDoorShown } from '../../../common/top1000-doc'
 import { autoNavBlocked } from '../../utils/autoNavGuard'
 import NewMixtapeSheet from '../NewMixtapeSheet'
@@ -294,6 +295,10 @@ function CdIcon() {
     </svg>
   )
 }
+
+/** The sidebar's one-line names: every row's label but a wrapping one's. */
+export const SIDEBAR_NAME_LINES = '.sidebar-item:not(.sidebar-item--wrap) > .sidebar-item-label'
+const SIDEBAR_TICKER = { fadeOnChange: false, still: 'wrap', refitOnClass: true } as const
 
 export default function Sidebar() {
   const { state, dispatch } = useLibrary()
@@ -812,7 +817,7 @@ export default function Sidebar() {
             onClick={() => dispatch({ type: 'SET_VIEW', view: 'device' })}
           >
             <span className="sidebar-item-icon"><IpodIcon /></span>
-            <span className="sidebar-item-label">{ipodName}</span>
+            <span className="sidebar-item-label"><span className="sidebar-item-name">{ipodName}</span></span>
             <button className="sidebar-eject-btn" title="Eject" onClick={async (e) => {
               e.stopPropagation()
               // If we're playing a track from the iPod, the file handle
@@ -840,7 +845,7 @@ export default function Sidebar() {
             onClick={() => dispatch({ type: 'SET_VIEW', view: 'cd-import' })}
           >
             <span className="sidebar-item-icon"><CdIcon /></span>
-            <span className="sidebar-item-label">{cdName}</span>
+            <span className="sidebar-item-label"><span className="sidebar-item-name">{cdName}</span></span>
             <button className="sidebar-eject-btn" title="Eject CD" onClick={(e) => { e.stopPropagation(); window.electronAPI.ejectCd().then(() => window.dispatchEvent(new Event('jaketunes-cd-ejected'))) }}><EjectIcon /></button>
           </li>
         )}
@@ -1004,8 +1009,14 @@ export default function Sidebar() {
   const sectionByKey = new Map(sectionNodes.filter((e): e is [string, JSX.Element] => e[1] !== null))
   const drawnSections = orderSections([...sectionByKey.keys()], savedOrder, DEFAULT_SECTION_ORDER)
 
+  // Names never clip (Jake's rule): a playlist or mixtape name longer than its
+  // row ticks past like the toolbar pill's (lcdTicker.ts). Rows that wrap
+  // (iPods) are left to wrap. Refs and constants only — no state deps.
+  const sidebarRef = useRef<HTMLDivElement>(null)
+  useNameTicker(sidebarRef, SIDEBAR_NAME_LINES, SIDEBAR_TICKER)
+
   return (
-    <div className="sidebar">
+    <div className="sidebar" ref={sidebarRef}>
       <div className="sidebar-scroll">
         {drawnSections.map((key) => sectionByKey.get(key))}
       </div>

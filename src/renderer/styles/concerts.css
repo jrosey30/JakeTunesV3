@@ -96,10 +96,8 @@
   text-transform: uppercase;
   line-height: 1.12;
   color: #f2e6c9;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .concert-poster-rule {
   height: 1px;
@@ -111,9 +109,7 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #e0b060;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .concert-poster-date {
   font-size: 9.5px;

@@ -197,10 +197,8 @@
   letter-spacing: var(--track-tight, -0.01em);
   color: var(--text-primary, #161312);
   line-height: var(--lh-snug, 1.2);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 .home-shelf-count {
@@ -425,21 +423,17 @@
   line-height: 1.15;
   /* Wrap to a second line before clipping: the 220px art gives the hero
      plenty of vertical room, and a complete title beats a clipped one.
-     Two lines covers any real album name at this size. */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+     No line limit: names never clip (Jake's rule). */
+  display: block;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .home-featured-artist {
   font-size: 16px;
   font-weight: 500;
   color: var(--text-primary, #2a2a2a);
   margin-bottom: 4px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .home-featured-meta {
   font-size: 12px;
@@ -533,10 +527,8 @@
 .home-stat-value--name {
   font-size: 17px;
   line-height: 1.2;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .home-stat-label {
   font-size: 10.5px;
@@ -670,8 +662,8 @@
    default to `min-width: auto`, so a `white-space: nowrap` title pushes
    its parent (and grandparent, and the card) wider than the flex basis.
    Setting explicit width + max-width on the card AND min-width:0 on
-   every text descendant in the column makes `text-overflow: ellipsis`
-   actually kick in. */
+   every text descendant in the column lets a long name wrap inside the
+   card instead of widening it (names never clip, Jake's rule). */
 .home-album-card {
   flex: 0 0 156px;
   width: 156px;
@@ -759,9 +751,7 @@
   line-height: 1.25;
   font-weight: 600;
   color: var(--text-primary, #1a1a1a);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .home-album-artist {
   width: 100%;
@@ -770,10 +760,8 @@
   font-size: 12px;             /* 4.4.21: integer */
   line-height: 1.3;
   color: var(--text-secondary, #666);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   margin-top: 2px;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 /* ── The three shelves under G (2026-10-20, components/HomeShelves.tsx) ──
@@ -920,11 +908,9 @@
   /* Two centered lines under the circle. One nowrap line at 96px is
      ~13 characters — half the library was rendering "Rosenba…"-style
      stubs. Two lines (Apple Music's pattern) covers nearly every
-     artist name; only freak-length names still clamp. */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+     artist name, and a freak-length one takes a third: names never clip. */
+  display: block;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .home-artist-plays {
   width: 100%;
@@ -1308,10 +1294,10 @@
   margin-top: 8px; padding: 0; border: none; background: none;
   font-size: 13.5px; font-weight: 600; color: var(--text-primary, #1a1a1a);
   cursor: pointer; text-align: center; width: 100%; max-width: 200px;
-  /* Two lines, not "Rosenba…": 200px × 2 lines fits any real artist
-     name complete. */
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  overflow: hidden;
+  /* Wraps, never "Rosenba…": 200px × 2 lines fits any real artist name,
+     and a longer one takes more (names never clip). */
+  display: block;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .home-rediscover-artist:hover { color: var(--brand-orange, #FC5501); }
 .home-rediscover-pitch {

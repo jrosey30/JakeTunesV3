@@ -1,0 +1,27 @@
+/* The name ticker — names never clip (Jake's rule).
+ *
+ * components/playback/lcdTicker.ts measures a single-line name that has a
+ * fixed place to sit (the toolbar pill, sidebar rows, the title bar's
+ * breadcrumb, the album grid's captions) and marks the line:
+ *   data-lcd="shrink"  a little long: its children are drawn a touch smaller;
+ *   data-lcd="ticker"  long: its children slide left and back, the phone's
+ *                      iPod-mini ticker (common/lcd-ticker.ts);
+ *   data-lcd="still"   Reduce Motion: the caller's own CSS says how it holds.
+ * A line that can wrap doesn't use this: it wraps.
+ *
+ * A ticker line reads from the start of the name, and the name slides out
+ * under a 22px fade at the right edge (TickerText's mask). `html` lifts these
+ * over a line's own text-align, whichever stylesheet loads last. */
+html [data-lcd="ticker"] {
+  text-align: left;
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+}
+/* inline-block so a transform moves it; pre so a separator's spaces (" — ")
+   survive at the edge of an inline-block. */
+html [data-lcd="ticker"] > * {
+  display: inline-block;
+  white-space: pre;
+  will-change: transform;
+}

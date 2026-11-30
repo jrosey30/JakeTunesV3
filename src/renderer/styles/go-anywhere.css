@@ -66,8 +66,8 @@
   color: #222;
 }
 .go-anywhere-row--on { background: #e0812e; color: #fff; }
-.go-anywhere-title { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.go-anywhere-detail { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #7a6f55; }
+.go-anywhere-title { flex: 0 1 auto; overflow-wrap: anywhere; /* names wrap, never clip */ }
+.go-anywhere-detail { flex: 1 1 auto; font-size: 11px; color: #7a6f55; overflow-wrap: anywhere; /* names wrap, never clip */ }
 .go-anywhere-row--on .go-anywhere-detail { color: rgba(255, 255, 255, 0.85); }
 .go-anywhere-empty { padding: 8px 10px; font-size: 12px; color: #7a6f55; }
 
