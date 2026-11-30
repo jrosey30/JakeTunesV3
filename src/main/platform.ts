@@ -126,7 +126,7 @@ export const PYTHON_INSTALL_HINT = IS_WINDOWS
  */
 const NETWORK_FS_RE = /\b(smbfs|afpfs|nfs|webdav|autofs|ftp)\b/i
 
-async function macNetworkMountSet(): Promise<Set<string>> {
+async function macNetworkMountSet(): Promise<Set<string> | null> {
   try {
     const { stdout } = await execP('mount', [], { timeout: 3000 })
     const netMounts = new Set<string>()
@@ -137,14 +137,35 @@ async function macNetworkMountSet(): Promise<Set<string>> {
     }
     return netMounts
   } catch {
-    return new Set()   // can't read the table — scan everything, as before
+    return null   // can't read the table — scan everything, as before
   }
 }
+
+/**
+ * The network-mount set, kept (2026-11-29): the sidebar poll ran `mount` every
+ * 2.5 s. The table is read again whenever /Volumes holds a name it wasn't read
+ * with (so a share mounted since is always known before its first stat), on a
+ * /Volumes change (noteVolumesChanged), and at least every NET_MOUNTS_KEEP_MS.
+ */
+export const NET_MOUNTS_KEEP_MS = 60_000
+let netMountsKept: { names: Set<string>; net: Set<string>; at: number } | null = null
+
+export async function networkMountsFor(entries: string[], read: () => Promise<Set<string> | null> = macNetworkMountSet, now = Date.now()): Promise<Set<string>> {
+  const k = netMountsKept
+  if (k && now - k.at < NET_MOUNTS_KEEP_MS && entries.every((e) => k.names.has(e))) return k.net
+  const net = await read()
+  if (!net) { netMountsKept = null; return new Set() }
+  netMountsKept = { names: new Set(entries), net, at: now }
+  return net
+}
+
+export function forgetNetworkMounts(): void { netMountsKept = null }
 
 export async function listMountPoints(): Promise<string[]> {
   if (IS_MAC) {
     try {
-      const [entries, netMounts] = await Promise.all([readdir('/Volumes'), macNetworkMountSet()])
+      const entries = await readdir('/Volumes')
+      const netMounts = await networkMountsFor(entries)
       return entries
         .map(v => `/Volumes/${v}`)
         .filter(p => !netMounts.has(p))
@@ -437,6 +458,7 @@ export function findIpodMount(opts?: { remount?: 'wait' | 'background' }): Promi
 
 /** /Volumes changed (volumes-watch.ts): look again at once, and don't cache a miss mid-mount. */
 export function noteVolumesChanged(): void {
+  forgetNetworkMounts()
   ipodDetector.noteVolumesChanged()
 }
 

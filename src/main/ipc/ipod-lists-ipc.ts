@@ -51,7 +51,8 @@ import { refreshIpodPool, type IpodPoolRefresh, type PoolFileName } from '../ipo
 import type { FetchLike } from '../top1000-client.ts'
 import { flushAllHomeminiNames, readPendingNames } from '../ipod-rename.ts'
 import { renameIpodList } from '../ipod-list-rename.ts'
-import { createTop1000NameRemote, flushTop1000Name, localTop1000Name, readTop1000Name, setTop1000Name, type Top1000NameDeps } from '../top1000-name.ts'
+import { createTop1000NameRemote, flushTop1000Name, localTop1000Name, localTop1000NameView, readTop1000Name, setTop1000Name, type Top1000NameDeps } from '../top1000-name.ts'
+import { createBudgetedRead } from '../answer-within.ts'
 import { createProposalsDesk } from '../ipod-list-proposals.ts'
 import { gatherIpodLists, ipodListsCachePath, readListsCache } from '../ipod-lists-gather.ts'
 import { createWantedShelfSource } from '../ipod-wanted-shelf-source.ts'
@@ -178,6 +179,7 @@ export function registerIpodListsIpc(ipc: IpcRegistrar, host: IpodListsHost): Ip
     ...createTop1000NameRemote({ baseUrl: host.baseUrl, fetchImpl: host.fetchImpl, warn: host.warn }),
     warn: host.warn,
   }
+  const homeminiRead = createBudgetedRead({ warn: host.warn })
   // Headline… (2026-11-14, main/ipod-headlines.ts): one queue for every list's and the Top 1000's.
   const top1000Headline = createTop1000HeadlineRemote({ baseUrl: host.baseUrl, fetchImpl: host.fetchImpl, warn: host.warn })
   const sendHeadline: HeadlineSend = (key, headline) => (key === TOP1000_HEADLINE_KEY ? top1000Headline.put(headline) : source.setHeadline(key, headline))
@@ -238,7 +240,11 @@ export function registerIpodListsIpc(ipc: IpcRegistrar, host: IpodListsHost): Ip
       warn: host.warn,
     }, i?.deviceId, i?.name).catch((err) => ({ ok: false as const, error: (err as Error)?.message ?? 'couldn’t rename the list' }))
   }, { refuse: { ok: false, error: 'refused-sender' } })
-  ipc.handle('top1000-name:get', async () => ({ ok: true as const, ...(await readTop1000Name(top1000)) }), { public: true })
+  // Within the budget, else this Mac's copy at once; the read finishes behind and keeps what it learns (main/answer-within.ts).
+  ipc.handle('top1000-name:get', async () => ({
+    ok: true as const,
+    ...(await homeminiRead('top1000-name', () => readTop1000Name(top1000), () => localTop1000NameView(host.stateDir))),
+  }), { public: true })
   // A write: the main window only.
   ipc.handle('top1000-name:set', async (_e, name: unknown) => {
     const others = (await listNames()).map((l) => l.name)

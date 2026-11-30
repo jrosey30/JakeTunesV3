@@ -6,7 +6,8 @@
  *   'ipod-playlists:get' (device, { fresh?, ipodName? })
  *       → { ok, device, playlists: [...rows in the one order], from: 'homemini' | 'kept' | 'none' }
  *       fresh: what this Mac is waiting to tell homemini goes first, then homemini is
- *       asked; otherwise this Mac's disk only (the first paint).
+ *       asked; otherwise this Mac's disk only (the first paint). homemini gets 2 s: after that the
+ *       answer is this Mac's copy ('kept') and the read finishes behind it (main/answer-within.ts).
  *   'ipod-playlists:save' ({ device, id?, name?, trackIds?, defaults, ipodName, alsoOnIpod? })
  *       → { ok, id, view } | { ok: false, error }   (no id = a new playlist)
  *   'ipod-playlists:delete' ({ device, id }) → { ok, id, view } | { ok: false, error }
@@ -30,6 +31,7 @@ import { withLocalLock } from '../hub-local-state.ts'
 import { compareIpodArtistNames } from '../ipod-artist-sort.ts'
 import { verifiedBpmFrom } from '../../common/ipod-device-playlists.ts'
 import { createIpodPlaylistsDesk, createIpodPlaylistsRemote } from '../ipod-playlists-outbox.ts'
+import { createBudgetedRead } from '../answer-within.ts'
 
 export const BPM_KEEP_FILE = 'ipod-playlists-bpm-cache.json'
 const IDS_PER_ASK = 400
@@ -42,6 +44,8 @@ export interface IpodPlaylistsHost {
   fetchImpl?: FetchLike
   libraryTracks?: () => Promise<unknown[]>
   warn?: (msg: string) => void
+  /** How long a fresh read waits for homemini before answering from this Mac's copy (tests). */
+  readBudgetMs?: number
 }
 
 /** Verified BPMs for these songs: homemini's answer (kept for next time), else what was kept. */
@@ -110,11 +114,18 @@ export function registerIpodPlaylistsIpc(ipc: IpcRegistrar, host: IpodPlaylistsH
     titleOf: (id) => titles?.get(id) || `song ${id}`,
     warn: host.warn,
   })
+  const homeminiRead = createBudgetedRead({ budgetMs: host.readBudgetMs, warn: host.warn })
   ipc.handle('ipod-playlists:get', async (_e, device: unknown, opts?: unknown) => {
     const o = (opts ?? {}) as { fresh?: unknown; ipodName?: unknown }
-    if (o.fresh === true) await refreshTitles()
-    return desk.view(String(device), { fresh: o.fresh === true, ipodName: typeof o.ipodName === 'string' ? o.ipodName : undefined })
-      .catch((err) => ({ ok: false as const, error: (err as Error)?.message ?? 'couldn’t read the playlists' }))
+    const key = String(device)
+    const ipodName = typeof o.ipodName === 'string' ? o.ipodName : undefined
+    const kept = () => desk.view(key, { fresh: false, ipodName })
+    // A fresh read gets homemini's answer within the budget, else this Mac's copy at once;
+    // the read finishes behind and keeps what it learns for the next ask (main/answer-within.ts).
+    const answer = o.fresh === true
+      ? homeminiRead(`ipod-playlists:${key}`, async () => { await refreshTitles(); return desk.view(key, { fresh: true, ipodName }) }, kept)
+      : kept()
+    return answer.catch((err) => ({ ok: false as const, error: (err as Error)?.message ?? 'couldn’t read the playlists' }))
   }, { public: true })
   // Writes: the main window only.
   ipc.handle('ipod-playlists:save', async (_e, input: unknown) => {

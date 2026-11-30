@@ -19,12 +19,9 @@ import { renameIpod, renameMacVolume, queueHomeminiName } from '../ipod-rename.t
 import { registerIpodOnboardingIpc, type IpodOnboardingHost } from './ipod-onboarding-ipc.ts'
 import { realIpodSetupSystem } from '../ipod-onboarding-system.ts'
 import { cardPlugged } from '../ipod-card-proof.ts'
+import { createIpodMountCheck, type IpodMountSnapshot } from '../ipod-mount-check.ts'
 
-export interface IpodMountSnapshot {
-  mount: string | null
-  volume: string | null
-  missStreak: number
-}
+export type { IpodMountSnapshot }
 
 export interface IpodIpcHost {
   getMount: () => IpodMountSnapshot
@@ -52,8 +49,6 @@ export interface IpodIpcHost {
    *  'register-ipod-device' included (it lives there since 2026-11-14, behind the same checks). */
   setup?: Pick<IpodOnboardingHost, 'stateDir' | 'baseUrl' | 'libraryTracks' | 'isReplica' | 'artworkModelsFile'>
 }
-
-const IPOD_MISS_THRESHOLD = 3   // ~3 polls (~7.5s) of true absence before "disconnected"
 
 export function registerIpodIpc(ipc: IpcRegistrar, host: IpodIpcHost): void {
   // While the drive is being renamed its mount path moves; the poll must not
@@ -104,51 +99,22 @@ export function registerIpodIpc(ipc: IpcRegistrar, host: IpodIpcHost): void {
     }
   }, { public: true })
 
-  ipc.handle('check-ipod-mounted', async () => {
-    try {
-      let state = host.getMount()
-      // Hold the last-known mount while a sync remounts the volume. A miss
-      // here used to flip the sidebar to "ejected" then back, which fired
-      // jaketunes-ipod-mounted and started auto-repair on top of the live
-      // writer (two syncs, random Songs counts).
-      if ((host.isSyncInFlight?.() || renameInFlight) && state.mount) {
-        return { mounted: true, name: state.volume }
-      }
-      // The poll never waits on the diskutil remount fallback (Brief 264).
-      let mount = await findIpodMount({ remount: 'background' })
-      // findIpodMount scans /Volumes, which can transiently miss a flapping
-      // fskit mount even while it's fully readable — re-stat the last-known
-      // iTunesDB directly before believing it's gone.
-      if (!mount && state.mount) {
-        try {
-          const { stat } = await import('fs/promises')
-          await stat(join(state.mount, 'iPod_Control', 'iTunes', 'iTunesDB'))
-          mount = state.mount
-        } catch { /* genuinely absent this poll */ }
-      }
-      if (mount) {
-        const volume = volumeNameFromMount(mount)
-        // A different mount is a different iPod (unplug one, plug the other
-        // inside the miss grace window): treat it as a fresh plug-in so its
-        // identity is checked before anything reads it.
-        const isNew = !state.mount || state.mount !== mount
-        host.setMount({ mount, volume, missStreak: 0 })
-        if (isNew) { cardPlugged(); host.onMountDetected?.(mount) }
-        return { mounted: true, name: volume }
-      }
-      // No mount this poll. Ride out a brief flap rather than yanking the
-      // iPod from the UI.
-      state = host.getMount()
-      if (state.mount && state.missStreak < IPOD_MISS_THRESHOLD) {
-        host.setMount({ missStreak: state.missStreak + 1 })
-        return { mounted: true, name: state.volume }
-      }
-      host.setMount({ mount: null, volume: null, missStreak: 0 })
-      return { mounted: false, name: null }
-    } catch {
-      return { mounted: false, name: null }
-    }
-  }, { public: true })
+  // One poll at a time, the last-known mount's stat time-boxed (main/ipod-mount-check.ts).
+  const checkMounted = createIpodMountCheck({
+    getMount: host.getMount,
+    setMount: host.setMount,
+    isHeld: () => Boolean(host.isSyncInFlight?.() || renameInFlight),
+    // The poll never waits on the diskutil remount fallback (Brief 264).
+    find: () => findIpodMount({ remount: 'background' }),
+    stillThere: async (mount) => {
+      const { stat } = await import('fs/promises')
+      await stat(join(mount, 'iPod_Control', 'iTunes', 'iTunesDB'))
+      return true
+    },
+    volumeName: volumeNameFromMount,
+    onNew: (mount) => { cardPlugged(); host.onMountDetected?.(mount) },
+  })
+  ipc.handle('check-ipod-mounted', () => checkMounted(), { public: true })
 
   ipc.handle('eject-ipod', async () => {
     try {
