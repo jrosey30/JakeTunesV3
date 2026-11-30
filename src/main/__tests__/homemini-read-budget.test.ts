@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createBudgetedRead } from '../answer-within.ts'
 import { registerIpodPlaylistsIpc } from '../ipc/ipod-playlists-ipc.ts'
-import { localTop1000NameView, CACHE_FILE, PENDING_FILE } from '../top1000-name.ts'
+import { localTop1000NameView, readTop1000Name, setTop1000Name, CACHE_FILE, PENDING_FILE, type Top1000NameDeps } from '../top1000-name.ts'
 import type { IpcRegistrar } from '../ipc-register.ts'
 import type { FetchLike } from '../top1000-client.ts'
 
@@ -112,6 +112,26 @@ describe('ipod-playlists:get with a budget', () => {
     assert.deepEqual(r.playlists?.map((p) => p.name), ['From homemini'])
     const again = await handlersFor(stateDir, answer, 2_000)('top1000', { fresh: false })
     assert.deepEqual(again.playlists?.map((p) => p.name), ['From homemini'])
+  })
+})
+
+describe('a rename made while a read is still out', () => {
+  it('the late answer (the old name) is neither kept nor shown', async () => {
+    const stateDir = tmp()
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const deps: Top1000NameDeps = {
+      stateDir,
+      warn: () => {},
+      get: async () => { await gate; return { custom: 'Old Name' } },
+      put: async () => 'done',
+    }
+    const read = readTop1000Name(deps)          // homemini is slow: still out past the budget
+    await sleep(5)
+    assert.deepEqual(await setTop1000Name(deps, 'New Name', []), { ok: true, name: 'New Name', custom: 'New Name', homemini: 'saved' })
+    release()
+    assert.deepEqual(await read, { name: 'New Name', custom: 'New Name', pending: false })
+    assert.deepEqual(await localTop1000NameView(stateDir), { name: 'New Name', custom: 'New Name', pending: false })
   })
 })
 
