@@ -101,14 +101,22 @@ describe('the Lyrics panel is wired like Up Next', () => {
   })
 
   it('one right-hand drawer at a time: every other opener closes Lyrics', () => {
-    const opens = app.match(/setShow(?:Queue|MusicMan|Downloads)\(true\)/g) ?? []
-    const closes = app.match(/lyricsRef\.current\?\.requestClose\(\);[^\n]*setShow(?:Queue|MusicMan|Downloads)\(true\)/g) ?? []
-    assert.ok(opens.length >= 4, 'Downloads, Up Next (toggle + open), Music Man (V7: one toggle for the button and ⇧⌘M)')
+    // Up Next and the Music Man open through the shared rule (rightDrawers.ts,
+    // right-drawers.test.ts), which closes every other open drawer. Any opener
+    // outside it must close Lyrics by hand, as the Downloads event does.
+    for (const fn of ['toggleQueue', 'toggleMusicMan']) {
+      assert.match(app, new RegExp(`const ${fn} = \\(\\) => runDrawerStep\\(toggleDrawer\\(`))
+    }
+    assert.match(app, /onOpenQueue=\{\(\) => runDrawerStep\(openDrawer\('queue', drawersNow\(\)\)\)\}/)
+    const outside = app.replace(/const runDrawerStep[\s\S]*?\n  \}\n/, '')
+    const opens = outside.match(/setShow(?:Queue|MusicMan|Downloads)\(true\)/g) ?? []
+    const closes = outside.match(/lyricsRef\.current\?\.requestClose\(\);[^\n]*setShow(?:Queue|MusicMan|Downloads)\(true\)/g) ?? []
+    assert.ok(opens.length >= 1, 'Downloads opens from its own event')
     assert.equal(closes.length, opens.length, 'an opener that leaves Lyrics open stacks two drawers')
   })
 
   it("opens only on a song with a sheet (the phone's guard)", () => {
-    assert.match(app, /if \(lyricsFor\(pbState\.nowPlaying\?\.id\) == null\) return/)
+    assert.match(app, /if \(!showLyrics && lyricsFor\(pbState\.nowPlaying\?\.id\) == null\) return/)
     assert.match(toggle, /const usable = open \|\| hasLyrics/)
   })
 

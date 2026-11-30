@@ -23,6 +23,7 @@ import QueuePanel, { type QueuePanelHandle } from './components/playback/QueuePa
 import LyricsPanel, { type LyricsPanelHandle } from './components/playback/LyricsPanel'
 import { lyricsFor } from './lyricsStore'
 import MusicManDrawer, { type MusicManDrawerHandle } from './components/MusicManDrawer'
+import { openDrawer, toggleDrawer, type DrawerStep, type DrawersOpen } from './rightDrawers'
 import DownloadsPanel, { DOWNLOADS_PANEL_EVENT, setDownloadsPanelOpen, type DownloadsPanelHandle } from './components/DownloadsPanel'
 // Brief 257: the closest-edition offers are Needs you's one-tap fix (registers itself in NeedsYouSlot).
 import './views/DownloadStore/OfferButtons'
@@ -162,28 +163,32 @@ function AppInner() {
     window.addEventListener(DOWNLOADS_PANEL_EVENT, onToggle)
     return () => window.removeEventListener(DOWNLOADS_PANEL_EVENT, onToggle)
   }, [])
+  // One rule for every drawer door (rightDrawers.ts): the toolbar buttons and
+  // the View menu call the same toggles, through refs below, so both read the
+  // drawers as they are now.
+  const drawersNow = (): DrawersOpen => ({ queue: showQueue, musicMan: showMusicMan, lyrics: showLyrics, downloads: showDownloads })
+  const runDrawerStep = (step: DrawerStep) => {
+    const handles = { queue: queueRef, musicMan: musicManRef, lyrics: lyricsRef, downloads: downloadsRef }
+    for (const d of step.close) handles[d].current?.requestClose()
+    if (step.open === 'queue') setShowQueue(true)
+    else if (step.open === 'musicMan') setShowMusicMan(true)
+    else if (step.open === 'lyrics') setShowLyrics(true)
+    else if (step.open === 'downloads') setShowDownloads(true)
+  }
   // Toolbar Lyrics button and View → Lyrics (⇧⌘L). Like the phone's button,
   // it opens only when the playing song has a sheet; open, it always closes.
   const toggleLyrics = () => {
-    if (showLyrics) { lyricsRef.current?.requestClose(); return }
-    if (lyricsFor(pbState.nowPlaying?.id) == null) return
-    queueRef.current?.requestClose(); musicManRef.current?.requestClose(); downloadsRef.current?.requestClose()
-    setShowLyrics(true)
+    if (!showLyrics && lyricsFor(pbState.nowPlaying?.id) == null) return
+    runDrawerStep(toggleDrawer('lyrics', drawersNow()))
   }
   const toggleLyricsRef = useRef(toggleLyrics)
   toggleLyricsRef.current = toggleLyrics
   // Up Next (⌥⌘U, the toolbar button) and the Music Man (⇧⌘M): one drawer at
   // a time. Menu actions reach these through refs, so they read today's state.
-  const toggleQueue = () => {
-    if (showQueue) queueRef.current?.requestClose()
-    else { if (showMusicMan) musicManRef.current?.requestClose(); if (showDownloads) downloadsRef.current?.requestClose(); lyricsRef.current?.requestClose(); setShowQueue(true) }
-  }
+  const toggleQueue = () => runDrawerStep(toggleDrawer('queue', drawersNow()))
   const toggleQueueRef = useRef(toggleQueue)
   toggleQueueRef.current = toggleQueue
-  const toggleMusicMan = () => {
-    if (showMusicMan) musicManRef.current?.requestClose()
-    else { if (showQueue) queueRef.current?.requestClose(); if (showDownloads) downloadsRef.current?.requestClose(); lyricsRef.current?.requestClose(); setShowMusicMan(true) }
-  }
+  const toggleMusicMan = () => runDrawerStep(toggleDrawer('musicMan', drawersNow()))
   const toggleMusicManRef = useRef(toggleMusicMan)
   toggleMusicManRef.current = toggleMusicMan
   // Escape closes the top-most surface (keyboard.ts). The drawers sit beside
@@ -2047,7 +2052,7 @@ function AppInner() {
       <div className="toolbar-area">
         <Toolbar
           onToggleQueue={toggleQueue}
-          onOpenQueue={() => { if (showMusicMan) musicManRef.current?.requestClose(); if (showDownloads) downloadsRef.current?.requestClose(); lyricsRef.current?.requestClose(); setShowQueue(true) }}
+          onOpenQueue={() => runDrawerStep(openDrawer('queue', drawersNow()))}
           showQueue={showQueue}
           onToggleMusicMan={toggleMusicMan}
           showMusicMan={showMusicMan}
