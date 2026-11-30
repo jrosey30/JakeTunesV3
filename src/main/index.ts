@@ -49,7 +49,7 @@ import {
   assertNoDesktopBluntPush,
 } from './sidecar-contracts.ts'
 import { fetchHeadersWithin } from './fetch-headers'; import { withBodyInactivityTimeout } from './stream-body-timeout.ts'; import { spoolAwareServe, spoolPaceFor, spoolLimitsFor, SPOOL_DIR_NAME } from './stream-spool.ts'; import { startOvernightPreload } from './overnight-preload.ts'; import { refreshPhoneMirrors, ensureMobileImportAudio, createImportAudioPuller, assertNoMirrorNasPush } from './phone-mirrors.ts'; import { createPhonePlaylistSync, PHONE_PLAYLIST_FILES, PHONE_PLAYLIST_LEDGERS } from './phone-playlist-sync.ts'; import { safeIpcError } from './safe-ipc-error.ts'
-import { computeDeletedPaths } from './library-deletions'; import { createPhoneImportGuard } from './phone-import-guard.ts'; import { mergeSaveOverExternal, parseLibraryDoc, type MergedSave } from './library-save-merge.ts'
+import { computeDeletedPaths } from './library-deletions'; import { createPhoneImportGuard } from './phone-import-guard.ts'; import { createLibrarySaveBase } from './library-save-base.ts'
 import { pathHashFor, playCacheName, isEntryFor, legacyPlayCacheName } from './play-cache-name'
 import { createPlayCache } from './play-cache.ts'
 import { atBackgroundPriority } from './background-priority.ts'
@@ -4682,11 +4682,12 @@ ipc.handle('load-tracks', async () => {
     const tracks = library.tracks || []
     // Bug #2: record the mtime we just observed so save-library can detect
     // external writes that happen between this load and the next save.
+    let loadSeq: number | undefined   // which read this is: the renderer sends it back with saves built on it (library-save-base.ts)
     try {
       const s = await stat(LIBRARY_PATH)
       lastLoadedLibraryMtimeMs = Math.round(s.mtimeMs)
+      loadSeq = librarySaveBase.noteLoad(lastLoadedLibraryMtimeMs)
     } catch { /* non-fatal */ }
-    lastAgreedLibraryJson = raw   // the base a conflicting save merges from (library-save-merge.ts)
     // 4.5: refresh the structural taste digest so every character call
     // gets the fresh shape of the library (top artists, eras, genres,
     // signatures). Cheap — runs once per load-tracks event.
@@ -4699,6 +4700,7 @@ ipc.handle('load-tracks', async () => {
       tracks,
       playlists: library.playlists || [],
       noDataSource: tracks.length === 0,
+      loadSeq,
     }
   } catch (err) {
     // The library.json file exists but failed to parse — almost always
@@ -4718,15 +4720,17 @@ ipc.handle('load-tracks', async () => {
           const raw = await readFile(LIBRARY_PATH, 'utf-8')
           const library = JSON.parse(raw)
           const tracks = library.tracks || []
+          let loadSeq: number | undefined
           try {
             const s = await statFn(LIBRARY_PATH)
             lastLoadedLibraryMtimeMs = Math.round(s.mtimeMs)
+            loadSeq = librarySaveBase.noteLoad(lastLoadedLibraryMtimeMs)
           } catch { /* non-fatal */ }
-          lastAgreedLibraryJson = raw
           return {
             tracks,
             playlists: library.playlists || [],
             noDataSource: tracks.length === 0,
+            loadSeq,
           }
         } catch { /* still mid-write; retry */ }
       }
@@ -4781,8 +4785,8 @@ let lastSelfWriteMtimeMs = 0
 // machine wrote to NAS while we were sitting on a stale snapshot — refusing
 // the save prevents the silent overwrite that lost workmini's 12 imports.
 let lastLoadedLibraryMtimeMs = 0
-// library.json as this app last read or wrote it: a save refused for an external write merges onto the fresh copy from it.
-let lastAgreedLibraryJson: string | null = null
+// Which library.json each save was built on: a save built before another writer's changes were read is refused.
+const librarySaveBase = createLibrarySaveBase()
 
 // Debounced iTunesDB rewrite trigger. Multiple rapid deletes should
 // only result in ONE iTunesDB rebuild — costly operation that requires
@@ -4926,7 +4930,7 @@ async function mirrorLibraryToNas(library: unknown): Promise<void> {
 // overlap: an 8.6 MB pretty-printed write to SMB can outlast the next debounce.
 let librarySaveChain: Promise<unknown> = Promise.resolve()
 
-ipc.handle('save-library', (_e, tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean) => {
+ipc.handle('save-library', (_e, tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean, baseSeq?: number) => {
   // Only our own top-level window may rewrite the library. `ipcMain.handle`
   // answers any frame in the app, and the Bandcamp store runs a remote page
   // in a <webview> in this session.
@@ -4934,8 +4938,8 @@ ipc.handle('save-library', (_e, tracks: unknown[], playlists?: unknown[], force?
   // `force`, which bypasses the shrink refusal — an options object there
   // would do that.
   const run = librarySaveChain.then(
-    () => saveLibraryImpl(tracks, playlists, force, adoption === true),
-    () => saveLibraryImpl(tracks, playlists, force, adoption === true),
+    () => saveLibraryImpl(tracks, playlists, force, adoption === true, baseSeq),
+    () => saveLibraryImpl(tracks, playlists, force, adoption === true, baseSeq),
   )
   // Chain-keeper only: save errors are surfaced by saveLibraryImpl itself
   // (both .then arms call it); this catch merely keeps the chain adoptable.
@@ -4944,7 +4948,7 @@ ipc.handle('save-library', (_e, tracks: unknown[], playlists?: unknown[], force?
   return run
 }, { refuse: REFUSED_SENDER })
 
-async function saveLibraryImpl(tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean) {
+async function saveLibraryImpl(tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean, baseSeq?: number) {
   // Bug #1 guard: if we booted in local-fallback mode and NAS later
   // reappeared, our in-memory tracks are stale relative to whatever
   // workmini/homemini wrote to NAS while we were offline. Saving here
@@ -4963,24 +4967,19 @@ async function saveLibraryImpl(tracks: unknown[], playlists?: unknown[], force?:
   // renderer to reload. 2s tolerance matches the existing watcher's
   // self-write skip window so atomic-rename drift doesn't false-positive.
   // `force` skips the check (used by recovery paths).
-  let mergedOverExternal: MergedSave | null = null
+  // Also refused: a list built before a read that brought in another writer's changes (library-save-base.ts).
+  // The renderer merges its edits onto the fresh copy and saves again (common/library-edit-merge.ts).
+  if (!force && librarySaveBase.isStale(baseSeq)) {
+    console.warn(`[save-library] EXTERNAL-WRITE CONFLICT: this list was built on read ${baseSeq}, before another writer's changes were read. Refusing to overwrite.`)
+    return { ok: false, error: 'external-write-conflict', reason: 'stale-base' }
+  }
   if (!force && lastLoadedLibraryMtimeMs > 0) {
     try {
       const onDisk = await stat(LIBRARY_PATH)
       const onDiskMtime = Math.round(onDisk.mtimeMs)
       const driftFromLoad = onDiskMtime - lastLoadedLibraryMtimeMs
       const driftFromSelfWrite = onDiskMtime - lastSelfWriteMtimeMs
-      // Merged onto the fresh copy when it can be: this Mac's edits on their rows (library-save-merge.ts).
-      const merged = driftFromLoad > 2000 && driftFromSelfWrite > 2000
-        ? mergeSaveOverExternal(parseLibraryDoc(lastAgreedLibraryJson), { tracks, playlists: playlists ?? [] }, parseLibraryDoc(await readFile(LIBRARY_PATH, 'utf-8').catch(() => null)))
-        : undefined
-      if (merged) {
-        console.warn(`[save-library] external write since load (mtime ${onDiskMtime}): merged this save onto it — ${merged.reapplied} edited, +${merged.added} -${merged.removed}${merged.goneElsewhere ? `, ${merged.goneElsewhere} edited here but deleted there` : ''}`)
-        tracks = merged.tracks
-        playlists = merged.playlists
-        mergedOverExternal = merged
-        lastLoadedLibraryMtimeMs = onDiskMtime
-      } else if (merged === null) {
+      if (driftFromLoad > 2000 && driftFromSelfWrite > 2000) {
         console.warn(`[save-library] EXTERNAL-WRITE CONFLICT: on-disk mtime ${onDiskMtime} > load ${lastLoadedLibraryMtimeMs} (+${driftFromLoad}ms) AND > self-write ${lastSelfWriteMtimeMs} (+${driftFromSelfWrite}ms). Refusing to overwrite.`)
         libraryCache.invalidate()
         sendToRenderer('library-external-change')
@@ -5084,7 +5083,6 @@ async function saveLibraryImpl(tracks: unknown[], playlists?: unknown[], force?:
     // doesn't matter.
     lastSelfWriteMtimeMs = Date.now()
     await renameFS(tmp, LIBRARY_PATH)
-    lastAgreedLibraryJson = payload
     await fsyncParentDir(LIBRARY_PATH)
     try {
       const s = await stat(LIBRARY_PATH)
@@ -5112,6 +5110,7 @@ async function saveLibraryImpl(tracks: unknown[], playlists?: unknown[], force?:
         console.error('[save-library] self-heal staged write also failed:', healErr)
       }
     }
+    const savedSeq = librarySaveBase.noteSelfWrite(lastSelfWriteMtimeMs)
 
     // 4.5.0-114: async best-effort backup mirror to the NAS. Local is the
     // source of truth; this just keeps an off-machine copy current. Fire-and-
@@ -5176,13 +5175,11 @@ async function saveLibraryImpl(tracks: unknown[], playlists?: unknown[], force?:
     // homemini sync here — quick mode — so homemini isn't blocked on
     // the 10-min safety-net full rsync that often times out mid-walk.
     triggerSync('metadata-edit')
-    // A merged save: the renderer reloads it, so it shows the other writer's changes as well as its own.
-    if (mergedOverExternal) sendToRenderer('library-external-change')
     return {
       ok: true,
       deletedPaths: deletedPaths.length,
       preservedOrphanCount,
-      ...(mergedOverExternal ? { mergedOverExternal: { reapplied: mergedOverExternal.reapplied, added: mergedOverExternal.added, removed: mergedOverExternal.removed } } : {}),
+      seq: savedSeq,
     }
   } catch (err) {
     return { ok: false, error: safeIpcError(err, 'io-failed') }

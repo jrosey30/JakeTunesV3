@@ -90,6 +90,10 @@ import { noteMeasuredVersions } from './audio/audioUrlVersion'
 import { songTitleOnly } from '../common/sync-progress-model'
 import { syncFailureCopy } from '../common/sync-failure-copy'
 import { bumpArtRevisions } from './artRevision'
+import { createLibrarySaveBase } from './librarySaveBase'
+
+// What each library save was built on: a save refused for another writer's changes keeps its edits (librarySaveBase.ts).
+const saveBase = createLibrarySaveBase<Track>()
 
 // Session cap — startup must not walk every missing album via fetchAlbumArt.
 const STARTUP_NETWORK_ART_CAP = 16
@@ -993,6 +997,7 @@ function AppInner() {
           console.log(`[mobile-stars] applied ${mobileBumped} mobile-set stars on top of overrides (${mobileStarsResult.trackIds.length} total in sidecar)`)
         }
       }
+      saveBase.adoptNextState(dbResult.loadSeq)
       dispatch({ type: 'SET_TRACKS', tracks })
       hubCatalogMayApply = true
 
@@ -1249,18 +1254,21 @@ function AppInner() {
 
   function scheduleLibrarySave(tracks: typeof libState.tracks, playlists: typeof libState.playlists) {
     if (librarySaveRef.current) clearTimeout(librarySaveRef.current)
+    // The list this one was built on, taken with it (librarySaveBase.ts).
+    const built = saveBase.forSave()
     librarySaveRef.current = setTimeout(() => {
       const launched = pendingHubAdopt.current
       // Fourth arg, not third: third is `force` and would bypass the shrink
       // refusal. An adoption save must not unlink audio for the rows it drops.
       const adoption = launched != null
-      window.electronAPI.saveLibrary(tracks, playlists, undefined, adoption).then((r) => {
+      window.electronAPI.saveLibrary(tracks, playlists, undefined, adoption, built.baseSeq).then((r) => {
+        if (r.ok) saveBase.landed(tracks, r.seq)
+        else if (r.error === 'external-write-conflict') void keepEditsAfterConflict({ ...built, tracks })
         if (r.ok && (r.preservedOrphanCount ?? 0) > 0) {
           setPreservedOrphanBanner(r.preservedOrphanCount ?? 0)
         }
         const ack = ackVersionAfterSave({
-          // A save merged onto another writer's copy may not hold exactly these rows: the next poll acks it.
-          ok: r.ok === true && !r.mergedOverExternal,
+          ok: r.ok === true,
           savedIdKey: trackIdKey(tracks.map((t) => t.id)),
           launched,
           current: pendingHubAdopt.current,
@@ -1272,6 +1280,18 @@ function AppInner() {
         }
       }).catch(() => {})
     }, 1000)
+  }
+
+  // A save refused for another writer's changes: after the reload it set off, its edits go on
+  // the fresh copy, and the merged list is saved like any other change (common/library-edit-merge.ts).
+  async function keepEditsAfterConflict(save: Parameters<typeof saveBase.mergeRefused>[0]) {
+    await saveBase.afterReload()
+    const fresh = await window.electronAPI.loadTracks().catch(() => null)
+    if (!fresh?.tracks) return
+    const m = saveBase.mergeRefused(save, fresh.tracks, fresh.loadSeq)
+    if (!m) return
+    console.log(`[save-library] another writer saved first: ${m.reapplied} edited, +${m.added} -${m.removed} put on its copy${m.goneElsewhere ? ` (${m.goneElsewhere} edited here were deleted there)` : ''}`)
+    dispatch({ type: 'SET_TRACKS', tracks: m.tracks })
   }
 
   // 2026-10-08 hub catalog (replicas): merge homemini's upserts/removals into
@@ -1335,6 +1355,7 @@ function AppInner() {
     return () => { off?.() }
   }, [dispatch])
   useEffect(() => {
+    saveBase.noteState(libState.tracks)
     if (!libraryLoaded.current) {
       if (libState.tracks.length > 0) libraryLoaded.current = true
       return
@@ -1611,7 +1632,7 @@ function AppInner() {
     // stays consistent with disk and save-library doesn't overwrite the
     // external edit later.
     const reloadHandler = () => {
-      window.electronAPI.loadTracks().then((r) => {
+      saveBase.reloading(window.electronAPI.loadTracks().then((r) => {
         if (!r.tracks) return
         // Brief 016: compute a diff against the current in-memory library
         // and dispatch a partial UPDATE_TRACKS for small changes instead
@@ -1643,6 +1664,8 @@ function AppInner() {
         }
         const newTracks = rescued.length > 0 ? [...r.tracks, ...rescued] : r.tracks
         const nowPlayingId = pbStateRef.current.nowPlaying?.id
+        // What this reload puts on screen is the next save's base; a rescued import isn't on disk, so it stays an add.
+        saveBase.adoptNextState(r.loadSeq, rescued.map((t) => t.id))
 
         // Large structural change → fall back to SET_TRACKS so things
         // like fresh imports or iPod-sync arrivals work as before.
@@ -1708,6 +1731,7 @@ function AppInner() {
             message: 'no detectable diff, skipping dispatch',
             protectedNowPlaying: nowPlayingId,
           })
+          saveBase.setBase(currentTracks, r.loadSeq, rescued.map((t) => t.id))
           return
         }
 
@@ -1731,7 +1755,7 @@ function AppInner() {
           protectedNowPlaying: nowPlayingId,
         })
         dispatch({ type: 'UPDATE_TRACKS', updates: changed })
-      })
+      }))
     }
     const unsubExt = window.electronAPI.onLibraryExternalChange(() => {
       console.log('library.json changed externally, reloading in-memory state')
@@ -1999,7 +2023,7 @@ function AppInner() {
             onClose={() => setOrphanCleanupOpen(false)}
             onLibraryChanged={() => {
               window.electronAPI.loadTracks().then((r) => {
-                if (r.tracks) dispatch({ type: 'SET_TRACKS', tracks: r.tracks })
+                if (r.tracks) { saveBase.adoptNextState(r.loadSeq); dispatch({ type: 'SET_TRACKS', tracks: r.tracks }) }
               }).catch(() => {})
             }}
           />

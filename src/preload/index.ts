@@ -10,7 +10,7 @@ import type { QobuzHit } from '../common/shop-lossless'
 import type { PlanRow, QobuzPlan } from '../common/shop-qobuz-id'
 
 const electronAPI = {
-  loadTracks: (): Promise<{ tracks: unknown[]; playlists: { name: string; trackIds: number[] }[] }> => ipcRenderer.invoke('load-tracks'),
+  loadTracks: (): Promise<{ tracks: unknown[]; playlists: { name: string; trackIds: number[] }[]; loadSeq?: number }> => ipcRenderer.invoke('load-tracks'),
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('get-app-version'),
   // One-way notify: tells main "playback state changed" so background
   // workers (audio analysis, prewarm) can yield while music is live.
@@ -677,8 +677,8 @@ const electronAPI = {
     }
     return ipcRenderer.invoke('import-allow-dropped-paths', paths)
   },
-  saveLibrary: (tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean): Promise<{ ok: boolean; deletedPaths?: number; preservedOrphanCount?: number; error?: string; mergedOverExternal?: { reapplied: number; added: number; removed: number } }> =>
-    ipcRenderer.invoke('save-library', tracks, playlists, force, adoption === true),
+  saveLibrary: (tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean, baseSeq?: number): Promise<{ ok: boolean; deletedPaths?: number; preservedOrphanCount?: number; error?: string; seq?: number }> =>
+    ipcRenderer.invoke('save-library', tracks, playlists, force, adoption === true, baseSeq),
   syncIpod: (existingIds: number[]): Promise<{ ok: boolean; newTracks: unknown[]; playlists: { name: string; trackIds: number[] }[]; totalIpod: number; error?: string }> =>
     ipcRenderer.invoke('sync-ipod', existingIds),
   // 4.5: third arg `convertOptions` enables iTunes-style "Convert
