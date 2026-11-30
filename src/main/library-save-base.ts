@@ -24,6 +24,8 @@ export interface LibrarySaveBase {
   noteLoad: (mtimeMs: number) => number
   /** A save this app wrote, landing with this mtime: its number. */
   noteSelfWrite: (mtimeMs: number) => number
+  /** main itself rewrote library.json, not from a renderer save (remove-dead-tracks): every list built before it is stale. */
+  noteMainWrite: (mtimeMs: number) => number
   /** Was this save built before another writer's changes were read? */
   isStale: (baseSeq: unknown) => boolean
 }
@@ -43,6 +45,12 @@ export function createLibrarySaveBase(): LibrarySaveBase {
     },
     noteSelfWrite(mtimeMs) {
       seq++
+      lastKnownMtime = mtimeMs
+      return seq
+    },
+    noteMainWrite(mtimeMs) {
+      seq++
+      lastExternalSeq = seq
       lastKnownMtime = mtimeMs
       return seq
     },

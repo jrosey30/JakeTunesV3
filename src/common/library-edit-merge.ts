@@ -43,6 +43,16 @@ const same = (a: unknown, b: unknown): boolean => {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
+/** Two rows with the same keys and values (strictly: '2' is not 2). */
+export function sameRow(a: object, b: object): boolean {
+  if (a === b) return true
+  const x = a as Row, y = b as Row
+  const keys = Object.keys(x)
+  if (keys.length !== Object.keys(y).length) return false
+  for (const k of keys) if (!(k in y) || !same(x[k], y[k])) return false
+  return true
+}
+
 function byId<T>(rows: readonly T[]): Map<string, T> | null {
   const out = new Map<string, T>()
   for (const r of rows) {
@@ -56,12 +66,22 @@ function byId<T>(rows: readonly T[]): Map<string, T> | null {
   return out
 }
 
-export function mergeLibraryEdits<T extends object>(base: readonly T[] | null | undefined, mine: readonly T[], theirs: readonly T[] | null | undefined): LibraryEditMerge<T> | null {
-  if (!base || !theirs) return null
+/** Why a merge couldn't run, for the log. */
+export type MergeRefusal = 'no-base' | 'no-fresh-copy' | 'base-ids' | 'mine-ids' | 'theirs-ids' | 'id-added-both-sides'
+
+export function mergeLibraryEdits<T extends object>(
+  base: readonly T[] | null | undefined, mine: readonly T[], theirs: readonly T[] | null | undefined,
+  onRefuse?: (why: MergeRefusal, id?: string) => void,
+): LibraryEditMerge<T> | null {
+  const no = (why: MergeRefusal, id?: string): null => { onRefuse?.(why, id); return null }
+  if (!base) return no('no-base')
+  if (!theirs) return no('no-fresh-copy')
   const b = byId(base)
+  if (!b) return no('base-ids')
   const m = byId(mine)
+  if (!m) return no('mine-ids')
   const t = byId(theirs)
-  if (!b || !m || !t) return null
+  if (!t) return no('theirs-ids')
   const tracks: T[] = []
   let reapplied = 0, removed = 0, goneElsewhere = 0
   for (const [id, row] of t) {
@@ -75,7 +95,7 @@ export function mergeLibraryEdits<T extends object>(base: readonly T[] | null | 
     if (!was) {
       // Added on both sides under one id: the same song only if it is the same file.
       const p1 = (now as Row).path, p2 = (row as Row).path
-      if (typeof p1 !== 'string' || !p1 || p1 !== p2) return null
+      if (typeof p1 !== 'string' || !p1 || p1 !== p2) return no('id-added-both-sides', id)
       tracks.push(row)
       continue
     }
