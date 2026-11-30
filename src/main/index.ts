@@ -10244,6 +10244,8 @@ app.whenReady().then(async () => {
           const s = await stat(LIBRARY_PATH)
           lastSelfWriteMtimeMs = Math.round(s.mtimeMs)
         } catch { /* non-fatal */ }
+        // Numbered as a write the renderer hasn't seen: a save built on the old list can't bring the dead songs back.
+        librarySaveBase.noteMainWrite(lastSelfWriteMtimeMs)
         return true
       })
       // Chain-keeper: keeps the chain adoptable for the next save even if

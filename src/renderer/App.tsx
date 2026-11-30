@@ -63,7 +63,7 @@ import { hydrateScrollCacheFromUiState } from './hooks/useScrollPersistence'
 import { restoreActionFor, savedLocation, legacyShopTab } from './nav-history'
 import { requestDiscoveryTab } from './views/discoveryTab'
 import { initNavDx } from './navDxDom'
-import { noteLaunch } from './usageLog'
+import { noteLaunch, usage } from './usageLog'
 import { AppSettings, DEFAULT_APP_SETTINGS, type Playlist, type SmartPlaylistId, type Track } from './types'
 import { parseOpenIpodListAction } from '../common/ipod-list-proposals'
 import { ipodListPlaylistId } from '../common/ipod-list-doc'
@@ -91,9 +91,15 @@ import { songTitleOnly } from '../common/sync-progress-model'
 import { syncFailureCopy } from '../common/sync-failure-copy'
 import { bumpArtRevisions } from './artRevision'
 import { createLibrarySaveBase } from './librarySaveBase'
+import type { MergeRefusal } from '../common/library-edit-merge'
 
 // What each library save was built on: a save refused for another writer's changes keeps its edits (librarySaveBase.ts).
 const saveBase = createLibrarySaveBase<Track>()
+/** A merge that couldn't run is said, in the console and the usage log, never dropped quietly. */
+function noteMergeRefused(why: MergeRefusal, id?: string): void {
+  console.warn(`[save-library] couldn't merge this Mac's edits with the disk copy: ${why}${id ? ` (song ${id})` : ''}`)
+  usage('error', 'library.merge-refused', { ok: false, detail: { why } })
+}
 
 // Session cap — startup must not walk every missing album via fetchAlbumArt.
 const STARTUP_NETWORK_ART_CAP = 16
@@ -1284,14 +1290,34 @@ function AppInner() {
 
   // A save refused for another writer's changes: after the reload it set off, its edits go on
   // the fresh copy, and the merged list is saved like any other change (common/library-edit-merge.ts).
-  async function keepEditsAfterConflict(save: Parameters<typeof saveBase.mergeRefused>[0]) {
+  // The list on screen is what carries the edits: a reload merges onto it, and a refused save's
+  // edits go back onto it only if a reload had to put disk's values over them.
+  async function keepEditsAfterConflict(save: Parameters<typeof saveBase.afterRefusal>[0]) {
     await saveBase.afterReload()
-    const fresh = await window.electronAPI.loadTracks().catch(() => null)
-    if (!fresh?.tracks) return
-    const m = saveBase.mergeRefused(save, fresh.tracks, fresh.loadSeq)
-    if (!m) return
-    console.log(`[save-library] another writer saved first: ${m.reapplied} edited, +${m.added} -${m.removed} put on its copy${m.goneElsewhere ? ` (${m.goneElsewhere} edited here were deleted there)` : ''}`)
-    dispatch({ type: 'SET_TRACKS', tracks: m.tracks })
+    const back = saveBase.afterRefusal(save, libTracksRef.current, noteMergeRefused)
+    if (back) {
+      console.log('[save-library] another writer saved first: this Mac\'s edits put back on the list')
+      dispatch({ type: 'SET_TRACKS', tracks: back })
+      return   // the new state schedules its own save
+    }
+    // Refused for a read the list hasn't taken in yet (main removed songs, say): take it in first.
+    if (saveBase.stillOn(save.baseSeq)) await reloadKeepingEdits()
+    // Saved again on the new base (never on the refused one, which would only be refused again).
+    if (!saveBase.stillOn(save.baseSeq)) scheduleLibrarySave(libTracksRef.current, libStateRef.current.playlists)
+  }
+
+  /** Read the disk copy and merge it with the list on screen (librarySaveBase.ts reloadOnto). */
+  async function reloadKeepingEdits(): Promise<void> {
+    const r = await window.electronAPI.loadTracks().catch(() => null)
+    if (!r?.tracks) return
+    const kept = saveBase.reloadOnto(libTracksRef.current, r.tracks, r.loadSeq, pbStateRef.current.nowPlaying?.id, noteMergeRefused)
+    if (kept) {
+      if (kept.changed) dispatch({ type: 'SET_TRACKS', tracks: kept.tracks })
+      return
+    }
+    saveBase.reloadFellBack()
+    saveBase.adoptNextState(r.loadSeq)
+    dispatch({ type: 'SET_TRACKS', tracks: r.tracks })
   }
 
   // 2026-10-08 hub catalog (replicas): merge homemini's upserts/removals into
@@ -1634,6 +1660,17 @@ function AppInner() {
     const reloadHandler = () => {
       saveBase.reloading(window.electronAPI.loadTracks().then((r) => {
         if (!r.tracks) return
+        // This Mac's edits stay, saved or not: the disk copy is merged with the list on screen,
+        // the playing song's row kept as shown (librarySaveBase.ts reloadOnto).
+        const kept = saveBase.reloadOnto(libStateRef.current.tracks, r.tracks, r.loadSeq, pbStateRef.current.nowPlaying?.id, noteMergeRefused)
+        if (kept) {
+          console.log('[lib-reload] merged the disk copy with the list on screen', { reapplied: kept.merge.reapplied, added: kept.merge.added, changed: kept.changed })
+          if (kept.changed) dispatch({ type: 'SET_TRACKS', tracks: kept.tracks })
+          return
+        }
+        // The merge couldn't run (said above): disk's values go on screen as before, and the next
+        // refused save puts its edits back.
+        saveBase.reloadFellBack()
         // Brief 016: compute a diff against the current in-memory library
         // and dispatch a partial UPDATE_TRACKS for small changes instead
         // of a full SET_TRACKS that replaces the entire 6195-element
@@ -2021,11 +2058,7 @@ function AppInner() {
         {orphanCleanupOpen && (
           <OrphanCleanupModal
             onClose={() => setOrphanCleanupOpen(false)}
-            onLibraryChanged={() => {
-              window.electronAPI.loadTracks().then((r) => {
-                if (r.tracks) { saveBase.adoptNextState(r.loadSeq); dispatch({ type: 'SET_TRACKS', tracks: r.tracks }) }
-              }).catch(() => {})
-            }}
+            onLibraryChanged={() => { void reloadKeepingEdits() }}
           />
         )}
         {settingsOpen && (

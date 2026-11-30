@@ -12,6 +12,9 @@
  *     left stale by a partial reload, arrays never updated) are not read as edits
  *   • one id added on both sides for two songs: refused, unless it is the same file
  *   • a second, stale save after the merge is refused by main and merged again, never written whole
+ *   • a reload of the disk copy merges with the list on screen: an unsaved edit stays (B)
+ *   • a refused save's edits go back on the list on screen, never on a second read (A)
+ *   • a merge that can't run says why (C); remove-dead-tracks' write is numbered (D)
  *   • the wiring in index.ts and App.tsx
  */
 import { describe, it } from 'node:test'
@@ -111,52 +114,123 @@ describe('main: which read a save was built on', () => {
     assert.equal(b.isStale(ext), false)
     assert.equal(b.isStale(undefined), false, 'an older caller with no number: mtime check only')
   })
+
+  it('remove-dead-tracks\' own write makes every older list stale (no dead songs brought back)', () => {
+    const b = createMainBase()
+    const before = b.noteLoad(1_000_000)
+    b.noteMainWrite(1_000_700)
+    assert.equal(b.isStale(before), true)
+    const after = b.noteLoad(1_000_700)
+    assert.equal(b.isStale(after), false, 'the read of that write is current')
+  })
 })
 
-describe('a stale save after a merged save is never written whole', () => {
-  it('the walk: edit → refused → merged → a queued stale save is refused → merged again', () => {
-    const main = createMainBase()
-    const rb = createRendererBase<T>()
-    // Launch: the renderer loads read 1.
-    const disk1 = [t(1), t(2)]
-    rb.adoptNextState(main.noteLoad(1_000_000))
-    rb.noteState(disk1)
-    // Jake rates song 1; save A is built on read 1. Song 2 gets a play too: save B, same base.
-    const a = { ...rb.forSave(), tracks: [{ ...disk1[0], rating: 80 }, disk1[1]] }
-    const bSave = { ...rb.forSave(), tracks: [{ ...disk1[0], rating: 80 }, { ...disk1[1], playCount: 1 }] }
-    // The vault pull writes library.json (song 3 added, song 1 re-tagged); the watcher's reload reads it.
-    const disk2 = [t(1, { genre: 'Punk' }), t(2), t(3)]
-    const seq2 = main.noteLoad(1_060_000)
-    // A reaches main built on read 1: stale, refused. The renderer merges onto read 2.
-    assert.equal(main.isStale(a.baseSeq), true)
-    const mA = rb.mergeRefused(a, disk2, seq2)!
-    assert.deepEqual(mA.tracks, [t(1, { genre: 'Punk', rating: 80 }), t(2), t(3)])
-    // B, queued before the merge with the pre-merge list, reaches main: refused too, not written whole.
-    assert.equal(main.isStale(bSave.baseSeq), true)
-    const mB = rb.mergeRefused(bSave, disk2, seq2)!
-    assert.deepEqual(mB.tracks, [t(1, { genre: 'Punk', rating: 80 }), t(2, { playCount: 1 }), t(3)], 'song 3 kept, both edits on')
-    // The merged list is saved on read 2: not stale; it lands.
-    const c = rb.forSave()
-    assert.equal(main.isStale(c.baseSeq), false)
-    rb.landed(mB.tracks, main.noteSelfWrite(1_060_900))
-    assert.equal(main.isStale(rb.forSave().baseSeq), false)
+/** A renderer: a base, a list on screen, and main. */
+function rig(disk: T[]) {
+  const main = createMainBase()
+  const rb = createRendererBase<T>()
+  const refused: string[] = []
+  rb.adoptNextState(main.noteLoad(1_000_000))
+  rb.noteState(disk)
+  return { main, rb, refused, onRefuse: (why: string) => { refused.push(why) } }
+}
+
+describe('a reload of the disk copy keeps this Mac\'s unsaved edits (B)', () => {
+  it('an edit made just before the reload stays, the other writer\'s changes come in, and the edit is still an edit', () => {
+    const r = rig([t(1), t(2), t(3)])
+    const disk1 = r.rb.forSave().base!
+    // Jake rates song 1; its save hasn't gone out yet.
+    const screen = [{ ...disk1[0], rating: 80 }, disk1[1], disk1[2]]
+    // The vault pull rewrites library.json: song 2 re-tagged, song 3 gone, song 4 new.
+    const disk2 = [t(1), t(2, { genre: 'Punk' }), t(4)]
+    const kept = r.rb.reloadOnto(screen, disk2, r.main.noteLoad(1_060_000), undefined, r.onRefuse)!
+    assert.equal(kept.changed, true)
+    assert.deepEqual(kept.tracks, [t(1, { rating: 80 }), t(2, { genre: 'Punk' }), t(4)])
+    // The new base is disk as shown: the rating is still an edit, so a refusal after this keeps it.
+    const save = { ...r.rb.forSave(), tracks: kept.tracks }
+    assert.equal(r.main.isStale(save.baseSeq), false)
+    const again = mergeLibraryEdits(save.base, save.tracks, [t(1, { playCount: 5 }), t(2, { genre: 'Punk' }), t(4)])!
+    assert.deepEqual(again.tracks[0], t(1, { rating: 80, playCount: 5 }))
+  })
+
+  it('unchanged rows keep their objects; nothing new = nothing to dispatch', () => {
+    const r = rig([t(1), t(2)])
+    const screen = r.rb.forSave().base!
+    const kept = r.rb.reloadOnto(screen, [t(1), t(2)], 2)!
+    assert.equal(kept.changed, false)
+    assert.equal(kept.tracks[0], screen[0])
+  })
+
+  it('renderer-shaped rows: a coerced field is not an edit, so disk\'s value comes in', () => {
+    const r = rig([t(1, { skipCount: '2', comment: '' })])                // on screen after an earlier partial reload
+    const screen = r.rb.forSave().base!
+    const kept = r.rb.reloadOnto(screen, [t(1, { skipCount: 3, starredAt: 1_800_000_000_000 })], 2)!
+    assert.deepEqual(kept.tracks, [t(1, { skipCount: 3, starredAt: 1_800_000_000_000 })])
+  })
+
+  it('the playing song\'s row stays as shown, and its own edits still count', () => {
+    const r = rig([t(1), t(2)])
+    const base = r.rb.forSave().base!
+    const playing = { ...base[1], playCount: 1 }
+    const kept = r.rb.reloadOnto([base[0], playing], [t(1), t(2, { rating: 20 })], 2, 2)!
+    assert.equal(kept.tracks[1], playing)
+    const m = mergeLibraryEdits(r.rb.forSave().base, kept.tracks, [t(1), t(2, { rating: 20 })])!
+    assert.deepEqual(m.tracks[1], t(2, { rating: 20, playCount: 1 }), 'its play is still an edit against the old base')
+  })
+
+  it('a merge that can\'t run says why (C) and the reload falls back', () => {
+    const r = rig([t(1)])
+    const kept = r.rb.reloadOnto([t(1), t(5, { path: 'mine.m4a' })], [t(1), t(5, { path: 'theirs.m4a' })], 2, undefined, r.onRefuse)
+    assert.equal(kept, null)
+    assert.deepEqual(r.refused, ['id-added-both-sides'])
+    const none = createRendererBase<T>()
+    const why: string[] = []
+    assert.equal(none.reloadOnto([t(1)], [t(1)], 1, undefined, (w) => why.push(w)), null)
+    assert.deepEqual(why, ['no-base'])
+  })
+})
+
+describe('a refused save keeps its edits on the list on screen (A)', () => {
+  it('after a merging reload: nothing to put back, and edits made since are not wiped', () => {
+    const r = rig([t(1), t(2)])
+    const base = r.rb.forSave().base!
+    const save = { ...r.rb.forSave(), tracks: [{ ...base[0], rating: 80 }, base[1]] }
+    // The reload that the refusal set off merges; then Jake plays song 2.
+    const kept = r.rb.reloadOnto(save.tracks, [t(1, { genre: 'Punk' }), t(2)], r.main.noteLoad(1_060_000))!
+    const screen = [kept.tracks[0], { ...kept.tracks[1], playCount: 1 }]
+    assert.equal(r.rb.afterRefusal(save, screen), null, 'the screen already has the rating')
+    assert.equal(r.rb.stillOn(save.baseSeq), false, 'a new base: the list is saved again on it')
+    void screen
+  })
+
+  it('after a reload that had to put disk\'s values on screen: the save\'s edits go back on the list on screen', () => {
+    const r = rig([t(1), t(2)])
+    const base = r.rb.forSave().base!
+    const save = { ...r.rb.forSave(), tracks: [{ ...base[0], rating: 80 }, base[1]] }
+    r.rb.reloadFellBack()
+    // On screen now: disk's values (rating gone), plus a play Jake made since.
+    const screen = [t(1, { genre: 'Punk' }), t(2, { playCount: 1 })]
+    const back = r.rb.afterRefusal(save, screen)!
+    assert.deepEqual(back, [t(1, { genre: 'Punk', rating: 80 }), t(2, { playCount: 1 })], 'the rating is back and the play is kept')
+    assert.equal(r.rb.afterRefusal(save, back), null, 'once')
+  })
+
+  it('a stale save after a merged reload is refused by main, never written whole', () => {
+    const r = rig([t(1), t(2)])
+    const base = r.rb.forSave().base!
+    const queued = { ...r.rb.forSave(), tracks: [{ ...base[0], rating: 80 }, base[1]] }   // built on read 1
+    const seq2 = r.main.noteLoad(1_060_000)                                                // song 3 arrived
+    r.rb.reloadOnto(queued.tracks, [t(1), t(2), t(3)], seq2)
+    assert.equal(r.main.isStale(queued.baseSeq), true)
+    assert.equal(r.main.isStale(r.rb.forSave().baseSeq), false)
   })
 
   it('a rescued import kept on screen but not on disk stays an add', () => {
     const rb = createRendererBase<T>()
     rb.adoptNextState(4, [9])
     rb.noteState([t(1), t(9)])
-    const m = rb.mergeRefused({ ...rb.forSave(), tracks: [t(1), t(9)] }, [t(1, { playCount: 2 })], 5)!
-    assert.deepEqual(ids(m.tracks), [1, 9])
-  })
-
-  it('nothing edited: nothing to dispatch, the base is left alone', () => {
-    const rb = createRendererBase<T>()
-    rb.adoptNextState(1)
-    const base = [t(1)]
-    rb.noteState(base)
-    assert.equal(rb.mergeRefused({ ...rb.forSave(), tracks: base }, [t(1, { playCount: 3 })], 2), null)
-    assert.equal(rb.forSave().base, base)
+    const kept = rb.reloadOnto([t(1), t(9)], [t(1, { playCount: 2 })], 5)!
+    assert.deepEqual(ids(kept.tracks), [1, 9])
   })
 })
 
@@ -169,6 +243,7 @@ describe('wiring', () => {
     assert.equal(index.match(/loadSeq = librarySaveBase\.noteLoad\(lastLoadedLibraryMtimeMs\)/g)?.length, 2, 'both load-tracks reads')
     assert.match(index, /if \(!force && librarySaveBase\.isStale\(baseSeq\)\) \{/)
     assert.match(index, /const savedSeq = librarySaveBase\.noteSelfWrite\(lastSelfWriteMtimeMs\)/)
+    assert.match(index, /librarySaveBase\.noteMainWrite\(lastSelfWriteMtimeMs\)\n\s*return true/, 'remove-dead-tracks numbers its write')
     assert.ok(index.indexOf('librarySaveBase.isStale(baseSeq)') < index.indexOf("const tmp = LIBRARY_PATH + '.partial.json'"))
   })
 
