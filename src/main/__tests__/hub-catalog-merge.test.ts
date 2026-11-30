@@ -212,7 +212,9 @@ describe('mergeHubCatalog: replicas adopt the hub without ever losing a song by 
     assert.match(index, /mayUnlinkDeletions\(deletedPaths\.length, force, \{ adoption: adoption === true \}\)/)
     assert.match(index, /if \(adoption !== true\) scheduleDbRebuild\(deletedPaths\)/)
     const app = readFileSync(new URL('../../renderer/App.tsx', import.meta.url), 'utf8')
-    assert.match(app, /saveLibrary\(tracks, playlists, undefined, adoption\)/)
+    // adoption stays the fourth argument (a truthy third is `force`); the fifth is the save's base (library-save-base.ts).
+    assert.match(app, /saveLibrary\(tracks, playlists, undefined, adoption, built\.baseSeq\)/)
+    assert.match(index, /saveLibraryImpl\(tracks, playlists, force, adoption === true, baseSeq\)/)
     assert.match(app, /hubCatalogAdopted\?\.\(\{ version: p\.version, protectedIds: r\.protectedIds \}\)/)
     assert.match(app, /hubCatalogAdopted\?\.\(\{ version: ack, protectedIds \}\)/)
   })
