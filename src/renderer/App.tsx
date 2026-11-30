@@ -1294,14 +1294,20 @@ function AppInner() {
   // edits go back onto it only if a reload had to put disk's values over them.
   async function keepEditsAfterConflict(save: Parameters<typeof saveBase.afterRefusal>[0]) {
     await saveBase.afterReload()
+    // The reload's list isn't rendered yet, so the refs still hold the old one: the tracks
+    // effect handles this refusal on the rendered state (saveBase.takeQueued), then saves it.
+    if (saveBase.renderPending()) { saveBase.queueRefused(save); return }
+    // Nothing dispatched since the last render: the refs are the state.
     const back = saveBase.afterRefusal(save, libTracksRef.current, noteMergeRefused)
     if (back) {
       console.log('[save-library] another writer saved first: this Mac\'s edits put back on the list')
+      saveBase.willRender()
       dispatch({ type: 'SET_TRACKS', tracks: back })
       return   // the new state schedules its own save
     }
     // Refused for a read the list hasn't taken in yet (main removed songs, say): take it in first.
     if (saveBase.stillOn(save.baseSeq)) await reloadKeepingEdits()
+    if (saveBase.renderPending()) return   // the reload's render saves the list
     // Saved again on the new base (never on the refused one, which would only be refused again).
     if (!saveBase.stillOn(save.baseSeq)) scheduleLibrarySave(libTracksRef.current, libStateRef.current.playlists)
   }
@@ -1312,7 +1318,7 @@ function AppInner() {
     if (!r?.tracks) return
     const kept = saveBase.reloadOnto(libTracksRef.current, r.tracks, r.loadSeq, pbStateRef.current.nowPlaying?.id, noteMergeRefused)
     if (kept) {
-      if (kept.changed) dispatch({ type: 'SET_TRACKS', tracks: kept.tracks })
+      if (kept.changed) { saveBase.willRender(); dispatch({ type: 'SET_TRACKS', tracks: kept.tracks }) }
       return
     }
     saveBase.reloadFellBack()
@@ -1382,6 +1388,13 @@ function AppInner() {
   }, [dispatch])
   useEffect(() => {
     saveBase.noteState(libState.tracks)
+    // A refusal that came in before this render: its edits go on the state as rendered (librarySaveBase.ts).
+    const back = saveBase.takeQueued(libState.tracks, noteMergeRefused)
+    if (back) {
+      saveBase.willRender()
+      dispatch({ type: 'SET_TRACKS', tracks: back })
+      return   // that state saves itself
+    }
     if (!libraryLoaded.current) {
       if (libState.tracks.length > 0) libraryLoaded.current = true
       return
@@ -1665,7 +1678,7 @@ function AppInner() {
         const kept = saveBase.reloadOnto(libStateRef.current.tracks, r.tracks, r.loadSeq, pbStateRef.current.nowPlaying?.id, noteMergeRefused)
         if (kept) {
           console.log('[lib-reload] merged the disk copy with the list on screen', { reapplied: kept.merge.reapplied, added: kept.merge.added, changed: kept.changed })
-          if (kept.changed) dispatch({ type: 'SET_TRACKS', tracks: kept.tracks })
+          if (kept.changed) { saveBase.willRender(); dispatch({ type: 'SET_TRACKS', tracks: kept.tracks }) }
           return
         }
         // The merge couldn't run (said above): disk's values go on screen as before, and the next

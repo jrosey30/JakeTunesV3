@@ -26,6 +26,10 @@ export function createLibrarySaveBase<T extends object>() {
   let reload: Promise<unknown> | null = null
   /** A reload since the last refusal could not merge and put disk's values over the screen's. */
   let reverted = false
+  /** A list was dispatched and React hasn't rendered it yet: the App's refs still hold the old one. */
+  let rendering = false
+  /** A refused save waiting for that render (handled in the tracks effect, on the state itself). */
+  let queued: (SaveBase<T> & { tracks: readonly T[] }) | null = null
   /** A row kept on screen that disk doesn't have yet (a just-rescued import) is not in the base: it stays an add. */
   const onDisk = (tracks: readonly T[], notOnDisk: Set<string>): readonly T[] =>
     notOnDisk.size ? tracks.filter((t) => !notOnDisk.has(idOf(t))) : tracks
@@ -33,9 +37,14 @@ export function createLibrarySaveBase<T extends object>() {
     /** A load's result is about to be dispatched as is: the next tracks state is the base. */
     adoptNextState(seq: number | undefined, notOnDisk: ReadonlyArray<number | string> = []): void {
       adoptNext = { seq: seq ?? 0, notOnDisk: new Set(notOnDisk.map(String)) }
+      rendering = true
     },
+    /** A reload's list is about to be dispatched. */
+    willRender(): void { rendering = true },
+    renderPending(): boolean { return rendering },
     /** Every tracks state (before anything saves it). */
     noteState(tracks: readonly T[]): void {
+      rendering = false
       if (!adoptNext) return
       agreed = onDisk(tracks, adoptNext.notOnDisk)
       agreedSeq = adoptNext.seq
@@ -46,6 +55,7 @@ export function createLibrarySaveBase<T extends object>() {
       agreed = onDisk(tracks, new Set(notOnDisk.map(String)))
       agreedSeq = seq ?? 0
       adoptNext = null
+      rendering = false
     },
     forSave(): SaveBase<T> { return { base: agreed, baseSeq: agreedSeq > 0 ? agreedSeq : undefined } },
     /** A save landed: its list is the base, unless a newer read is already on its way in. */
@@ -68,26 +78,23 @@ export function createLibrarySaveBase<T extends object>() {
       const m = mergeLibraryEdits(agreed, current, disk, onRefuse)
       if (!m) return null
       const cur = new Map(current.map((r) => [idOf(r), r]))
-      const fromDisk = new Map(disk.map((r) => [idOf(r), r]))
       const before = new Map((agreed ?? []).map((r) => [idOf(r), r]))
       const keep = keepId === undefined || keepId === null ? null : String(keepId)
       const tracks: T[] = []
-      const base: T[] = []
       for (const row of m.tracks) {
-        const id = idOf(row)
-        const shown = cur.get(id)
-        const d = fromDisk.get(id)
-        if (keep === id && shown) {
-          tracks.push(shown)
-          const b = before.get(id) ?? d
-          if (b) base.push(b)
-          continue
-        }
-        const picked = shown && sameRow(shown, row) ? shown : row
-        tracks.push(picked)
-        // Unedited: the row shown is disk's (equal to it). Edited here: disk's own row is the base.
-        if (d) base.push(row === d ? picked : d)
+        const shown = cur.get(idOf(row))
+        if (keep === idOf(row) && shown) { tracks.push(shown); continue }
+        tracks.push(shown && sameRow(shown, row) ? shown : row)
       }
+      // The base is every row on disk, as shown where the screen shows disk's row: a song deleted
+      // here and not yet saved stays in it, so it stays a delete across later reloads.
+      const shownNow = new Map(tracks.map((r) => [idOf(r), r]))
+      const base: T[] = disk.map((d) => {
+        const id = idOf(d)
+        if (keep === id && cur.has(id)) return before.get(id) ?? d
+        const s = shownNow.get(id)
+        return s && sameRow(s, d) ? s : d
+      })
       const changed = tracks.length !== current.length || tracks.some((r, i) => r !== current[i])
       agreed = base
       agreedSeq = seq ?? 0
@@ -110,6 +117,14 @@ export function createLibrarySaveBase<T extends object>() {
       const m = mergeLibraryEdits(save.base, save.tracks, current, onRefuse)
       if (!m || (m.reapplied === 0 && m.added === 0 && m.removed === 0)) return null
       return m.tracks
+    },
+    /** A refusal that came before the reload's render: handled on the rendered state (takeQueued). */
+    queueRefused(save: SaveBase<T> & { tracks: readonly T[] }): void { queued = save },
+    /** In the tracks effect, after noteState: a queued refusal, put on the state as rendered. */
+    takeQueued(tracks: readonly T[], onRefuse?: OnMergeRefused): T[] | null {
+      const s = queued
+      queued = null
+      return s ? this.afterRefusal(s, tracks, onRefuse) : null
     },
     /** The base is still the one a refused save was built on: a fresh read is needed before saving again. */
     stillOn(baseSeq: number | undefined): boolean { return (agreedSeq > 0 ? agreedSeq : undefined) === baseSeq },

@@ -234,6 +234,54 @@ describe('a refused save keeps its edits on the list on screen (A)', () => {
   })
 })
 
+describe('a refusal that arrives before the reload\'s render (review of #527 head 3ab14ae7)', () => {
+  it('fallback reload, then the refusal: queued, then merged onto the RENDERED disk list, which keeps the other writer\'s song', () => {
+    const r = rig([t(1), t(2)])
+    const base = r.rb.forSave().base!
+    const save = { ...r.rb.forSave(), tracks: [{ ...base[0], rating: 80 }, base[1]] }
+    // The reload's merge falls back: disk's list (song 3 is new) is dispatched as is, not yet rendered.
+    const disk = [t(1, { genre: 'Punk' }), t(2), t(3)]
+    r.rb.reloadFellBack()
+    r.rb.adoptNextState(r.main.noteLoad(1_060_000))
+    assert.equal(r.rb.renderPending(), true)
+    // keepEditsAfterConflict: the refs still hold the pre-reload list, so it only queues.
+    r.rb.queueRefused(save)
+    // The render: the tracks effect notes the state, then takes the refusal on it.
+    r.rb.noteState(disk)
+    assert.equal(r.rb.renderPending(), false)
+    const back = r.rb.takeQueued(disk)!
+    assert.deepEqual(back, [t(1, { genre: 'Punk', rating: 80 }), t(2), t(3)], 'song 3 kept, the rating back')
+    // That list saves on the new base: not stale, and only the rating reads as an edit.
+    assert.equal(r.main.isStale(r.rb.forSave().baseSeq), false)
+    const m = mergeLibraryEdits(r.rb.forSave().base, back, [t(1, { genre: 'Punk' }), t(2), t(3), t(4)])!
+    assert.deepEqual(ids(m.tracks), [1, 2, 3, 4])
+    assert.equal(m.reapplied, 1)
+    assert.equal(r.rb.takeQueued(back), null, 'once')
+  })
+
+  it('a merging reload that changed nothing pending: a refusal is handled at once', () => {
+    const r = rig([t(1)])
+    r.rb.reloadOnto(r.rb.forSave().base!, [t(1)], 2)
+    assert.equal(r.rb.renderPending(), false)
+  })
+})
+
+describe('a song deleted here (not yet saved) across two outside reloads', () => {
+  it('stays deleted: the base keeps every disk row', () => {
+    const r = rig([t(1), t(2), t(3)])
+    const base = r.rb.forSave().base!
+    const screen = [base[0], base[2]]                                    // Jake deleted song 2
+    const k1 = r.rb.reloadOnto(screen, [t(1), t(2), t(3), t(4)], r.main.noteLoad(1_060_000))!
+    assert.deepEqual(ids(k1.tracks), [1, 3, 4])
+    assert.ok(r.rb.forSave().base!.some((x) => x.id === 2), 'song 2 is still in the base')
+    const k2 = r.rb.reloadOnto(k1.tracks, [t(1), t(2), t(3), t(4), t(5)], r.main.noteLoad(1_120_000))!
+    assert.deepEqual(ids(k2.tracks), [1, 3, 4, 5], 'not brought back by the second reload')
+    const m = mergeLibraryEdits(r.rb.forSave().base, k2.tracks, [t(1), t(2), t(3), t(4), t(5)])!
+    assert.deepEqual(ids(m.tracks), [1, 3, 4, 5])
+    assert.equal(m.removed, 1)
+  })
+})
+
 describe('wiring', () => {
   const here = dirname(fileURLToPath(import.meta.url))
   const index = readFileSync(join(here, '..', 'index.ts'), 'utf-8')
@@ -250,7 +298,8 @@ describe('wiring', () => {
   it('the renderer sends each save\'s base, merges a refused one, and adopts every load', () => {
     assert.match(app, /saveLibrary\(tracks, playlists, undefined, adoption, built\.baseSeq\)/)
     assert.match(app, /else if \(r\.error === 'external-write-conflict'\) void keepEditsAfterConflict\(\{ \.\.\.built, tracks \}\)/)
-    assert.match(app, /saveBase\.noteState\(libState\.tracks\)\n\s*if \(!libraryLoaded\.current\)/)
+    assert.match(app, /saveBase\.noteState\(libState\.tracks\)\n[^\n]*\n\s*const back = saveBase\.takeQueued\(libState\.tracks, noteMergeRefused\)/, 'a queued refusal is handled on the rendered state')
+    assert.match(app, /if \(saveBase\.renderPending\(\)\) \{ saveBase\.queueRefused\(save\); return \}/, 'never merged through a ref the render hasn\'t caught up with')
     assert.equal(app.match(/saveBase\.adoptNextState\(/g)?.length, 3, 'launch, the external-change reload, orphan clean-up')
     assert.match(app, /saveBase\.reloading\(window\.electronAPI\.loadTracks\(\)/)
   })
