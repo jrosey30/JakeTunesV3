@@ -6,10 +6,10 @@
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, utimes, readFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, utimes, readFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { thumbIsFresh, readFreshThumb, thumbsToBuild } from '../thumb-freshness.ts'
+import { artLandedAt, thumbIsFresh, readFreshThumb, thumbsToBuild, writeThumbAtomic } from '../thumb-freshness.ts'
 
 const JUL10 = new Date('2026-07-10T14:30:00Z')
 const SEP2 = new Date('2026-09-02T19:09:00Z')
@@ -73,5 +73,33 @@ describe('a thumbnail is only used if it is newer than its art', () => {
     const todo = await thumbsToBuild(dir, join(dir, 'thumbs'), ['stale.jpg', 'missing.jpg', 'fresh.jpg', 'index.json', '.hidden.jpg', 'x.meta.json'])
     assert.deepEqual(todo.sort(), ['missing.jpg', 'stale.jpg'])
     assert.equal(String(await readFile(join(dir, 'fresh.jpg'))), 'fresh')
+  })
+})
+
+describe('a built thumb carries the moment its art landed (2026-11-30)', () => {
+  it('fresh while the art stands; stale the moment newer art lands, even when the thumb is written after it', async () => {
+    const dir = await artDir()
+    const full = join(dir, 'a.jpg')
+    const thumb = join(dir, 'thumbs', 'a_320.jpg')
+    await writeFile(full, 'v1')
+    const landedAt = await artLandedAt(full)
+    await writeFile(full, 'v2')                          // replaced mid-build…
+    await writeThumbAtomic(thumb, Buffer.from('thumb of v1'), landedAt)   // …and the v1 thumb lands after it
+    assert.equal(await thumbIsFresh(thumb, full), false, 'mutation: stamping the write time serves v1 for good')
+    await writeThumbAtomic(thumb, Buffer.from('thumb of v2'), await artLandedAt(full))
+    assert.equal(await thumbIsFresh(thumb, full), true)
+    assert.equal(String(await readFreshThumb(thumb, full)), 'thumb of v2')
+    assert.deepEqual((await readdir(join(dir, 'thumbs'))).filter((f) => f.endsWith('.tmp')), [])
+  })
+
+  it('the stamp never reads back under the art (utimes rounding would rebuild it on every cold read)', async () => {
+    const dir = await artDir()
+    for (let i = 0; i < 200; i++) {
+      const full = join(dir, `${i}.jpg`)
+      await writeFile(full, String(i))
+      const thumb = join(dir, 'thumbs', `${i}_320.jpg`)
+      await writeThumbAtomic(thumb, Buffer.from('t'), await artLandedAt(full))
+      assert.equal(await thumbIsFresh(thumb, full), true, `art ${i}`)
+    }
   })
 })

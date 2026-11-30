@@ -11,6 +11,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, readdir, stat, utimes, writeFile } from 'node:fs/promises'
+import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createAlbumArtServer, parseAlbumArtUrl, pregenerateThumbs, type MakeThumb } from '../album-art-serve.ts'
@@ -44,7 +45,7 @@ function server(dir: string) {
   return { get, cache }
 }
 
-/** The handler persists a built thumb with a fire-and-forget writeAtomic;
+/** The handler persists a built thumb with a fire-and-forget writeThumbAtomic;
  *  wait for that rename to land before touching the thumb. */
 async function thumbLanded(path: string): Promise<void> {
   await waitFor(() => stat(path).then(() => true, () => false), `the thumb to land: ${path}`)
@@ -83,20 +84,39 @@ describe('the Concerts-page discrepancy (workmini, 2026-10-19)', () => {
   })
 
   it('a replaced jpg must be invalidated in the byte cache: the cache answers before the disk', async () => {
-    const { dir, thumbs } = await store()
+    const { dir } = await store()
     await writeFile(join(dir, `${RUSH}.jpg`), 'poster-v1')
     const s = server(dir)
     assert.equal((await s.get(`album-art://${RUSH_V}.jpg?s=320`)).body, 'thumb320<poster-v1>')
-    // The v1 thumb lands in the background: let it, then backdate it before v2
-    // is written. Otherwise it can land AFTER v2 (or share v2's mtime tick on a
-    // fast CI disk) and thumbIsFresh's `>=` hands the v1 thumb back (PR #267 CI).
-    await thumbLanded(join(thumbs, `${RUSH}_320.jpg`))
-    await utimes(join(thumbs, `${RUSH}_320.jpg`), JUL10, JUL10)
+    // No waiting for the v1 thumb's detached write: it carries the time v1
+    // landed, so landing after v2 (load 15, 2026-11-30) can't make it fresh.
     await writeFile(join(dir, `${RUSH}.jpg`), 'poster-v2')
     const cached = await s.get(`album-art://${RUSH_V}.jpg?s=320&r=1`)
     assert.equal(cached.source, 'memory', 'without invalidation the old bytes keep coming (why the mirror calls invalidateArtBytes)')
     for (const k of [...s.cache.keys()]) if (k.startsWith(RUSH)) s.cache.delete(k)
     assert.equal((await s.get(`album-art://${RUSH_V}.jpg?s=320&r=1`)).body, 'thumb320<poster-v2>')
+  })
+
+  it('art replaced while its thumb is being built: the thumb on disk is stale, however late it lands', async () => {
+    // The race behind the flaky case above, made certain: v2 lands after the
+    // build read v1 and before the detached write. Mutation: stamp the thumb
+    // with its write time (the old writeAtomic) and the cold read serves v1.
+    const { dir, thumbs } = await store()
+    const art = join(dir, `${RUSH}.jpg`)
+    await writeFile(art, 'poster-v1')
+    const handler = createAlbumArtServer({
+      artworkDir: () => dir,
+      getCached: () => undefined,
+      putCached: () => {},
+      makeThumb: (full, width) => { writeFileSync(art, 'poster-v2'); return makeThumb(full, width) },
+      log: () => {},
+    })
+    const built = await handler(new Request(`album-art://${RUSH}.jpg?s=320`))
+    assert.equal(Buffer.from(await built.arrayBuffer()).toString(), 'thumb320<poster-v1>', 'built from the bytes it read')
+    await thumbLanded(join(thumbs, `${RUSH}_320.jpg`))
+    const cold = await server(dir).get(`album-art://${RUSH}.jpg?s=320`)
+    assert.equal(cold.body, 'thumb320<poster-v2>', 'a thumb of v1 written after v2 landed must not count as fresh')
+    assert.equal(cold.source, 'thumb-built')
   })
 
   it('a byte change under the same name gives the renderer a NEW url (Chromium keeps immutable images for the session)', () => {

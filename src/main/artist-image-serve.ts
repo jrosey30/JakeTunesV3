@@ -19,9 +19,9 @@
  *
  * Electron-free: the downscaler (nativeImage in production) is injected.
  */
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readFreshThumb } from './thumb-freshness.ts'
+import { artLandedAt, readFreshThumb, writeThumbAtomic } from './thumb-freshness.ts'
 
 /** Downscale to `width` px JPEG; null = serve the original (undecodable, or not wider than `width`). */
 export type MakeArtistThumb = (full: Buffer, width: number) => Buffer | null
@@ -70,18 +70,16 @@ export function createArtistImageServer(deps: ArtistImageServerDeps): (request: 
       try {
         return new Response(body(await readFreshThumb(thumbPath, fullPath)), { headers: { ...HEADERS, 'X-Art-Source': 'thumb' } })
       } catch { /* missing, or older than its photo: build it */ }
+      // Asked before the read: a photo replaced mid-build is newer than the thumb.
+      const landedAt = await artLandedAt(fullPath)
       const full = await readFile(fullPath)
       const thumb = deps.makeThumb(full, req.size)
       if (!thumb) return new Response(body(full), { headers: { ...HEADERS, 'X-Art-Source': 'full-fallback' } })
       void (async () => {
-        // tmp + rename: a reader racing the write never gets half a JPEG.
-        const tmp = `${thumbPath}.${process.pid}.${Date.now()}.tmp`
         try {
           await mkdir(deps.thumbDir(), { recursive: true })
-          await writeFile(tmp, thumb)
-          await rename(tmp, thumbPath)
+          await writeThumbAtomic(thumbPath, thumb, landedAt)
         } catch (err) {
-          await unlink(tmp).catch(() => {})
           log(`[artist-image] thumb write failed ${req.slug}_${req.size}: ${(err as Error)?.message ?? err}`)
         }
       })()

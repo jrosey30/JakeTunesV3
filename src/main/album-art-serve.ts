@@ -18,9 +18,9 @@
  * Sep 2; the handler served any thumb that EXISTED. Thumbs are now served only
  * when newer than their art (thumb-freshness.ts) and written atomically.
  */
-import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readFreshThumb, thumbsToBuild } from './thumb-freshness.ts'
+import { artLandedAt, readFreshThumb, thumbsToBuild, writeThumbAtomic } from './thumb-freshness.ts'
 import { isSafeCacheKey } from './path-safety.ts'
 
 /** Downscale to `width` px JPEG; null when the bytes can't be decoded. */
@@ -59,19 +59,6 @@ export interface AlbumArtServerDeps {
   log?: (msg: string) => void
 }
 
-/** tmp + rename: a reader racing the write never gets half a JPEG (which the
- *  byte cache would then keep serving). */
-async function writeAtomic(path: string, data: Buffer, log: (m: string) => void): Promise<void> {
-  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
-  try {
-    await writeFile(tmp, data)
-    await rename(tmp, path)
-  } catch (err) {
-    await unlink(tmp).catch((e: NodeJS.ErrnoException) => { if (e?.code !== 'ENOENT') log(`[album-art] left ${tmp}: ${e?.message}`) })
-    throw err
-  }
-}
-
 const ART_HEADERS = {
   'Content-Type': 'image/jpeg',
   // Versioned hash in the URL busts browser cache on art change;
@@ -107,13 +94,17 @@ export function createAlbumArtServer(deps: AlbumArtServerDeps): (request: Reques
           // defeat nativeImage (CMYK JPEGs, an HTML 404 page saved as .jpg):
           // serve the ORIGINAL bytes, which Chromium decodes fine — a thumb
           // miss must never 404 art that used to display.
+          // When the art landed, asked BEFORE reading it: the thumb carries
+          // that time, so art replaced mid-build is newer than the thumb
+          // however late the detached write below lands (thumb-freshness.ts).
+          const landedAt = await artLandedAt(fullPath)
           const full = await readFile(fullPath)
           const thumb = deps.makeThumb(full, size)
           if (thumb) {
             data = thumb
             source = 'thumb-built'
             await mkdir(thumbDir, { recursive: true }).catch(() => {})
-            void writeAtomic(thumbPath, thumb, log).catch((err: unknown) => log(`[album-art] thumb write failed ${hash}_${size}: ${(err as Error)?.message ?? err}`))
+            void writeThumbAtomic(thumbPath, thumb, landedAt).catch((err: unknown) => log(`[album-art] thumb write failed ${hash}_${size}: ${(err as Error)?.message ?? err}`))
           } else {
             data = full
             source = 'full-fallback'
@@ -168,9 +159,10 @@ export async function pregenerateThumbs(deps: PregenerateDeps): Promise<Pregener
     if (todo.length === 0) return result
     for (const f of todo) {
       try {
+        const landedAt = await artLandedAt(join(artDir, f))
         const thumb = deps.makeThumb(await readFile(join(artDir, f)), 320)
         if (thumb) {
-          await writeAtomic(join(thumbDir, f.replace(/\.jpg$/, '_320.jpg')), thumb, log)
+          await writeThumbAtomic(join(thumbDir, f.replace(/\.jpg$/, '_320.jpg')), thumb, landedAt)
           result.made++
         } else {
           result.undecodable.push(f.replace(/\.jpg$/, ''))
