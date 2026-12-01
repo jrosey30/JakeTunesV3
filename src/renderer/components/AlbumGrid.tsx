@@ -29,6 +29,7 @@ import AlbumArtImage from './AlbumArtImage'
 import type { Album } from '../utils/albumGroups'
 import type { Track } from '../types'
 import Card from './Card'
+import { useNameTicker } from './playback/lcdTicker'
 import { computeGridWindow, windowCovers, sameWindow, sameGeometry, scrollTopForIndex, type GridGeometry } from '../utils/gridWindow'
 
 export interface AlbumGridItem {
@@ -91,11 +92,14 @@ const AlbumGridCard = memo(function AlbumGridCard({ item, onOpen, onContextMenu,
       dragIds={draggable ? () => ordered.map((t) => t.id) : undefined}
       art={artHash ? <AlbumArtImage hash={artHash} alt={album.name} className="album-card-img" size={320} /> : <DiscGlyph />}
     >
-      <div className="album-card-title">{album.name}</div>
-      <div className="album-card-artist">{album.artist}</div>
+      <div className="album-card-title"><span>{album.name}</span></div>
+      <div className="album-card-artist"><span>{album.artist}</span></div>
     </Card>
   )
 })
+
+/** The card captions the ticker watches. */
+export const ALBUM_CARD_LINES = '.album-card-title, .album-card-artist'
 
 /** The nearest ancestor that scrolls vertically. */
 function scrollParent(el: HTMLElement | null): HTMLElement | null {
@@ -251,6 +255,11 @@ const AlbumGrid = forwardRef<AlbumGridHandle, AlbumGridProps>(function AlbumGrid
       else pendingRevealRef.current = { key: item.key, cb: onCard }
     },
   }), [getScroller, readGeometry])
+
+  // Names never clip (Jake's rule). Every card stays one height (the window
+  // spaces unmounted rows by one stride), so a caption can't wrap: a name
+  // longer than its card ticks past like the toolbar pill's (lcdTicker.ts).
+  useNameTicker(wrapRef, ALBUM_CARD_LINES)
 
   return (
     <div ref={wrapRef} className="album-grid-window" style={{ paddingTop: win.padTop, paddingBottom: win.padBottom }}>

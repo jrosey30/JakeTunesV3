@@ -73,9 +73,7 @@
   font-size: 18px;
   line-height: 1.36;
   color: var(--ipod-ad-ink2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 .ipod-ad-pod {

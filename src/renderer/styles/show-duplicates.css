@@ -54,9 +54,7 @@
   color: #888;
   font-style: italic;
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .dup-group-count {
   background: #c75c14;

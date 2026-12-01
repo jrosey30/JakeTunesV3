@@ -149,20 +149,16 @@
 
 .search-panel-row-title {
   font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   line-height: 1.25;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 .search-panel-row-sub {
   font-size: 11px;
   color: #6a6048;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   line-height: 1.25;
   margin-top: 1px;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 /* Top-hit row gets a slightly bolder treatment — it's the model's

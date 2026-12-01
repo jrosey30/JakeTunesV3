@@ -209,16 +209,12 @@
   font-size: var(--font-title);
   font-weight: 700;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .coverflow-plate-artist {
   font-size: var(--font-body);
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .coverflow-plate-counter {
   position: absolute;

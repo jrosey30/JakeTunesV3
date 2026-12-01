@@ -62,7 +62,7 @@
 .fshare-person:hover:not(:disabled) .fshare-tag { color: #fff; border-color: #fff; }
 .fshare-person:disabled { color: #9a9a9a; }
 .fshare-person:disabled .fshare-tag { opacity: 0.35; }
-.fshare-person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fshare-person-name { overflow-wrap: anywhere; /* names wrap, never clip */ }
 .fshare-tag {
   flex: none; font-family: 'pixChicago', var(--font-family); font-size: 9px; letter-spacing: 1px;
   padding: 0 4px; border: 1px solid currentColor; border-radius: 3px; line-height: 13px;

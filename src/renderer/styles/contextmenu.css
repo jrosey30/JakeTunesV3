@@ -26,11 +26,9 @@
 .context-menu-item {
   padding: 4px 16px;
   cursor: default;
-  white-space: nowrap;
-  /* Truncate over-long labels (e.g. Play "<long-song-title>") with an
-   * ellipsis instead of stretching the menu past max-width. */
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* An over-long label (e.g. Play "<long-song-title>") wraps inside the
+   * menu's max-width: names never clip (Jake's rule). */
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 .context-menu-item:hover {

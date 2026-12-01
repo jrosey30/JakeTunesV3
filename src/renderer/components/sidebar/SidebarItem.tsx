@@ -91,7 +91,7 @@ export default function SidebarItem({ label, icon, selected, indicator, highligh
       onDragStart={dragTrackIds && dragTrackIds.length > 0 ? (e) => setAlbumDragPayload(e, dragTrackIds) : undefined}
     >
       {icon && <span className="sidebar-item-icon">{icon}</span>}
-      <span className="sidebar-item-label">{label}{detail && <span className="sidebar-item-detail"> · {detail}</span>}</span>
+      <span className="sidebar-item-label"><span className="sidebar-item-name">{label}{detail && <span className="sidebar-item-detail"> · {detail}</span>}</span></span>
       {badge && <span className="sidebar-item-badge">{badge}</span>}
       {door && (
         <button type="button" className={`sidebar-item-door${door.badge ? ' sidebar-item-door--counted' : ''}`} title={door.title} aria-label={door.title} onClick={(e) => { e.stopPropagation(); door.onClick() }}>

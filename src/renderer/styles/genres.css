@@ -49,14 +49,12 @@
   padding: 1px 8px;
   font-size: var(--font-body);
   cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   /* 4.5.0-84: matched SongsView's row hover-ease (90 ms) so the
      genre browser feels responsive instead of snapping between
      states. Selection blue stays instant (gradient transitions are
      expensive). */
   transition: background-color var(--motion-instant) var(--motion-ease), color var(--motion-instant) var(--motion-ease);
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 .genres-column-item:hover { background: rgba(0,0,0,0.05); }

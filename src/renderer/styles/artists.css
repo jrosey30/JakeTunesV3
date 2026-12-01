@@ -202,9 +202,7 @@
   font-size: var(--font-label);
   font-weight: 600;
   margin-top: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .artist-album-card--expanded .artist-album-title {
   /* 4.4.40: bigger title now that the info column has more breathing
@@ -364,10 +362,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.artist-track-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.artist-track-title {  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 /* 4.4.37: duration cell (cell 4 of the grid). Tabular-nums so the

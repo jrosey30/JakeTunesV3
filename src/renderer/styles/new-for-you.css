@@ -101,11 +101,11 @@
 .nfy-card-body { padding: 9px 11px 11px; display: flex; flex-direction: column; min-width: 0; }
 .nfy-card-title {
   font-size: 13.5px; font-weight: 700; color: #2a2018;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .nfy-artist {
   font-size: 12.5px; color: #6a5a48;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .nfy-meta { font-size: 11px; color: #a09c93; margin-top: 1px; }
 .nfy-why {

@@ -244,16 +244,12 @@
   font-weight: var(--fw-semibold);
   letter-spacing: var(--track-tight);
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .download-result-artist {
   font-size: var(--font-13);
   color: var(--text-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 /* fallback for a desc that didn't split */
 .download-result-desc {
@@ -347,7 +343,7 @@
 .download-track-title {
   flex: 1; min-width: 0;
   font-size: var(--font-14); color: var(--text-primary);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .download-track-dur { flex: 0 0 auto; font-size: var(--font-12); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .download-owned--sm { font-size: var(--font-12); padding: 1px var(--space-3); }
@@ -805,8 +801,8 @@
 }
 .dl-hero:hover .dl-hero-play, .dl-hero-play.is-on { opacity: 1; }
 .dl-hero-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.dl-hero-title { font-size: var(--font-16); font-weight: var(--fw-heavy); letter-spacing: -0.008em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dl-hero-artist { font-size: var(--font-13); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-hero-title { font-size: var(--font-16); font-weight: var(--fw-heavy); letter-spacing: -0.008em; overflow-wrap: anywhere; /* names wrap, never clip */ }
+.dl-hero-artist { font-size: var(--font-13); color: var(--text-dim); overflow-wrap: anywhere; /* names wrap, never clip */ }
 .dl-hero-facts { display: flex; align-items: center; gap: var(--space-3); margin-top: 3px; flex-wrap: wrap; }
 .dl-hero-act { flex: none; }
 
@@ -827,9 +823,9 @@
 }
 .dl-rel:hover .dl-rel-art { transform: translateY(-3px); box-shadow: 0 2px 5px rgba(0,0,0,0.2), 0 16px 26px -12px rgba(0,0,0,0.5); }
 .dl-rel.is-open .dl-rel-art { box-shadow: 0 0 0 2px var(--brand-orange), 0 10px 20px -12px rgba(0,0,0,0.45); }
-.dl-rel-title { margin-top: var(--space-3); font-size: var(--font-12); font-weight: var(--fw-bold); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-rel-title { margin-top: var(--space-3); font-size: var(--font-12); font-weight: var(--fw-bold); line-height: 1.25; overflow-wrap: anywhere; /* names wrap, never clip */ }
 .dl-rel-facts { display: block; margin-top: 2px; min-width: 0; font-size: var(--font-11); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dl-rel-sub { margin-top: 1px; font-size: var(--font-11); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-rel-sub { margin-top: 1px; font-size: var(--font-11); color: var(--text-dim); overflow-wrap: anywhere; /* names wrap, never clip */ }
 
 /* A note on the shop's album and artist pages: loading, or why nothing shows. */
 .dl-rel-panel-note { padding: var(--space-4); font-size: var(--font-12); color: var(--text-dim); display: flex; align-items: center; gap: var(--space-3); }
@@ -856,8 +852,8 @@
 .dl-song-lead { position: relative; width: 26px; height: 22px; }
 .dl-song-play { position: absolute; inset: 0; display: grid; place-items: center; border: none; background: none; color: var(--brand-orange-dark); font-size: 10px; cursor: pointer; opacity: 0; }
 .dl-song:hover .dl-song-play, .dl-song-play.is-on { opacity: 1; }
-.dl-song-title { font-weight: var(--fw-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dl-song-album { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-song-title { font-weight: var(--fw-bold); overflow-wrap: anywhere; /* names wrap, never clip */ }
+.dl-song-album { color: var(--text-dim); overflow-wrap: anywhere; /* names wrap, never clip */ }
 .dl-song-dur { color: #a9a294; font-variant-numeric: tabular-nums; font-size: var(--font-11); text-align: right; }
 .dl-song-act { text-align: right; }
 
@@ -969,7 +965,7 @@
 .dl-rel-foot .download-result-btn { padding: 0 8px; font-size: var(--font-11); border-color: var(--brand-orange); color: var(--brand-orange-dark); background: #fff; }
 .dl-rel-foot .dl-actions { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .dl-rel-foot .download-retry { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dl-rel-ed { position: relative; font-size: var(--font-11); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dl-rel-ed { position: relative; font-size: var(--font-11); color: var(--text-dim); min-width: 0; overflow-wrap: anywhere; /* names wrap, never clip */ }
 .dl-rel-ed--menu { cursor: pointer; color: var(--text-secondary, #5d5650); }
 .dl-rel-ed--menu:hover { color: var(--brand-orange-dark); }
 /* The real <select> sits over the words, invisible: the system menu opens on a click. */

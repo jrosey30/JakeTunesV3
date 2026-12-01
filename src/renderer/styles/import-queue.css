@@ -88,10 +88,8 @@
 .iq-current-name {
   color: #fff;
   font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   margin-bottom: 6px;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .iq-current-bar {
   height: 4px;
@@ -145,9 +143,7 @@
 
 .iq-item-name {
   flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .iq-item-error {
   color: #e36464;

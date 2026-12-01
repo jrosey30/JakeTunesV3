@@ -79,4 +79,9 @@ describe('the toolbar pill wears the ticker', () => {
     assert.match(toolbar, /useLcdTicker\(toolbarRef\)/)
     assert.match(toolbar, /<div className="toolbar" ref=\{toolbarRef\}>/)
   })
+
+  it('the sync step line never fades: it changes on every file', () => {
+    assert.match(hook, /NO_FADE_SELECTOR = '\.now-playing-info--activity'/)
+    assert.match(hook, /prev\.text !== text && !line\.matches\(NO_FADE_SELECTOR\)/)
+  })
 })

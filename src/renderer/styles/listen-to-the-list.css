@@ -176,9 +176,7 @@
 .ltl-suggest-song {
   font-size: var(--font-body);
   color: #2a2a2a;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 /* Artist is the differentiator when every result shares the same title
@@ -188,17 +186,13 @@
   font-size: var(--font-body);
   font-weight: 600;
   color: #FC5501;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 .ltl-suggest-album {
   font-size: var(--font-label);
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 /* List */
@@ -290,17 +284,13 @@
   font-size: var(--font-body);
   font-weight: 600;
   color: #2a2a2a;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 .ltl-album {
   font-size: var(--font-label);
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 
 .ltl-note {
@@ -429,16 +419,12 @@
   font-size: 13px;
   font-weight: 700;
   color: #2a2018;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .ltl-mm-artist {
   font-size: 12px;
   color: #6a5a48;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .ltl-mm-note {
   font-size: 11px;
@@ -701,11 +687,12 @@
 .ltl-tri-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ltl-tri-name {
   font-size: var(--font-15); font-weight: var(--fw-semibold); color: var(--text-primary);
-  letter-spacing: var(--track-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  letter-spacing: var(--track-tight);
+  overflow-wrap: anywhere; /* names wrap, never clip */
 }
 .ltl-tri-sub { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; min-width: 0; }
 .ltl-tri-sub > span { font-size: var(--font-12); color: var(--text-dim); white-space: nowrap; }
-.ltl-tri-album { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.ltl-tri-album { max-width: 240px; overflow-wrap: anywhere; /* names wrap, never clip */ }
 .ltl-tri-note { font-style: italic; }
 .ltl-tri-status { color: var(--brand-orange); font-weight: var(--fw-semibold); }
 .ltl-tri-receipt { color: #3f8f5f; }
@@ -937,7 +924,7 @@
   font-size: 12px;
 }
 .ltl-standing-line--muted { color: #9a938a; font-style: italic; }
-.ltl-standing-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4a4640; }
+.ltl-standing-what { color: #4a4640; overflow-wrap: anywhere; /* names wrap, never clip */ }
 .ltl-standing-status { font-size: 10px; letter-spacing: 0.04em; color: #8d867a; white-space: nowrap; }
 .ltl-standing-status--deleted { color: #c0392b; }
 .ltl-standing-status--partial { color: #b07a2a; }

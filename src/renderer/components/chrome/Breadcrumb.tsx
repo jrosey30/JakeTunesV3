@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
+import { useNameTicker } from '../playback/lcdTicker'
 import { useLibrary } from '../../context/LibraryContext'
 import { albumKeyFromStrings } from '../../utils/albumKey'
 import type { ViewName } from '../../types'
@@ -27,6 +28,8 @@ const SMART_LABELS: Record<string, string> = {
 }
 
 interface Crumb { label: string; onClick?: () => void }
+
+export const CRUMB_LINES = '.titlebar-crumb-link, .titlebar-crumb-current'
 
 export default function Breadcrumb() {
   const { state: lib, dispatch } = useLibrary()
@@ -66,14 +69,19 @@ export default function Breadcrumb() {
     }
   }, [v, lib.activeArtist, lib.albumDetailReturnView, lib.playlists, lib.activePlaylistId, lib.activeSmartPlaylist, albumInfo, dispatch])
 
+  // Names never clip (Jake's rule): the title bar has one line, so a name
+  // longer than its crumb ticks past like the toolbar pill's (lcdTicker.ts).
+  const navRef = useRef<HTMLElement>(null)
+  useNameTicker(navRef, CRUMB_LINES)
+
   return (
-    <nav className="titlebar-crumbs" aria-label="Location">
+    <nav className="titlebar-crumbs" aria-label="Location" ref={navRef}>
       {crumbs.map((c, i) => (
         <span className="titlebar-crumb-seg" key={`${i}-${c.label}`}>
           {i > 0 && <span className="titlebar-crumb-sep" aria-hidden="true">›</span>}
           {c.onClick
-            ? <button type="button" className="titlebar-crumb-link" onClick={c.onClick} title={`Go to ${c.label}`}>{c.label}</button>
-            : <span className="titlebar-crumb-current" title={c.label}>{c.label}</span>}
+            ? <button type="button" className="titlebar-crumb-link" onClick={c.onClick} title={`Go to ${c.label}`}><span>{c.label}</span></button>
+            : <span className="titlebar-crumb-current" title={c.label}><span>{c.label}</span></span>}
         </span>
       ))}
     </nav>

@@ -93,7 +93,7 @@
   margin-top: 6px;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
 }
 
 .album-card-artist {
@@ -101,6 +101,14 @@
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: clip;
+}
+
+/* Names never clip (Jake's rule): the cards must stay one height, so a long
+   name ticks past instead of wrapping (AlbumGrid.tsx useNameTicker). Under
+   Reduce Motion it holds still, shrunk, and only then ends in "…". */
+.album-card-title[data-lcd="still"],
+.album-card-artist[data-lcd="still"] {
   text-overflow: ellipsis;
 }
 
