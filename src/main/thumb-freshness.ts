@@ -2,7 +2,7 @@
  * Thumbnail freshness. Electron-free so node --test loads it; used by the
  * artwork:// protocol (index.ts) and the 320px pregeneration pass.
  */
-import { readFile, stat } from 'fs/promises'
+import { readFile, rename, stat, unlink, utimes, writeFile } from 'fs/promises'
 import { join } from 'path'
 
 // ── Thumbnail freshness (2026-10-19) ──────────────────────────────────────
@@ -23,6 +23,53 @@ export async function thumbIsFresh(thumbPath: string, fullPath: string): Promise
   } catch {
     return false
   }
+}
+
+// ── A thumb carries the moment its art landed (2026-11-30) ────────────────
+// A thumb used to be stamped with the time its write FINISHED, and the write is
+// detached from the request that built it. Art replaced between the build's
+// read and that write's rename then looked older than a thumb made from the
+// art it replaced, and `>=` above served the old picture for good (the
+// album-art test's "poster-v1" for "poster-v2" under load 15). So the builder
+// asks when the art landed BEFORE it reads the bytes (`artLandedAt`), and the
+// thumb is written with exactly that time as its mtime (`writeThumbAtomic`).
+// Art unchanged: equal, fresh. Art replaced at any point after that ask: its
+// ctime is later, stale, rebuilt. Read after a replacement that came before
+// the ask: built from the new bytes. No timing is involved either way.
+
+/** When the art landed on this disk: the time freshness compares a thumb to.
+ *  Ask BEFORE reading the art's bytes, never after. */
+export async function artLandedAt(fullPath: string): Promise<number> {
+  const f = await stat(fullPath)
+  return Math.max(f.mtimeMs, f.ctimeMs)
+}
+
+/** tmp + rename (a reader racing the write never gets half a JPEG, which a byte
+ *  cache would keep serving), with the thumb's mtime set to `landedAt`, the
+ *  `artLandedAt` asked before its art was read. */
+export async function writeThumbAtomic(thumbPath: string, data: Buffer, landedAt: number): Promise<void> {
+  const tmp = `${thumbPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
+  try {
+    await writeFile(tmp, data)
+    await stampAtLeast(tmp, landedAt)
+    await rename(tmp, thumbPath)
+  } catch (err) {
+    await unlink(tmp).catch(() => {})
+    throw err
+  }
+}
+
+/** utimes takes seconds as a double, which can land a fraction of a
+ *  microsecond under the time asked: the thumb would then never be fresh and
+ *  be rebuilt on every cold read. Nudge up to the first time that reads back
+ *  at or past `ms`: at most a microsecond late, far under any real replace. */
+async function stampAtLeast(path: string, ms: number): Promise<void> {
+  const now = new Date()
+  for (let us = 0; us <= 8; us++) {
+    await utimes(path, now, ms / 1000 + us / 1e6)
+    if ((await stat(path)).mtimeMs >= ms) return
+  }
+  throw new Error(`could not stamp ${path} at ${ms}`)
 }
 
 /** The cached thumb's bytes, or a throw when it's missing or older than its art
