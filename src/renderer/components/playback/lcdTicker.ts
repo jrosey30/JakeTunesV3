@@ -31,6 +31,11 @@ import { MOTION_EASE, MOTION_MS, prefersReducedMotion } from '../../motion'
 /** Under Reduce Motion a long name shrinks to fit down to this, then ends in "…". */
 const REDUCED_MIN_SCALE = 0.72
 
+/** The pill's activity line (a notice, the sync step). Its text changes on
+ *  every file of a sync, so it never fades: a fade per step kept it near
+ *  invisible and restarted its scroll from the start each time. */
+const NO_FADE_SELECTOR = '.now-playing-info--activity'
+
 export const LCD_LINE_SELECTOR = [
   '.now-playing-line-primary', '.now-playing-line-secondary', '.now-playing-line-tertiary',
   // A notice or the sync step: one line, "JakeTunes — <message>" (2026-11-30).
@@ -90,7 +95,7 @@ export function useNameTicker(rootRef: RefObject<HTMLElement | null>, selector: 
       reset(line, prev)
       // A new song: the line fades in, like iTunes' screen (V7 motion). Only
       // on a change of name, never on the clock's ticks (fit() returns above).
-      if (fadeOnChange && prev && prev.text !== text && typeof line.animate === 'function' && !prefersReducedMotion()) {
+      if (fadeOnChange && prev && prev.text !== text && !line.matches(NO_FADE_SELECTOR) && typeof line.animate === 'function' && !prefersReducedMotion()) {
         line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_MS.normal, easing: MOTION_EASE })
       }
       const width = line.clientWidth
