@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compactMovement, TOP_1000_RANK_COLUMN_WIDTH } from '../../common/rank-movement.ts'
-import { withoutPlayingColumn } from '../../renderer/utils/songTableRules.ts'
+import { scrollbarWidth, withoutPlayingColumn } from '../../renderer/utils/songTableRules.ts'
 
 const R = join(import.meta.dirname, '..', '..', 'renderer')
 const read = (...p: string[]): string => readFileSync(join(R, ...p), 'utf8')
@@ -79,5 +79,23 @@ describe('no empty column beside the #', () => {
     assert.match(t, /visibleCols=\{visibleCols\}/)
     assert.match(t, /\{visibleCols\.map\(\(col, i\) => \(/)
     assert.doesNotMatch(t, /columns\.visible\.map\(/, 'the header draws the same columns as the rows')
+  })
+})
+
+// 2026-12-02, Jake's photo from workmini: "the column headers are off and drifting over their
+// respective columns". With a visible (mouse) scrollbar this Electron counts the scrollbar in
+// 100cqw, so the pinned bar was 15 px wider than the rows and the header stretched with it.
+describe('the pinned bar never makes the header wider than the rows', () => {
+  test('the bar is 100cqw less the measured scrollbar', () => {
+    const css = read('styles', 'ipod-ad.css')
+    assert.match(css, /\.songs-pin > :not\(\.songs-header\) \{[^}]*width: calc\(100cqw - var\(--songs-sb, 0px\)\);/)
+    const t = read('components', 'SongTable.tsx')
+    assert.match(t, /el\.style\.setProperty\('--songs-sb', `\$\{scrollbarWidth\(el\.offsetWidth, el\.clientWidth, el\.clientLeft\)\}px`\)/)
+  })
+  test('scrollbarWidth: the box less the inner width and both borders, never negative', () => {
+    assert.equal(scrollbarWidth(1000, 985, 0), 15)
+    assert.equal(scrollbarWidth(1000, 1000, 0), 0)
+    assert.equal(scrollbarWidth(1002, 985, 1), 15)
+    assert.equal(scrollbarWidth(1000, 1001, 0), 0)
   })
 })

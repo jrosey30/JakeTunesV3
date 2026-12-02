@@ -161,7 +161,10 @@
 .songs-pin > :not(.songs-header) {
   position: sticky;
   left: 0;
-  width: 100cqw;
+  /* Less the scrollbar (SongTable sets --songs-sb): this Electron counts a visible scrollbar in
+     100cqw, and a bar wider than the rows widened the pin and the column header with it, so the
+     header sat 15 px right of its columns on a Mac with a mouse (2026-12-02). */
+  width: calc(100cqw - var(--songs-sb, 0px));
   box-sizing: border-box;
 }
 
