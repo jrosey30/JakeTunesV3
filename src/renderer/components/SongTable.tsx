@@ -58,7 +58,7 @@ import { TRACK_DRAG_TYPE } from '../utils/trackDrag'
 import { songMenuEntries } from '../utils/libraryMenus'
 import { hasPendingShowNowPlaying, takePendingShowNowPlaying } from '../nowPlayingNav'
 import {
-  ALWAYS_VISIBLE, ORIGINAL_ORDER, dragLabel, nextSort, withoutPlayingColumn, type SongColumn, type SongSort,
+  ALWAYS_VISIBLE, ORIGINAL_ORDER, dragLabel, nextSort, scrollbarWidth, withoutPlayingColumn, type SongColumn, type SongSort,
 } from '../utils/songTableRules'
 import { SpeakerPlayingIcon } from '../assets/icons/SpeakerIcon'
 import ContextMenu, { type MenuEntry } from './ContextMenu'
@@ -294,6 +294,21 @@ export default function SongTable(props: SongTableProps): JSX.Element {
   const headRef = useRef<HTMLDivElement | null>(null)
   useScrollPersistence(scrollKey ?? `song-table:${listKey}`, ownScrollerRef)
   const { start: winStart, end: winEnd, scroller, bodyTop } = useRowWindow(tracks.length, ROW_HEIGHT, bodyRef, scroll === 'own' ? ownScrollerRef : undefined)
+  // The scrollbar's width, for the pinned bar (ipod-ad.css .songs-pin): this Electron counts a
+  // visible scrollbar in 100cqw, so on a Mac with a mouse the bar came out 15 px wider than the
+  // rows, the column header stretched with it and every column after Name sat 15 px right of
+  // its songs (2026-12-02, workmini). Measured, never assumed: 0 with overlay scrollbars.
+  const hasPin = !!pinned
+  useEffect(() => {
+    const el = ownScrollerRef.current
+    if (!el || !hasPin) return
+    const measure = (): void => { el.style.setProperty('--songs-sb', `${scrollbarWidth(el.offsetWidth, el.clientWidth, el.clientLeft)}px`) }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    if (bodyRef.current) ro.observe(bodyRef.current)
+    return () => ro.disconnect()
+  }, [hasPin])
 
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; idx: number } | null>(null)
   const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number } | null>(null)

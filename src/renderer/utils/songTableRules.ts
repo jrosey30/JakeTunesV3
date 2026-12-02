@@ -76,6 +76,12 @@ export function withoutPlayingColumn<C extends { key: string }>(visible: readonl
   return { visible: keep.map((x) => x.c), widths: keep.map((x) => x.w) }
 }
 
+/** A scroller's vertical scrollbar width from its box: the border-box width less the inner width
+ *  and both borders (clientLeft is the left border). 0 for overlay scrollbars. */
+export function scrollbarWidth(offsetWidth: number, clientWidth: number, borderLeft: number): number {
+  return Math.max(0, offsetWidth - clientWidth - borderLeft * 2)
+}
+
 /** Columns the header's picker can't hide. */
 export const ALWAYS_VISIBLE: ReadonlySet<string> = new Set(['playing', 'title'])
 
