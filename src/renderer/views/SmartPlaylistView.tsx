@@ -8,7 +8,7 @@ import { evaluateSmartPlaylist, SMART_PLAYLIST_TITLES as TITLES } from '../utils
 import { smartPlaylistCover } from '../utils/playlistCovers'
 import { useListenMoreWeekly } from '../listenMoreWeekly'
 import { useTop1000List, useTop1000Movement, useTop1000Ranks } from '../top1000List'
-import { compactMovement, isRankedPlaylist, rankMovement, rotateRankSnap, TOP_1000_RANK_COLUMN_WIDTH, weekKeyOf, RANK_SNAPSHOT_KEYS, type RankSnap } from '../../common/rank-movement'
+import { isRankedPlaylist, top1000Movement, rankMovement, rotateRankSnap, TOP_1000_RANK_COLUMN_WIDTH, weekKeyOf, RANK_SNAPSHOT_KEYS, type RankSnap } from '../../common/rank-movement'
 import { useIpodLists, entryColor, renameIpodList, setIpodListHeadline, useIpodListsRole } from '../ipodLists'
 import { useTop1000Name, renameTop1000 } from '../top1000Name'
 import ListRenameField from '../components/ListRenameField'
@@ -516,31 +516,24 @@ export default function SmartPlaylistView() {
   const ownRank = useMemo(() => new Map(ownOrder.map((t, i) => [t.id, i + 1])), [ownOrder])
   // Memoized: the rows are, and a new lead each render would redraw them all.
   const rankLead = useMemo((): SongTableLead | undefined => {
-    // Top 1000 (2026-11-25): a narrow '#' like iTunes — the rank right-aligned
-    // in tabular digits, homemini's weekly movement as one small mark beside
-    // it, and the speaker in that same place on the playing row (so the table
-    // drops its own speaker column).
+    // Top 1000 (2026-12-02, Jake: "we had it a week ago looked the best"): the rank, then
+    // homemini's weekly movement after it (green ▲3, red ▼12, blue NEW), left-aligned, as on
+    // 11-24. Kept from 11-25: the speaker on the playing row in the rank's place, so the table
+    // has no empty speaker column.
     if (playlistId === 'top-1000') return {
       label: '#',
       width: TOP_1000_RANK_COLUMN_WIDTH,
-      className: 'songs-cell--rank songs-cell--rank-compact',
-      headerClassName: 'songs-header-cell--rank-compact',
+      className: 'songs-cell--rank',
       showsPlaying: true,
       render: (track, _idx, playing) => {
         const rank = top1000Ranks?.[String(track.id)] ?? ownRank.get(track.id) ?? 0
-        const mark = compactMovement(rank, top1000Moves.movement?.[String(track.id)], top1000Moves.comparedTo)
-        return (
-          // The playing row: the speaker at its own size in place of the number, as an album's
-          // track list does (squeezed into the 9 px mark slot it looked wrong, 2026-11-26).
-          playing
-            ? <span className="rank-playing" role="img" aria-label={`Now playing, number ${rank}`} title={`Number ${rank}`}><SpeakerPlayingIcon /></span>
-            : <>
-                <span className="rank-mark">
-                  {mark && <span className={mark.className} title={mark.title} role="img" aria-label={mark.title}>{mark.glyph}{mark.places ?? ''}</span>}
-                </span>
-                <span className="rank-num">{rank}</span>
-              </>
-        )
+        const mv = top1000Movement(rank, top1000Moves.movement?.[String(track.id)], top1000Moves.comparedTo)
+        return playing
+          ? <span className="rank-playing" role="img" aria-label={`Now playing, number ${rank}`} title={`Number ${rank}`}><SpeakerPlayingIcon /></span>
+          : <>
+              <span className="rank-num">{rank}</span>
+              {mv && <span className={mv.arrowClass} title={mv.lwLabel ? `Last week: ${mv.lwLabel.slice(1, -1)}` : 'New this week'}>{mv.arrow}</span>}
+            </>
       },
     }
     if (!isRankedPlaylist(playlistId)) return undefined

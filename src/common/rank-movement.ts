@@ -113,31 +113,9 @@ export function top1000Movement(
 }
 
 /**
- * The Top 1000's '#' column (2026-11-25: narrowed from ~116 px, the rank at
- * its far left). The movement sits beside the rank: ▲ up or ▼ down WITH the
- * places it moved ("▲3"; 2026-12-02, Jake: "why dont i see the amount of spots
- * moved anymore??" — the 11-25 change had hidden the number in a tooltip), and
- * ● new. Nothing when there is no movement to show (a fresh-start week, a song
- * that held). 76 px: "▼999" and "1000" side by side.
+ * The Top 1000's '#' column (2026-12-02, Jake: "we had it a week ago looked the best"): the
+ * rank, then the movement after it as on 11-24 ("12 ▲3", "40 NEW"), left-aligned. 84 px fits
+ * "1000 ▼999". (11-25 to 12-02 it was a narrow column with only a mark beside a right-aligned
+ * rank.)
  */
-export const TOP_1000_RANK_COLUMN_WIDTH = 76
-
-export interface CompactMovement { glyph: '▲' | '▼' | '●'; places: number | null; className: string; title: string }
-
-export function compactMovement(
-  rank: number,
-  m: { lastWeekRank?: number | null; isNew?: boolean } | undefined,
-  comparedTo: string | null | undefined,
-): CompactMovement | null {
-  const mv = top1000Movement(rank, m, comparedTo)
-  if (!mv) return null
-  const className = `${mv.arrowClass} rank-mark-glyph`
-  if (mv.direction === 'new') return { glyph: '●', places: null, className, title: 'New this week' }
-  // The places come from the ranks themselves, never from the arrow's text.
-  const lw = m!.lastWeekRank as number
-  const places = Math.abs(lw - rank)
-  const word = places === 1 ? 'place' : 'places'
-  return mv.direction === 'up'
-    ? { glyph: '▲', places, className, title: `Up ${places} ${word} (last week ${lw})` }
-    : { glyph: '▼', places, className, title: `Down ${places} ${word} (last week ${lw})` }
-}
+export const TOP_1000_RANK_COLUMN_WIDTH = 84
