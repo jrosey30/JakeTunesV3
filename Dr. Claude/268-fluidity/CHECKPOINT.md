@@ -1,0 +1,76 @@
+# Project Fluidity — checkpoint (resume from here, repeat nothing)
+
+Updated: 2026-12-02 evening. Stage: AUDIT ONLY. No production code has been changed.
+
+## Jake's standing instructions
+- No more audit workers. Finish the running ones, consolidate, resolve conflicts, save to disk.
+- Deliver one comprehensive, actionable, ranked report before any production change.
+- The test rig becomes permanent JakeTunes testing infrastructure (also for Fidelity and Cortex).
+- Rank by his real usage: smart playlist latency and inconsistent page animations first; the iPod
+  playlist rename defect is data integrity, elevated. No visual changes. Smallest maintainable fix.
+
+## Where everything is
+- This folder (durable copy): `BRIEF.md` (shared rules + all four briefs condensed), `work/<name>/`
+  (each worker's scripts, notes and `REPORT.md` when finished), `work/lead/nav-verdicts.md`
+  (verified navigation findings 1–6), `work/lead/nav-contract-draft.md` (proposed contract).
+- Live working copy (may vanish on reboot): the session scratchpad
+  `/private/tmp/claude-503/-Users-jacobrosenbaum-JakeTunesMobile/3a9012e8-0500-47a9-8785-a0bc23a596d2/scratchpad/fluidity/`
+  — also holds `data/` (library copies 15k/30k/50k, private, not copied here), `telemetry/` (19 days
+  of raw usage logs + 842 dx.nav rows; re-fetchable from homemini `~/JakeTunesState/usage-log` and
+  the MacBook's `main.log`).
+- Code under audit: this worktree, branch `fix/fluidity-navigation`, origin/main a47e18b4.
+
+## Workers (re-sync this folder from the scratchpad to see which REPORT.md files exist)
+First wave (16): telemetry, state-cache, ui-state, artwork, indexing, sync-net, background,
+renderer-state, startup, pages-a, pages-b, harness, cache-renderer, cache-main-fs, cache-backend,
+cache-predict.
+Second wave (workflow `fluidity-deep-dives`, run wf_171600a7-aff; 9 investigators + a skeptic per
+material finding): wf1-smart-latency, wf1-animation-paths, wf1-wrong-target, wf1-regressions,
+wf1-test-gaps, wf1-fresh-css-layout, wf1-fresh-interaction-trace, wf1-fresh-idle-cost,
+wf1-tap-to-sound; skeptic notes in `work/wf1-verify/`.
+
+## Still to do (in order)
+1. Collect every REPORT.md; re-sync here.
+2. Consolidate: one finding list, conflicts resolved, ranked by measured impact on Jake's usage.
+3. Reproduce the top navigation defects in the harness; capture visual + performance baselines
+   (the lead does this directly — no new workers).
+4. Move the harness into the repo as permanent infrastructure (proposed home: `tools/renderer-rig/`
+   with a README; part of the plan, lands with the first approved change).
+5. Write the unified report + ranked incremental plan; give it to Jake for approval.
+
+## SHUTDOWN 2026-12-02 18:39 — all workers and the workflow STOPPED on Jake's order (usage limit). Nothing is running.
+No worker finished; each folder holds partial scripts/notes only (REPORT.md exists only where listed below). Resume = restart the unfinished ones from their notes, or have the lead finish from the partial evidence. Do NOT relaunch without Jake's go.
+
+| worker | REPORT.md | files saved |
+|---|---|---|
+| artwork | no | 120 |
+| background | no | 45 |
+| cache-backend | no | 974 |
+| cache-main-fs | no | 39 |
+| cache-predict | no | 45 |
+| cache-renderer | no | 25 |
+| harness | no | 273 |
+| indexing | no | 220 |
+| lead | no | 2 |
+| pages-a | no | 21 |
+| pages-b | no | 60 |
+| renderer-state | no | 77 |
+| startup | no | 58 |
+| state-cache | no | 116 |
+| sync-net | no | 68 |
+| telemetry | no | 86 |
+| ui-state | no | 177 |
+| wf1-animation-paths | no | 0 |
+| wf1-fresh-css-layout | no | 143 |
+| wf1-fresh-idle-cost | no | 12 |
+| wf1-fresh-interaction-trace | no | 2 |
+| wf1-regressions | no | 12 |
+| wf1-smart-latency | no | 214 |
+| wf1-test-gaps | no | 7 |
+| wf1-wrong-target | no | 0 |
+
+Harness (test rig): partial — renderer builds exist in work/harness/dist and dist-prof, preload/lib/scenarios in progress, no README yet. Preserved here.
+Workflow run wf_171600a7-aff can be resumed with its script (cached steps are reused): ~/.claude/projects/-Users-jacobrosenbaum-JakeTunesMobile/3a9012e8-0500-47a9-8785-a0bc23a596d2/workflows/scripts/fluidity-deep-dives-wf_171600a7-aff.js
+
+## RESUMED 2026-12-02 18:43 (Opus 5.5) — report written
+PROJECT-FLUIDITY.md is the consolidated report and plan. No workers were relaunched; nothing is running. Next: Jake approves Steps 0-1 (and decides on deleting 3.8 GB of leftover temp files). No production code changed.
