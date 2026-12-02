@@ -29,8 +29,46 @@ import { Readable } from 'stream'
 import { downloadInRangeChunks, RangeHttpError } from './range-chunk-download.ts'
 import { writeJsonAtomic } from './atomic-write.ts'
 
-export interface SpoolMeta { contentType: string; total: number }
+export interface SpoolMeta { contentType: string; total: number; src?: string }
 export interface SpoolReady { file: string; contentType: string; total: number }
+
+// ── A spool knows which song it holds (2026-12-02) ──────────────────────
+//
+// Jake: "the heavy metal redux is playing the wrong songs still when i play it
+// on workmini". A spool's key is the library id, and an id can be handed to
+// another song: that morning With A Gnome was imported as 16345+, then moved to
+// 16356+ when Heavy Metal Redux took 16345-16355. workmini had already spooled
+// 16345-16352 (10:04-10:14, Heavy Metal Redux arrived at 10:19) and served those
+// files, so Heavy Metal Redux played other songs under its own titles.
+//
+// So a spool now records which file it is (`src`: the row's audioFingerprint,
+// else its fileSize), and a spool whose `src` isn't the row's, or one written
+// before the row was added (every spool from before this change has no `src`),
+// is deleted and fetched again. With nothing to compare (no row), it serves as before.
+export interface SpoolSource {
+  /** The row's audioFingerprint, else `size:<fileSize>`. */
+  src?: string
+  /** The row's dateAdded, ms. A spool older than this held some other song. */
+  addedAtMs?: number
+}
+
+export function spoolSourceOf(t: { audioFingerprint?: unknown; fileSize?: unknown; dateAdded?: unknown } | null | undefined): SpoolSource {
+  if (!t) return {}
+  const fp = typeof t.audioFingerprint === 'string' && t.audioFingerprint ? t.audioFingerprint : null
+  const size = typeof t.fileSize === 'number' && t.fileSize > 0 ? t.fileSize : null
+  const added = typeof t.dateAdded === 'string' ? Date.parse(t.dateAdded) : NaN
+  return {
+    ...(fp ? { src: fp } : size ? { src: `size:${size}` } : {}),
+    ...(Number.isFinite(added) ? { addedAtMs: added } : {}),
+  }
+}
+
+/** True when a landed spool can't be the row's song (pure). */
+export function spoolIsStale(meta: Pick<SpoolMeta, 'src'>, spooledAtMs: number, source: SpoolSource | undefined): boolean {
+  if (!source) return false
+  if (source.src && meta.src) return meta.src !== source.src
+  return source.addedAtMs !== undefined && spooledAtMs < source.addedAtMs
+}
 
 /** userData/<this> — the one spool directory (playback and the overnight pre-load). */
 export const SPOOL_DIR_NAME = 'stream-spool'
@@ -121,13 +159,20 @@ const donePath = (dir: string, key: string): string => join(dir, `${key}.done`)
 const metaPath = (dir: string, key: string): string => join(dir, `${key}.meta.json`)
 
 /** The spooled file, if fully landed — null while downloading or absent. */
-export async function spoolReady(dir: string, key: string): Promise<SpoolReady | null> {
+export async function spoolReady(dir: string, key: string, source?: SpoolSource): Promise<SpoolReady | null> {
   try {
     const [meta, st] = await Promise.all([
       readFile(metaPath(dir, key), 'utf-8').then((t) => JSON.parse(t) as SpoolMeta),
       stat(donePath(dir, key)),
     ])
     if (!meta?.total || st.size !== meta.total) return null   // torn spool = never served
+    if (spoolIsStale(meta, st.mtimeMs, source)) {
+      // Another song's file under this id: gone, and fetched again for this one.
+      await unlink(donePath(dir, key)).catch(() => undefined)
+      await unlink(metaPath(dir, key)).catch(() => undefined)
+      console.warn(`[stream-spool] ${key} held another song (id reused) — dropped, fetching again`)
+      return null
+    }
     return { file: donePath(dir, key), contentType: meta.contentType || 'audio/mpeg', total: meta.total }
   } catch {
     return null
@@ -168,7 +213,7 @@ export function spoolPaceFor(kbps: number): number {
  *  `paceBytesPerSec` > 0: Range chunks averaging that rate; 0: one request. */
 async function landSpool(
   dir: string, key: string, url: string, fetchFn: typeof fetch, paceBytesPerSec: number,
-  signal: AbortSignal, stallMs = 0, onHeaders?: () => void, headers?: Record<string, string>,
+  signal: AbortSignal, stallMs = 0, onHeaders?: () => void, headers?: Record<string, string>, src?: string,
 ): Promise<number> {
   const part = join(dir, `${key}.part.${process.pid}`)
   try {
@@ -180,7 +225,7 @@ async function landSpool(
       onFirstResponse: () => onHeaders?.(),
     })
     const contentType = got.contentType || 'audio/mpeg'
-    await writeFile(metaPath(dir, key), JSON.stringify({ contentType, total: got.bytes } satisfies SpoolMeta))
+    await writeFile(metaPath(dir, key), JSON.stringify({ contentType, total: got.bytes, ...(src ? { src } : {}) } satisfies SpoolMeta))
     await rename(part, donePath(dir, key))
     return got.bytes
   } catch (err) {
@@ -191,7 +236,7 @@ async function landSpool(
 
 /** Kick a full-file download (single-flight, cooldown after failure).
  *  `paceBytesPerSec` > 0 caps the average rate (thin links); 0 = wire speed. */
-export function ensureSpool(dir: string, key: string, url: string, fetchFn: typeof fetch = fetch, paceBytesPerSec = 0, limits: SpoolLimits = FAT_LINK_LIMITS): void {
+export function ensureSpool(dir: string, key: string, url: string, fetchFn: typeof fetch = fetch, paceBytesPerSec = 0, limits: SpoolLimits = FAT_LINK_LIMITS, source?: SpoolSource): void {
   if (inFlight.has(key)) return
   const lastFail = failedAt.get(key)
   if (lastFail && Date.now() - lastFail < RETRY_COOLDOWN_MS) return
@@ -205,9 +250,9 @@ export function ensureSpool(dir: string, key: string, url: string, fetchFn: type
     await gate
     try {
     await mkdir(dir, { recursive: true })
-    if (await spoolReady(dir, key)) return
+    if (await spoolReady(dir, key, source)) return
     try {
-      const written = await landSpool(dir, key, url, fetchFn, paceBytesPerSec, AbortSignal.timeout(10 * 60_000))
+      const written = await landSpool(dir, key, url, fetchFn, paceBytesPerSec, AbortSignal.timeout(10 * 60_000), 0, undefined, undefined, source?.src)
       failedAt.delete(key)
       console.log(`[stream-spool] landed ${key} (${(written / 1e6).toFixed(1)} MB) — serving local from here`)
       void enforceSpoolCap(dir, limits.capBytes, limits.honorPins)
@@ -301,10 +346,11 @@ export async function spoolAwareServe(
   fetchFn: typeof fetch = fetch,
   paceBytesPerSec = 0,
   limits: SpoolLimits = FAT_LINK_LIMITS,
+  source?: SpoolSource,
 ): Promise<Response | null> {
-  const ready = await spoolReady(dir, key)
+  const ready = await spoolReady(dir, key, source)
   if (ready) return serveSpoolRange(ready, rangeHeader)
-  if (rangeHeader) ensureSpool(dir, key, url, fetchFn, paceBytesPerSec, limits)
+  if (rangeHeader) ensureSpool(dir, key, url, fetchFn, paceBytesPerSec, limits, source)
   return null
 }
 
@@ -336,6 +382,8 @@ export interface PreloadSpoolOptions {
   /** The whole download, headers to last byte — a trickle is a bad link too. */
   deadlineMs: number
   limits: SpoolLimits
+  /** Which song this key should hold (spoolSourceOf the row). */
+  source?: SpoolSource
 }
 
 /**
@@ -364,9 +412,9 @@ export async function preloadSpool(dir: string, key: string, url: string, opts: 
   const deadline = setTimeout(stop, opts.deadlineMs)
   try {
     await mkdir(dir, { recursive: true })
-    const ready = await spoolReady(dir, key)
+    const ready = await spoolReady(dir, key, opts.source)
     if (ready) return { kind: 'local', bytes: ready.total }
-    const bytes = await landSpool(dir, key, url, opts.fetchFn ?? fetch, opts.paceBytesPerSec, ac.signal, opts.stallMs, () => clearTimeout(headerTimer), { ...PRELOAD_PURPOSE })
+    const bytes = await landSpool(dir, key, url, opts.fetchFn ?? fetch, opts.paceBytesPerSec, ac.signal, opts.stallMs, () => clearTimeout(headerTimer), { ...PRELOAD_PURPOSE }, opts.source?.src)
     failedAt.delete(key)
     await enforceSpoolCap(dir, opts.limits.capBytes, opts.limits.honorPins)
     return { kind: 'landed', bytes }

@@ -48,7 +48,7 @@ import {
   phonePlaylistSidecarsNeverPushFromDesktop,
   assertNoDesktopBluntPush,
 } from './sidecar-contracts.ts'
-import { fetchHeadersWithin } from './fetch-headers'; import { withBodyInactivityTimeout } from './stream-body-timeout.ts'; import { spoolAwareServe, spoolPaceFor, spoolLimitsFor, SPOOL_DIR_NAME } from './stream-spool.ts'; import { startOvernightPreload } from './overnight-preload.ts'; import { refreshPhoneMirrors, ensureMobileImportAudio, createImportAudioPuller, assertNoMirrorNasPush } from './phone-mirrors.ts'; import { createPhonePlaylistSync, PHONE_PLAYLIST_FILES, PHONE_PLAYLIST_LEDGERS } from './phone-playlist-sync.ts'; import { safeIpcError } from './safe-ipc-error.ts'
+import { fetchHeadersWithin } from './fetch-headers'; import { withBodyInactivityTimeout } from './stream-body-timeout.ts'; import { spoolAwareServe, spoolPaceFor, spoolLimitsFor, spoolSourceOf, SPOOL_DIR_NAME, type SpoolSource } from './stream-spool.ts'; import { startOvernightPreload } from './overnight-preload.ts'; import { refreshPhoneMirrors, ensureMobileImportAudio, createImportAudioPuller, assertNoMirrorNasPush } from './phone-mirrors.ts'; import { createPhonePlaylistSync, PHONE_PLAYLIST_FILES, PHONE_PLAYLIST_LEDGERS } from './phone-playlist-sync.ts'; import { safeIpcError } from './safe-ipc-error.ts'
 import { computeDeletedPaths } from './library-deletions'; import { createPhoneImportGuard } from './phone-import-guard.ts'; import { createLibrarySaveBase } from './library-save-base.ts'
 import { pathHashFor, playCacheName, isEntryFor, legacyPlayCacheName } from './play-cache-name'
 import { createPlayCache } from './play-cache.ts'
@@ -4156,6 +4156,22 @@ const HOMEMINI_AUDIO_BASE = process.env.JAKETUNES_MOBILE_BACKEND
   : 'http://homemini:3000/audio'
 let streamTrackIdByColonPath: Map<string, string | number> | null = null
 let streamTrackIdMapMtime = -1
+// Which song each id holds, for the spool (stream-spool.ts SpoolSource): an id can be
+// handed to another song, and a spool keyed by id alone then plays the old one (2026-12-02).
+let streamSpoolSourceById: Map<string, SpoolSource> | null = null
+let streamSpoolSourceMtime = -1
+async function spoolSourceForId(id: string | number): Promise<SpoolSource | undefined> {
+  try {
+    const { value: lib, mtimeMs } = await libraryOnDisk.read()
+    if (!streamSpoolSourceById || mtimeMs !== streamSpoolSourceMtime) {
+      const m = new Map<string, SpoolSource>()
+      for (const t of (lib.tracks || []) as Array<{ id: string | number; audioFingerprint?: string; fileSize?: number; dateAdded?: string }>) m.set(String(t.id), spoolSourceOf(t))
+      streamSpoolSourceById = m
+      streamSpoolSourceMtime = mtimeMs
+    }
+  } catch { return undefined }
+  return streamSpoolSourceById.get(String(id))
+}
 async function trackIdForAbsPath(absPath: string): Promise<string | number | null> {
   const i = absPath.indexOf('iPod_Control')
   if (i < 0) return null
@@ -4193,7 +4209,7 @@ async function fetchAudioFromHomemini(
   const { variant, url, spoolKey } = homeminiStreamTarget(HOMEMINI_AUDIO_BASE, id, { compressed: compressed.on, kbps: compressed.kbps, wantFlac })
   const headerBudgetMs = variant.transcoding ? 25_000 : 12_000
   // Spool ("do the deeper buffering thing", 2026-08-28): a landed local copy serves every range from disk — WAN jitter can't reach a playing song. Not landed yet: kick the full download, live-proxy this request as before.
-  const viaSpool = await spoolAwareServe(join(app.getPath('userData'), SPOOL_DIR_NAME), spoolKey, url, rangeHeader, undefined, compressed.on ? spoolPaceFor(compressed.kbps) : 0, spoolLimitsFor(compressed.on)); if (viaSpool) return viaSpool
+  const viaSpool = await spoolAwareServe(join(app.getPath('userData'), SPOOL_DIR_NAME), spoolKey, url, rangeHeader, undefined, compressed.on ? spoolPaceFor(compressed.kbps) : 0, spoolLimitsFor(compressed.on), await spoolSourceForId(id)); if (viaSpool) return viaSpool
 
   const once = async (): Promise<Response | null> => {
     try {
