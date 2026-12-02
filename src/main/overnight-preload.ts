@@ -48,7 +48,7 @@ import { readFile, readdir, stat, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homeminiStreamTarget } from './stream-format.ts'
 import {
-  preloadSpool, spoolReady, writePreloadPins, spoolLimitsFor, SPOOL_DIR_NAME,
+  preloadSpool, spoolReady, writePreloadPins, spoolLimitsFor, SPOOL_DIR_NAME, spoolSourceOf, type SpoolSource,
   THIN_LINK_SPOOL_CAP_BYTES, type PreloadOutcome,
 } from './stream-spool.ts'
 import { parsePlayEvents } from '../common/home-spotlight-doc.ts'
@@ -114,6 +114,8 @@ export interface PreloadTrack {
   /** ms */
   duration?: number
   dateAdded?: string
+  audioFingerprint?: string
+  fileSize?: number
   playCount?: number
   lastPlayedAt?: number
   discNumber?: number
@@ -328,9 +330,9 @@ export interface NightDeps {
   isPlaying: () => boolean
   freeBytes: () => Promise<number>
   /** Default: preloadSpool at the night pace through the shared slot. */
-  download?: (key: string, url: string, signal: AbortSignal, estBytes: number) => Promise<PreloadOutcome>
+  download?: (key: string, url: string, signal: AbortSignal, estBytes: number, source?: SpoolSource) => Promise<PreloadOutcome>
   /** Default: spoolReady — the size of a fully landed spool, else null. */
-  landedBytes?: (key: string) => Promise<number | null>
+  landedBytes?: (key: string, source?: SpoolSource) => Promise<number | null>
   /** Default: writePreloadPins into the spool dir. */
   writePins?: (keys: string[]) => Promise<void>
   /** Default: total of the spool's landed files (for the log). */
@@ -370,10 +372,11 @@ export async function runPreloadNight(deps: NightDeps): Promise<NightReport> {
   const quietMs = deps.quietMs ?? RESUME_QUIET_MS
   const watchMs = deps.watchMs ?? WATCH_MS
   const backoffMs = deps.backoffMs ?? FAILURE_BACKOFF_MS
-  const landedBytes = deps.landedBytes ?? (async (key: string) => (await spoolReady(deps.spoolDir, key))?.total ?? null)
+  const landedBytes = deps.landedBytes ?? (async (key: string, source?: SpoolSource) => (await spoolReady(deps.spoolDir, key, source))?.total ?? null)
   const writePins = deps.writePins ?? ((keys: string[]) => writePreloadPins(deps.spoolDir, keys))
   const spoolUsage = deps.spoolUsage ?? (() => spoolDirUsage(deps.spoolDir))
-  const download = deps.download ?? ((key: string, url: string, signal: AbortSignal, est: number) => preloadSpool(deps.spoolDir, key, url, {
+  const download = deps.download ?? ((key: string, url: string, signal: AbortSignal, est: number, source?: SpoolSource) => preloadSpool(deps.spoolDir, key, url, {
+    source,
     paceBytesPerSec: NIGHT_PACE_BYTES_PER_SEC,
     signal,
     stallMs: STALL_MS,
@@ -387,7 +390,7 @@ export async function runPreloadNight(deps: NightDeps): Promise<NightReport> {
   for (const e of plan) tierCounts[e.tier]++
 
   // Select: the longest prefix of the list that fits the budget.
-  type Row = { key: string; url: string; est: number; tier: PreloadTier }
+  type Row = { key: string; url: string; est: number; tier: PreloadTier; source: SpoolSource }
   const todo: Row[] = []
   const pins: string[] = []
   let localAtStart = 0
@@ -396,7 +399,8 @@ export async function runPreloadNight(deps: NightDeps): Promise<NightReport> {
   let budgetFull = false
   for (const e of plan) {
     const { url, spoolKey } = preloadTarget(deps.audioBase, deps.kbps, e)
-    const landed = await landedBytes(spoolKey)
+    const source = spoolSourceOf(e.track)
+    const landed = await landedBytes(spoolKey, source)
     if (landed !== null) localAtStart++
     if (budgetFull) continue
     const bytes = landed ?? estimateBytes(e.track, deps.kbps)
@@ -404,7 +408,7 @@ export async function runPreloadNight(deps: NightDeps): Promise<NightReport> {
     selectedBytes += bytes
     pins.push(spoolKey)
     if (landed !== null) pinnedLandedBytes += landed
-    else todo.push({ key: spoolKey, url, est: bytes, tier: e.tier })
+    else todo.push({ key: spoolKey, url, est: bytes, tier: e.tier, source })
   }
   await writePins(pins)
 
@@ -455,7 +459,7 @@ export async function runPreloadNight(deps: NightDeps): Promise<NightReport> {
       else if (!inPreloadWindow(new Date(now()))) { abortedFor = 'window'; ac.abort() }
     }, watchMs)
     let out: PreloadOutcome
-    try { out = await download(row.key, row.url, ac.signal, row.est) } finally { clearInterval(watch) }
+    try { out = await download(row.key, row.url, ac.signal, row.est, row.source) } finally { clearInterval(watch) }
 
     switch (out.kind) {
       case 'landed':

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { tempDir } from './temp-dirs.ts'
 import { join } from 'path'
 import { writeFile, readFile, stat } from 'fs/promises'
-import { spoolReady, ensureSpool, serveSpoolRange, enforceSpoolCap , spoolQueueState, spoolPaceFor } from '../stream-spool.ts'
+import { spoolReady, ensureSpool, serveSpoolRange, enforceSpoolCap , spoolQueueState, spoolPaceFor, spoolSourceOf, spoolIsStale } from '../stream-spool.ts'
 import { waitFor } from './wait-for.ts'
 
 const fakeAudio = (bytes: number) => Buffer.alloc(bytes, 7)
@@ -175,5 +175,43 @@ describe('thin-link spool pacing', () => {
     ensureSpool(dir, 'fat', 'http://hub/audio/f', rangeServing(body, seen), 0)
     await waitFor(() => spoolReady(dir, 'fat'), 'the fat-link spool to land')
     assert.deepEqual(seen, ['(none)'])
+  })
+})
+
+// 2026-12-02 (Jake: "the heavy metal redux is playing the wrong songs still when i play it on
+// workmini"): ids 16345+ were With A Gnome's, then Heavy Metal Redux's. The spool, keyed by id,
+// kept playing the old songs under the new titles.
+describe('a spool knows which song it holds', () => {
+  test('spoolSourceOf: the fingerprint, else the file size; and the date added', () => {
+    assert.deepEqual(spoolSourceOf({ audioFingerprint: 'sha1:594c|307059', fileSize: 9, dateAdded: '2026-12-02T15:19:06.806Z' }),
+      { src: 'sha1:594c|307059', addedAtMs: Date.parse('2026-12-02T15:19:06.806Z') })
+    assert.deepEqual(spoolSourceOf({ fileSize: 31375370 }), { src: 'size:31375370' })
+    assert.deepEqual(spoolSourceOf(undefined), {})
+  })
+
+  test('spoolIsStale: another src, or (no src recorded) spooled before the song was added', () => {
+    const added = Date.parse('2026-12-02T15:19:06Z')
+    assert.equal(spoolIsStale({ src: 'a' }, added + 1, { src: 'b', addedAtMs: added }), true)
+    assert.equal(spoolIsStale({ src: 'a' }, added - 1, { src: 'a', addedAtMs: added }), false, 'same file: src wins over the clock')
+    assert.equal(spoolIsStale({}, Date.parse('2026-12-02T15:07:00Z'), { src: 'a', addedAtMs: added }), true, "this morning's 16347")
+    assert.equal(spoolIsStale({}, added + 60_000, { src: 'a', addedAtMs: added }), false)
+    assert.equal(spoolIsStale({}, 0, undefined), false, 'nothing to compare: served as before')
+  })
+
+  test('a spool of the old song under a reused id is dropped and fetched again', async () => {
+    const dir = await tempDir('spool-')
+    const old = fakeAudio(4_000)
+    ensureSpool(dir, '16347-aac256', 'http://hub/audio/16347', fetchServing(old), 0, undefined, { src: 'gnomes-no-reply' })
+    await waitFor(() => spoolReady(dir, '16347-aac256', { src: 'gnomes-no-reply' }), 'the old song to land')
+    assert.equal(JSON.parse(await readFile(join(dir, '16347-aac256.meta.json'), 'utf-8')).src, 'gnomes-no-reply')
+
+    const redux = { src: 'dub-takes-miles' }
+    assert.equal(await spoolReady(dir, '16347-aac256', redux), null, 'never served as Dub Takes Miles')
+    await assert.rejects(stat(join(dir, '16347-aac256.done')), 'the old file is gone')
+
+    const now = fakeAudio(6_000)
+    ensureSpool(dir, '16347-aac256', 'http://hub/audio/16347', fetchServing(now), 0, undefined, redux)
+    const ready = await waitFor(() => spoolReady(dir, '16347-aac256', redux), 'the right song to land')
+    assert.equal(ready.total, 6_000)
   })
 })
