@@ -527,11 +527,11 @@
 .songs-header-cell--rank-compact { justify-content: flex-end; text-align: right; padding-right: 4px; }
 .rank-mark {
   flex: none;
-  width: 9px;
+  width: 30px;
   display: inline-flex;
-  justify-content: center;
+  justify-content: flex-end;
   align-items: center;
 }
 .rank-playing { display: inline-flex; align-items: center; justify-content: flex-end; width: 100%; }
-.rank-mark-glyph { font-size: 9px; letter-spacing: 0; }
+.rank-mark-glyph { font-size: 10px; letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .songs-cell--rank-compact .rank-num { min-width: 0; font-weight: 600; }

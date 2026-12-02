@@ -536,7 +536,7 @@ export default function SmartPlaylistView() {
             ? <span className="rank-playing" role="img" aria-label={`Now playing, number ${rank}`} title={`Number ${rank}`}><SpeakerPlayingIcon /></span>
             : <>
                 <span className="rank-mark">
-                  {mark && <span className={mark.className} title={mark.title} role="img" aria-label={mark.title}>{mark.glyph}</span>}
+                  {mark && <span className={mark.className} title={mark.title} role="img" aria-label={mark.title}>{mark.glyph}{mark.places ?? ''}</span>}
                 </span>
                 <span className="rank-num">{rank}</span>
               </>
