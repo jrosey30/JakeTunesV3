@@ -30,6 +30,8 @@ export const DEFAULT_DEVICE_OPTIONS: DeviceOptions = {
 export interface UiStateApi {
   loadUiState: () => Promise<{ ok: boolean; state?: Record<string, unknown> | null }>
   saveUiState: (state: Record<string, unknown>) => Promise<unknown>
+  /** Field-level write (common/ui-state-patch.ts); used when present. */
+  patchUiState?: (patch: { set?: Record<string, unknown> }) => Promise<unknown>
 }
 
 export function readDeviceOptions(state: Record<string, unknown> | null | undefined): DeviceOptions {
@@ -44,6 +46,9 @@ export function readDeviceOptions(state: Record<string, unknown> | null | undefi
 
 /** Saves one change at once, keeping every other ui-state key as it was. */
 export async function saveDeviceOption(api: UiStateApi, patch: Partial<DeviceOptions>): Promise<void> {
+  // Only the changed option, as a patch: a re-save of a loaded copy could undo a write that
+  // landed in between (Project Fluidity P0-2).
+  if (api.patchUiState) { await api.patchUiState({ set: patch }); return }
   const r = await api.loadUiState()
   const existing = (r.ok && r.state) ? r.state : {}
   await api.saveUiState({ ...existing, ...patch })

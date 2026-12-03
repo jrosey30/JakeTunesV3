@@ -27,12 +27,13 @@
  * On a Mac that is whichever ffmpeg is on PATH (typically Homebrew).
  */
 import { createReadStream } from 'fs'
-import { mkdir, rename, stat, unlink, readdir, utimes } from 'fs/promises'
+import { mkdir, rename, stat, unlink, readdir, utimes, readFile, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { Readable } from 'stream'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { writeWebBodyToFile } from './web-body-to-file.ts'
+import { spoolIsStale, type SpoolSource } from './stream-spool.ts'
 
 const execP = promisify(execFile)
 
@@ -48,7 +49,18 @@ export interface StreamAlacCacheDeps {
   /** Decode that ALAC to a complete FLAC at `tmp`. */
   transcode: (src: string, tmp: string) => Promise<void>
   log?: (msg: string) => void
+  /**
+   * Which song this id holds now (the library row's fingerprint / size / date added).
+   * With it, a decoded copy records the song it is and a copy of another song is never
+   * served for this id (Project Fluidity P0-3, 2026-12-02: ids get handed to other songs —
+   * the stream spool's id-reuse bug, #532, had this twin here). Without it: as before.
+   */
+  sourceOf?: (trackId: string | number) => Promise<SpoolSource | undefined>
 }
+
+/** What a decoded copy was decoded from: beside `<id>.flac` as `<id>.flac.src.json`. */
+interface AlacCopyMeta { src?: string }
+const metaPathOf = (flac: string): string => `${flac}.src.json`
 
 export interface StreamAlacCache {
   readonly dir: string
@@ -200,17 +212,36 @@ export function createStreamAlacCache(opts: StreamAlacCacheDeps): StreamAlacCach
         if (total <= capBytes) break
         if (e.p === justWritten) continue
         try { await unlink(e.p); total -= e.size } catch { /* already gone */ }
+        await unlink(metaPathOf(e.p)).catch(() => { /* no record (an older copy) */ })
       }
       log(`[stream-alac-cache] cap ${(capBytes / 1e9).toFixed(1)} GB — evicted down to ${(total / 1e6).toFixed(1)} MB`)
     } catch { /* cap enforcement must never break playback */ }
   }
 
+  const sourceNow = async (trackId: string | number): Promise<SpoolSource | undefined> =>
+    opts.sourceOf ? opts.sourceOf(trackId).catch(() => undefined) : undefined
+
+  /** The copy on disk is this id's song now (or nothing says otherwise). */
+  async function holdsThisSong(final: string, mtimeMs: number, source: SpoolSource | undefined): Promise<boolean> {
+    if (!source) return true
+    let meta: AlacCopyMeta = {}
+    try { meta = JSON.parse(await readFile(metaPathOf(final), 'utf-8')) as AlacCopyMeta } catch { /* an older copy: no record */ }
+    return !spoolIsStale(meta, mtimeMs, source)
+  }
+
   async function ensure(trackId: string | number): Promise<string> {
     const id = safeId(trackId)
     const final = join(dir, `${id}.flac`)
+    const source = await sourceNow(trackId)
     try {
       const st = await stat(final)
-      if (st.size > 0) return final
+      if (st.size > 0) {
+        if (await holdsThisSong(final, st.mtimeMs, source)) return final
+        // Another song's audio under this id: gone, and decoded again for this one.
+        await unlink(final).catch(() => undefined)
+        await unlink(metaPathOf(final)).catch(() => undefined)
+        log(`[stream-alac-cache] ${id} held another song (id reused) — dropped, decoding again`)
+      }
     } catch { /* not cached yet */ }
 
     const existing = inflight.get(id)
@@ -219,10 +250,16 @@ export function createStreamAlacCache(opts: StreamAlacCacheDeps): StreamAlacCach
     const p = (async () => {
       const raw = join(dir, `${id}.alac.partial`)
       const tmp = join(dir, `${id}.flac.partial`)
+      const metaTmp = `${metaPathOf(final)}.partial`
       try {
         await mkdir(dir, { recursive: true })
         await fetchRaw(String(trackId), raw)
         await transcode(raw, tmp)
+        // The record first, then the copy: a copy never stands without saying what it is.
+        if (source?.src) {
+          await writeFile(metaTmp, JSON.stringify({ src: source.src } satisfies AlacCopyMeta))
+          await rename(metaTmp, metaPathOf(final))
+        }
         await rename(tmp, final)
         await unlink(raw).catch((err) => {
           log(`[stream-alac-cache] leftover ALAC ${raw}: ${err instanceof Error ? err.message : err}`)
@@ -230,6 +267,7 @@ export function createStreamAlacCache(opts: StreamAlacCacheDeps): StreamAlacCach
         await enforceCap(final)
         return final
       } catch (err) {
+        await unlink(metaTmp).catch(() => { /* not written */ })
         await unlink(tmp).catch((err) => {
           log(`[stream-alac-cache] partial FLAC cleanup: ${err instanceof Error ? err.message : err}`)
         })
@@ -260,7 +298,11 @@ export function createStreamAlacCache(opts: StreamAlacCacheDeps): StreamAlacCach
     capBytes,
     ensureDir: async () => { await mkdir(dir, { recursive: true }) },
     has: async (trackId) => {
-      try { return (await stat(join(dir, `${safeId(trackId)}.flac`))).size > 0 } catch { return false }
+      const final = join(dir, `${safeId(trackId)}.flac`)
+      try {
+        const st = await stat(final)
+        return st.size > 0 && await holdsThisSong(final, st.mtimeMs, await sourceNow(trackId))
+      } catch { return false }
     },
     ensure,
     serve,

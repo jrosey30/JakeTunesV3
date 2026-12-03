@@ -77,10 +77,8 @@ export function useWjlrPicks(
           const blob: PicksData = { v: PICKS_SCHEMA_V, name: r.name || `${persona.label} Picks`, commentary: r.commentary || '', trackIds: r.trackIds, date: new Date().toISOString() }
           out.set(persona.id, { id: persona.id, label: persona.label, accent: persona.accent, name: blob.name, commentary: blob.commentary, trackIds: blob.trackIds })
           publish()
-          // Merge onto FRESH state — never onto the boot snapshot.
-          const freshLoad = await window.electronAPI.loadUiState().catch(() => null)
-          const fresh: Record<string, unknown> = (freshLoad?.ok && freshLoad.state) ? freshLoad.state : {}
-          void window.electronAPI.saveUiState({ ...fresh, [persona.id]: blob })
+          // Only this persona's key (a patch: common/ui-state-patch.ts) — never a re-save of a loaded copy.
+          void window.electronAPI.patchUiState({ set: { [persona.id]: blob } }).catch(() => undefined)
         } catch (err) {
           console.warn(`[shop] ${persona.label} picks generation failed:`, err)
         }

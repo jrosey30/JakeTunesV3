@@ -10011,6 +10011,8 @@ app.whenReady().then(async () => {
       (url, init) => fetch(url, withCompanionInit(init)),
     ),
     transcode: ffmpegAlacToFlac,
+    // Which song each id holds now: a decoded copy of another song is never served (P0-3).
+    sourceOf: (id) => spoolSourceForId(id),
   })
   await streamAlacCache.ensureDir()
   // A streamed ALAC song plays from this Mac's decoded copy, else homemini's ready FLAC copy, else it is decoded here (stream-alac-serve.ts).

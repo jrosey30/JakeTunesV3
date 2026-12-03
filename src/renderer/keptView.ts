@@ -60,12 +60,26 @@ export function viewTransitionKey(view: string, s: {
   activeSmartPlaylist?: string | null
   activeArtist?: string | null
   albumKey?: string | null
+  /** The subjects kept in module stores (concertNav.ts, mixtapes.ts, ipodPlaylists.ts, utils/activeMix.ts). */
+  concertKey?: string | null
+  mixtapeId?: string | null
+  ipodPlaylistKey?: string | null
+  mixId?: string | null
 }): string {
   switch (view) {
     case 'playlist': return `playlist:${s.activePlaylistId}`
     case 'smart-playlist': return `smart:${s.activeSmartPlaylist}`
     case 'album-detail': return `album:${s.albumKey}`
     case 'artist-detail': return `artist:${s.activeArtist ?? ''}`
+    // 2026-12-02 (Project Fluidity P0-1): these four pages were one page for every subject,
+    // so moving from one concert / mixtape / iPod playlist / mix to another kept the old page's
+    // state — an open Rename… on one iPod playlist then renamed the next one. Keyed by subject
+    // now, like the pages above; a page with no subject keeps its bare name (and the usage
+    // log's screen names stay `screen.<view>`: usageLog.ts screenOf reads up to the first ':').
+    case 'concert-detail': return s.concertKey ? `concert-detail:${s.concertKey}` : view
+    case 'mixtape-detail': return s.mixtapeId ? `mixtape-detail:${s.mixtapeId}` : view
+    case 'ipod-playlist': return s.ipodPlaylistKey ? `ipod-playlist:${s.ipodPlaylistKey}` : view
+    case 'mix-detail': return s.mixId ? `mix-detail:${s.mixId}` : view
     default: return view
   }
 }

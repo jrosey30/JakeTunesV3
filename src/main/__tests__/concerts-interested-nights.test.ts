@@ -159,7 +159,8 @@ describe('the Home draws it', () => {
     assert.match(shows, /className="home-concert-pick" title=\{`\$\{nights\.length\} nights in New York`\}/)
     assert.match(shows, /<NightsSheet item=\{nightsFor\}/)
     assert.match(shows, /createPortal\(/)
-    assert.match(shows, /saveUiState\(\{ \.\.\.\(r\.ok && r\.state \? r\.state : \{\}\), \[FILTER_KEY\]: f \}\)/)
+    // The filter is saved as its own key (a patch, Project Fluidity P0-2), never a re-save of a loaded copy.
+    assert.match(shows, /patchUiState\(\{ set: \{ \[FILTER_KEY\]: f \} \}\)/)
     assert.ok(!/localStorage/.test(shows), 'localStorage is banned in this renderer')
   })
 

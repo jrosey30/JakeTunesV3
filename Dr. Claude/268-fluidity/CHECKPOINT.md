@@ -74,3 +74,10 @@ Workflow run wf_171600a7-aff can be resumed with its script (cached steps are re
 
 ## RESUMED 2026-12-02 18:43 (Opus 5.5) — report written
 PROJECT-FLUIDITY.md is the consolidated report and plan. No workers were relaunched; nothing is running. Next: Jake approves Steps 0-1 (and decides on deleting 3.8 GB of leftover temp files). No production code changed.
+
+## 2026-12-02 evening (Opus 5.5) — Steps 0–1 done and measured; stopped before Step 2
+- Rig is permanent in `tools/renderer-rig/` (README, npm scripts, compare.mjs, pixel-diff.py, scenarios baseline / pages / ipod-playlist-wrong-target).
+- One rig bug found and fixed while baselining: `h.click` clicked 25 ms after its own scroll, inside the Artists grid's 150 ms no-click window; it now waits 250 ms. That window is itself a real defect (P1-5, reproduced with real wheel events).
+- Baselines + Step 1 before/after: `baselines/` (README there). Pictures, runs, frozen builds and the audit's raw `work/`: `~/concert-repair/fluidity-2026-12-02/`.
+- Temp files: 14,282 deleted (3.6 GB), none since.
+- Next: Jake decides on Step 2. Nothing is running.

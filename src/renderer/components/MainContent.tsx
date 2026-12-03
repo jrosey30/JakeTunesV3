@@ -40,6 +40,10 @@ import { navDxNavigated } from '../navDxDom'
 import { noteScreen } from '../usageLog'
 import { takeHistoryNavigation, pageArrival } from '../navIntent'
 import { useNavigation } from '../context/NavigationContext'
+import { getConcertKey, subscribeConcertKey } from '../concertNav'
+import { getMixtapeId, subscribeMixtapes } from '../mixtapes'
+import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from '../ipodPlaylists'
+import { getActiveMix } from '../utils/activeMix'
 import { useBackLabel } from '../hooks/useBackLabel'
 import { reservesBackStrip, showsSharedBack } from '../backPill'
 import BackButton from './chrome/BackButton'
@@ -79,11 +83,19 @@ export default function MainContent() {
   // pageKey / keyNow (V7 page slide): the page held for the slide's picture
   // renders with the NEW state, so it slides only if it would still show its
   // own subject (a deleted playlist would be a blank page sliding away).
+  // The subjects that live in module stores (concert, mixtape, iPod playlist, mix): part of
+  // the page's identity, so a page of one never shows another's state (keptView.ts).
+  const concertKey = useSyncExternalStore(subscribeConcertKey, getConcertKey)
+  const mixtapeId = useSyncExternalStore(subscribeMixtapes, getMixtapeId)
+  const ipodPlaylistKey = useSyncExternalStore(subscribeOpenIpodPlaylist, getOpenIpodPlaylistKey)
+  const mixId = getActiveMix()?.id ?? null   // set before its SET_VIEW, in the same click (MadeForYou.tsx)
+  const subjects = { concertKey, mixtapeId, ipodPlaylistKey, mixId }
   const keyNow = (v: string): string => viewTransitionKey(v, {
     activePlaylistId: state.activePlaylistId,
     activeSmartPlaylist: state.activeSmartPlaylist,
     activeArtist: state.activeArtist,
     albumKey: v === 'album-detail' ? state.pendingAlbumKey : null,
+    ...subjects,
   })
   const shown = useDiscHandoffView({
     view: state.currentView,
@@ -111,6 +123,7 @@ export default function MainContent() {
     activeSmartPlaylist: state.activeSmartPlaylist,
     activeArtist: state.activeArtist,
     albumKey: shown.albumKey,
+    ...subjects,
   })
 
   // 2026-10-21: the grid you came from (Artists / Albums) stays mounted,

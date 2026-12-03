@@ -1,0 +1,396 @@
+{
+ "build": "dist (index-Defb2o7u.js, Step 1)",
+ "pages-15k": {
+  "01-home.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "f3d6ed5785dce421c34ca4749f62fef423da18fe430930cc225b684505b76653"
+  },
+  "02-made-for-you.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "f9d06fd61eb8b1c47053986d587de3724216329c8af45dc6a9d24505b513a34a"
+  },
+  "03-songs.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "a0731120d493c606f9b7a66ff46aada1b5f72e8b349ddece8da0e1ecbf823a19"
+  },
+  "04-artists.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "7e4980786215520312b946cccba3674b208497de116dea08e16d7925fe403f27"
+  },
+  "05-albums.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "3c1b9ec25bdfcda01abfecba563813dfb6f4c509498ec81da5243a692b765745"
+  },
+  "06-live-albums.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "1764597fce46fc7d09606326db9e876d1faf7eb42b776c8e9722ce580696b18c"
+  },
+  "07-genres.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "e96a475d4e0552c00c805fabd5e59235334943862f4099c692166822e9696efe"
+  },
+  "08-the-music-man.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "09eb5980096a6d15ac7f92703a18c7b8b0dc8f134815ff91d7f43cf526ae2987"
+  },
+  "09-record-shop.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "0af83e0c0f7ddd81ddb36e937eacc1264c1840fd38ca70607dd5580cf8dba895"
+  },
+  "10-downloads.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "3f2375c2eb9b8ff326619043883d33a81328df2681583b06ce2a11a92cd9c7b5"
+  },
+  "11-archive.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "2971840bda080ffa46eef5c9df70d9f50275e74053ef9a5855605e54d3ef8705"
+  },
+  "12-artist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "e91f6bc09a9c2f59a959e2a38b21a656c586f9cfa59636f8119a994516559df8"
+  },
+  "13-album.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "824db127c6bf151fad545aeb80d1d83af8574bf1959e81799d4f370019c2eb06"
+  },
+  "14-ipod-rig.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "073357f96ba038cb0763375652d6be9a1866e5efb4f9ecd2ce494caa8dac1ac7"
+  },
+  "15-ipod-playlist-a.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "f75ad3a80d5d424039653e345e9cc08008c3df70cb15345de959b79ee5aa50f2"
+  },
+  "16-ipod-playlist-b.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "062467a09752848f5843c1ecb96b51d4b32036fd9d339f20726779b4f7016623"
+  }
+ },
+ "route-15k": {
+  "01-songs.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "35240c2896899a1273071934c466ad1b115c0ed76d6c254a55e360953b5280fa"
+  },
+  "02-recently-added.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "bfa152a6390407e58d6f2b2d98089d0fbdb2fc3ffceeecba114449eb69600a3e"
+  },
+  "03-top-25.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "9c63b2bad5e6540ab086fcc78bb2a33431a64dc95a6339e5d60100942cadea6b"
+  },
+  "04-playlist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "0e26bb0bd15dfc8015bcb9beb768accadb4441699e221d032dcb7e4978c1be73"
+  },
+  "05-artists.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "37e833cec4341aa378260c33ee496cd1fadb6c9459b4556d2741fa4944787d9a"
+  },
+  "06-artist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "36c3c7f5319cc6521463d39d02abdbce4cd24462f2b19cacf363ca650c68b674"
+  },
+  "07-album-from-artist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "a6acf6bbf65853b288b713dcc7eac37ba0f2fae0bdf2005e8a7c11c3bf942b00"
+  },
+  "08-back-artist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "cb66fc5d6ea5a821ef6929f6c8deb2998687728e5a3c31bc73912990e46826c7"
+  },
+  "09-back-artists.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "b8935d8878aaf3a90c7d2ee332c1436aadbb8d150f1c2cf8f1b425f62fb149a3"
+  },
+  "10-albums.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "1b0c428d0638af6484be0bb65b0b059246d69d62c76fc1fc9e743494b9ca7fd7"
+  },
+  "11-album.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "16d35b375033db478f4db3161e5e0081fc58244b2af65a35fbd9eb6ca2584388"
+  },
+  "12-back-albums.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "b1851a66285a80eeba83b4b673cbeb556c3151d8f1b2e2bdd9ac64209a8e444c"
+  },
+  "13-home.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "9140825b6198a9e7d341a5fe04611d1645a49f22d4e5d801c2da95504807951e"
+  }
+ },
+ "route-30k": {
+  "01-songs.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "e0501d44bf02db9e705c1bd4f36279321664eae0c349d560413b2c7184e31a9b"
+  },
+  "02-recently-added.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "b1352017e07c0e8e5f8b4709646d9e869c732fc35966929f6cc658981fb2ffce"
+  },
+  "03-top-25.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "410f7294c2c8f75ed9602da9dadd8f687216d3f5fe63c1b7e1d947f33a559529"
+  },
+  "04-playlist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "6400378ecce982a689cb86b504d49c57139f1779152b85cd4cc4eebb138b3f2d"
+  },
+  "05-artists.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "c1b6335f6116f10aa848119b4b1074b15a5c628ed11bb853424effb7a4cf5aa4"
+  },
+  "06-artist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "53a0273ffa2d08bfbf0a48d91f3fa71515be31cd80cbb8f9bf23dbd422656b2c"
+  },
+  "07-album-from-artist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "78160761ed78e4ef7df137dd6461a69b7fb35cd7bf94d1ca082c4833f75786f4"
+  },
+  "08-back-artist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "d5c3d79874b5ee8b575f93d82bf5b1e28fabec5f885fab0395c7bdbafa37de5e"
+  },
+  "09-back-artists.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "752aac4c7c9f5b1c108d4d342e679dc6b7a1fb674c0c5965c50d03dae218a581"
+  },
+  "10-albums.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "93053b60cb24e0dd1e3b87927c0f6c64625a7fc3ce762b1600d0e2f381b56ebb"
+  },
+  "11-album.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "48b23a821235530c359201da7ea7e2e8410f2637ee7450be3075c66b3aa3dd23"
+  },
+  "12-back-albums.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "0ae481eade04dfea2aa88014549dab33f0a2f115724dd44b6eb08431d2d2e17d"
+  },
+  "13-home.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "f13196f9879642b4248167beedeb4256a8a8b36d6bb8e9fcb3ad35271e091d74"
+  }
+ },
+ "route-50k": {
+  "01-songs.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "7a0d2057928d86e7f4031e1c8fd8864dc6bf3aede7a87b504771181d7e4d49a5"
+  },
+  "02-recently-added.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "74ac2c3db3b3d7e63dfc8061887847706bb62122a209d449e82acfd0962bd9ca"
+  },
+  "03-top-25.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "fc4a3f6f3752b8f085974d5fd2871a1eabc8f71ca90785b50df87f780df1398d"
+  },
+  "04-playlist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "d571d6dd089df7b03023370bb25f6cee6317fe4acb26dd4a14da4cad4bd23a49"
+  },
+  "05-artists.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "ee58175a35a2067f7f05f864790b6e84e19108e37744f8a4caa5a0671dfe884a"
+  },
+  "06-artist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "2faae2362ab75d6017870ba0a5188d745cf9ca7c6174d0b6e4a811d541de6be5"
+  },
+  "07-album-from-artist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "1eec8bad475249036c87c5a883452dd441b92e97ca2596157256c00ef2ce42e3"
+  },
+  "08-back-artist.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "736e08429298a989cfd9b3ab1faf17aeffca29a892324e150e6f859ef705f69a"
+  },
+  "09-back-artists.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "9a833d8afb4cd8b1481827c68761630969f0f37974d9c112da957a3c354246ee"
+  },
+  "10-albums.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "a311e0162c2fd56323409a9bbc424c8f0f2267ce3f5d8e727dcfe82eede054d3"
+  },
+  "11-album.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "f190e3cf8e45fe9b92afecff9e47cfea7f8a4d787df3391af21e271de1c00ccc"
+  },
+  "12-back-albums.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "65a0737eea6d3198fbaa7dd5c53b3e4001e1a9acd54ac7e83c56d2dc3ea05488"
+  },
+  "13-home.png": {
+   "size": [
+    1440,
+    900
+   ],
+   "rgbSha256": "c284b3d51cb743f492d7a0fd0b572344dc3fa8d23fe1c8124169152e2c8a2ae6"
+  }
+ }
+}

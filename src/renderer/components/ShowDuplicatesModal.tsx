@@ -125,15 +125,9 @@ export default function ShowDuplicatesModal({ tracks, onClose, onDelete }: Props
   useEffect(() => {
     if (!dismissedLoaded) return
     let cancelled = false
-    window.electronAPI.loadUiState().then((r) => {
-      if (cancelled) return
-      const existing = (r.ok && r.state) ? r.state : {}
-      window.electronAPI.saveUiState({
-        ...existing,
-        [DISMISSED_KEY]: Object.fromEntries(dismissed),
-      }).catch(() => {
-        setNotice("Couldn't save duplicate-dismiss preferences.", { kind: 'error', durationMs: 4000 })
-      })
+    window.electronAPI.patchUiState({ set: { [DISMISSED_KEY]: Object.fromEntries(dismissed) } }).then((r) => {
+      if (cancelled || r.ok) return
+      setNotice("Couldn't save duplicate-dismiss preferences.", { kind: 'error', durationMs: 4000 })
     }).catch(() => {
       setNotice("Couldn't save duplicate-dismiss preferences.", { kind: 'error', durationMs: 4000 })
     })
