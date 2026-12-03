@@ -79,7 +79,9 @@ export function createBackend({ surface, libraryPath, uiStatePath, artworkIndexP
       let a = byAlbum.get(k); if (!a) byAlbum.set(k, (a = { artist: t.artist, album: t.album, tracks: [] }))
       a.tracks.push(t)
     }
-    const whole = [...byAlbum.entries()].filter(([, a]) => a.tracks.length >= 4 && a.tracks.length <= 20 && !a.tracks.some((t) => t.id === 0))   // id 0 is falsy: not a fair test.sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))[0]?.[1] ?? null
+    // (an album holding id 0 is skipped: 0 is falsy, not a fair test)
+    const whole = [...byAlbum.entries()].filter(([, a]) => a.tracks.length >= 4 && a.tracks.length <= 20 && !a.tracks.some((t) => t.id === 0))
+      .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))[0]?.[1] ?? null
     const albumTracks = whole ? whole.tracks.slice().sort((a, b) => (Number(a.trackNumber) || 0) - (Number(b.trackNumber) || 0)) : []
     const durMs = (t) => Math.round(Number(t.duration) > 10000 ? Number(t.duration) : (Number(t.duration) || 180) * 1000)
     let at = 0

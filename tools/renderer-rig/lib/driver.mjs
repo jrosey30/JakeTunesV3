@@ -106,6 +106,18 @@ export function createDriver({ win, backend, outDir, log, opts }) {
   const settle = (quietMs = 300, capMs = 8000, t0) => page(`__jtH.settle(${quietMs}, ${capMs}, ${t0 === undefined ? 'undefined' : t0})`)
 
   /**
+   * Click into a field and give it focus as a focused window would. The rig's window is never
+   * focused (so it can't take Jake's keyboard), and in an unfocused window Chromium moves
+   * document.activeElement but sends no focus event: a field that opens something on focus (the
+   * search box's results panel) never would. This sends the focus / focusin a hand would cause.
+   */
+  async function focus(spec, o = {}) {
+    const loc = await click(spec, o)
+    await page(`(() => { const el = document.activeElement; if (!el || document.hasFocus()) return; el.dispatchEvent(new FocusEvent('focus')); el.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })()`)
+    return loc
+  }
+
+  /**
    * Quit and reopen the app, as Jake would: the renderer reloads from scratch and boots on what
    * the (fake) main process kept — the ui-state it saved, the library — and this waits until it
    * has painted and gone quiet again.
@@ -184,7 +196,7 @@ export function createDriver({ win, backend, outDir, log, opts }) {
   }
 
   return {
-    page, eval: page, locate, click, clickAt, clickText, doubleClick, move, key, type, wheel, scrollTo, emit, waitFor, settle, sleep, screenshot, step, relaunch,
+    page, eval: page, locate, click, clickAt, clickText, doubleClick, move, key, type, wheel, scrollTo, emit, waitFor, settle, sleep, screenshot, step, relaunch, focus,
     backend, steps, shots, log, opts,
     describe: () => page('__jtH.describe()'),
     /** Ask the page for facts about elements: count, first text, rect. */
