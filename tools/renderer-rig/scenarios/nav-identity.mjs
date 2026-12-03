@@ -11,13 +11,14 @@
 //         search return attached itself to the next unrelated page).
 //   P0-4  Made for You → mix A → Made for You (sidebar) → mix B → Back → Back: must show mix A (the page
 //         showed whichever mix was opened last). Then relaunch on a concert, on an iPod
-//         playlist and on a mix: each must reopen as itself (concert: "This live album is no
-//         longer available."; iPod playlist and mix: reopened elsewhere).
+//         playlist, on a mixtape and on a mix: each must reopen as itself (concert: "This live album
+//         is no longer available."; iPod playlist, mixtape and mix: reopened elsewhere).
 //
 // Run: npm run rig -- --library 15k --scenario tools/renderer-rig/scenarios/nav-identity.mjs
 import { setup as ipodSetup } from './ipod-playlist-wrong-target.mjs'
 
 const BUILT_IN = new Set(['Listen More Weekly', 'On Repeat', 'Recently Added', 'Recently Played', 'Top 25 Most Played', 'Starred', 'TikTok', 'Bandcamp', 'Savant', 'Top 1000'])
+const TAPE = { id: 'rig-tape-1', title: 'Rig Tape One' }
 const MIXES = [{ id: 'rig-mix-a', title: 'Rig Mix Alpha', subtitle: 'first' }, { id: 'rig-mix-b', title: 'Rig Mix Beta', subtitle: 'second' }]
 
 export function setup(backend) {
@@ -25,6 +26,9 @@ export function setup(backend) {
   const { picks } = backend
   // Two mixes from homemini, ten songs each.
   backend.override('getMobileMixes', () => ({ ok: true, date: '2026-12-02', mixes: MIXES.map((m, i) => ({ ...m, trackIds: Array.from({ length: 10 }, (_, k) => 100 + i * 10 + k) })) }))
+  // One mixtape on the shelf (added 2026-12-02, Step 3: the relaunch case the first run lacked).
+  const tapeIds = picks.firstTrackIds.filter((id) => id !== 0).slice(0, 4)
+  backend.override('listMixtapes', () => ({ ok: true, mixtapes: [{ ...TAPE, commentary: '', tracks: tapeIds, tapeLength: 60, sideA: [], sideB: [], linerNotes: [], createdAt: '2026-11-01T00:00:00.000Z' }] }))
   // One declared concert: a whole album of the fixture.
   const a = picks.liveAlbum
   if (a) {
@@ -141,6 +145,10 @@ export default async function navIdentity(h) {
     await h.waitFor(shown, { what: 'the iPod playlists' })
     await h.step('P0-4 iPod playlist A', side('Rig Playlist A', false), { expect: 'ipod-playlist' })
   }, (t) => t.includes('Rig Playlist A'))
+  await relaunchOn('mixtape', async () => {
+    await h.waitFor(`[...document.querySelectorAll('.sidebar .sidebar-item')].some((e) => e.textContent.includes(${JSON.stringify(TAPE.title)}))`, { timeout: 8000, what: 'the mixtape in the sidebar' })
+    await h.step('P0-4 mixtape', side(TAPE.title, false), { expect: 'mixtape-detail' })
+  }, (t) => t.includes(TAPE.title) && !/isn.t on the shelf/i.test(t))
   await relaunchOn('mix', async () => {
     await h.step('P0-4 made for you (relaunch)', side('Made for You'), { expect: 'made-for-you' })
     await h.waitFor(`[...document.querySelectorAll('.home-mixes-row *')].some((e) => e.textContent.trim() === ${JSON.stringify(MIXES[1].title)})`, { what: 'the mix cards', timeout: 8000 })

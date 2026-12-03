@@ -222,7 +222,9 @@ describe('wiring', () => {
 
   it('will-quit holds the default teardown and hands over to the finish, with the real flushes', () => {
     assert.match(src, /app\.on\('will-quit', \(e\) => \{ e\.preventDefault\(\); finishQuit\(\) \}\)/)
-    assert.match(src, /librarySaved: \(\) => librarySaveChain,/)
+    assert.match(src, /librarySaved: \(\) => librarySaver\.settled\(\),/)
+    // Project Fluidity Step 3: the save still in the renderer's debounce joins the chain first.
+    assert.match(src, /hasWin \? flushRendererLibrarySave\(win!, 2000\) : Promise\.resolve\(\),/)
     assert.match(src, /leave: leaveFor\(\{[^\n]*kill: hardExit \}\),/)
     assert.match(src, /s\.flushStorageData\(\)/)
     assert.match(src, /s\.cookies\.flushStore\(\)/)

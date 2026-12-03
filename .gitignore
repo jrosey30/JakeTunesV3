@@ -55,3 +55,6 @@ tools/renderer-rig/.out/
 
 # Project Fluidity: the audit's raw outputs (220 MB), kept on disk, never committed
 Dr. Claude/268-fluidity/work/
+
+# Save bench: built modules and real-size fixtures (copies of a real library; never committed)
+tools/save-bench/.out/

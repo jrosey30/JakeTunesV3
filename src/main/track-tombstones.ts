@@ -264,6 +264,8 @@ export interface TrackTombstones {
    * deletes) and `force` (recovery) record nothing. Returns how many.
    */
   recordSave(prev: readonly SavedTrackLike[], next: readonly SavedTrackLike[], ctx?: { adoption?: boolean; force?: boolean }): Promise<number>
+  /** The same, with the save's deletions already worked out (tombstonesForRemoved, in the library save worker). */
+  recordRemoved(fresh: readonly TrackTombstone[], ctx?: { adoption?: boolean; force?: boolean }): Promise<number>
   list(): Promise<TrackTombstone[]>
   /** Phone-import rows minus the ones a deletion covers (`live` = this library's fingerprints). */
   filterImportRows<T extends { id?: unknown; audioFingerprint?: unknown; dateAdded?: unknown }>(rows: readonly T[], live: ReadonlySet<string>): Promise<{ kept: T[]; withheld: string[] }>
@@ -360,7 +362,11 @@ export function createTrackTombstones(opts: TrackTombstonesOptions): TrackTombst
 
   async function recordSave(prev: readonly SavedTrackLike[], next: readonly SavedTrackLike[], ctx: { adoption?: boolean; force?: boolean } = {}): Promise<number> {
     if (ctx.adoption === true || ctx.force === true) return 0
-    const fresh = tombstonesForRemoved(prev, next, now().toISOString())
+    return recordRemoved(tombstonesForRemoved(prev, next, now().toISOString()), ctx)
+  }
+
+  async function recordRemoved(fresh: readonly TrackTombstone[], ctx: { adoption?: boolean; force?: boolean } = {}): Promise<number> {
+    if (ctx.adoption === true || ctx.force === true) return 0
     if (fresh.length === 0) return 0
     const run = chain.then(async () => {
       const r = mergeTombstones(await load(), fresh)
@@ -385,6 +391,7 @@ export function createTrackTombstones(opts: TrackTombstonesOptions): TrackTombst
 
   return {
     recordSave,
+    recordRemoved,
     list: load,
     async filterImportRows(rows, live) {
       await load()

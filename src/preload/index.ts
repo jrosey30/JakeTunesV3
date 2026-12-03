@@ -679,6 +679,17 @@ const electronAPI = {
   },
   saveLibrary: (tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean, baseSeq?: number): Promise<{ ok: boolean; deletedPaths?: number; preservedOrphanCount?: number; error?: string; seq?: number }> =>
     ipcRenderer.invoke('save-library', tracks, playlists, force, adoption === true, baseSeq),
+  // Project Fluidity Step 3: the library as library.json's exact bytes (packed off the
+  // renderer's main thread), so main never unpacks it. Same answer as saveLibrary.
+  saveLibraryBytes: (bytes: Uint8Array, opts: { adoption?: boolean; baseSeq?: number }): Promise<{ ok: boolean; deletedPaths?: number; preservedOrphanCount?: number; error?: string; seq?: number }> =>
+    ipcRenderer.invoke('save-library-bytes', bytes, { adoption: opts?.adoption === true, baseSeq: opts?.baseSeq }),
+  // Quit: main asks for the save the renderer is holding; the renderer answers once it is sent.
+  onLibrarySaveFlush: (callback: () => void) => {
+    const handler = () => callback()
+    ipcRenderer.on('library-save-flush', handler)
+    return () => { ipcRenderer.removeListener('library-save-flush', handler) }
+  },
+  librarySaveFlushed: (): void => { ipcRenderer.send('library-save-flushed') },
   syncIpod: (existingIds: number[]): Promise<{ ok: boolean; newTracks: unknown[]; playlists: { name: string; trackIds: number[] }[]; totalIpod: number; error?: string }> =>
     ipcRenderer.invoke('sync-ipod', existingIds),
   // 4.5: third arg `convertOptions` enables iTunes-style "Convert

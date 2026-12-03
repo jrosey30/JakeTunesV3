@@ -209,12 +209,17 @@ describe('mergeHubCatalog: replicas adopt the hub without ever losing a song by 
 
   it('an adoption save is wired to unlink nothing, and the ack persists the protected set', () => {
     const index = readFileSync(new URL('../index.ts', import.meta.url), 'utf8')
-    assert.match(index, /mayUnlinkDeletions\(deletedPaths\.length, force, \{ adoption: adoption === true \}\)/)
-    assert.match(index, /if \(adoption !== true\) scheduleDbRebuild\(deletedPaths\)/)
+    // Project Fluidity Step 3: the save is library-save.ts; index.ts wires its deletions.
+    assert.match(index, /mayUnlinkDeletions\(deletedPaths\.length, force, \{ adoption \}\)/)
+    assert.match(index, /if \(!adoption\) scheduleDbRebuild\(deletedPaths\)/)
+    const saver = readFileSync(new URL('../library-save.ts', import.meta.url), 'utf8')
+    assert.match(saver, /d\.commitDeletions\(prep\.deletedPaths, \{ force, adoption: o\.adoption === true \}\)/)
     const app = readFileSync(new URL('../../renderer/App.tsx', import.meta.url), 'utf8')
     // adoption stays the fourth argument (a truthy third is `force`); the fifth is the save's base (library-save-base.ts).
     assert.match(app, /saveLibrary\(tracks, playlists, undefined, adoption, built\.baseSeq\)/)
-    assert.match(index, /saveLibraryImpl\(tracks, playlists, force, adoption === true, baseSeq\)/)
+    assert.match(app, /saveLibraryBytes\(bytes, \{ adoption, baseSeq: built\.baseSeq \}\)/)
+    assert.match(index, /librarySaver\.saveObjects\(tracks, playlists, \{ force: force === true, adoption: adoption === true, baseSeq \}\)/)
+    assert.match(index, /adoption: opts\?\.adoption === true,/)
     assert.match(app, /hubCatalogAdopted\?\.\(\{ version: p\.version, protectedIds: r\.protectedIds \}\)/)
     assert.match(app, /hubCatalogAdopted\?\.\(\{ version: ack, protectedIds \}\)/)
   })

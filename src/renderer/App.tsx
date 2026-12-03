@@ -63,6 +63,7 @@ import { ensureLiveSetsLoaded, reloadLiveSets } from './liveSets'
 import { hydrateScrollCacheFromUiState } from './hooks/useScrollPersistence'
 import { restoreActionFor, savedLocation, legacyShopTab, locationOf } from './nav-history'
 import { enterSubjectOf } from './navSubjects'
+import { packLibrary } from './libraryPack'
 import { getConcertKey, subscribeConcertKey } from './concertNav'
 import { getMixtapeId, subscribeMixtapes } from './mixtapes'
 import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from './ipodPlaylists'
@@ -1278,16 +1279,31 @@ function AppInner() {
   // disk. Cleared only when a save of exactly those ids returns ok.
   const pendingHubAdopt = useRef<{ version: string; idKey: string; protectedIds: string[] } | null>(null)
 
-  function scheduleLibrarySave(tracks: typeof libState.tracks, playlists: typeof libState.playlists) {
-    if (librarySaveRef.current) clearTimeout(librarySaveRef.current)
-    // The list this one was built on, taken with it (librarySaveBase.ts).
-    const built = saveBase.forSave()
-    librarySaveRef.current = setTimeout(() => {
-      const launched = pendingHubAdopt.current
-      // Fourth arg, not third: third is `force` and would bypass the shrink
-      // refusal. An adoption save must not unlink audio for the rows it drops.
-      const adoption = launched != null
-      window.electronAPI.saveLibrary(tracks, playlists, undefined, adoption, built.baseSeq).then((r) => {
+  // Project Fluidity Step 3 (2026-12-02): a save is packed into library.json's bytes off this
+  // thread (libraryPack.ts) and main forwards them to its save worker. One save is in flight at
+  // a time; while it is, only the NEWEST waiting save is kept (each save is the whole library,
+  // so an older waiting one holds nothing the newer one lacks). Saves reach main in the order
+  // they were made, and main runs them in that order.
+  interface SaveJob { run: () => Promise<void>; sent: Promise<void> }
+  const saveInFlight = useRef<SaveJob | null>(null)
+  const saveWaiting = useRef<SaveJob | null>(null)
+  const saveTimerFire = useRef<(() => void) | null>(null)
+
+  function makeSaveJob(tracks: typeof libState.tracks, playlists: typeof libState.playlists, built: ReturnType<typeof saveBase.forSave>): SaveJob {
+    let markSent: () => void = () => undefined
+    const sent = new Promise<void>((resolve) => { markSent = resolve })
+    const run = async (): Promise<void> => {
+      try {
+        const launched = pendingHubAdopt.current
+        // Fourth arg, not third: third is `force` and would bypass the shrink
+        // refusal. An adoption save must not unlink audio for the rows it drops.
+        const adoption = launched != null
+        const bytes = await packLibrary(tracks, playlists)
+        const answer = bytes
+          ? window.electronAPI.saveLibraryBytes(bytes, { adoption, baseSeq: built.baseSeq })
+          : window.electronAPI.saveLibrary(tracks, playlists, undefined, adoption, built.baseSeq)
+        markSent()   // handed to main: it is on the save chain now
+        const r = await answer
         if (r.ok) saveBase.landed(tracks, r.seq)
         else if (r.error === 'external-write-conflict') void keepEditsAfterConflict({ ...built, tracks })
         if (r.ok && (r.preservedOrphanCount ?? 0) > 0) {
@@ -1304,9 +1320,52 @@ function AppInner() {
           pendingHubAdopt.current = null
           void window.electronAPI.hubCatalogAdopted?.({ version: ack, protectedIds })
         }
-      }).catch(() => {})
-    }, 1000)
+      } catch { /* the save failed in transit: the list stays as it is and the next change saves it */ } finally {
+        markSent()
+      }
+    }
+    return { run, sent }
   }
+
+  function startSave(job: SaveJob): void {
+    saveInFlight.current = job
+    void job.run().finally(() => {
+      if (saveInFlight.current === job) saveInFlight.current = null
+      const next = saveWaiting.current
+      saveWaiting.current = null
+      if (next) startSave(next)
+    })
+  }
+
+  function scheduleLibrarySave(tracks: typeof libState.tracks, playlists: typeof libState.playlists) {
+    if (librarySaveRef.current) clearTimeout(librarySaveRef.current)
+    // The list this one was built on, taken with it (librarySaveBase.ts).
+    const built = saveBase.forSave()
+    const fire = (): void => {
+      librarySaveRef.current = null
+      saveTimerFire.current = null
+      const job = makeSaveJob(tracks, playlists, built)
+      if (saveInFlight.current) saveWaiting.current = job
+      else startSave(job)
+    }
+    saveTimerFire.current = fire
+    librarySaveRef.current = setTimeout(fire, 1000)
+  }
+
+  // Quit (main's before-quit): the save still in its debounce goes now, a waiting save goes
+  // without waiting for the one in flight (main's chain keeps their order), and main hears
+  // once both are in its hands. Before this, a quit inside the debounce lost that last change.
+  useEffect(() => window.electronAPI.onLibrarySaveFlush?.(() => {
+    void (async () => {
+      if (librarySaveRef.current) { clearTimeout(librarySaveRef.current); librarySaveRef.current = null }
+      const fire = saveTimerFire.current
+      if (fire) fire()
+      const waiting = saveWaiting.current
+      if (waiting) { saveWaiting.current = null; void waiting.run() }
+      await Promise.all([saveInFlight.current?.sent, waiting?.sent])
+      window.electronAPI.librarySaveFlushed()
+    })()
+  }), [])
 
   // A save refused for another writer's changes: after the reload it set off, its edits go on
   // the fresh copy, and the merged list is saved like any other change (common/library-edit-merge.ts).

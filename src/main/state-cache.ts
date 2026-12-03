@@ -37,6 +37,8 @@ import { readFile, writeFile, rename } from 'node:fs/promises'
 export class JsonFileCache<T> {
   private cache: T | null = null
   private loadPromise: Promise<T> | null = null
+  /** Bumped by invalidate(): a read that began before it never becomes the cache (2026-12-02). */
+  private generation = 0
   private writeChain: Promise<void> = Promise.resolve()
   private writesInFlight = 0
   /** A flush is queued but hasn't begun serializing — further updates ride it. */
@@ -78,13 +80,20 @@ export class JsonFileCache<T> {
   async get(): Promise<T> {
     if (this.cache !== null) return this.cache
     if (this.loadPromise) return this.loadPromise
-    this.loadPromise = (async () => {
+    const gen = this.generation
+    const loading = (async () => {
       const path = this.pathFn()
       this.lastLoadFailed = false
       try {
         const raw = await readFile(path, 'utf-8')
-        this.cache = JSON.parse(raw) as T
+        const value = JSON.parse(raw) as T
+        // Invalidated while this read was in flight (the library save renamed a newer file in):
+        // answer this caller with what it read, but don't keep it — the next get() reads again.
+        if (gen !== this.generation) return value
+        this.cache = value
       } catch (err) {
+        // A read that was overtaken by an invalidate() decides nothing (no fallback kept, no write lock).
+        if (gen !== this.generation) return this.fallback()
         const code = (err as NodeJS.ErrnoException)?.code
         if (code === 'ENOENT') {
           // File doesn't exist (fresh install / cleared profile). Safe
@@ -102,7 +111,10 @@ export class JsonFileCache<T> {
       }
       return this.cache!
     })()
-    return this.loadPromise
+    this.loadPromise = loading
+    // A read that finishes after an invalidate() must not leave its promise as the current one.
+    void loading.finally(() => { if (gen !== this.generation && this.loadPromise === loading) this.loadPromise = null })
+    return loading
   }
 
   /**
@@ -157,6 +169,7 @@ export class JsonFileCache<T> {
 
   /** Drop the in-memory cache. Next .get() re-reads from disk. */
   invalidate(): void {
+    this.generation++
     this.cache = null
     this.loadPromise = null
   }

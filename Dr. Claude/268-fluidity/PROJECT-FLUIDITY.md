@@ -9,11 +9,15 @@ on the MacBook. Every claim below says how it was established:
 - **Reproduced**: shown happening by a script or by the test rig.
 - **Read**: proven from the code. The exact failing sequence is stated, but it has not been run yet.
 
-## Status — 2026-12-02 night: Steps 0–1 merged (#535, #536); Step 2 done and measured, waits for Jake
+## Status — 2026-12-02 night: Steps 0–2 merged (#535, #536, #537); Step 3 done and measured, waits for Jake
 
+- **Step 3** (library save off the main thread, P1-1): main-process blocking per save at 15k
+  273 ms → 0 ms (30k 547 → 0, 50k 900 → 4.5); the renderer's save freeze at 15k 146 ms → none over
+  50 ms; a change made just before quitting is now saved. Same file, same guards, same order;
+  23 durability tests. `step3/README.md`. Step 4 waits for Jake.
 - **Step 2** (destination identity and intent): all seven reproductions fail on the Step 1 build
   and pass after; pixels, slides and the jewel case unchanged; timing unchanged. `step2/README.md`.
-  Step 3 waits for Jake.
+  The mixtape relaunch case was added in Step 3 (fails on Step 1, passes on Step 2).
 
 ### Steps 0 and 1 (merged)
 
@@ -290,7 +294,7 @@ Explicitly **not** doing:
 | 0 ✅ | Move the rig into the repo (`tools/renderer-rig/`, README, `npm run rig`). Capture baselines: screenshots of every primary page, motion-frames, the performance table at 15k/30k/50k. | new folder only | none |
 | 1 ✅ | P0-1, P0-3, P0-2 (small, data-integrity first). Subject keys for the four pages; captured-id guard on rename/delete; ALAC identity; `patchUiState` and migrate the four writers. | keptView.ts, MainContent.tsx, IpodPlaylistView.tsx, stream-alac-cache.ts, ui-state-ipc.ts, useScrollPersistence.ts, App.tsx, preload | low |
 | 2 ✅ | Destination identity + intent (shared change 1 and the rest of 2). P1-2, P1-3, P3-2, P0-4. | nav-history.ts, navIntent.ts, NavigationContext.tsx, discHandoff.ts, MainContent.tsx, App.tsx | medium; covered by scenarios 1–10, 14, 15 |
-| 3 | Library save: coalesce + off-main-thread write. P1-1. | App.tsx, state-cache.ts (+ worker) | medium; durability tests (kill mid-write, NAS away) |
+| 3 ✅ | Library save: coalesce + off-main-thread write. P1-1. | App.tsx, state-cache.ts (+ worker) | medium; durability tests (kill mid-write, NAS away) |
 | 4 | Scroll restoration with readiness + user-wins + bounded map. P1-4. Click rescue for the disc handoff. P3-1. | useScrollPersistence.ts, discHandoff.ts | low |
 | 4b | Investigate the root causes of P1-5 (Artists ignores a click after a scroll) and P2-1 (Artists' long first frame), re-measured after Step 3; a fix only with its evidence. | Artists grid (investigation first) | — |
 | 5 | Brain-pull guard; temp-file cleanup (deleting the 3.8 GB only with Jake's yes); confirm idle polling. | brain-pull.ts, the analysis-queue writer | low |
@@ -346,8 +350,9 @@ tests in the same PR that changes the behaviour.
 | Metric | Baseline (current) | Target |
 |---|---|---|
 | Smart open click→paint p95 (real logs, V7) | MacBook 248 ms / workmini 290 ms | ≤ 200 ms |
-| Main-process block per library save, 15k | 257 ms (with NAS mirror) | ≤ 20 ms |
-| Renderer long tasks overlapping a save | 79% | ≤ 10% |
+| Main-process block per library save, 15k | 257 ms (with NAS mirror) | ≤ 20 ms — **0 ms** after Step 3 (30k 0, 50k 4.5) |
+| Renderer freeze per library save, 15k / 30k / 50k | 146 / 244 / 510 ms | — after Step 3: none over 50 ms / 69 / 103 ms |
+| Renderer long tasks overlapping a save | 79% | ≤ 10% — a save itself now makes none at 15k (rig); the real-log share is re-measured from usage logs once Step 3 ships |
 | Lost slide after same-kind hop | every time (Read) | 0 |
 | ui-state lost updates (rig race test) | 15/18 | 0 (Step 1: concurrent patches all land, test) |
 | Artists open, longest frame (LoAF), 15k / 30k / 50k | 218 / 390 / 599 ms first visit | re-measure after Step 3 |
@@ -363,7 +368,8 @@ navigations.
 1. ~~Approve Steps 0–1~~ — approved and done (see Status).
 2. ~~Deleting the 3.8 GB of leftover temp files~~ — yes; done.
 3. ~~Step 2~~ — approved and done (see Status).
-4. **Step 3** (library save: coalesce + off-main-thread write, P1-1): go or not.
+4. ~~Step 3~~ — approved and done (see Status).
+5. **Step 4** (scroll restoration with readiness, the disc handoff's click rescue: P1-4, P3-1): go or not.
 
 ## Evidence index
 
@@ -371,6 +377,7 @@ navigations.
 |---|---|
 | Baselines and Step 1 before/after (timing, pixels, motion, repros) | `baselines/` |
 | Step 2 before/after (repros, pixels, slides, jewel case, timing) | `step2/` |
+| Step 3 before/after (main and renderer save costs, durability, quit, memory) | `step3/`, `tools/save-bench/` |
 | The permanent test rig | `tools/renderer-rig/` (repo) |
 | Lead's verified navigation notes + contract draft | `work/lead/` |
 | Test rig (boots the real renderer on a fake backend; baseline at 15k with screenshots) | `work/harness/` (second copy in `work/wf1-smart-latency/harness/`) |
