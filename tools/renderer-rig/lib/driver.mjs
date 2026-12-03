@@ -4,6 +4,7 @@
 // into Chromium's input pipeline, so pointerdown → pointerup → click, hover, focus
 // and the app's own click/pointer listeners behave as they do under a hand.
 import { writeFileSync, mkdirSync } from 'node:fs'
+import { app } from 'electron'
 import { join } from 'node:path'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -117,6 +118,23 @@ export function createDriver({ win, backend, outDir, log, opts }) {
     return loc
   }
 
+  /** Samples the renderer process's working set every 25 ms: { startMB, peakMB, endMB, peakExtraMB }. */
+  function rendererMemory() {
+    const pid = wc.getOSProcessId()
+    const read = () => { const m = app.getAppMetrics().find((x) => x.pid === pid); return m ? m.memory.workingSetSize / 1024 : null }
+    const start = read()
+    let peak = start ?? 0
+    const timer = setInterval(() => { const v = read(); if (v !== null && v > peak) peak = v }, 25)
+    return {
+      stop() {
+        clearInterval(timer)
+        const end = read()
+        const r = (x) => (x === null ? null : Math.round(x * 10) / 10)
+        return { startMB: r(start), peakMB: r(peak), endMB: r(end), peakExtraMB: start === null ? null : r(peak - start) }
+      },
+    }
+  }
+
   /**
    * A filmstrip: screenshots (720 px wide) every `everyMs` for `forMs` while `action` runs, into
    * <results>/film/<name>/NNN-<ms>ms.png, for looking at an animation frame by frame. Capturing
@@ -181,16 +199,19 @@ export function createDriver({ win, backend, outDir, log, opts }) {
   async function step(name, action, o = {}) {
     const quietMs = o.quietMs ?? 300
     const capMs = o.capMs ?? 8000
-    await settle(250, 4000)                                   // start from a quiet page
+    if (o.preSettle !== false) await settle(250, 4000)       // start from a quiet page (preSettle: false = act now, mid-whatever)
     const pre = await page(`(() => { const H = __jtH; return { t0: H.mark(), mutations0: H.mutations, images0: H.images } })()`)
     const dx0 = backend.dx.length
     const calls0 = backend.callLog.length
     const saves0 = { ui: backend.saves.ui.length, library: backend.saves.library.length }
     const wall0 = Date.now()
+    // The renderer process's memory (all its threads, its Web Workers too) while the step runs.
+    const mem = rendererMemory()
     let actionError = null
     let actionResult
     try { actionResult = await action() } catch (e) { actionError = String(e && e.message || e) }
     const s = await settle(quietMs, capMs, pre.t0)
+    const memory = mem.stop()
     let nav = backend.navRows(dx0)
     if (o.nav !== false && !actionError) {
       // The app's row is emitted once ITS settle fires (300 ms quiet, polled every 100 ms, capped at 8 s).
@@ -210,6 +231,7 @@ export function createDriver({ win, backend, outDir, log, opts }) {
       content: m.content, inputs: m.inputs,
       long: m.long, loaf: m.loaf, frames: m.frames, react: m.react, dom: m.dom, events: m.events, shift: m.shift, heapMB: m.heapMB,
       motion: m.motion,
+      rendererMemoryMB: memory,
       ipc, saves: { ui: backend.saves.ui.length - saves0.ui, library: backend.saves.library.length - saves0.library },
       result: actionResult === undefined || typeof actionResult === 'object' && actionResult && 'x' in actionResult ? undefined : actionResult,
       note: o.note,

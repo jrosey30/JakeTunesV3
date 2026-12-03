@@ -136,7 +136,12 @@ export function createBackend({ surface, libraryPath, uiStatePath, artworkIndexP
     },
     async savePlaylists(list) { playlists = list; saves.playlists.push({ t: Date.now() - t0, n: Array.isArray(list) ? list.length : 0 }); return { ok: true } },
     async saveLibrary(tracks, pl, force, adoption, baseSeq) {
-      saves.library.push({ t: Date.now() - t0, tracks: Array.isArray(tracks) ? tracks.length : 0, playlists: Array.isArray(pl) ? pl.length : null, force: !!force, adoption: !!adoption, baseSeq: baseSeq ?? null })
+      saves.library.push({ t: Date.now() - t0, kind: 'objects', tracks: Array.isArray(tracks) ? tracks.length : 0, playlists: Array.isArray(pl) ? pl.length : null, force: !!force, adoption: !!adoption, baseSeq: baseSeq ?? null })
+      return { ok: true, seq: ++loadSeq }
+    },
+    // Project Fluidity Step 3: the library as library.json's exact bytes (main forwards them unread).
+    async saveLibraryBytes(bytes, opts) {
+      saves.library.push({ t: Date.now() - t0, kind: 'bytes', bytes: bytes?.byteLength ?? null, adoption: !!opts?.adoption, baseSeq: opts?.baseSeq ?? null })
       return { ok: true, seq: ++loadSeq }
     },
     async loadUiState() { return { ok: true, state: uiState } },

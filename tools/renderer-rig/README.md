@@ -65,10 +65,12 @@ A scenario is a module: `export default async function (h) { ... }`, and optiona
 `export function setup(backend) { ... }`, which runs BEFORE the app boots (install fake answers
 the first render needs). The driver `h`:
 
-- `h.step(name, action, { expect, shot })` — runs an action, waits until the page is quiet, and
+- `h.step(name, action, { expect, shot, preSettle })` — waits for a quiet page (unless
+  `preSettle: false`: act now, in the middle of whatever is happening), runs an action, waits until the page is quiet, and
   records the navigation it caused (`expect` = the page key prefix it must reach) and its motion
   (`motion.transitions`: slide-in / slide-out / disc-open / disc-close with each animation;
-  `motion.fades`: the page fade).
+  `motion.fades`: the page fade), and the renderer process's memory while it ran
+  (`rendererMemoryMB`: start, peak, end — its Web Workers included).
 - `h.click(spec)`, `h.clickAt(x, y)`, `h.clickText(text, { within })`, `h.key(key, ['meta'])`,
   `h.type(text)`, `h.wheel(spec)`, `h.move(x, y)` — real input events (`webContents.sendInputEvent`).
   `h.click` scrolls an off-screen target into view and then waits 250 ms before pressing, as a
@@ -93,6 +95,8 @@ the first render needs). The driver `h`:
 | `pages.mjs` | a screenshot of every primary page (and an artist, an album, iPod lists and playlists) for pixel comparison |
 | `nav-identity.mjs` | Step 2: the slide after a same-kind hop (P1-2), Back on a busy machine stays a return with its scroll (P3-2), a search that opened the page already showing (P1-3), Back to a mix, and relaunch on a concert / iPod playlist / mix (P0-4) |
 | `jewel-case.mjs` | the Island Albums disc handoff, open and close: every transition and case animation recorded, plus filmstrips |
+| `library-save.mjs` | Step 3: what a library save costs the renderer (long tasks, frames, memory) and a page change landing on one; run with a real-size library (`tools/save-bench/.out/fixtures`), never `--shots` |
+| `quit-flush.mjs` | Step 3: a change made just before quitting reaches main (main's before-quit asks for it) |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.
 `src/main/__tests__/stream-alac-cache-identity.test.ts` (P0-3, wrong song after an id is reused),
