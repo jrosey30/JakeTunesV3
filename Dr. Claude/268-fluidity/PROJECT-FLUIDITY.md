@@ -9,9 +9,14 @@ on the MacBook. Every claim below says how it was established:
 - **Reproduced**: shown happening by a script or by the test rig.
 - **Read**: proven from the code. The exact failing sequence is stated, but it has not been run yet.
 
-## Status — 2026-12-03: Steps 0–4b merged (#535–#541); Step 5 done and measured, waits for Jake
+## Status — 2026-12-03: Steps 0–5 merged (#535–#542); Step 6 (standards and completion) is the last
 
-- **Step 5** (background work and caches, P4-1–P4-4): one brain pull at a time (two at once read
+- **Step 6** (closing): the engineering standards are in `CLAUDE.md` ("Engineering Standards —
+  Project Fluidity"), and the completion report is `COMPLETION.md`: the original and the final
+  build through the same rig on the same day, the defects fixed, the trade-offs, the backlog and
+  the check on the three Macs (`verify/`). Desktop Fluidity ends here; what is left is the
+  backlog, not another round.
+- **Step 5** (#542, merged; background work and caches, P4-1–P4-4): one brain pull at a time (two at once read
   homemini's brain files twice; now once); orphaned temp files stopped at the source (the analysis
   queue's writer) and cleared by rule a day later (never anything recovery reads); the CD poll no
   longer starts a process every 2.5 s (24 a minute → 2); album covers the internet doesn't have are
@@ -389,7 +394,9 @@ navigations.
 2. ~~Deleting the 3.8 GB of leftover temp files~~ — yes; done.
 3. ~~Step 2~~ — approved and done (see Status).
 4. ~~Step 3~~ — approved and done (see Status).
-5. **Step 4** (scroll restoration with readiness, the disc handoff's click rescue: P1-4, P3-1): go or not.
+5. ~~Step 4, Step 4b, Step 5~~ — approved and done (see Status).
+6. **The release candidate on the three Macs:** when to take the update on each (the usual offer),
+   then the week's check in `COMPLETION.md` §6. Nothing else is open in desktop Fluidity.
 
 ## Evidence index
 
@@ -398,6 +405,8 @@ navigations.
 | Baselines and Step 1 before/after (timing, pixels, motion, repros) | `baselines/` |
 | Step 2 before/after (repros, pixels, slides, jewel case, timing) | `step2/` |
 | Step 3 before/after (main and renderer save costs, durability, quit, memory) | `step3/`, `tools/save-bench/` |
+| Step 4 / 4b / 5 before/after | `step4/`, `step4b/`, `step5/` |
+| The original against the final build; trade-offs; backlog; the check on the three Macs | `COMPLETION.md`, `final/`, `verify/` |
 | The permanent test rig | `tools/renderer-rig/` (repo) |
 | Lead's verified navigation notes + contract draft | `work/lead/` |
 | Test rig (boots the real renderer on a fake backend; baseline at 15k with screenshots) | `work/harness/` (second copy in `work/wf1-smart-latency/harness/`) |

@@ -1,0 +1,36 @@
+
+== macbook  2026-11-26 → 2026-12-02  app running 146 h  builds 2372f6f1, 46aaf42e, 6faf052c, b01972be, bb7fb97d, cbdf973b, fd0996cc, fdfe1dc8
+                                 count  per h  p50 ms  p95 ms   max ms
+   renderer long tasks             128   0.88     166     212      537
+   main thread held                856   5.86   34727  972939 49092820
+   library save                    251   1.72     233     352      967
+   library save refused              0   0.00       -       -        -
+   smart playlist open              16   0.11     159     243      243
+   cover lookups that failed       112   0.77     653    1240     7613
+   iPod mount check, slow          259   1.77    1609   15762  1007462
+   CD check, slow                    3   0.02   83393   89542    89542
+   Top 1000 ties asks              864   5.92      86    5182     9235
+
+== workmini  2026-11-26 → 2026-12-02  app running 166 h  builds a47e18b4, b01972be, b1418089, cbdf973b
+                                 count  per h  p50 ms  p95 ms   max ms
+   renderer long tasks             189   1.14     161     199     2216
+   main thread held                 53   0.32     178    1264     3073
+   library save                    408   2.46     232     284      552
+   library save refused              0   0.00       -       -        -
+   smart playlist open              12   0.07     168     290      290
+   cover lookups that failed       115   0.69     667    1612     7477
+   iPod mount check, slow            2   0.01    1470    1762     1762
+   CD check, slow                    3   0.02    1369    1377     1377
+   Top 1000 ties asks             1165   7.02      75    5482    12570
+
+== homemini  2026-11-26 → 2026-12-02  app running 165 h  builds 2372f6f1, 46aaf42e, 6faf052c, b01972be, bb7fb97d, cbdf973b, fd0996cc, fdfe1dc8
+                                 count  per h  p50 ms  p95 ms   max ms
+   renderer long tasks             405   2.45     186     214     1840
+   main thread held                260   1.58     178     327      456
+   library save                    405   2.45     297     346     1195
+   library save refused              5   0.03       1       1        1
+   smart playlist open               0   0.00       -       -        -
+   cover lookups that failed       105   0.64     675    1385     7575
+   iPod mount check, slow           24   0.15    1589    5736     7974
+   CD check, slow                    0   0.00       -       -        -
+   Top 1000 ties asks             1011   6.13      64    5448    13969
