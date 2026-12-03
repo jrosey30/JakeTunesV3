@@ -1,13 +1,16 @@
 import { createContext, useContext, useRef, useState, useEffect, useCallback, useSyncExternalStore, ReactNode } from 'react'
 import { useLibrary } from './LibraryContext'
-import { recordLocation, locationOf, restoreActionFor, detailSubjectFor, canGoBack as histCanBack, canGoForward as histCanForward } from '../nav-history'
-import { getConcertKey, setConcertKey, subscribeConcertKey } from '../concertNav'
-import { getMixtapeId, setMixtapeId, subscribeMixtapes } from '../mixtapes'
-import { getOpenIpodPlaylistKey, setOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from '../ipodPlaylists'
+import { recordLocation, locationOf, restoreActionFor, canGoBack as histCanBack, canGoForward as histCanForward } from '../nav-history'
+import { locationKey } from '../keptView'
+import { getConcertKey, subscribeConcertKey } from '../concertNav'
+import { getMixtapeId, subscribeMixtapes } from '../mixtapes'
+import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from '../ipodPlaylists'
+import { getActiveMixId, subscribeActiveMix } from '../utils/activeMix'
+import { enterSubjectOf } from '../navSubjects'
 import { noteNavHow } from '../navDxDom'
 import type { NavLocation, NavHistory } from '../nav-history'
 import { reopenSearch } from '../searchNav'
-import { markHistoryNavigation } from '../navIntent'
+import { markHistoryNavigation, clearHistoryNavigation } from '../navIntent'
 import { HistorySwipeTracker, mouseButtonNav } from '../historySwipe'
 
 /**
@@ -56,7 +59,8 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   const concertKey = useSyncExternalStore(subscribeConcertKey, getConcertKey)
   const mixtapeId = useSyncExternalStore(subscribeMixtapes, getMixtapeId)
   const ipodPlaylistKey = useSyncExternalStore(subscribeOpenIpodPlaylist, getOpenIpodPlaylistKey)
-  const loc: NavLocation = locationOf(lib, { concertKey, mixtapeId, ipodPlaylistKey })
+  const mixId = useSyncExternalStore(subscribeActiveMix, getActiveMixId)
+  const loc: NavLocation = locationOf(lib, { concertKey, mixtapeId, ipodPlaylistKey, mixId })
 
   // History in a ref (synchronous read/write across the observer + handlers);
   // `tick` just forces a repaint so derived canGoBack/Forward update.
@@ -65,12 +69,22 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   const repaint = useCallback(() => tick((n) => n + 1), [])
 
   // Side-channel for search-as-destination: search isn't a view, so it can't
-  // live in the history stack. Instead we remember the query + the index the
-  // search-opened detail lands at; the first back from that index restores the
-  // origin view AND re-opens the search dropdown.
-  const searchReturnRef = useRef<{ query: string; atIndex: number } | null>(null)
+  // live in the history stack. Instead we remember the query and the history
+  // ENTRY the search-opened page created; the first back from that entry
+  // restores the origin view AND re-opens the search dropdown.
+  //
+  // 2026-12-02 (Project Fluidity P1-3): it remembered "the next index" instead,
+  // assuming the click would add an entry. A result that was the page already
+  // showing added none, so the next unrelated page took the search return, and
+  // Back from it reopened an old search. Now the click's search waits for the
+  // entry its own navigation creates (in the same commit) and is dropped if
+  // there is none.
+  const searchReturnRef = useRef<{ query: string; entry: NavLocation } | null>(null)
+  const pendingSearchRef = useRef<string | null>(null)
+  const [searchClicks, bumpSearchClicks] = useState(0)
   const recordSearch = useCallback((query: string) => {
-    searchReturnRef.current = { query, atIndex: navRef.current.index + 1 }
+    pendingSearchRef.current = query
+    bumpSearchClicks((n) => n + 1)
   }, [])
 
   // The latest location, for beginHistory — called from a child's effect,
@@ -81,20 +95,24 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   const beginHistory = useCallback(() => {
     navRef.current = { history: [locRef.current], index: 0 }
     searchReturnRef.current = null
+    pendingSearchRef.current = null
     repaint()
   }, [repaint])
 
   // One rule for re-entering a page (nav-history.ts) — shared with the startup
   // restore in App.tsx, so a history entry and a saved page land identically.
   const restore = useCallback((t: NavLocation) => {
-    // The entry's own concert / mixtape goes back into its store first, so the
-    // page opens on the one that entry was (nav-history.ts detailSubjectFor).
-    const subject = detailSubjectFor(t)
-    if (subject?.store === 'concert') setConcertKey(subject.key)
-    else if (subject?.store === 'mixtape') setMixtapeId(subject.key)
-    else if (subject?.store === 'ipod-playlist') setOpenIpodPlaylistKey(subject.key)
-    dispatch(restoreActionFor(t))
+    // The entry's own concert / mixtape / iPod playlist / mix goes back into its
+    // store first, so the page opens on the one that entry was (navSubjects.ts).
+    dispatch(restoreActionFor(enterSubjectOf(t)))
   }, [dispatch])
+
+  // Back / Forward to `t`: name the page it is going to (navIntent.ts), unless
+  // it is the page already showing (nothing will mount to take the mark).
+  const markFor = useCallback((t: NavLocation, direction: 'back' | 'forward') => {
+    const key = locationKey(t)
+    if (key !== locationKey(locRef.current)) markHistoryNavigation(direction, key)
+  }, [])
 
   // Record location changes. recordLocation returns the SAME object on a
   // back/forward landing (index already moved) or a no-op → identity check
@@ -104,23 +122,38 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     const next = recordLocation(prev, loc)
     if (next === prev) return
     navRef.current = next
+    // A new navigation: a Back / Forward mark still waiting is not for it.
+    clearHistoryNavigation()
+    // A search result opened this page: the search returns from THIS entry.
+    if (pendingSearchRef.current !== null) {
+      searchReturnRef.current = { query: pendingSearchRef.current, entry: next.history[next.index] }
+      pendingSearchRef.current = null
+    }
     repaint()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loc.view, loc.playlistId, loc.smartPlaylistId, loc.artist, loc.albumKey, loc.detailKey])
+
+  // After the search click's commit (the effect above has run): no new entry
+  // means the result was the page already showing — there is nothing for the
+  // search to return from.
+  useEffect(() => {
+    pendingSearchRef.current = null
+  }, [searchClicks])
 
   const goBack = useCallback(() => {
     noteNavHow('back')
     const s = navRef.current
     const sr = searchReturnRef.current
-    if (sr && sr.atIndex === s.index) {
+    if (sr && sr.entry === s.history[s.index]) {
       // On a detail opened from search → first back returns to the results:
       // restore the underlying origin view, then re-open the search dropdown.
       searchReturnRef.current = null
       if (s.index > 0) {
         navRef.current = { history: s.history, index: s.index - 1 }
         repaint()
-        markHistoryNavigation()
-        restore(navRef.current.history[navRef.current.index])
+        const t = navRef.current.history[navRef.current.index]
+        markFor(t, 'back')
+        restore(t)
       }
       reopenSearch(sr.query)
       return
@@ -129,9 +162,10 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     searchReturnRef.current = null
     navRef.current = { history: s.history, index: s.index - 1 }
     repaint()
-    markHistoryNavigation()
-    restore(navRef.current.history[navRef.current.index])
-  }, [restore, repaint])
+    const t = navRef.current.history[navRef.current.index]
+    markFor(t, 'back')
+    restore(t)
+  }, [restore, repaint, markFor])
 
   const goForward = useCallback(() => {
     noteNavHow('forward')
@@ -139,9 +173,10 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     if (s.index >= s.history.length - 1) return
     navRef.current = { history: s.history, index: s.index + 1 }
     repaint()
-    markHistoryNavigation('forward')
-    restore(navRef.current.history[navRef.current.index])
-  }, [restore, repaint])
+    const t = navRef.current.history[navRef.current.index]
+    markFor(t, 'forward')
+    restore(t)
+  }, [restore, repaint, markFor])
 
   // ⌘[ / ⌘] are the keyboard host's (common/keymap.ts; never while typing),
   // and App runs goBack / goForward for them. Go → Back / Forward picked with
@@ -197,7 +232,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     goBack,
     goForward,
     backTo: navRef.current.index > 0 ? navRef.current.history[navRef.current.index - 1] : null,
-    backToSearch: !!searchReturnRef.current && searchReturnRef.current.atIndex === navRef.current.index,
+    backToSearch: !!searchReturnRef.current && searchReturnRef.current.entry === navRef.current.history[navRef.current.index],
     recordSearch,
     beginHistory,
   }

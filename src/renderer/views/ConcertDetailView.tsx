@@ -82,7 +82,7 @@ export default function ConcertDetailView() {
   const { state: pb, dispatch: pbDispatch } = usePlayback()
   const { playTrack } = useAudio()
   useEffect(() => { void ensureLiveSetsLoaded() }, [])
-  useSyncExternalStore(subscribeLiveSets, getLiveSetsSnapshot)
+  const liveSetsLoaded = useSyncExternalStore(subscribeLiveSets, getLiveSetsSnapshot).loaded
   const albumKey = useSyncExternalStore(subscribeConcertKey, getConcertKey)
   const normalizedArtIndex = useMemo(() => buildNormalizedArtworkIndex(lib.artworkMap), [lib.artworkMap])
   const concertPageRef = useRef<HTMLDivElement>(null)
@@ -210,6 +210,9 @@ export default function ConcertDetailView() {
     else libDispatch({ type: 'SET_VIEW', view: 'concerts' })
   }, [canGoBack, navBack, libDispatch])
 
+  // Until the live albums are read, nothing is known to be gone: an empty stage, not
+  // "no longer available" (a relaunch onto this page read them after the first frame).
+  if (!liveSetsLoaded && !liveSet) return <div className="concert-detail cd-stage" ref={concertPageRef} />
   if (!liveSet || !mergedTrack) {
     return (
       <div className="concert-detail cd-stage" ref={concertPageRef}>

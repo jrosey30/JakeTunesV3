@@ -81,3 +81,9 @@ PROJECT-FLUIDITY.md is the consolidated report and plan. No workers were relaunc
 - Baselines + Step 1 before/after: `baselines/` (README there). Pictures, runs, frozen builds and the audit's raw `work/`: `~/concert-repair/fluidity-2026-12-02/`.
 - Temp files: 14,282 deleted (3.6 GB), none since.
 - Next: Jake decides on Step 2. Nothing is running.
+
+## 2026-12-02 night (Opus 5.5) — Steps 0–1 merged; Step 2 done, measured, PR open; stopped before Step 3
+- #535 (rig + baselines) and #536 (Step 1) merged on green CI, in order; main = the tested code exactly.
+- Step 2: `step2/README.md`. Rig: motion capture, filmstrips, relaunch, h.focus; scenarios nav-identity, jewel-case.
+- Formal scope (Jake): P1-5 and P2-1 investigated after Steps 2–3 (Step 4b). Deferred artwork/cache findings stay in the backlog.
+- Next: Jake reviews Step 2; Step 3 only on his word. Nothing is running.

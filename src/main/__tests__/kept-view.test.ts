@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { nextKeptRoot, isKeptRoot, viewTransitionKey, type KeptRoot } from '../../renderer/keptView.ts'
-import { markHistoryNavigation, takeHistoryNavigation } from '../../renderer/navIntent.ts'
+import { markHistoryNavigation, isHistoryArrival, settleHistoryNavigation, clearHistoryNavigation, peekHistoryDirection } from '../../renderer/navIntent.ts'
 
 /** Walk a navigation path and return the kept root after each step. */
 const walk = (views: string[], start: KeptRoot | null = null): Array<KeptRoot | null> => {
@@ -54,19 +54,36 @@ describe('keptView — which browse page survives under a detail page', () => {
   })
 })
 
-describe('navIntent — back/forward is a return, taken exactly once', () => {
-  it('take() is false with no mark, true once after a mark, then false again', () => {
-    takeHistoryNavigation()
-    assert.equal(takeHistoryNavigation(), false)
-    markHistoryNavigation()
-    assert.equal(takeHistoryNavigation(), true)
-    assert.equal(takeHistoryNavigation(), false)
+// Project Fluidity R2 (2026-12-02): the Back / Forward mark names the page it is for. It was a
+// flag on a 500 ms timer taken by whatever mounted next, so a slow frame turned Back into a fresh
+// arrival (reproduced in the rig: tools/renderer-rig/scenarios/nav-identity.mjs, P3-2).
+describe('navIntent — back/forward is a return for the page it goes to, and only that page', () => {
+  it('only the destination reads it as a return; reading it changes nothing', () => {
+    clearHistoryNavigation()
+    assert.equal(isHistoryArrival('artist:Geese'), false)
+    markHistoryNavigation('back', 'artist:Geese')
+    assert.equal(isHistoryArrival('albums'), false, 'another page is an arrival')
+    assert.equal(isHistoryArrival('artist:Geese'), true)
+    assert.equal(isHistoryArrival('artist:Geese'), true, 'a second render reads the same')
+    settleHistoryNavigation('albums')
+    assert.equal(isHistoryArrival('artist:Geese'), true, 'another page cannot settle it')
+    settleHistoryNavigation('artist:Geese')
+    assert.equal(isHistoryArrival('artist:Geese'), false, 'once the page is on screen, the move is over')
   })
 
-  it('an untaken mark expires instead of leaking into the next arrival', async () => {
-    markHistoryNavigation()
-    await new Promise((r) => setTimeout(r, 560))
-    assert.equal(takeHistoryNavigation(), false)
+  it('a slow frame does not turn Back into an arrival (no timer)', async () => {
+    markHistoryNavigation('back', 'home')
+    await new Promise((r) => setTimeout(r, 700))
+    assert.equal(isHistoryArrival('home'), true)
+    assert.equal(peekHistoryDirection('home'), 'back')
+    clearHistoryNavigation()
+  })
+
+  it('any other navigation drops a mark that was never taken', () => {
+    markHistoryNavigation('forward', 'songs')
+    clearHistoryNavigation()
+    assert.equal(isHistoryArrival('songs'), false)
+    assert.equal(peekHistoryDirection(), null)
   })
 })
 

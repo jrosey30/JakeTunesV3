@@ -196,7 +196,15 @@ export function useDiscHandoffView<L extends SlideLoc>(now: L): L {
     if (busyRef.current) return
     const from = shownRef.current
     const to = latestRef.current
-    if (sameHandoffLoc(from, to)) return
+    if (sameHandoffLoc(from, to)) {
+      // Same kind of page, another subject (playlist A → playlist B, one iPod playlist to
+      // another): no handoff and no slide (pageSlide.ts slidesBetween), but the page on
+      // screen IS the new one now. Until 2026-12-02 this kept A as the page shown, so the
+      // next change to another kind compared B's page with A's identity, decided the held
+      // page would show the wrong subject, and dropped the slide (Project Fluidity P1-2).
+      if (from.pageKey !== to.pageKey) shownRef.current = to
+      return
+    }
     const k = discHandoffSupported() ? discHandoffKind(from, to, armed, opened) : null
     if (!k) {
       note(to)
@@ -204,7 +212,8 @@ export function useDiscHandoffView<L extends SlideLoc>(now: L): L {
       // `holding` already kept the old page on screen for this frame.
       if (slides(from, to)) {
         busyRef.current = true
-        runPageSlide(pageSlideKind(peekHistoryDirection()), () => {
+        // Back slides out only when this page is the one Back is going to (navIntent.ts).
+        runPageSlide(pageSlideKind(peekHistoryDirection(to.pageKey)), () => {
           busyRef.current = false
           const dest = latestRef.current
           if (!sameHandoffLoc(dest, to)) note(dest)
@@ -228,7 +237,7 @@ export function useDiscHandoffView<L extends SlideLoc>(now: L): L {
       shownRef.current = dest
       bump()
     })
-  }, [now.view, now.albumKey])
+  }, [now.view, now.albumKey, now.pageKey])
 
   return holding ? shown : now
 }

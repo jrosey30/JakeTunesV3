@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {
   recordLocation, canGoBack, canGoForward, sameLoc, locationOf, restoreActionFor, savedLocation, detailSubjectFor, legacyShopTab,
 } from '../../renderer/nav-history.ts'
+import { viewTransitionKey, locationKey } from '../../renderer/keptView.ts'
 import type { NavLocation, NavHistory, NavigableState, RestoreAction, DetailSubjects } from '../../renderer/nav-history.ts'
 
 const L = (view: string, extra: Partial<NavLocation> = {}): NavLocation => ({
@@ -130,6 +131,52 @@ describe('nav-history — restoreActionFor re-enters a page with the existing ac
     assert.deepEqual(restoreActionFor(L('artist-detail')), { type: 'SET_VIEW', view: 'artists' })
     assert.deepEqual(restoreActionFor(L('playlist')), { type: 'SET_VIEW', view: 'songs' })
     assert.deepEqual(restoreActionFor(L('smart-playlist')), { type: 'SET_VIEW', view: 'songs' })
+    // Project Fluidity P0-4 (2026-12-02): a concert reopened as "no longer available", a mix as an empty page.
+    assert.deepEqual(restoreActionFor(L('concert-detail')), { type: 'SET_VIEW', view: 'concerts' })
+    assert.deepEqual(restoreActionFor(L('mixtape-detail')), { type: 'SET_VIEW', view: 'home' })
+    assert.deepEqual(restoreActionFor(L('mix-detail')), { type: 'SET_VIEW', view: 'made-for-you' })
+    assert.deepEqual(restoreActionFor(L('ipod-playlist')), { type: 'SET_VIEW', view: 'songs' })
+  })
+  it('a concert, mixtape, iPod playlist or mix with its subject reopens as that page', () => {
+    for (const view of ['concert-detail', 'mixtape-detail', 'ipod-playlist', 'mix-detail']) {
+      assert.deepEqual(restoreActionFor(L(view, { detailKey: 'x' })), { type: 'SET_VIEW', view })
+    }
+  })
+})
+
+// Project Fluidity R1 (2026-12-02): one page identity. History, the Back / Forward mark and the
+// slide use locationKey; MainContent keys the page on screen with viewTransitionKey. They must
+// be the same string for the same page, or Back's mark is never taken by the page it was for.
+describe('nav-history — locationKey is the page key MainContent uses', () => {
+  const state = (over: Partial<NavigableState>): NavigableState => ({ currentView: 'home', activePlaylistId: null, activeSmartPlaylist: null, activeArtist: null, pendingAlbumKey: null, ...over })
+  it('every page kind, with and without a subject', () => {
+    const cases: Array<[NavigableState, DetailSubjects]> = [
+      [state({ currentView: 'home' }), {}],
+      [state({ currentView: 'artists' }), {}],
+      [state({ currentView: 'playlist', activePlaylistId: 'pl-1' }), {}],
+      [state({ currentView: 'smart-playlist', activeSmartPlaylist: 'recently-added' }), {}],
+      [state({ currentView: 'artist-detail', activeArtist: 'Geese' }), {}],
+      [state({ currentView: 'album-detail', pendingAlbumKey: PERFECTH }), {}],
+      [state({ currentView: 'concert-detail' }), { concertKey: 'Geese|||Live' }],
+      [state({ currentView: 'mixtape-detail' }), { mixtapeId: 'mt-1' }],
+      [state({ currentView: 'ipod-playlist' }), { ipodPlaylistKey: 'punk/pl-1' }],
+      [state({ currentView: 'mix-detail' }), { mixId: 'mix-7' }],
+      [state({ currentView: 'mix-detail' }), {}],
+    ]
+    for (const [s, subj] of cases) {
+      const onScreen = viewTransitionKey(s.currentView, {
+        activePlaylistId: s.activePlaylistId, activeSmartPlaylist: s.activeSmartPlaylist, activeArtist: s.activeArtist,
+        albumKey: s.currentView === 'album-detail' ? s.pendingAlbumKey : null, ...subj,
+      })
+      assert.equal(locationKey(locationOf(s, subj)), onScreen, s.currentView)
+    }
+  })
+  it('two mixes are two pages, and two places in history (Back to mix A showed mix B)', () => {
+    const a = locationOf(state({ currentView: 'mix-detail' }), { mixId: 'a' })
+    const b = locationOf(state({ currentView: 'mix-detail' }), { mixId: 'b' })
+    assert.notEqual(locationKey(a), locationKey(b))
+    assert.equal(sameLoc(a, b), false)
+    assert.deepEqual(detailSubjectFor(a), { store: 'mix', key: 'a' })
   })
 })
 
@@ -221,6 +268,13 @@ describe('savedLocation — reopening the window lands on the page you were on',
     assert.deepEqual(savedLocation({ currentView: 'recordstore' }), L('songs'))
     assert.deepEqual(savedLocation({ currentView: 42, activePlaylistId: ['x'] }), L('home'))
   })
+  it('a concert, mixtape, iPod playlist or mix page comes back with its subject (detailKey, saved since 2026-12-02)', () => {
+    assert.equal(savedLocation({ currentView: 'concert-detail', detailKey: 'Geese|||Live' }).detailKey, 'Geese|||Live')
+    assert.equal(savedLocation({ currentView: 'mix-detail', detailKey: 'mix-7' }).detailKey, 'mix-7')
+    assert.equal(savedLocation({ currentView: 'ipod-playlist', detailKey: 'punk/pl-1' }).detailKey, 'punk/pl-1')
+    assert.equal(savedLocation({ currentView: 'home', detailKey: 'Geese|||Live' }).detailKey, null, 'a lingering subject belongs to no other page')
+    assert.deepEqual(restoreActionFor(savedLocation({ currentView: 'concert-detail' })), { type: 'SET_VIEW', view: 'concerts' }, 'an older build saved no subject: Live Albums, not a dead page')
+  })
   it('a session saved on the retired Bandcamp Store or Download page reopens in the Record Shop, on its tab (Brief 253)', () => {
     assert.deepEqual(savedLocation({ currentView: 'store' }), L('discovery'))
     assert.deepEqual(savedLocation({ currentView: 'download' }), L('discovery'))
@@ -235,13 +289,14 @@ describe('savedLocation — reopening the window lands on the page you were on',
 describe('wiring: one rule for re-entering a page, used by Back/Forward AND the startup restore', () => {
   it('NavigationContext reads its location and replays entries through nav-history', () => {
     const ctx = src('context', 'NavigationContext.tsx')
-    assert.match(ctx, /const loc: NavLocation = locationOf\(lib, \{ concertKey, mixtapeId, ipodPlaylistKey \}\)/)
-    assert.match(ctx, /dispatch\(restoreActionFor\(t\)\)/)
+    assert.match(ctx, /const loc: NavLocation = locationOf\(lib, \{ concertKey, mixtapeId, ipodPlaylistKey, mixId \}\)/)
+    assert.match(ctx, /dispatch\(restoreActionFor\(enterSubjectOf\(t\)\)\)/)
   })
   it('App reopens the saved page with the same step, and no longer replays a lingering playlist id', () => {
     const app = src('App.tsx')
-    assert.match(app, /restoreActionFor\(savedLocation\(ui\)\)/)
-    assert.match(app, /const shopTab = legacyShopTab\(ui\)\s+if \(shopTab\) requestDiscoveryTab\(shopTab\)\s+dispatch\(restoreActionFor\(savedLocation\(ui\)\)\)/, 'the tab is asked for before the restore')
+    assert.match(app, /const savedLoc = savedLocation\(ui\)/)
+    assert.match(app, /dispatch\(restoreActionFor\(enterSubjectOf\(savedLoc\)\)\)/, 'the same subject step as Back / Forward (navSubjects.ts)')
+    assert.ok(app.indexOf('requestDiscoveryTab(shopTab)') < app.indexOf('dispatch(restoreActionFor(enterSubjectOf(savedLoc)))'), 'the tab is asked for before the restore')
     assert.doesNotMatch(app, /VIEW_PLAYLIST', id: ui\.activePlaylistId/)
     assert.doesNotMatch(app, /VIEW_SMART_PLAYLIST', id: ui\.activeSmartPlaylist/)
   })
@@ -249,6 +304,8 @@ describe('wiring: one rule for re-entering a page, used by Back/Forward AND the 
     const app = src('App.tsx')
     assert.match(app, /pendingAlbumKey: libState\.pendingAlbumKey,/)
     assert.match(app, /activeArtist: libState\.activeArtist,/)
+    assert.match(app, /detailKey,\n/, 'the subject of a concert / mixtape / iPod playlist / mix page')
+    assert.match(app, /if \(libState\.currentView === 'mix-detail'\) uiState\.openMix = savedMixOf\(getActiveMix\(\)\)/)
   })
   it('the reducer twin in this file matches the real reducer (LibraryContext.tsx is do-not-touch)', () => {
     const lib = src('context', 'LibraryContext.tsx')
@@ -359,7 +416,13 @@ describe('Back to a concert opens THAT concert', () => {
     assert.match(ctx, /useSyncExternalStore\(subscribeConcertKey, getConcertKey\)/)
     assert.match(ctx, /useSyncExternalStore\(subscribeMixtapes, getMixtapeId\)/)
     assert.match(ctx, /useSyncExternalStore\(subscribeOpenIpodPlaylist, getOpenIpodPlaylistKey\)/)
-    assert.match(ctx, /if \(subject\?\.store === 'concert'\) setConcertKey\(subject\.key\)\s+else if \(subject\?\.store === 'mixtape'\) setMixtapeId\(subject\.key\)\s+else if \(subject\?\.store === 'ipod-playlist'\) setOpenIpodPlaylistKey\(subject\.key\)\s+dispatch\(restoreActionFor\(t\)\)/)
+    assert.match(ctx, /useSyncExternalStore\(subscribeActiveMix, getActiveMixId\)/)
+    assert.match(ctx, /dispatch\(restoreActionFor\(enterSubjectOf\(t\)\)\)/, 'the subject goes back into its store first (navSubjects.ts)')
+    const subjects = src('navSubjects.ts')
+    assert.match(subjects, /case 'concert': setConcertKey\(subject\.key\); return t/)
+    assert.match(subjects, /case 'mixtape': setMixtapeId\(subject\.key\); return t/)
+    assert.match(subjects, /case 'ipod-playlist': setOpenIpodPlaylistKey\(subject\.key\); return t/)
+    assert.match(subjects, /case 'mix': return reopenMix\(subject\.key\) \? t : \{ \.\.\.t, detailKey: null \}/, 'a mix this session never opened falls back to Made for You')
     assert.match(ctx, /loc\.albumKey, loc\.detailKey\]/, 'a change of concert alone is a navigation')
   })
 })

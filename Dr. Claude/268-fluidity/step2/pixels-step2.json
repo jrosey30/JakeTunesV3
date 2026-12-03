@@ -1,0 +1,114 @@
+{
+ "01-home.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "f3d6ed5785dce421c34ca4749f62fef423da18fe430930cc225b684505b76653"
+ },
+ "02-made-for-you.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "f9d06fd61eb8b1c47053986d587de3724216329c8af45dc6a9d24505b513a34a"
+ },
+ "03-songs.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "a0731120d493c606f9b7a66ff46aada1b5f72e8b349ddece8da0e1ecbf823a19"
+ },
+ "04-artists.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "7e4980786215520312b946cccba3674b208497de116dea08e16d7925fe403f27"
+ },
+ "05-albums.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "3c1b9ec25bdfcda01abfecba563813dfb6f4c509498ec81da5243a692b765745"
+ },
+ "06-live-albums.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "1764597fce46fc7d09606326db9e876d1faf7eb42b776c8e9722ce580696b18c"
+ },
+ "07-genres.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "e96a475d4e0552c00c805fabd5e59235334943862f4099c692166822e9696efe"
+ },
+ "08-the-music-man.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "09eb5980096a6d15ac7f92703a18c7b8b0dc8f134815ff91d7f43cf526ae2987"
+ },
+ "09-record-shop.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "0af83e0c0f7ddd81ddb36e937eacc1264c1840fd38ca70607dd5580cf8dba895"
+ },
+ "10-downloads.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "3f2375c2eb9b8ff326619043883d33a81328df2681583b06ce2a11a92cd9c7b5"
+ },
+ "11-archive.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "2971840bda080ffa46eef5c9df70d9f50275e74053ef9a5855605e54d3ef8705"
+ },
+ "12-artist.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "e91f6bc09a9c2f59a959e2a38b21a656c586f9cfa59636f8119a994516559df8"
+ },
+ "13-album.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "824db127c6bf151fad545aeb80d1d83af8574bf1959e81799d4f370019c2eb06"
+ },
+ "14-ipod-rig.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "073357f96ba038cb0763375652d6be9a1866e5efb4f9ecd2ce494caa8dac1ac7"
+ },
+ "15-ipod-playlist-a.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "f75ad3a80d5d424039653e345e9cc08008c3df70cb15345de959b79ee5aa50f2"
+ },
+ "16-ipod-playlist-b.png": {
+  "size": [
+   1440,
+   900
+  ],
+  "rgbSha256": "062467a09752848f5843c1ecb96b51d4b32036fd9d339f20726779b4f7016623"
+ }
+}

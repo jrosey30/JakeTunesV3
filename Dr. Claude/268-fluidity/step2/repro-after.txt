@@ -1,0 +1,8 @@
+P1-2: PASS {"control":["slide-in"],"afterSameKindHop":["slide-in"]}
+P3-2: PASS {"arrival":"return","scrolledTo":1200,"remembered":1615.5,"scrollAfterBack":1616,"motion":["slide-out"],"fades":[]}
+P1-3: PASS {"searchReopened":false}
+P0-4 back to mix: PASS {"shown":"A"}
+P0-4 relaunch concert: PASS {"savedView":"concert-detail","before":"Live AlbumsSet posterBeyoncé MirrorOcean Fever Rose11 songs · 47:14Play◎ CrowdRe","after":"Live AlbumsSet posterBeyoncé MirrorOcean Fever Rose11 songs · 47:14Play◎ CrowdRemove Live AlbumThe show, start to finish"}
+P0-4 relaunch iPod playlist: PASS {"savedView":"ipod-playlist","before":"‹ Rig iPod♪Rig iPodRig Playlist A3 songs, 13 minYour playlist on Rig iPod. It re","after":"‹ Rig iPod♪Rig iPodRig Playlist A3 songs, 13 minYour playlist on Rig iPod. It reaches the iPod at its next sync.PlayRena"}
+P0-4 relaunch mix: PASS {"savedView":"mix-detail","before":"‹ Back♪Your MixRig Mix Beta10 songsPlaySave to MixtapesExport as one filesecond#","after":"‹ Back♪Your MixRig Mix Beta10 songsPlaySave to MixtapesExport as one filesecond#NameArtistTime1Satellite Broken MirrorPa"}
+NAV IDENTITY: ALL PASS

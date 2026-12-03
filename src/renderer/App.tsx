@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore } from 'react'
 import { LibraryProvider, useLibrary } from './context/LibraryContext'
 import { installKeyboard } from './keyboard'
 import { useEscape } from './hooks/useKeyboard'
@@ -61,7 +61,12 @@ import { setUserAliases } from './utils/artistAlias'
 import { initDownloads } from './utils/downloadStore'
 import { ensureLiveSetsLoaded, reloadLiveSets } from './liveSets'
 import { hydrateScrollCacheFromUiState } from './hooks/useScrollPersistence'
-import { restoreActionFor, savedLocation, legacyShopTab } from './nav-history'
+import { restoreActionFor, savedLocation, legacyShopTab, locationOf } from './nav-history'
+import { enterSubjectOf } from './navSubjects'
+import { getConcertKey, subscribeConcertKey } from './concertNav'
+import { getMixtapeId, subscribeMixtapes } from './mixtapes'
+import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from './ipodPlaylists'
+import { getActiveMix, getActiveMixId, subscribeActiveMix, mixFromSaved, openMix, savedMixOf } from './utils/activeMix'
 import { requestDiscoveryTab } from './views/discoveryTab'
 import { initNavDx } from './navDxDom'
 import { noteLaunch, usage } from './usageLog'
@@ -1063,7 +1068,16 @@ function AppInner() {
         // reopens on that Record Shop tab (Brief 253).
         const shopTab = legacyShopTab(ui)
         if (shopTab) requestDiscoveryTab(shopTab)
-        dispatch(restoreActionFor(savedLocation(ui)))
+        // A concert, mixtape, iPod playlist or mix page reopens on its own subject
+        // (Project Fluidity P0-4, 2026-12-02: a concert reopened as "This live album is no
+        // longer available.", an iPod playlist as Songs, a mix as an empty page). A mix is
+        // rebuilt from its saved songs; with none left, the page falls back to Made for You.
+        const savedLoc = savedLocation(ui)
+        if (savedLoc.view === 'mix-detail' && savedLoc.detailKey) {
+          const mix = mixFromSaved(ui.openMix, tracks)
+          if (mix && mix.id === savedLoc.detailKey) openMix(mix, 'made-for-you')
+        }
+        dispatch(restoreActionFor(enterSubjectOf(savedLoc)))
         // The Songs sort as it was saved — Original Order (null) included (V7).
         const savedSort = savedSongsSort(ui)
         if (savedSort !== undefined) dispatch({ type: 'SET_SORT_STATE', sort: savedSort })
@@ -1412,6 +1426,13 @@ function AppInner() {
   // ui-state file instead of overwriting it, because SongsView writes
   // colWidthMap/hiddenCols separately via the save-columns event.
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // The subjects kept in module stores, so a concert / mixtape / iPod playlist / mix page is
+  // saved as itself (nav-history.ts savedLocation reads detailKey back).
+  const concertKey = useSyncExternalStore(subscribeConcertKey, getConcertKey)
+  const mixtapeId = useSyncExternalStore(subscribeMixtapes, getMixtapeId)
+  const ipodPlaylistKey = useSyncExternalStore(subscribeOpenIpodPlaylist, getOpenIpodPlaylistKey)
+  const mixId = useSyncExternalStore(subscribeActiveMix, getActiveMixId)
+  const detailKey = locationOf(libState, { concertKey, mixtapeId, ipodPlaylistKey, mixId }).detailKey
   useEffect(() => {
     if (!uiReady) return
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
@@ -1432,10 +1453,13 @@ function AppInner() {
         sortColumn: libState.sortColumn,
         sortDirection: libState.sortDirection,
         deletedIpodPlaylistNames: Array.from(libState.deletedIpodPlaylistNames),
+        detailKey,
       }
+      // A mix isn't in the library: its songs go with it, so a relaunch can rebuild it.
+      if (libState.currentView === 'mix-detail') uiState.openMix = savedMixOf(getActiveMix())
       void window.electronAPI.patchUiState({ set: uiState }).catch(() => undefined)
     }, 500)
-  }, [uiReady, sidebarWidth, libState.currentView, libState.pendingAlbumKey, libState.activeArtist, libState.activePlaylistId, libState.activeSmartPlaylist, libState.sortColumn, libState.sortDirection, libState.deletedIpodPlaylistNames])
+  }, [uiReady, sidebarWidth, libState.currentView, libState.pendingAlbumKey, libState.activeArtist, libState.activePlaylistId, libState.activeSmartPlaylist, libState.sortColumn, libState.sortDirection, libState.deletedIpodPlaylistNames, detailKey])
 
   // Expose saveUiState for SongsView to piggyback column state
   useEffect(() => {

@@ -21,7 +21,7 @@ import {
   MOTION_MS, MOTION_EASE, MOTION_PERIOD_MS, MOTION_STAGGER_MS, TIMED_DISPLAYS_MS, MOTION_EXCEPTIONS_MS,
   MEANINGFUL_LOOPS, MEANINGFUL_SCRIPT_LOOPS, MOTION_EXEMPT_FILES, MOTION_EXEMPT_SELECTOR, MOTION_CUT,
 } from '../../renderer/motion.ts'
-import { markHistoryNavigation, peekHistoryDirection, takeHistoryNavigation } from '../../renderer/navIntent.ts'
+import { markHistoryNavigation, peekHistoryDirection, clearHistoryNavigation, settleHistoryNavigation } from '../../renderer/navIntent.ts'
 
 const REPO = join(import.meta.dirname, '../../..')
 const RENDERER = join(REPO, 'src/renderer')
@@ -324,16 +324,17 @@ describe('V7 motion — the app', () => {
   })
 
   test('Back is told apart from Forward before the new page mounts', () => {
-    takeHistoryNavigation()
+    clearHistoryNavigation()
     assert.equal(peekHistoryDirection(), null)
-    markHistoryNavigation('back')
-    assert.equal(peekHistoryDirection(), 'back')
-    assert.equal(peekHistoryDirection(), 'back', 'peeking never takes it')
-    assert.equal(takeHistoryNavigation(), true)
+    markHistoryNavigation('back', 'artists')
+    assert.equal(peekHistoryDirection('artists'), 'back')
+    assert.equal(peekHistoryDirection('artists'), 'back', 'peeking never takes it')
+    assert.equal(peekHistoryDirection('songs'), null, 'a page Back is not going to slides in, as any arrival')
+    settleHistoryNavigation('artists')
     assert.equal(peekHistoryDirection(), null)
-    markHistoryNavigation('forward')
-    assert.equal(peekHistoryDirection(), 'forward')
-    takeHistoryNavigation()
+    markHistoryNavigation('forward', 'songs')
+    assert.equal(peekHistoryDirection('songs'), 'forward')
+    clearHistoryNavigation()
   })
 
   test('the tape spools turn at their own pace again; the booth markers follow at 60 ms', () => {
