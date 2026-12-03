@@ -9,7 +9,13 @@ on the MacBook. Every claim below says how it was established:
 - **Reproduced**: shown happening by a script or by the test rig.
 - **Read**: proven from the code. The exact failing sequence is stated, but it has not been run yet.
 
-## Status — 2026-12-02 evening: Steps 0 and 1 done, measured; Step 2 waits for Jake
+## Status — 2026-12-02 night: Steps 0–1 merged (#535, #536); Step 2 done and measured, waits for Jake
+
+- **Step 2** (destination identity and intent): all seven reproductions fail on the Step 1 build
+  and pass after; pixels, slides and the jewel case unchanged; timing unchanged. `step2/README.md`.
+  Step 3 waits for Jake.
+
+### Steps 0 and 1 (merged)
 
 - **Step 0.** The rig is permanent: `tools/renderer-rig/` (README, `npm run rig`, `rig:build`,
   `rig:fixtures`; `compare.mjs` for before/after timing, `pixel-diff.py` for pictures). Baselines
@@ -165,14 +171,16 @@ on the MacBook. Every claim below says how it was established:
 - **Effect:** in the rig, a click after a real wheel scroll was ignored 6 of 6 times at 53–146 ms
   and opened the artist 4 of 4 times at 222–376 ms (`baselines/artists-scroll-click-probe.txt`).
   Flick, see the artist, click: nothing happens. Clicking to stop a trackpad glide does the same.
-- **Fix (later step, with the click rescue of Step 4):** turn hover off while scrolling, but never
-  the click.
+- **In scope (Jake, 2026-12-02):** root cause investigated after Steps 2–3, not patched
+  before. The likely direction is to turn hover off while scrolling but never the click; it
+  is decided only once the investigation says why the guard was needed.
 
 
 **P2-1 Opening Artists holds one frame for 218 ms (15k), about 400 ms (30k), 600–717 ms (50k).**
 (Measured, 2026-12-02 baselines) The Long Tasks API sees nothing: the time is style, layout and
 paint, which only the long-animation-frame record shows. It grows with the number of artists.
-Not part of any approved step yet; re-measure after Step 3 and decide then.
+In scope (Jake, 2026-12-02): its root cause is investigated after Steps 2–3 (re-measured first,
+since Step 3 changes what runs alongside it), not patched before.
 
 Since V7 the remaining cost is about a 130 ms commit plus late header content. No separate fix is
 proposed: P1-1 removes the stall tail.
@@ -228,8 +236,8 @@ their content pops in late:
 - **Bounded and owned.** Every cache declares its owner, cap and eviction order. The in-memory
   scroll map gets an LRU cap: the real ui-state already holds 145 entries.
 
-**Deferred** (workers stopped before evidence was complete; not in this plan; kept on purpose, to
-be reassessed once the major bottlenecks (Steps 2–3) are resolved):
+**Deferred — project backlog** (workers stopped before evidence was complete; not in this plan;
+kept on purpose, to be reassessed once the major bottlenecks (Steps 2–3) are resolved):
 - artwork prefetch priority (F09/F10/F14);
 - startup ordering;
 - predictive warming. Navigation is concentrated, but the waits since V7 are short. Revisit only
@@ -281,9 +289,10 @@ Explicitly **not** doing:
 |---|---|---|---|
 | 0 ✅ | Move the rig into the repo (`tools/renderer-rig/`, README, `npm run rig`). Capture baselines: screenshots of every primary page, motion-frames, the performance table at 15k/30k/50k. | new folder only | none |
 | 1 ✅ | P0-1, P0-3, P0-2 (small, data-integrity first). Subject keys for the four pages; captured-id guard on rename/delete; ALAC identity; `patchUiState` and migrate the four writers. | keptView.ts, MainContent.tsx, IpodPlaylistView.tsx, stream-alac-cache.ts, ui-state-ipc.ts, useScrollPersistence.ts, App.tsx, preload | low |
-| 2 | Destination identity + intent (shared change 1 and the rest of 2). P1-2, P1-3, P3-2, P0-4. | nav-history.ts, navIntent.ts, NavigationContext.tsx, discHandoff.ts, MainContent.tsx, App.tsx | medium; covered by scenarios 1–10, 14, 15 |
+| 2 ✅ | Destination identity + intent (shared change 1 and the rest of 2). P1-2, P1-3, P3-2, P0-4. | nav-history.ts, navIntent.ts, NavigationContext.tsx, discHandoff.ts, MainContent.tsx, App.tsx | medium; covered by scenarios 1–10, 14, 15 |
 | 3 | Library save: coalesce + off-main-thread write. P1-1. | App.tsx, state-cache.ts (+ worker) | medium; durability tests (kill mid-write, NAS away) |
 | 4 | Scroll restoration with readiness + user-wins + bounded map. P1-4. Click rescue for the disc handoff. P3-1. | useScrollPersistence.ts, discHandoff.ts | low |
+| 4b | Investigate the root causes of P1-5 (Artists ignores a click after a scroll) and P2-1 (Artists' long first frame), re-measured after Step 3; a fix only with its evidence. | Artists grid (investigation first) | — |
 | 5 | Brain-pull guard; temp-file cleanup (deleting the 3.8 GB only with Jake's yes); confirm idle polling. | brain-pull.ts, the analysis-queue writer | low |
 | 6 | Permanent rule in the desktop CLAUDE.md: every new page, subject, transition or entry point must pass the navigation suite. | CLAUDE.md | none |
 
@@ -353,13 +362,15 @@ navigations.
 
 1. ~~Approve Steps 0–1~~ — approved and done (see Status).
 2. ~~Deleting the 3.8 GB of leftover temp files~~ — yes; done.
-3. **Step 2** (destination identity and intent: P1-2, P1-3, P3-2, P0-4): go or not.
+3. ~~Step 2~~ — approved and done (see Status).
+4. **Step 3** (library save: coalesce + off-main-thread write, P1-1): go or not.
 
 ## Evidence index
 
 | Topic | Where |
 |---|---|
 | Baselines and Step 1 before/after (timing, pixels, motion, repros) | `baselines/` |
+| Step 2 before/after (repros, pixels, slides, jewel case, timing) | `step2/` |
 | The permanent test rig | `tools/renderer-rig/` (repo) |
 | Lead's verified navigation notes + contract draft | `work/lead/` |
 | Test rig (boots the real renderer on a fake backend; baseline at 15k with screenshots) | `work/harness/` (second copy in `work/wf1-smart-latency/harness/`) |

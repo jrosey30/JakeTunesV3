@@ -6,7 +6,7 @@
  * `view` is kept as a plain string here to stay dependency-free at runtime
  * (the only import is types); restoreActionFor casts back to ViewName /
  * SmartPlaylistId when it builds the dispatch (every value stored originated
- * from those typed fields).
+ * from those typed fields). A location's page identity is keptView.ts locationKey.
  */
 import type { ViewName, SmartPlaylistId } from './types'
 
@@ -17,11 +17,13 @@ export interface NavLocation {
   artist: string | null
   albumKey: string | null
   /**
-   * Which concert (its album key) or mixtape (its id) a detail view shows.
-   * Those pages are routed by the generic SET_VIEW and keep their subject in a
-   * module store (concertNav.ts, mixtapes.ts), so until 2026-11-10 history
-   * held only the view: concert A → artist → concert B → Back → Back landed
-   * on B, the store's last value.
+   * Which concert (its album key), mixtape (its id), iPod playlist
+   * (`device/id`) or mix (its id) a detail view shows. Those pages are routed
+   * by the generic SET_VIEW and keep their subject in a module store
+   * (concertNav.ts, mixtapes.ts, ipodPlaylists.ts, utils/activeMix.ts), so
+   * until 2026-11-10 history held only the view: concert A → artist → concert
+   * B → Back → Back landed on B, the store's last value. Mixes joined on
+   * 2026-12-02 (Project Fluidity P0-4: Back to mix A showed mix B).
    */
   detailKey: string | null
 }
@@ -32,6 +34,8 @@ export interface DetailSubjects {
   mixtapeId?: string | null
   /** The iPod playlist page's `${device}/${id}` (renderer/ipodPlaylists.ts). */
   ipodPlaylistKey?: string | null
+  /** The mix page's mix id (utils/activeMix.ts). */
+  mixId?: string | null
 }
 
 export interface NavHistory {
@@ -101,9 +105,11 @@ export function locationOf(s: NavigableState, subjects: DetailSubjects = {}): Na
       s.currentView === 'concert-detail' ? (subjects.concertKey || null)
         : s.currentView === 'mixtape-detail' ? (subjects.mixtapeId || null)
           : s.currentView === 'ipod-playlist' ? (subjects.ipodPlaylistKey || null)
-            : null,
+            : s.currentView === 'mix-detail' ? (subjects.mixId || null)
+              : null,
   }
 }
+
 
 /**
  * The module store a history entry's subject goes back into BEFORE its
@@ -111,11 +117,12 @@ export function locationOf(s: NavigableState, subjects: DetailSubjects = {}): Na
  * opens the one that entry was, not the one opened last. Null: the entry has
  * no such subject (or was recorded without one — the store is left as it is).
  */
-export function detailSubjectFor(t: NavLocation): { store: 'concert' | 'mixtape' | 'ipod-playlist'; key: string } | null {
+export function detailSubjectFor(t: NavLocation): { store: 'concert' | 'mixtape' | 'ipod-playlist' | 'mix'; key: string } | null {
   if (!t.detailKey) return null
   if (t.view === 'concert-detail') return { store: 'concert', key: t.detailKey }
   if (t.view === 'mixtape-detail') return { store: 'mixtape', key: t.detailKey }
   if (t.view === 'ipod-playlist') return { store: 'ipod-playlist', key: t.detailKey }
+  if (t.view === 'mix-detail') return { store: 'mix', key: t.detailKey }
   return null
 }
 
@@ -147,8 +154,16 @@ export function restoreActionFor(t: NavLocation): RestoreAction {
     case 'album-detail':
       return t.albumKey ? { type: 'VIEW_ALBUM_DETAIL', albumKey: t.albumKey } : { type: 'SET_VIEW', view: 'albums' }
     case 'ipod-playlist':
-      // Its subject lives in a module store that a restart doesn't keep: no subject, no page.
+      // Its subject lives in a module store: no subject, no page.
       return t.detailKey ? { type: 'SET_VIEW', view: 'ipod-playlist' } : { type: 'SET_VIEW', view: 'songs' }
+    // The same for a concert, a mixtape and a mix (2026-12-02, P0-4: a concert reopened as
+    // "This live album is no longer available.", a mix as an empty page).
+    case 'concert-detail':
+      return t.detailKey ? { type: 'SET_VIEW', view: 'concert-detail' } : { type: 'SET_VIEW', view: 'concerts' }
+    case 'mixtape-detail':
+      return t.detailKey ? { type: 'SET_VIEW', view: 'mixtape-detail' } : { type: 'SET_VIEW', view: 'home' }
+    case 'mix-detail':
+      return t.detailKey ? { type: 'SET_VIEW', view: 'mix-detail' } : { type: 'SET_VIEW', view: 'made-for-you' }
     default:
       return { type: 'SET_VIEW', view: t.view as ViewName }
   }
@@ -156,7 +171,8 @@ export function restoreActionFor(t: NavLocation): RestoreAction {
 
 /**
  * The page to reopen on, from the saved ui-state (App.tsx writes currentView
- * plus the subjects of the views that have one). Read with the same rule as
+ * plus the subjects of the views that have one; `detailKey` is the subject of
+ * a concert, mixtape, iPod playlist or mix page, saved since 2026-12-02). Read with the same rule as
  * locationOf — a subject counts only for the view that was showing — because
  * the lingering ids are saved too: an album page saved next to the id of a
  * playlist you visited earlier must reopen as that album, not as the playlist
@@ -171,13 +187,14 @@ export function savedLocation(ui: Record<string, unknown> | null | undefined): N
   const str = (k: string): string | null => { const v = ui?.[k]; return typeof v === 'string' ? v : null }
   const saved = str('currentView')
   const view = saved === null ? 'home' : saved === 'recordstore' ? 'songs' : legacyShopTab(ui) ? 'discovery' : saved
+  const detailKey = str('detailKey')
   return locationOf({
     currentView: view,
     activePlaylistId: str('activePlaylistId'),
     activeSmartPlaylist: str('activeSmartPlaylist'),
     activeArtist: str('activeArtist'),
     pendingAlbumKey: str('pendingAlbumKey'),
-  })
+  }, { concertKey: detailKey, mixtapeId: detailKey, ipodPlaylistKey: detailKey, mixId: detailKey })
 }
 
 /**

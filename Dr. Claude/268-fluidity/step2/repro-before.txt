@@ -1,0 +1,8 @@
+P1-2: FAIL {"control":["slide-in"],"afterSameKindHop":[]}
+P3-2: FAIL {"arrival":"arrive","scrolledTo":1200,"remembered":1615.5,"scrollAfterBack":0,"motion":["slide-out"],"fades":[]}
+P1-3: FAIL {"searchReopened":true}
+P0-4 back to mix: FAIL {"shown":"B"}
+P0-4 relaunch concert: FAIL {"savedView":"concert-detail","before":"Live AlbumsSet posterBeyoncé MirrorOcean Fever Rose11 songs · 47:14Play◎ CrowdRe","after":"Live AlbumsThis live album is no longer available."}
+P0-4 relaunch iPod playlist: FAIL {"savedView":"songs","before":"‹ Rig iPod♪Rig iPodRig Playlist A3 songs, 13 minYour playlist on Rig iPod. It re","after":"NameTimeArtistAlbumGenreOriginYearDate AddedLast PlayedPlaysSaint6:23Neon SatelliteSummer OceanFunk201311/30/2026Ghost N"}
+P0-4 relaunch mix: FAIL {"savedView":"mix-detail","before":"‹ Back♪Your MixRig Mix Beta10 songsPlaySave to MixtapesExport as one filesecond#","after":"‹ Back"}
+NAV IDENTITY: 7 FAIL (P1-2, P3-2, P1-3, P0-4 back to mix, P0-4 relaunch concert, P0-4 relaunch iPod playlist, P0-4 relaunch mix)

@@ -32,7 +32,7 @@ import {
   subscribePlaylistCovers, getPlaylistCovers, ensurePlaylistCoversLoaded,
   playlistCoverSrc, pickPlaylistCover, clearPlaylistCover, refreshPlaylistCovers,
 } from '../playlistCovers'
-import { getMixtapeId, getMixtapes, getDeckState, subscribeMixtapes, refreshMixtapes, pickInk, setTapeSession, setDeckState, liveTapeCounter, spoolTarget, setPendingTapeSeek, setWindDisplay } from '../mixtapes'
+import { getMixtapeId, getMixtapes, getDeckState, subscribeMixtapes, refreshMixtapes, mixtapeShelfRead, pickInk, setTapeSession, setDeckState, liveTapeCounter, spoolTarget, setPendingTapeSeek, setWindDisplay } from '../mixtapes'
 import { getAiMixtapes, subscribeAiMixtapes, ensureAiMixtapesLoaded, aiTapeAsMixtape, toggleAiTapeKept } from '../aiMixtapes'
 import { startWindSound, stopWindSound, mechanicalSound, tapeMotorPause } from '../tapeDeck'
 import { effectiveDurationFn, tapeTracks, tapeCutMs, tapePlayIds, dubTalkovers } from '../../common/tape-physics'
@@ -98,6 +98,7 @@ export default function MixtapeView() {
   const mixtapes = useSyncExternalStore(subscribeMixtapes, getMixtapes)
   const mixtapeId = useSyncExternalStore(subscribeMixtapes, getMixtapeId)
   const deckState = useSyncExternalStore(subscribeMixtapes, getDeckState)
+  const shelfRead = useSyncExternalStore(subscribeMixtapes, mixtapeShelfRead)
   const aiTapes = useSyncExternalStore(subscribeAiMixtapes, getAiMixtapes)
   useEffect(() => { ensureAiMixtapesLoaded() }, [])
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -270,6 +271,8 @@ export default function MixtapeView() {
   }, [allTracks.length, tape, startQueueAt, stopIntro])
 
   if (!tape) {
+    // Reopened on this tape at launch, before the shelf is read: nothing is known to be gone yet.
+    if (!shelfRead) return <div className="mixtape-view" />
     return <div className="mixtape-view"><div className="mixtape-missing">That tape isn't on the shelf anymore.</div></div>
   }
 

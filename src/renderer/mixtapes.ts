@@ -8,6 +8,8 @@ import type { Mixtape } from './types'
 
 let currentMixtapeId = ''
 let cache: Mixtape[] = []
+/** The shelf has been read once (or the read failed): only then is a missing tape really missing. */
+let shelfRead = false
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -34,10 +36,16 @@ export async function refreshMixtapes(): Promise<Mixtape[]> {
     const r = await window.electronAPI.listMixtapes?.()
     if (r?.ok && Array.isArray(r.mixtapes)) {
       cache = r.mixtapes
+      shelfRead = true
       notify()
     }
   } catch { /* main not ready yet — sidebar just shows none */ }
+  if (!shelfRead) { shelfRead = true; notify() }
   return cache
+}
+/** Has the shelf been read yet? (A page reopened on a tape at launch draws before it is.) */
+export function mixtapeShelfRead(): boolean {
+  return shelfRead
 }
 
 // ── Tape play session — TRUE tape physics enforcement ──────────────

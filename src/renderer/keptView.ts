@@ -83,3 +83,29 @@ export function viewTransitionKey(view: string, s: {
     default: return view
   }
 }
+
+/**
+ * A history location's page identity (nav-history.ts NavLocation): the same key MainContent gives
+ * the page on screen, so history, the Back / Forward mark, the slide and the saved page all agree
+ * on which page is which (Project Fluidity R1, 2026-12-02).
+ */
+export function locationKey(t: {
+  view: string
+  playlistId: string | null
+  smartPlaylistId: string | null
+  artist: string | null
+  albumKey: string | null
+  detailKey: string | null
+}): string {
+  const d = t.detailKey
+  return viewTransitionKey(t.view, {
+    activePlaylistId: t.playlistId,
+    activeSmartPlaylist: t.smartPlaylistId,
+    activeArtist: t.artist,
+    albumKey: t.albumKey,
+    concertKey: t.view === 'concert-detail' ? d : null,
+    mixtapeId: t.view === 'mixtape-detail' ? d : null,
+    ipodPlaylistKey: t.view === 'ipod-playlist' ? d : null,
+    mixId: t.view === 'mix-detail' ? d : null,
+  })
+}

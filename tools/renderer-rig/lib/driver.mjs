@@ -8,6 +8,14 @@ import { join } from 'node:path'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/** One line for a step's motion: each transition (kind, how long it ran) and each page fade. */
+function motionText(mo) {
+  if (!mo) return ''
+  const t = mo.transitions.map((x) => `${x.kind}${x.skipped ? '(skipped)' : x.ranMs !== null ? ` ${Math.round(x.ranMs)}ms` : ''}`)
+  const f = mo.fades.map((x) => `fade ${x.name} ${x.durationMs}ms`)
+  return t.length || f.length ? `  motion ${[...t, ...f].join(', ')}` : '  motion none'
+}
+
 export function createDriver({ win, backend, outDir, log, opts }) {
   const wc = win.webContents
   const steps = []
@@ -97,6 +105,61 @@ export function createDriver({ win, backend, outDir, log, opts }) {
   }
   const settle = (quietMs = 300, capMs = 8000, t0) => page(`__jtH.settle(${quietMs}, ${capMs}, ${t0 === undefined ? 'undefined' : t0})`)
 
+  /**
+   * Click into a field and give it focus as a focused window would. The rig's window is never
+   * focused (so it can't take Jake's keyboard), and in an unfocused window Chromium moves
+   * document.activeElement but sends no focus event: a field that opens something on focus (the
+   * search box's results panel) never would. This sends the focus / focusin a hand would cause.
+   */
+  async function focus(spec, o = {}) {
+    const loc = await click(spec, o)
+    await page(`(() => { const el = document.activeElement; if (!el || document.hasFocus()) return; el.dispatchEvent(new FocusEvent('focus')); el.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })()`)
+    return loc
+  }
+
+  /**
+   * A filmstrip: screenshots (720 px wide) every `everyMs` for `forMs` while `action` runs, into
+   * <results>/film/<name>/NNN-<ms>ms.png, for looking at an animation frame by frame. Capturing
+   * costs the page time: never film a step whose timing is being measured.
+   */
+  async function film(name, action, { everyMs = 40, forMs = 1500 } = {}) {
+    const dir = join(outDir, 'film', name)
+    mkdirSync(dir, { recursive: true })
+    const t0 = Date.now()
+    let i = 0
+    const frames = []
+    const loop = (async () => {
+      while (Date.now() - t0 < forMs) {
+        const at = Date.now() - t0
+        const img = (await wc.capturePage()).resize({ width: 720, quality: 'good' })
+        const file = join(dir, `${String(i++).padStart(3, '0')}-${String(at).padStart(4, '0')}ms.png`)
+        writeFileSync(file, img.toPNG())
+        frames.push(file)
+        await sleep(everyMs)
+      }
+    })()
+    const result = await action()
+    await loop
+    return { result, frames }
+  }
+
+  /**
+   * Quit and reopen the app, as Jake would: the renderer reloads from scratch and boots on what
+   * the (fake) main process kept — the ui-state it saved, the library — and this waits until it
+   * has painted and gone quiet again.
+   */
+  async function relaunch({ timeout = 90_000 } = {}) {
+    const painted = () => backend.usage.filter((e) => e.name === 'launch.library-painted').length
+    const before = painted()
+    wc.reload()
+    const deadline = Date.now() + timeout
+    while (painted() <= before) {
+      if (Date.now() > deadline) throw new Error('relaunch: the app never painted again')
+      await sleep(100)
+    }
+    return settle(500, 30_000)
+  }
+
   async function screenshot(name, { full = false } = {}) {
     let img = await wc.capturePage()
     if (!full) { const s = img.getSize(); if (s.width > 1440) img = img.resize({ width: 1440, quality: 'best' }) }
@@ -146,6 +209,7 @@ export function createDriver({ win, backend, outDir, log, opts }) {
       settle: s, nav: nav.length ? nav : undefined,
       content: m.content, inputs: m.inputs,
       long: m.long, loaf: m.loaf, frames: m.frames, react: m.react, dom: m.dom, events: m.events, shift: m.shift, heapMB: m.heapMB,
+      motion: m.motion,
       ipc, saves: { ui: backend.saves.ui.length - saves0.ui, library: backend.saves.library.length - saves0.library },
       result: actionResult === undefined || typeof actionResult === 'object' && actionResult && 'x' in actionResult ? undefined : actionResult,
       note: o.note,
@@ -153,12 +217,12 @@ export function createDriver({ win, backend, outDir, log, opts }) {
     if (o.shot) rec.shot = await screenshot(typeof o.shot === 'string' ? o.shot : name.replace(/[^a-z0-9]+/gi, '-').toLowerCase())
     steps.push(rec)
     const n0 = nav[0]
-    log(`  ${actionError ? '✗' : '·'} ${name.padEnd(34)} ${n0 ? `nav ${String(n0.from).slice(0, 18)}→${String(n0.to).slice(0, 22)} commit ${n0.t.commit} paint ${n0.t.paint} settled ${n0.t.settled} remount ${n0.remount}` : `settled ${s.settledAt}${s.capped ? ' (capped)' : ''}`}  | long ${m.long.n}/${m.long.totalMs}ms max ${m.long.maxMs}  loaf ${m.loaf.n}/${m.loaf.totalMs}ms  gap ${m.frames.worstGapMs}  commits ${m.react.commits}${m.react.profiling ? ` render ${m.react.renderMs}ms` : ''}${actionError ? `  ERROR ${actionError}` : ''}`)
+    log(`  ${actionError ? '✗' : '·'} ${name.padEnd(34)} ${n0 ? `nav ${String(n0.from).slice(0, 18)}→${String(n0.to).slice(0, 22)} commit ${n0.t.commit} paint ${n0.t.paint} settled ${n0.t.settled} remount ${n0.remount}` : `settled ${s.settledAt}${s.capped ? ' (capped)' : ''}`}  | long ${m.long.n}/${m.long.totalMs}ms max ${m.long.maxMs}  loaf ${m.loaf.n}/${m.loaf.totalMs}ms  gap ${m.frames.worstGapMs}  commits ${m.react.commits}${m.react.profiling ? ` render ${m.react.renderMs}ms` : ''}${motionText(m.motion)}${actionError ? `  ERROR ${actionError}` : ''}`)
     return rec
   }
 
   return {
-    page, eval: page, locate, click, clickAt, clickText, doubleClick, move, key, type, wheel, scrollTo, emit, waitFor, settle, sleep, screenshot, step,
+    page, eval: page, locate, click, clickAt, clickText, doubleClick, move, key, type, wheel, scrollTo, emit, waitFor, settle, sleep, screenshot, step, relaunch, focus, film,
     backend, steps, shots, log, opts,
     describe: () => page('__jtH.describe()'),
     /** Ask the page for facts about elements: count, first text, rect. */

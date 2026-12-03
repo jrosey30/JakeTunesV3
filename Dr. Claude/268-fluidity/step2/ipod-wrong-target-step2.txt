@@ -1,0 +1,1 @@
+WRONG-TARGET NOT POSSIBLE (PASS): {"rename":{"afterSwitch":{"fieldOpen":false,"fieldValue":null,"heading":"Rig Playlist B"},"writes":[],"wrongTarget":false},"delete":{"afterBack":{"open":false,"text":null,"heading":"Rig Playlist A"},"writes":[],"wrongTarget":false}}

@@ -38,25 +38,33 @@ import { subscribeAliases, getAliasVersion } from '../utils/artistAlias'
 import { foldName } from '../releaseKinds'
 import { navDxNavigated } from '../navDxDom'
 import { noteScreen } from '../usageLog'
-import { takeHistoryNavigation, pageArrival } from '../navIntent'
+import { isHistoryArrival, settleHistoryNavigation, pageArrival } from '../navIntent'
 import { useNavigation } from '../context/NavigationContext'
 import { getConcertKey, subscribeConcertKey } from '../concertNav'
 import { getMixtapeId, subscribeMixtapes } from '../mixtapes'
 import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from '../ipodPlaylists'
-import { getActiveMix } from '../utils/activeMix'
+import { getActiveMixId, subscribeActiveMix } from '../utils/activeMix'
 import { useBackLabel } from '../hooks/useBackLabel'
 import { reservesBackStrip, showsSharedBack } from '../backPill'
 import BackButton from './chrome/BackButton'
 import '../styles/main-content.css'
 
-/** Arrive vs return, decided ONCE per mounted page (its key) and then held
- *  for that page's lifetime — flipping data-nav later would restart the very
- *  entrance animations the return switched off. */
-function useNavArrival(key: string): 'return' | 'arrive' | 'restore' {
+/**
+ * Arrive vs return, decided ONCE per mounted page (its key) and then held for that page's
+ * lifetime — flipping data-nav later would restart the very entrance animations the return
+ * switched off. `destination` is the page's identity as history knows it (keptView.ts
+ * locationKey; a kept grid is 'kept:artists' on screen and 'artists' in history). Reading the
+ * Back / Forward mark is pure; it is cleared only once the page it was for is on screen
+ * (navIntent.ts, Project Fluidity R2).
+ */
+function useNavArrival(key: string, destination: string): 'return' | 'arrive' | 'restore' {
   const ref = useRef<{ key: string; kind: 'return' | 'arrive' | 'restore' } | null>(null)
   if (!ref.current || ref.current.key !== key) {
-    ref.current = { key, kind: pageArrival(ref.current === null, takeHistoryNavigation()) }
+    ref.current = { key, kind: pageArrival(ref.current === null, isHistoryArrival(destination)) }
   }
+  useLayoutEffect(() => {
+    if (ref.current?.kind === 'return') settleHistoryNavigation(destination)
+  }, [key, destination])
   return ref.current.kind
 }
 
@@ -88,7 +96,7 @@ export default function MainContent() {
   const concertKey = useSyncExternalStore(subscribeConcertKey, getConcertKey)
   const mixtapeId = useSyncExternalStore(subscribeMixtapes, getMixtapeId)
   const ipodPlaylistKey = useSyncExternalStore(subscribeOpenIpodPlaylist, getOpenIpodPlaylistKey)
-  const mixId = getActiveMix()?.id ?? null   // set before its SET_VIEW, in the same click (MadeForYou.tsx)
+  const mixId = useSyncExternalStore(subscribeActiveMix, getActiveMixId)   // set before its SET_VIEW, in the same click (MadeForYou.tsx)
   const subjects = { concertKey, mixtapeId, ipodPlaylistKey, mixId }
   const keyNow = (v: string): string => viewTransitionKey(v, {
     activePlaylistId: state.activePlaylistId,
@@ -137,7 +145,7 @@ export default function MainContent() {
   if (wantKept !== kept) setKept(wantKept)
   const keptActive = wantKept !== null && view === wantKept
   const activeKey = keptActive ? `kept:${wantKept}` : transitionKey
-  const arrival = useNavArrival(activeKey)
+  const arrival = useNavArrival(activeKey, transitionKey)
   // V7: a page mounted inside a page slide arrives by the slide; its own fade
   // stays off for its lifetime (main-content.css [data-slide]). Fixed once per
   // page, like data-nav, so the fade never starts late.

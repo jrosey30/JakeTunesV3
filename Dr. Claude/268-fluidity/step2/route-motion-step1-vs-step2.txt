@@ -1,0 +1,27 @@
+step	Step 1	Step 2
+same	songs	slide-in	→ slide-in
+same	smart: Recently Added	slide-in	→ slide-in
+same	smart: Top 25 Most Played	none	→ none
+same	playlist (largest)	none	→ none
+same	artists	slide-in	→ slide-in
+same	artist (card)	slide-in	→ slide-in
+same	album (from artist)	slide-in	→ slide-in
+same	back → artist	slide-out	→ slide-out
+same	back → artists	slide-out	→ slide-out
+same	albums	slide-in	→ slide-in
+same	album (card)	slide-in	→ slide-in
+same	back → albums	slide-out	→ slide-out
+same	home	slide-in	→ slide-in
+same	songs #2	slide-in	→ slide-in
+same	smart: Recently Added #2	slide-in	→ slide-in
+same	smart: Top 25 Most Played #2	none	→ none
+same	playlist (largest) #2	none	→ none
+same	artists #2	slide-in	→ slide-in
+same	artist (card) #2	slide-in	→ slide-in
+same	album (from artist) #2	slide-in	→ slide-in
+same	back → artist #2	slide-out	→ slide-out
+same	back → artists #2	slide-out	→ slide-out
+same	albums #2	slide-in	→ slide-in
+same	album (card) #2	slide-in	→ slide-in
+same	back → albums #2	slide-out	→ slide-out
+same	home #2	slide-in	→ slide-in
