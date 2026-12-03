@@ -107,3 +107,24 @@ describe('the remembered place', () => {
     assert.equal(parseAnchorId('["a",1,"b"]'), null)
   })
 })
+
+import { readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+describe('the Artists page and the keyboard (Project Fluidity Step 5)', () => {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const view = readFileSync(join(here, '..', '..', 'renderer', 'views', 'ArtistsView.tsx'), 'utf-8')
+  const hook = readFileSync(join(here, '..', '..', 'renderer', 'hooks', 'useScrollPersistence.ts'), 'utf-8')
+  test('End and Home follow the page\'s end; ⌘↑ / ⌘↓ are the volume and never scroll it', () => {
+    assert.match(view, /const toEnd = e\.key === 'End' && plain/)
+    assert.match(view, /const toTop = e\.key === 'Home' && plain/)
+    assert.doesNotMatch(view, /ArrowDown' && e\.metaKey|ArrowUp' && e\.metaKey/)
+  })
+  test('keys are watched through the one keyboard (keyboard.ts), never by a window listener', () => {
+    assert.match(view, /addKeyLayer\('artists-end-home'/)
+    assert.match(view, /addKeyLayer\('artists-pin'/)
+    assert.match(hook, /addKeyLayer\(`scroll-restore:\$\{key\}`/)
+    for (const src of [view, hook]) assert.doesNotMatch(src, /'keydown'/)
+  })
+})

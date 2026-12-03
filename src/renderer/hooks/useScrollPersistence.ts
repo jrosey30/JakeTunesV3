@@ -11,6 +11,7 @@ import { initialScroll } from '../artistPageModel'
 import { navDxScroll } from '../navDxDom'
 import { correctedReserve, initialReserve, keysToForget, planRestore, RESTORE_WAIT_MS } from '../scrollRestore'
 import '../styles/scroll-restore.css'
+import { addKeyLayer } from '../keyboard'
 
 interface ScrollPosition {
   top: number
@@ -88,8 +89,11 @@ function rememberScroll(key: string, pos: ScrollPosition): void {
   }
 }
 
-/** The hand: any of these, anywhere in the window, makes the position the hand's (P1-4). */
-const HAND_EVENTS = ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const
+/**
+ * The hand: any of these, anywhere in the window, or any key (watched through the app's one
+ * keyboard, keyboard.ts, never taken), makes the position the hand's (P1-4).
+ */
+const HAND_EVENTS = ['wheel', 'pointerdown', 'touchstart'] as const
 
 function schedulePersistScrollCache(key: string): void {
   dirtyKeys.add(key)
@@ -241,8 +245,11 @@ export function useScrollPersistence(
       if (reserve) { reserve = 0; setReserve(0) }
       el.style.overflowAnchor = inlineAnchor
     }
+    let releaseKeys: (() => void) | null = null
     const stopListening = (): void => {
       for (const t of HAND_EVENTS) window.removeEventListener(t, onHand, true)
+      releaseKeys?.()
+      releaseKeys = null
     }
     function onHand(): void {
       handTookOver = true
@@ -250,6 +257,7 @@ export function useScrollPersistence(
       if (!looping) stopListening()
     }
     for (const t of HAND_EVENTS) window.addEventListener(t, onHand, { capture: true, passive: true })
+    releaseKeys = addKeyLayer(`scroll-restore:${key}`, () => { onHand() })
     const tick = (): void => {
       raf = 0
       if (!looping) return

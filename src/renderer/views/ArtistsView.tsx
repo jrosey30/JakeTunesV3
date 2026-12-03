@@ -42,6 +42,7 @@ import { GENRES } from '../../common/genre-vocab'
 import { playsEverywhere } from '../../common/plays-elsewhere'
 import { usePlaysElsewhere } from '../playsElsewhere'
 import { getPageFilter, setPageFilter, subscribePageFilter } from '../utils/pageFilter'
+import { addKeyLayer } from '../keyboard'
 import {
   allLive, anchorId, isAllLive, nextFill, noneLive, parseAnchorId, rangesLive, totalCards, windowAround, withLive,
   FILL_BATCH, SMALL_PAGE, type CardPlace, type CardRange, type Liveness, type SectionShape,
@@ -110,12 +111,14 @@ function pinIntoView(el: Element, block: ScrollLogicalPosition): void {
   let frames = 3
   let handMoved = false
   const hand = (): void => { handMoved = true }
-  const events = ['wheel', 'pointerdown', 'keydown'] as const
+  const events = ['wheel', 'pointerdown'] as const
   for (const t of events) window.addEventListener(t, hand, { capture: true, passive: true, once: true })
+  // keys through the app's one keyboard (keyboard.ts): watched, never taken
+  const releaseKeys = addKeyLayer('artists-pin', () => { hand() })
   const again = (): void => {
     if (!handMoved && el.isConnected) el.scrollIntoView({ block })
     if (--frames > 0 && !handMoved) requestAnimationFrame(again)
-    else for (const t of events) window.removeEventListener(t, hand, true)
+    else { for (const t of events) window.removeEventListener(t, hand, true); releaseKeys() }
   }
   requestAnimationFrame(again)
 }
@@ -504,11 +507,12 @@ export default function ArtistsView(): JSX.Element {
     }
   }, [live.all, skipOffscreen, sections])
 
-  // End (or ⌘↓) means the last artist and Home (or ⌘↑) the first (Project Fluidity Step 5). Until
-  // every section has been laid out once (above), sections grow as the scroll passes them: End
-  // stopped 843 px short of the bottom at 50k in the first seconds after opening, and Home 33–128 px
-  // below the top. After either key, for up to 2.5 s and until the hand does anything else, the
-  // page goes on to its end once the scroll comes to rest short of it.
+  // End means the last artist and Home the first (Project Fluidity Step 5). Until every section has
+  // been laid out once (above), sections grow as the scroll passes them: End stopped 843 px short of
+  // the bottom at 50k in the first seconds after opening, and Home 33–128 px below the top. After
+  // either key, for up to 2.5 s and until the hand does anything else, the page goes on to its end
+  // once the scroll comes to rest short of it. (⌘↑ / ⌘↓ are the volume here, as in iTunes.) The key
+  // is watched through the app's one keyboard (keyboard.ts), never taken: the page still scrolls.
   useEffect(() => {
     const root = viewRootRef.current
     if (!root) return
@@ -516,9 +520,9 @@ export default function ArtistsView(): JSX.Element {
     let raf = 0
     const stop = (): void => { until = 0; cancelAnimationFrame(raf) }
     const onKey = (e: KeyboardEvent): void => {
-      const plain = !e.metaKey && !e.ctrlKey && !e.altKey
-      const toEnd = (e.key === 'End' && plain) || (e.key === 'ArrowDown' && e.metaKey)
-      const toTop = (e.key === 'Home' && plain) || (e.key === 'ArrowUp' && e.metaKey)
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+      const toEnd = e.key === 'End' && plain
+      const toTop = e.key === 'Home' && plain
       const t = e.target as HTMLElement | null
       if ((!toEnd && !toTop) || root.offsetParent === null || (t && t.closest('input, textarea, select, [contenteditable="true"]'))) { stop(); return }
       until = performance.now() + 2500
@@ -535,12 +539,12 @@ export default function ArtistsView(): JSX.Element {
       }
       raf = requestAnimationFrame(follow)
     }
-    window.addEventListener('keydown', onKey, true)
+    const releaseKeys = addKeyLayer('artists-end-home', (e) => { onKey(e) })
     root.addEventListener('wheel', stop, { passive: true })
     root.addEventListener('pointerdown', stop, { passive: true })
     return () => {
       stop()
-      window.removeEventListener('keydown', onKey, true)
+      releaseKeys()
       root.removeEventListener('wheel', stop)
       root.removeEventListener('pointerdown', stop)
     }
