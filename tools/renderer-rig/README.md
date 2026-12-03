@@ -97,6 +97,8 @@ the first render needs). The driver `h`:
 | `jewel-case.mjs` | the Island Albums disc handoff, open and close: every transition and case animation recorded, plus filmstrips |
 | `library-save.mjs` | Step 3: what a library save costs the renderer (long tasks, frames, memory) and a page change landing on one; run with a real-size library (`tools/save-bench/.out/fixtures`), never `--shots` |
 | `quit-flush.mjs` | Step 3: a change made just before quitting reaches main (main's before-quit asks for it) |
+| `scroll-restore.mjs` | Step 4: a remembered position on a page whose content comes late (the Record Shop, relaunched with its feed held back), traced every frame from the first (`page-agent.js` `traceScroll`, armed through sessionStorage so it survives the relaunch): the first frame, every move no hand made, and what wheel / keys / Space during the wait do (P1-4) |
+| `jewel-case-clicks.mjs` | Step 4: clicks while the jewel case moves: the sidebar during the open and the close morph, the album page's Play while it fades up, a double click on the cover, the sidebar while the case opens; every page change and every call that plays something, with a real Play as the control (P3-1) |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.
 `src/main/__tests__/stream-alac-cache-identity.test.ts` (P0-3, wrong song after an id is reused),

@@ -1,0 +1,26 @@
+# Steps 1-2 scenarios on the Step 3 and Step 4 builds (15k, 2026-12-02)
+
+## s4-nav-before
+P1-2: PASS {"control":["slide-in"],"afterSameKindHop":["slide-in"]}
+P3-2: PASS {"arrival":"return","scrolledTo":1200,"remembered":1615.5,"scrollAfterBack":1616,"motion":["slide-out"],"fades":[]}
+P1-3: PASS {"searchReopened":false}
+P0-4 back to mix: PASS {"shown":"A"}
+P0-4 relaunch concert: PASS {"savedView":"concert-detail","before":"Live AlbumsSet posterBeyoncé MirrorOcean Fever Rose11 songs · 47:14Play◎ CrowdRe","after":"Live AlbumsSet posterBeyoncé MirrorO
+P0-4 relaunch iPod playlist: PASS {"savedView":"ipod-playlist","before":"‹ Rig iPod♪Rig iPodRig Playlist A3 songs, 13 minYour playlist on Rig iPod. It re","after":"‹ Rig iPod♪Rig iPodRig Playl
+P0-4 relaunch mixtape: PASS {"savedView":"mixtape-detail","before":"♪Rig Tape OnePlay4/2517:2821 more fitRECREWPLAYFFMICEJECTon the shelf — press RE","after":"♪Rig Tape OnePlay4/2517:2821 more f
+P0-4 relaunch mix: PASS {"savedView":"mix-detail","before":"‹ Back♪Your MixRig Mix Beta10 songsPlaySave to MixtapesExport as one filesecond#","after":"‹ Back♪Your MixRig Mix Beta10 songsPlaySa
+NAV IDENTITY: ALL PASS
+
+## s4-nav-after
+P1-2: PASS {"control":["slide-in"],"afterSameKindHop":["slide-in"]}
+P3-2: PASS {"arrival":"return","scrolledTo":1200,"remembered":1615.5,"scrollAfterBack":1616,"motion":["slide-out"],"fades":[]}
+P1-3: PASS {"searchReopened":false}
+P0-4 back to mix: PASS {"shown":"A"}
+P0-4 relaunch concert: PASS {"savedView":"concert-detail","before":"Live AlbumsSet posterBeyoncé MirrorOcean Fever Rose11 songs · 47:14Play◎ CrowdRe","after":"Live AlbumsSet posterBeyoncé MirrorO
+P0-4 relaunch iPod playlist: PASS {"savedView":"ipod-playlist","before":"‹ Rig iPod♪Rig iPodRig Playlist A3 songs, 13 minYour playlist on Rig iPod. It re","after":"‹ Rig iPod♪Rig iPodRig Playl
+P0-4 relaunch mixtape: PASS {"savedView":"mixtape-detail","before":"♪Rig Tape OnePlay4/2517:2821 more fitRECREWPLAYFFMICEJECTon the shelf — press RE","after":"♪Rig Tape OnePlay4/2517:2821 more f
+P0-4 relaunch mix: PASS {"savedView":"mix-detail","before":"‹ Back♪Your MixRig Mix Beta10 songsPlaySave to MixtapesExport as one filesecond#","after":"‹ Back♪Your MixRig Mix Beta10 songsPlaySa
+NAV IDENTITY: ALL PASS
+
+## s4-ipod-after
+WRONG-TARGET NOT POSSIBLE (PASS): {"rename":{"afterSwitch":{"fieldOpen":false,"fieldValue":null,"heading":"Rig Playlist B"},"writes":[],"wrongTarget":false},"delete":{"afterBack":{"open":false,"text":

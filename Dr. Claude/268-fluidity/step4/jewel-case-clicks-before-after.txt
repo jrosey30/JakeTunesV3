@@ -1,0 +1,20 @@
+# Jewel case clicks (P3-1): tools/renderer-rig/scenarios/jewel-case-clicks.mjs, 15k, 2026-12-02
+# before = main 71f55214 (Step 3), after = this step.
+
+## before
+JEWEL CLICKS play-control: {"navs":["made-for-you → album:beyoncé mirror|||ocean fever rose"],"endedOn":"album:beyoncé mirror|||ocean fever rose","playbackCalls":["audioLog","audioLog","audioLog","audioLog","audioLog","audioLog","audioLog","audioLog"],"audioLines":8}
+JEWEL CLICKS sidebar-during-open: {"pressedDuringMorph":true,"navs":["made-for-you → album:beyoncé mirror|||ocean fever rose"],"endedOn":"album:beyoncé mirror|||ocean fever rose","playbackCalls":[],"audioLines":0}
+JEWEL CLICKS page-during-open: {"pressedDuringMorph":true,"navs":["made-for-you → album:beyoncé mirror|||ocean fever rose"],"endedOn":"album:beyoncé mirror|||ocean fever rose","playbackCalls":[],"audioLines":0}
+JEWEL CLICKS double-click-cover: {"navs":["made-for-you → album:beyoncé mirror|||ocean fever rose"],"endedOn":"album:beyoncé mirror|||ocean fever rose","playbackCalls":[],"audioLines":0}
+JEWEL CLICKS sidebar-during-case: {"morphAlreadyRunning":false,"navs":["made-for-you → songs"],"endedOn":"songs","playbackCalls":[],"audioLines":0}
+JEWEL CLICKS sidebar-during-close: {"pressedDuringMorph":true,"navs":["album:beyoncé mirror|||ocean fever rose → made-for-you"],"endedOn":"made-for-you","coverOpensAfter":true,"playbackCalls":[]}
+JEWEL CLICKS VERDICT: {"play-control":"PLAY SEEN (audioLog, audioLog, audioLog)","sidebar-during-open":"STAYED ON album:beyoncé mirror|||ocean fever rose","page-during-open":"NOTHING PLAYED","double-click-cover":"ONE ALBUM PAGE","sidebar-during-case":"SONGS, NO ALBUM","sidebar-during-close":"made-for-you, reopens true"}
+
+## after
+JEWEL CLICKS play-control: {"navs":["made-for-you → album:beyoncé mirror|||ocean fever rose"],"endedOn":"album:beyoncé mirror|||ocean fever rose","playbackCalls":["audioLog","audioLog","audioLog","audioLog","audioLog","audioLog","audioLog","audioLog"],"audioLines":8}
+JEWEL CLICKS sidebar-during-open: {"pressedDuringMorph":true,"navs":["made-for-you → album:beyoncé mirror|||ocean fever rose","album:beyoncé mirror|||ocean fever rose → songs"],"endedOn":"songs","playbackCalls":[],"audioLines":0}
+JEWEL CLICKS page-during-open: {"pressedDuringMorph":true,"navs":["made-for-you → album:beyoncé mirror|||ocean fever rose"],"endedOn":"album:beyoncé mirror|||ocean fever rose","playbackCalls":[],"audioLines":0}
+JEWEL CLICKS double-click-cover: {"navs":["made-for-you → album:beyoncé mirror|||ocean fever rose"],"endedOn":"album:beyoncé mirror|||ocean fever rose","playbackCalls":[],"audioLines":0}
+JEWEL CLICKS sidebar-during-case: {"morphAlreadyRunning":false,"navs":["made-for-you → songs"],"endedOn":"songs","playbackCalls":[],"audioLines":0}
+JEWEL CLICKS sidebar-during-close: {"pressedDuringMorph":true,"navs":["album:beyoncé mirror|||ocean fever rose → made-for-you","made-for-you → songs"],"endedOn":"songs","coverOpensAfter":true,"playbackCalls":[]}
+JEWEL CLICKS VERDICT: {"play-control":"PLAY SEEN (audioLog, audioLog, audioLog)","sidebar-during-open":"SONGS","page-during-open":"NOTHING PLAYED","double-click-cover":"ONE ALBUM PAGE","sidebar-during-case":"SONGS, NO ALBUM","sidebar-during-close":"SONGS, CASE WORKS"}

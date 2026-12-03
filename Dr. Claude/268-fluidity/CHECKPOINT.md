@@ -92,3 +92,10 @@ PROJECT-FLUIDITY.md is the consolidated report and plan. No workers were relaunc
 - Step 3: `step3/README.md`. Main bench `tools/save-bench/` (before/after on a copy of the real library, 15k/30k/50k); rig scenarios library-save, quit-flush; mixtape relaunch added to nav-identity.
 - Known, not done: the renderer's one copy to the packing worker is still 66–103 ms at 30k/50k (chunking it would remove it; changes the snapshot semantics, so for later). The first library-cache read after a save is a lazy parse on main (30 ms at 15k).
 - Next: Jake reviews Step 3; Step 4 only on his word. Nothing is running.
+
+## 2026-12-02 late night (Opus 5.5) — Step 3 merged (#538); #539 green, waits; Step 4 done, measured, PR open; stopped before Step 4b
+- #539 (save within 2 s under sustained edits): CI green, not merged, waits for Jake.
+- Step 4: `step4/README.md`. Rig: `page-agent.js` traceScroll (survives a relaunch) and an input log; scenarios scroll-restore (P1-4) and jewel-case-clicks (P3-1), each failing on the Step 3 build first.
+- The restore's room is a `::after` block (styles/scroll-restore.css), not padding: padding grew the fixed-height border-box page instead of its scroll.
+- Rig gotcha: `compare.mjs` reads `<label>-<size>-<n>` folders; renaming new runs onto an existing label nests them (mv into a directory). Use a fresh label.
+- Next: Jake reviews Step 4; Step 4b (P1-5, P2-1 investigation) only on his word. Nothing is running.

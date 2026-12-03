@@ -1,0 +1,20 @@
+# Scroll restore (P1-4): tools/renderer-rig/scenarios/scroll-restore.mjs, 15k, 2026-12-02
+# before = main 71f55214 (Step 3), after = this step. Record Shop > For You, scrolled to 2000 px, relaunched with its feed held back.
+
+## before
+SCROLL RESTORE: page 3201px tall, 627px shown; scrolled to 2000; remembered {"top":2000,"left":0}
+SCROLL RESTORE late: {"target":2000,"firstFrame":{"top":0,"scrollHeight":627},"firstFrameAtTarget":false,"jumps":[{"atMs":1560,"from":0,"to":2000}],"final":2000,"finalAtTarget":true,"reserveSeen":false}
+SCROLL RESTORE wheel: {"target":2000,"firstFrame":{"top":0,"scrollHeight":627},"firstFrameAtTarget":false,"jumps":[],"final":0,"finalAtTarget":false,"reserveSeen":false,"afterInput":0,"pulledBack":false}
+SCROLL RESTORE keys: {"target":2000,"firstFrame":{"top":0,"scrollHeight":627},"firstFrameAtTarget":false,"jumps":[{"atMs":3054,"from":0,"to":2000}],"final":2000,"finalAtTarget":true,"reserveSeen":false,"afterInput":0,"pulledBack":true}
+SCROLL RESTORE keys-in-page: {"target":2000,"firstFrame":{"top":0,"scrollHeight":627},"firstFrameAtTarget":false,"jumps":[],"final":0,"finalAtTarget":false,"reserveSeen":false,"afterInput":0,"pulledBack":false}
+SCROLL RESTORE space: {"target":2000,"firstFrame":{"top":0,"scrollHeight":627},"firstFrameAtTarget":false,"jumps":[{"atMs":1568,"from":0,"to":2000}],"final":2000,"finalAtTarget":true,"reserveSeen":false,"afterInput":2000,"pulledBack":false}
+SCROLL RESTORE VERDICT: {"late":"JUMPED","wheel":"STAYED","keys":"PULLED BACK","keys-in-page":"STAYED at 0","space":"RESTORED"}
+
+## after
+SCROLL RESTORE: page 3201px tall, 627px shown; scrolled to 2000; remembered {"top":2000,"left":0}
+SCROLL RESTORE late: {"target":2000,"firstFrame":{"top":2000,"scrollHeight":2627},"firstFrameAtTarget":true,"jumps":[],"final":2000,"finalAtTarget":true,"reserveSeen":true}
+SCROLL RESTORE wheel: {"target":2000,"firstFrame":{"top":2000,"scrollHeight":2627},"firstFrameAtTarget":true,"jumps":[],"final":1512,"finalAtTarget":false,"reserveSeen":true,"afterInput":1512,"pulledBack":false}
+SCROLL RESTORE keys: {"target":2000,"firstFrame":{"top":2000,"scrollHeight":2627},"firstFrameAtTarget":true,"jumps":[],"final":2000,"finalAtTarget":true,"reserveSeen":true,"afterInput":2000,"pulledBack":false}
+SCROLL RESTORE keys-in-page: {"target":2000,"firstFrame":{"top":2000,"scrollHeight":2627},"firstFrameAtTarget":true,"jumps":[],"final":1389,"finalAtTarget":false,"reserveSeen":true,"afterInput":1389,"pulledBack":false}
+SCROLL RESTORE space: {"target":2000,"firstFrame":{"top":2000,"scrollHeight":2627},"firstFrameAtTarget":true,"jumps":[],"final":2000,"finalAtTarget":true,"reserveSeen":true,"afterInput":2000,"pulledBack":false}
+SCROLL RESTORE VERDICT: {"late":"NO JUMP","wheel":"STAYED","keys":"STAYED","keys-in-page":"STAYED at 1389","space":"RESTORED"}

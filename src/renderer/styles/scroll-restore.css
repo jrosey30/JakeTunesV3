@@ -1,0 +1,12 @@
+/*
+ * A page being put back where it was holds the room its late content will need
+ * (hooks/useScrollPersistence.ts, Project Fluidity P1-4): an empty block after the content,
+ * only while the restore waits for it. Never drawn otherwise. Padding can't do this: a
+ * fixed-height border-box scroller grows with its padding instead of scrolling over it.
+ */
+[data-jt-scroll-reserve]::after {
+  content: '';
+  display: block;
+  height: var(--jt-scroll-reserve, 0px);
+  pointer-events: none;
+}

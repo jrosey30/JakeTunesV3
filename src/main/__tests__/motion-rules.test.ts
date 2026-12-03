@@ -362,7 +362,16 @@ describe('V7 motion — the app', () => {
     // (how it behaves: click-rescue.test.ts)
     const slide = readFileSync(join(RENDERER, 'pageSlide.ts'), 'utf-8')
     assert.match(slide, /const rescuer = documentClickRescuer\(\)\s*rescuer\.arm\(vt\)/)
-    assert.match(slide, /rescuer\.disarm\(\)/)
+    // only its own transition: a slide the jewel case's morph cut off ends late (Project Fluidity P3-1)
+    assert.match(slide, /rescuer\.disarm\(vt\)/)
+  })
+
+  test('the jewel case morph never swallows a click either (Project Fluidity P3-1)', () => {
+    const d = readFileSync(join(RENDERER, 'discHandoff.ts'), 'utf-8')
+    assert.match(d, /const rescuer = documentClickRescuer\(\)\s*rescuer\.arm\(vt\)/)
+    assert.match(d, /const end = \(\): void => \{ rescuer\.disarm\(vt\); done\(\) \}\s*vt\.finished\.then\(end, end\)/)
+    // the morph's timing and easing are unchanged by it
+    assert.match(d, /root\.style\.setProperty\('--jt-disc-morph', `\$\{kind === 'open' \? DISC_HANDOFF_TIMING\.morphMs : JEWEL_CASE_MOTION\.returnMorphMs\}ms`\)/)
   })
 
   test('the held page slides only if it still shows its own subject (a deleted playlist never slides a blank page)', () => {

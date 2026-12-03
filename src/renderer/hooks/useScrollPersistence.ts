@@ -9,6 +9,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { initialScroll } from '../artistPageModel'
 import { navDxScroll } from '../navDxDom'
+import { correctedReserve, initialReserve, keysToForget, planRestore, RESTORE_WAIT_MS } from '../scrollRestore'
+import '../styles/scroll-restore.css'
 
 interface ScrollPosition {
   top: number
@@ -35,7 +37,36 @@ export function hydrateScrollCacheFromUiState(state: Record<string, unknown> | n
       })
     }
   }
+  // Within bounds from the start (scrollRestore.ts SUBJECT_KEYS_KEPT); what goes is forgotten
+  // on disk too (sent as null).
+  for (const k of keysToForget(scrollCache.keys())) {
+    scrollCache.delete(k)
+    schedulePersistScrollCache(k)
+  }
 }
+
+/** Most recently used last (a Map keeps insertion order): the oldest subject pages go first. */
+function touchScrollKey(key: string): void {
+  const pos = scrollCache.get(key)
+  if (pos === undefined) return
+  scrollCache.delete(key)
+  scrollCache.set(key, pos)
+}
+
+function rememberScroll(key: string, pos: ScrollPosition): void {
+  const isNew = !scrollCache.has(key)
+  scrollCache.delete(key)
+  scrollCache.set(key, pos)
+  schedulePersistScrollCache(key)
+  if (!isNew) return
+  for (const k of keysToForget(scrollCache.keys())) {
+    scrollCache.delete(k)
+    schedulePersistScrollCache(k)
+  }
+}
+
+/** The hand: any of these, anywhere in the window, makes the position the hand's (P1-4). */
+const HAND_EVENTS = ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const
 
 function schedulePersistScrollCache(key: string): void {
   dirtyKeys.add(key)
@@ -90,19 +121,18 @@ export function useScrollPersistence(
   containerRef: React.RefObject<HTMLElement | null>,
   arrival?: 'arrive' | 'return' | 'restore',
 ): void {
-  // True while a restore is still chasing its target on an async page.
-  // The recorder effect below must NOT capture positions during this
-  // window — before this guard existed, a clamped restore (content not
-  // loaded yet → scrollTop pinned to 0) dispatched a scroll event that
-  // RECORDED the 0, erasing the saved position on every revisit. That
-  // was Jake's "many pages don't remember where I was" (2026-08-07):
-  // pages with async content (Home, Discover…) wiped their own memory.
+  // True while the restore owns the position: the recorder below must NOT capture positions
+  // then. Before this guard existed, a clamped restore (content not loaded yet → scrollTop
+  // pinned to 0) dispatched a scroll event that RECORDED the 0, erasing the saved position on
+  // every revisit. That was Jake's "many pages don't remember where I was" (2026-08-07): pages
+  // with async content (Home, Discover…) wiped their own memory.
   const restoringRef = useRef(false)
 
   useLayoutEffect(() => {
     const el = containerRef.current
     if (!el) return
     const remembered = scrollCache.get(key)
+    touchScrollKey(key)
     const saved = arrival === undefined ? remembered : (initialScroll(arrival, remembered) ?? undefined)
     navDxScroll({ saved: remembered?.top ?? null })
     if (arrival === 'arrive' && remembered !== undefined) {
@@ -110,8 +140,8 @@ export function useScrollPersistence(
       schedulePersistScrollCache(key)
     }
     if (saved === undefined) { navDxScroll({ restored: el.scrollTop }); return }
-    const apply = (): void => {
-      el.scrollTop = saved.top
+    const apply = (top: number): void => {
+      el.scrollTop = top
       el.scrollLeft = saved.left
       // 2026-07-08 (the "blank library" P0): a programmatic scrollTop
       // assignment doesn't reach virtualizers synchronously. Dispatching
@@ -119,34 +149,92 @@ export function useScrollPersistence(
       // onScroll) to recompute from the ACTUAL DOM position.
       el.dispatchEvent(new Event('scroll'))
     }
-    apply()
-    navDxScroll({ restored: el.scrollTop })
-    if (Math.abs(el.scrollTop - saved.top) <= 2) return   // reached — done
+    apply(saved.top)
+    if (Math.abs(el.scrollTop - saved.top) <= 2) { navDxScroll({ restored: el.scrollTop }); return }   // reached — done
 
-    // The assignment CLAMPED: content hasn't grown tall enough yet
-    // (async sections still loading). Keep re-applying as the page
-    // grows, for up to 4s — a real user input takes ownership instead.
+    // The assignment CLAMPED: the content isn't tall enough yet (async sections still loading).
+    // Project Fluidity P1-4 (2026-12-02): until then the page painted where it clamped (the top)
+    // and jumped when the content came. Now it gets the room it needs under its content, so its
+    // first frame is already at the position and the content fills in where it belongs; the hand
+    // takes over at its first wheel, press, touch or key, and nothing moves under it after that
+    // (scrollRestore.ts has the rules).
     restoringRef.current = true
+    const inlineAnchor = el.style.overflowAnchor
+    // The room is an empty block after the content (styles/scroll-restore.css). A scroller that
+    // already draws its own ::after doesn't get one: it is restored the old way (re-applied as
+    // its content grows), as is one where the room didn't make the position reachable.
+    const after = getComputedStyle(el, '::after').content
+    const canReserve = after === 'none' || after === 'normal'
+    const setReserve = (px: number): void => {
+      if (px > 0) {
+        el.style.setProperty('--jt-scroll-reserve', `${px}px`)
+        el.setAttribute('data-jt-scroll-reserve', '')
+      } else {
+        el.style.removeProperty('--jt-scroll-reserve')
+        el.removeAttribute('data-jt-scroll-reserve')
+      }
+    }
+    let reserve = canReserve ? initialReserve(saved.top, el.scrollHeight, el.clientHeight) : 0
+    // Content arriving above the fold must not nudge the position while the restore holds it.
+    el.style.overflowAnchor = 'none'
+    if (reserve) {
+      setReserve(reserve)
+      const measured = correctedReserve(reserve, saved.top, el.scrollHeight, el.clientHeight)
+      if (measured !== reserve) { reserve = measured; setReserve(reserve) }
+      apply(saved.top)
+      if (Math.abs(el.scrollTop - saved.top) > 2) { reserve = 0; setReserve(0) }
+    }
+    navDxScroll({ restored: el.scrollTop })
+
+    const deadline = performance.now() + RESTORE_WAIT_MS
     let raf = 0
-    const deadline = performance.now() + 4000
-    const cancel = (): void => {
-      restoringRef.current = false
+    let looping = true
+    let handTookOver = false
+    const stopLoop = (): void => {
+      if (!looping) return
+      looping = false
       if (raf) cancelAnimationFrame(raf)
-      el.removeEventListener('wheel', cancel)
-      el.removeEventListener('pointerdown', cancel)
-      el.removeEventListener('keydown', cancel)
+      raf = 0
+      if (reserve) { reserve = 0; setReserve(0) }
+      el.style.overflowAnchor = inlineAnchor
     }
+    const stopListening = (): void => {
+      for (const t of HAND_EVENTS) window.removeEventListener(t, onHand, true)
+    }
+    function onHand(): void {
+      handTookOver = true
+      restoringRef.current = false   // what the hand does from here is remembered
+      if (!looping) stopListening()
+    }
+    for (const t of HAND_EVENTS) window.addEventListener(t, onHand, { capture: true, passive: true })
     const tick = (): void => {
-      if (!restoringRef.current) return
-      if (el.scrollHeight >= saved.top + el.clientHeight) apply()
-      if (Math.abs(el.scrollTop - saved.top) <= 2 || performance.now() > deadline) { cancel(); return }
-      raf = requestAnimationFrame(tick)
+      raf = 0
+      if (!looping) return
+      const plan = planRestore(saved.top, reserve, {
+        natural: el.scrollHeight - reserve,
+        clientHeight: el.clientHeight,
+        scrollTop: el.scrollTop,
+        userTookOver: handTookOver,
+        expired: performance.now() > deadline,
+      })
+      if (plan.reserve !== reserve) { reserve = plan.reserve; setReserve(reserve) }
+      // Only where it can land: an assignment that clamps would just fire scroll events.
+      if (plan.scrollTo !== null && el.scrollHeight >= plan.scrollTo + el.clientHeight) apply(plan.scrollTo)
+      if (!plan.done) { raf = requestAnimationFrame(tick); return }
+      stopLoop()
+      if (handTookOver || Math.abs(el.scrollTop - saved.top) <= 2) {
+        restoringRef.current = false
+        stopListening()
+      }
+      // Gave up short of the position (its content never came): the scroll the page makes as it
+      // loses the room is not the hand's, so positions stay unrecorded until the hand moves.
     }
-    el.addEventListener('wheel', cancel, { passive: true })
-    el.addEventListener('pointerdown', cancel, { passive: true })
-    el.addEventListener('keydown', cancel)
     raf = requestAnimationFrame(tick)
-    return cancel
+    return () => {
+      stopLoop()
+      stopListening()
+      restoringRef.current = false
+    }
     // `arrival` is fixed for a mounted page (MainContent decides it once per key).
   }, [key, containerRef]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -154,9 +242,8 @@ export function useScrollPersistence(
     const el = containerRef.current
     if (!el) return
     const handler = () => {
-      if (restoringRef.current) return   // never record a clamped restore
-      scrollCache.set(key, { top: el.scrollTop, left: el.scrollLeft })
-      schedulePersistScrollCache(key)
+      if (restoringRef.current) return   // never record a position the restore is holding
+      rememberScroll(key, { top: el.scrollTop, left: el.scrollLeft })
     }
     el.addEventListener('scroll', handler, { passive: true })
     return () => el.removeEventListener('scroll', handler)
