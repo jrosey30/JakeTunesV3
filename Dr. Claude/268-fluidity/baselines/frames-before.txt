@@ -1,0 +1,90 @@
+
+> JakeTunes@6.0.0 test:frames
+> node scripts/motion-frames/run.mjs
+
+[25875:1202/191332.167399:WARNING:runtime_features.cc(730)] AttributionReportingCrossAppWeb cannot be enabled in this configuration. Use --enable-features=ConversionMeasurement,AttributionReportingCrossAppWeb in addition.
+[25867:1202/191332.184287:INFO:CONSOLE(2)] "%cElectron Security Warning (Insecure Content-Security-Policy) font-weight: bold; This renderer process has either no Content Security
+  Policy set or a policy with "unsafe-eval" enabled. This exposes users of
+  this app to unnecessary security risks.
+
+For more information and help, consult
+https://electronjs.org/docs/tutorial/security.
+This warning will not show up
+once the app is packaged.", source: node:electron/js2c/sandbox_bundle (2)
+{
+  "forward": {
+    "trials": 8,
+    "refreshMs": 8.3,
+    "moveMs": 200,
+    "framesInMove": [
+      28,
+      26,
+      28,
+      27,
+      27,
+      28,
+      27,
+      27
+    ],
+    "worstGapMs": 10.2,
+    "dropped": 0,
+    "firstFrameMs": [
+      16.5,
+      16.7,
+      16.7,
+      16.8,
+      16.9,
+      18.1,
+      16.9,
+      16.7
+    ],
+    "longFramesMs": []
+  },
+  "back": {
+    "trials": 8,
+    "refreshMs": 8.3,
+    "moveMs": 200,
+    "framesInMove": [
+      27,
+      28,
+      27,
+      27,
+      28,
+      27,
+      28,
+      27
+    ],
+    "worstGapMs": 10.2,
+    "dropped": 0,
+    "firstFrameMs": [
+      17,
+      16.7,
+      16.4,
+      10.4,
+      8.3,
+      16.9,
+      17,
+      16.7
+    ],
+    "longFramesMs": []
+  },
+  "reduceMotion": {
+    "trials": 3,
+    "refreshMs": 8.3,
+    "moveMs": 0,
+    "framesInMove": [
+      3,
+      3,
+      3
+    ],
+    "worstGapMs": 9.2,
+    "dropped": 0,
+    "firstFrameMs": [
+      8.5,
+      8.5,
+      8.6
+    ],
+    "longFramesMs": []
+  }
+}
+PASS — 16 page moves, no dropped frame; Reduce Motion holds still.

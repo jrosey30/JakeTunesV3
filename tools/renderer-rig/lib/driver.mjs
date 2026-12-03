@@ -1,0 +1,168 @@
+// The scenario API: what a scenario file gets as `h`.
+//
+// Input is REAL input: webContents.sendInputEvent puts mouse, wheel and key events
+// into Chromium's input pipeline, so pointerdown → pointerup → click, hover, focus
+// and the app's own click/pointer listeners behave as they do under a hand.
+import { writeFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+export function createDriver({ win, backend, outDir, log, opts }) {
+  const wc = win.webContents
+  const steps = []
+  const shots = []
+  const page = (js) => wc.executeJavaScript(js, true)
+  const J = (v) => JSON.stringify(v)
+  const CLICK_HOLD_MS = opts.clickHoldMs ?? 40
+
+  async function locate(spec, { timeout = 3000 } = {}) {
+    const s = typeof spec === 'string' ? { selector: spec } : spec
+    const began = Date.now()
+    for (;;) {
+      const loc = await page(`__jtH.locate(${J(s)})`)
+      if (loc.found && loc.connected !== false) return loc
+      if (Date.now() - began > timeout) throw new Error(`not found: ${J(s)} (matches: ${loc.count})`)
+      await sleep(60)
+    }
+  }
+
+  const mouse = (type, x, y, extra = {}) => wc.sendInputEvent({ type, x, y, button: 'left', ...extra })
+
+  async function move(x, y) { mouse('mouseMove', x, y, { button: undefined }); await sleep(20) }
+
+  /** Click an element: by selector, or { selector?, text?, exact?, index?, within?, dx?, dy? }. */
+  async function click(spec, o = {}) {
+    let loc = await locate(spec, o)
+    // A hand never clicks something the instant it scrolls into view: it sees it first.
+    // Without this pause the rig clicked 25 ms after its own scroll, inside the Artists
+    // grid's 150 ms "no clicks while scrolling" window (artists-grid.css .is-scrolling),
+    // and the click fell through: every first-visit artist click failed in the
+    // 2026-12-02 baseline. 250 ms is a fast human reaction time.
+    if (loc.scrolled) { await sleep(o.reactMs ?? 250); loc = await locate({ ...(typeof spec === 'string' ? { selector: spec } : spec), scroll: false }, o) }
+    if (!loc.hit && !o.force) log(`  ! click target is covered: ${J(spec)} → top element ${loc.topTag}`)
+    await move(loc.x, loc.y)
+    const n = o.count ?? 1
+    for (let i = 1; i <= n; i++) {
+      mouse('mouseDown', loc.x, loc.y, { clickCount: i, modifiers: o.modifiers })
+      await sleep(o.holdMs ?? CLICK_HOLD_MS)
+      mouse('mouseUp', loc.x, loc.y, { clickCount: i, modifiers: o.modifiers })
+      if (i < n) await sleep(40)
+    }
+    return loc
+  }
+  /** A click at a point, nothing located or scrolled first (a hand that clicks where it sees something). */
+  async function clickAt(x, y, o = {}) {
+    await move(x, y)
+    mouse('mouseDown', x, y, { clickCount: 1, modifiers: o.modifiers })
+    await sleep(o.holdMs ?? CLICK_HOLD_MS)
+    mouse('mouseUp', x, y, { clickCount: 1, modifiers: o.modifiers })
+  }
+  const clickText = (text, o = {}) => click({ text, selector: o.selector, within: o.within, exact: o.exact, index: o.index }, o)
+  const doubleClick = (spec, o = {}) => click(spec, { ...o, count: 2 })
+
+  /** One key. keyCode is Electron's accelerator name: 'Down', 'Up', 'Enter', 'Escape', 'Backspace', '[', 'a' … */
+  async function key(keyCode, modifiers = []) {
+    wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+    if (keyCode.length === 1 && !modifiers.some((m) => m === 'meta' || m === 'control' || m === 'alt')) wc.sendInputEvent({ type: 'char', keyCode, modifiers })
+    await sleep(8)
+    wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+  }
+  /** Type text into whatever has focus, one key at a time. */
+  async function type(text, { gapMs = 30 } = {}) {
+    for (const ch of text) { await key(ch); await sleep(gapMs) }
+  }
+  /** Wheel over a point (or an element): `ticks` events of `deltaY` px each, one per frame. */
+  async function wheel(spec, { deltaY = -120, ticks = 1, gapMs = 16 } = {}) {
+    const loc = typeof spec === 'object' && 'x' in spec ? spec : await locate(spec)
+    for (let i = 0; i < ticks; i++) {
+      wc.sendInputEvent({ type: 'mouseWheel', x: loc.x, y: loc.y, deltaX: 0, deltaY, canScroll: true })
+      await sleep(gapMs)
+    }
+  }
+  /** Set scrollTop of the first element matching selector (ratio 0..1 of its range, or px). */
+  const scrollTo = (selector, { ratio, top } = {}) => page(`(() => { const el = document.querySelector(${J(selector)}); if (!el) return null; const max = el.scrollHeight - el.clientHeight; el.scrollTop = ${top !== undefined ? Number(top) : `max * ${Number(ratio ?? 0)}`}; return { top: Math.round(el.scrollTop), max } })()`)
+
+  /** Push one of main's events to the page, e.g. emit('onMenuAction', 'back'). */
+  const emit = (name, ...payload) => wc.send('harness:event:' + name, ...payload)
+
+  async function waitFor(js, { timeout = 5000, interval = 50, what } = {}) {
+    const began = Date.now()
+    for (;;) {
+      const v = await page(`(() => { try { return (${js}) } catch (e) { return null } })()`)
+      if (v) return v
+      if (Date.now() - began > timeout) throw new Error(`timed out waiting for ${what ?? js}`)
+      await sleep(interval)
+    }
+  }
+  const settle = (quietMs = 300, capMs = 8000, t0) => page(`__jtH.settle(${quietMs}, ${capMs}, ${t0 === undefined ? 'undefined' : t0})`)
+
+  async function screenshot(name, { full = false } = {}) {
+    let img = await wc.capturePage()
+    if (!full) { const s = img.getSize(); if (s.width > 1440) img = img.resize({ width: 1440, quality: 'best' }) }
+    const file = join(outDir, `${name}.png`)
+    mkdirSync(outDir, { recursive: true })
+    writeFileSync(file, img.toPNG())
+    shots.push(file)
+    return file
+  }
+
+  /**
+   * One measured step. `action` does the thing; the step ends when the page is
+   * quiet (no DOM change, image load or long task for quietMs) and, for a
+   * navigation, when the app's own dx.nav row for it has arrived.
+   *   opts.nav        expect a dx.nav row (default true); false for in-page actions
+   *   opts.quietMs    default 300    opts.capMs default 8000
+   *   opts.shot       take a screenshot at the end, named after the step
+   */
+  async function step(name, action, o = {}) {
+    const quietMs = o.quietMs ?? 300
+    const capMs = o.capMs ?? 8000
+    await settle(250, 4000)                                   // start from a quiet page
+    const pre = await page(`(() => { const H = __jtH; return { t0: H.mark(), mutations0: H.mutations, images0: H.images } })()`)
+    const dx0 = backend.dx.length
+    const calls0 = backend.callLog.length
+    const saves0 = { ui: backend.saves.ui.length, library: backend.saves.library.length }
+    const wall0 = Date.now()
+    let actionError = null
+    let actionResult
+    try { actionResult = await action() } catch (e) { actionError = String(e && e.message || e) }
+    const s = await settle(quietMs, capMs, pre.t0)
+    let nav = backend.navRows(dx0)
+    if (o.nav !== false && !actionError) {
+      // The app's row is emitted once ITS settle fires (300 ms quiet, polled every 100 ms, capped at 8 s).
+      const until = Date.now() + (o.navWaitMs ?? 2500)
+      while (!nav.length && Date.now() < until) { await sleep(50); nav = backend.navRows(dx0) }
+    }
+    const m = await page(`__jtH.since(${pre.t0}, ${J({ mutations0: pre.mutations0, images0: pre.images0, commitList: !!o.commitList, topComponents: o.topComponents })})`)
+    const ipc = {}
+    for (const c of backend.callLog.slice(calls0)) ipc[c.name] = (ipc[c.name] ?? 0) + 1
+    if (!actionError && o.expect) {
+      const to = nav[0] && String(nav[0].to)
+      if (!to || !(o.expect instanceof RegExp ? o.expect.test(to) : to.replace(/^kept:/, '').startsWith(o.expect))) actionError = `expected a navigation to ${o.expect}, got ${to ?? 'none'}`
+    }
+    const rec = {
+      step: name, ok: !actionError, error: actionError || undefined, wallMs: Date.now() - wall0,
+      settle: s, nav: nav.length ? nav : undefined,
+      content: m.content, inputs: m.inputs,
+      long: m.long, loaf: m.loaf, frames: m.frames, react: m.react, dom: m.dom, events: m.events, shift: m.shift, heapMB: m.heapMB,
+      ipc, saves: { ui: backend.saves.ui.length - saves0.ui, library: backend.saves.library.length - saves0.library },
+      result: actionResult === undefined || typeof actionResult === 'object' && actionResult && 'x' in actionResult ? undefined : actionResult,
+      note: o.note,
+    }
+    if (o.shot) rec.shot = await screenshot(typeof o.shot === 'string' ? o.shot : name.replace(/[^a-z0-9]+/gi, '-').toLowerCase())
+    steps.push(rec)
+    const n0 = nav[0]
+    log(`  ${actionError ? '✗' : '·'} ${name.padEnd(34)} ${n0 ? `nav ${String(n0.from).slice(0, 18)}→${String(n0.to).slice(0, 22)} commit ${n0.t.commit} paint ${n0.t.paint} settled ${n0.t.settled} remount ${n0.remount}` : `settled ${s.settledAt}${s.capped ? ' (capped)' : ''}`}  | long ${m.long.n}/${m.long.totalMs}ms max ${m.long.maxMs}  loaf ${m.loaf.n}/${m.loaf.totalMs}ms  gap ${m.frames.worstGapMs}  commits ${m.react.commits}${m.react.profiling ? ` render ${m.react.renderMs}ms` : ''}${actionError ? `  ERROR ${actionError}` : ''}`)
+    return rec
+  }
+
+  return {
+    page, eval: page, locate, click, clickAt, clickText, doubleClick, move, key, type, wheel, scrollTo, emit, waitFor, settle, sleep, screenshot, step,
+    backend, steps, shots, log, opts,
+    describe: () => page('__jtH.describe()'),
+    /** Ask the page for facts about elements: count, first text, rect. */
+    facts: (selector) => page(`(() => { const els = document.querySelectorAll(${J(selector)}); const e = els[0]; const r = e && e.getBoundingClientRect(); return { count: els.length, text: e ? (e.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 120) : null, rect: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null } })()`),
+    note: (key, value) => { steps.push({ note: key, value }) },
+  }
+}

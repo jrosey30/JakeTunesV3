@@ -26,7 +26,10 @@
     "check": "npx tsc -p tsconfig.web.json --noEmit && npx tsc -p tsconfig.node.json --noEmit && npm test && node scripts/check-no-root-bundle.mjs && npm run check:slop",
     "check:slop": "python3 tools/vale/slop-check.py --repo v3",
     "test:frames": "node scripts/motion-frames/run.mjs",
-    "check:root-bundle": "node scripts/check-no-root-bundle.mjs"
+    "check:root-bundle": "node scripts/check-no-root-bundle.mjs",
+    "rig:fixtures": "node tools/renderer-rig/make-fixture.mjs",
+    "rig:build": "node tools/renderer-rig/gen-api.mjs && vite build --config tools/renderer-rig/vite.config.mjs",
+    "rig": "node tools/renderer-rig/run.mjs"
   },
   "build": {
     "appId": "com.jacobrosenbaum.jaketunes",
