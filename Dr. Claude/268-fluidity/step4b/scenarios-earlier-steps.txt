@@ -1,0 +1,31 @@
+# Earlier scenarios on the Step 4b build, 15k, 2026-12-03
+
+## s4c-nav
+P1-2: PASS {"control":["slide-in"],"afterSameKindHop":["slide-in"]}
+P3-2: PASS {"arrival":"return","scrolledTo":1200,"remembered":1615.5,"scrollAfterBack":1616,"motion":["slide-out"],"fades":[]}
+P1-3: PASS {"searchReopened":false}
+P0-4 back to mix: PASS {"shown":"A"}
+P0-4 relaunch concert: PASS {"savedView":"concert-detail","before":"Live AlbumsSet posterBeyoncé MirrorOcean Fever Rose11 songs · 47:14Play◎ CrowdRe","after":"Live AlbumsSet posterBeyoncé MirrorOcean Fever Rose11 songs · 47:14Play◎ 
+P0-4 relaunch iPod playlist: PASS {"savedView":"ipod-playlist","before":"‹ Rig iPod♪Rig iPodRig Playlist A3 songs, 13 minYour playlist on Rig iPod. It re","after":"‹ Rig iPod♪Rig iPodRig Playlist A3 songs, 13 minYour playlist on Rig
+P0-4 relaunch mixtape: PASS {"savedView":"mixtape-detail","before":"♪Rig Tape OnePlay4/2517:2821 more fitRECREWPLAYFFMICEJECTon the shelf — press RE","after":"♪Rig Tape OnePlay4/2517:2821 more fitRECREWPLAYFFMICEJECTon the shelf — p
+P0-4 relaunch mix: PASS {"savedView":"mix-detail","before":"‹ Back♪Your MixRig Mix Beta10 songsPlaySave to MixtapesExport as one filesecond#","after":"‹ Back♪Your MixRig Mix Beta10 songsPlaySave to MixtapesExport as one filesecond#N
+NAV IDENTITY: ALL PASS
+
+## s4c-scroll
+SCROLL RESTORE VERDICT: {"late":"NO JUMP","wheel":"STAYED","keys":"STAYED","keys-in-page":"STAYED at 777","space":"RESTORED"}
+
+## s4c-jewel
+JEWEL CASE: OPEN AND CLOSE RAN {"open":["disc-open"],"close":["disc-close"],"caseAnimations":[11,13]}
+
+## s4c-jewel-clicks
+JEWEL CLICKS VERDICT: {"play-control":"PLAY SEEN (audioLog, audioLog, audioLog)","sidebar-during-open":"SONGS","page-during-open":"NOTHING PLAYED","double-click-cover":"ONE ALBUM PAGE","sidebar-during-case":"SONGS, NO ALBUM","sidebar-during
+
+## s4c-ipod
+WRONG-TARGET NOT POSSIBLE (PASS): {"rename":{"afterSwitch":{"fieldOpen":false,"fieldValue":null,"heading":"Rig Playlist B"},"writes":[],"wrongTarget":false},"delete":{"afterBack":{"open":false,"text":null,"heading":"Rig Playlist A"},"writes
+
+## s4c-quit
+QUIT FLUSH: PASS
+
+## s4c-sustained (#539)
+every 400 ms for 15 s: 33 edits, 6 saves while editing, longest an edit waited to be sent 2117 ms, last edit → save 1114 ms
+every 1.5 s for 15 s: 10 edits, 9 saves while editing, longest an edit waited to be sent 1127 ms, last edit → save 1123 ms

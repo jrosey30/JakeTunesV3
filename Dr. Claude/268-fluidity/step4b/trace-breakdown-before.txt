@@ -1,0 +1,36 @@
+== before 15k artists-1
+trace-artists-1.json: window 1995 ms, main thread busy 308.8 ms
+  all:   script 99.7 · gc 9.7 · style 50.9 · layout 65.3 · prepaint 16.7 · paint 10.8 · layerize 17 · intersect 11.7 · hittest 1.2 · other 25.9
+  task +350.5 ms, 215.6 ms: script 83.7 · gc 8.2 · style 45.4 · layout 62.7 · prepaint 7.7 · layerize 5.4 · other 2.4
+      FunctionCall 80 · LocalFrameView::performLayout 62.3 · Document::recalcStyle 37.8 · Blink.PrePaint.UpdateTime 7.7 · Document::rebuildLayoutTree 7.6 · Blink.CompositingInputs.UpdateTime 5.4
+  image decodes: 80, 34.7 ms in all, 0 ms on the main thread
+== before 15k albums-1
+trace-albums-1.json: window 1743.9 ms, main thread busy 95.1 ms
+  all:   script 54.1 · gc 3.2 · style 6.1 · layout 4.3 · prepaint 3.3 · paint 3.9 · layerize 6.8 · intersect 0.3 · hittest 0.7 · other 12.4
+  task +367 ms, 56.2 ms: script 45.8 · gc 3.1 · style 2.3 · layout 3.7 · prepaint 0.4 · layerize 0.2 · other 0.6
+      FunctionCall 43.8 · LocalFrameView::performLayout 3.6 · Document::recalcStyle 2 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL 1.5 · V8.HandleInterrupts 1.5 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE 0.6
+  image decodes: 0, 0 ms in all, 0 ms on the main thread
+== before 30k artists-1
+trace-artists-1.json: window 2370 ms, main thread busy 571.3 ms
+  all:   script 170.8 · gc 16.6 · style 97.9 · layout 129.3 · prepaint 32.3 · paint 17.9 · layerize 26.4 · intersect 34.6 · hittest 0.9 · other 44.4
+  task +354 ms, 413.4 ms: script 151 · gc 16.5 · style 89.5 · layout 125.1 · prepaint 15.8 · layerize 10.4 · other 5.1
+      FunctionCall 146.3 · LocalFrameView::performLayout 123.5 · Document::recalcStyle 73.4 · Document::rebuildLayoutTree 16.1 · Blink.PrePaint.UpdateTime 15.8 · Blink.CompositingInputs.UpdateTime 10.4
+  image decodes: 220, 99.9 ms in all, 0 ms on the main thread
+== before 30k albums-1
+trace-albums-1.json: window 1760.1 ms, main thread busy 179.5 ms
+  all:   script 89.8 · gc 12.6 · style 4.4 · layout 3.1 · prepaint 3.2 · paint 3.4 · layerize 6 · intersect 0.3 · hittest 0.9 · other 54.2
+  task +354.5 ms, 91.6 ms: script 81.6 · gc 4.3 · style 2.3 · layout 2.5 · prepaint 0.4 · layerize 0.2 · other 0.4
+      FunctionCall 79.4 · LocalFrameView::performLayout 2.4 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL 2.1 · Document::recalcStyle 2 · V8.HandleInterrupts 1.9 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE 1
+  image decodes: 0, 0 ms in all, 0 ms on the main thread
+== before 50k artists-1
+trace-artists-1.json: window 2588 ms, main thread busy 834.6 ms
+  all:   script 263.7 · gc 23.2 · style 153.4 · layout 179.8 · prepaint 48.2 · paint 23.8 · layerize 36 · intersect 54.8 · hittest 1.4 · other 50.4
+  task +355.1 ms, 627.1 ms: script 240.8 · gc 21.3 · style 141.7 · layout 175 · prepaint 23.8 · layerize 16.9 · other 7.6
+      FunctionCall 234.8 · LocalFrameView::performLayout 173.3 · Document::recalcStyle 119.1 · Blink.PrePaint.UpdateTime 23.7 · Document::rebuildLayoutTree 22.6 · Blink.CompositingInputs.UpdateTime 16.9
+  image decodes: 260, 121.4 ms in all, 0 ms on the main thread
+== before 50k albums-1
+trace-albums-1.json: window 1809.9 ms, main thread busy 181.5 ms
+  all:   script 142.6 · gc 7.1 · style 4.4 · layout 3.1 · prepaint 3 · paint 3.3 · layerize 5.9 · intersect 0.2 · hittest 0.9 · other 10.8
+  task +348.9 ms, 148.2 ms: script 135 · gc 7 · style 2.5 · layout 2.7 · prepaint 0.4 · layerize 0.2 · other 0.4
+      FunctionCall 132.5 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL 4 · LocalFrameView::performLayout 2.6 · Document::recalcStyle 2.2 · V8.HandleInterrupts 2.1 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE 1.1
+  image decodes: 0, 0 ms in all, 0 ms on the main thread

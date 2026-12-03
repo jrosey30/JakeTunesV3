@@ -1,0 +1,64 @@
+# Where the open's long task goes, after (scenarios/artists-open.mjs traces, trace-summary.mjs --in-task), 2026-12-03
+== after 15k artists-1
+trace-artists-1.json: window 1852.7 ms, main thread busy 268.5 ms
+  all:   script 127.4 · gc 23.6 · style 16.3 · layout 25 · prepaint 8.1 · paint 12.9 · layerize 14.8 · intersect 8.7 · hittest 1 · other 29.6
+  task +360.8 ms, 73 ms: script 37.4 · gc 1.5 · style 11 · layout 20.5 · prepaint 1.5 · layerize 0.7 · other 0.5
+      FunctionCall 35.5 · LocalFrameView::performLayout 20.4 · Document::recalcStyle 9.4 · V8.HandleInterrupts 1.7 · Document::rebuildLayoutTree 1.6 · Blink.PrePaint.UpdateTime 1.5
+  image decodes: 80, 36.2 ms in all, 0 ms on the main thread
+  JS inclusive: ArtistsView 25.7 · groupTracksByArtist 13.6 · AlbumsView 0
+== after 15k artists-2
+trace-artists-2.json: window 1765 ms, main thread busy 227.5 ms
+  all:   script 113.9 · gc 25.1 · style 13.7 · layout 7.7 · prepaint 6.9 · paint 11.6 · layerize 12.3 · intersect 7.1 · hittest 0.9 · other 27.1
+  task +353.5 ms, 54.9 ms: script 34.8 · gc 1.4 · style 9.7 · layout 6.6 · prepaint 1.5 · layerize 0.4 · other 0.6
+      FunctionCall 33.4 · Document::recalcStyle 8.3 · LocalFrameView::performLayout 6.5 · Blink.PrePaint.UpdateTime 1.5 · Document::rebuildLayoutTree 1.4 · V8.HandleInterrupts 1.2
+  image decodes: 32, 34.6 ms in all, 0 ms on the main thread
+  JS inclusive: ArtistsView 26.1 · groupTracksByArtist 14.1 · AlbumsView 0
+== after 15k albums-1
+trace-albums-1.json: window 1734.9 ms, main thread busy 95.6 ms
+  all:   script 54 · gc 2.3 · style 6.7 · layout 3.8 · prepaint 3.3 · paint 3.9 · layerize 7 · intersect 0.3 · hittest 0.7 · other 13.6
+  task +354.8 ms, 54.9 ms: script 45.6 · gc 2.2 · style 2.4 · layout 3.4 · prepaint 0.4 · layerize 0.2 · other 0.6
+      FunctionCall 43.7 · LocalFrameView::performLayout 3.3 · Document::recalcStyle 2.1 · V8.HandleInterrupts 1.4 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL 1 · Blink.PrePaint.UpdateTime 0.4
+  image decodes: 0, 0 ms in all, 0 ms on the main thread
+  JS inclusive: ArtistsView 0 · groupTracksByArtist 0 · AlbumsView 31.3
+== after 30k artists-1
+trace-artists-1.json: window 2116.9 ms, main thread busy 431.2 ms
+  all:   script 231.9 · gc 33.1 · style 24.1 · layout 25.9 · prepaint 9.8 · paint 18 · layerize 22.4 · intersect 17.5 · hittest 1.2 · other 45.5
+  task +351.5 ms, 109.5 ms: script 65.2 · gc 2.4 · style 18.4 · layout 19.6 · prepaint 2.4 · layerize 0.9 · other 0.6
+      FunctionCall 61.8 · LocalFrameView::performLayout 19.4 · Document::recalcStyle 15.5 · V8.HandleInterrupts 3.1 · Document::rebuildLayoutTree 2.8 · Blink.PrePaint.UpdateTime 2.4
+  image decodes: 220, 102.6 ms in all, 0 ms on the main thread
+  JS inclusive: ArtistsView 49.3 · groupTracksByArtist 27.5 · AlbumsView 0
+== after 30k artists-2
+trace-artists-2.json: window 2093.2 ms, main thread busy 402.4 ms
+  all:   script 212.3 · gc 45.6 · style 22.9 · layout 13.7 · prepaint 9.6 · paint 16.2 · layerize 17.2 · intersect 15.6 · hittest 1.6 · other 44.7
+  task +349.6 ms, 97.8 ms: script 63.1 · gc 2.4 · style 17.5 · layout 10.8 · prepaint 2.5 · layerize 0.6 · other 0.8
+      FunctionCall 61.3 · Document::recalcStyle 14.6 · LocalFrameView::performLayout 10.6 · Document::rebuildLayoutTree 2.9 · Blink.PrePaint.UpdateTime 2.5 · V8.HandleInterrupts 1.5
+  image decodes: 0, 0 ms in all, 0 ms on the main thread
+  JS inclusive: ArtistsView 50.3 · groupTracksByArtist 28.1 · AlbumsView 0
+== after 30k albums-1
+trace-albums-1.json: window 1756.5 ms, main thread busy 124.8 ms
+  all:   script 88.9 · gc 5.1 · style 4 · layout 3 · prepaint 3.1 · paint 3.3 · layerize 5.8 · intersect 0.3 · hittest 0.9 · other 10.4
+  task +351.1 ms, 90.9 ms: script 81.4 · gc 3.7 · style 2.2 · layout 2.5 · prepaint 0.4 · layerize 0.2 · other 0.4
+      FunctionCall 79.1 · LocalFrameView::performLayout 2.5 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL 2 · V8.HandleInterrupts 1.9 · Document::recalcStyle 1.9 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE 0.8
+  image decodes: 0, 0 ms in all, 0 ms on the main thread
+  JS inclusive: ArtistsView 0 · groupTracksByArtist 0 · AlbumsView 59
+== after 50k artists-1
+trace-artists-1.json: window 2559.6 ms, main thread busy 691.3 ms
+  all:   script 379.5 · gc 39.7 · style 39.1 · layout 39.3 · prepaint 17.1 · paint 31.5 · layerize 41.3 · intersect 36.9 · hittest 1.7 · other 63.5
+  task +352.1 ms, 170.9 ms: script 106.2 · gc 3.9 · style 28.9 · layout 26.2 · prepaint 3.6 · layerize 1.4 · other 0.6
+      FunctionCall 102.2 · LocalFrameView::performLayout 25.9 · Document::recalcStyle 23.6 · Document::rebuildLayoutTree 5.3 · V8.HandleInterrupts 3.7 · Blink.PrePaint.UpdateTime 3.6
+  image decodes: 260, 122.8 ms in all, 0 ms on the main thread
+  JS inclusive: ArtistsView 84.3 · groupTracksByArtist 46.9 · AlbumsView 0
+== after 50k artists-2
+trace-artists-2.json: window 2508.9 ms, main thread busy 608.9 ms
+  all:   script 350.4 · gc 26.4 · style 36.3 · layout 21.2 · prepaint 14.3 · paint 35.7 · layerize 36 · intersect 36.3 · hittest 2.4 · other 49.5
+  task +350 ms, 151 ms: script 102 · gc 3.2 · style 26.7 · layout 13.4 · prepaint 3.6 · layerize 1.3 · other 0.8
+      FunctionCall 99.7 · Document::recalcStyle 22.6 · LocalFrameView::performLayout 13.2 · Document::rebuildLayoutTree 4 · Blink.PrePaint.UpdateTime 3.6 · V8.HandleInterrupts 2
+  image decodes: 0, 0 ms in all, 0 ms on the main thread
+  JS inclusive: ArtistsView 84.2 · groupTracksByArtist 48.3 · AlbumsView 0
+== after 50k albums-1
+trace-albums-1.json: window 1809.1 ms, main thread busy 211.4 ms
+  all:   script 143.6 · gc 24.2 · style 4.2 · layout 3.2 · prepaint 3.1 · paint 3.2 · layerize 5.7 · intersect 0.2 · hittest 0.8 · other 21.6
+  task +352.1 ms, 148.3 ms: script 134.8 · gc 7.5 · style 2.3 · layout 2.6 · prepaint 0.4 · layerize 0.2 · other 0.5
+      FunctionCall 132.4 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL 4.1 · LocalFrameView::performLayout 2.6 · V8.HandleInterrupts 2 · Document::recalcStyle 2 · V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE 1.1
+  image decodes: 0, 0 ms in all, 0 ms on the main thread
+  JS inclusive: ArtistsView 0 · groupTracksByArtist 0 · AlbumsView 102

@@ -99,3 +99,9 @@ PROJECT-FLUIDITY.md is the consolidated report and plan. No workers were relaunc
 - The restore's room is a `::after` block (styles/scroll-restore.css), not padding: padding grew the fixed-height border-box page instead of its scroll.
 - Rig gotcha: `compare.mjs` reads `<label>-<size>-<n>` folders; renaming new runs onto an existing label nests them (mv into a directory). Use a fresh label.
 - Next: Jake reviews Step 4; Step 4b (P1-5, P2-1 investigation) only on his word. Nothing is running.
+
+## 2026-12-03 (Opus 5.5) — #539 and #540 merged; Step 4b done, measured, PR open; stopped before Step 5
+- #539 then #540 merged after the combined tree was verified (typecheck, 186 tests, all scenarios of both on one build) and CI was green on it; main b7703275 = that tree.
+- Step 4b: `step4b/README.md`. Rig: `h.trace` (Chrome traces) + `trace-summary.mjs`; scenarios artists-open, artists-click, artists-lazy.
+- Rig gotchas found: a click aimed at an artist card's middle hits the hover ▶ and plays (aim at the name); shots taken across midnight differ by the Music Man's line of the day; the sidebar's small playlist covers differ run to run.
+- Next: Jake reviews Step 4b; Step 5 only on his word. Nothing is running.
