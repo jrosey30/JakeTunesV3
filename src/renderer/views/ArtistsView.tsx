@@ -14,12 +14,13 @@
  * initials disc — never album art in a circle (Jake, twice: "that's an album
  * picture not an artist").
  */
-import { useState, useMemo, useCallback, useRef, useEffect, useSyncExternalStore, memo } from 'react'
+import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect, useSyncExternalStore, memo, startTransition } from 'react'
+import { flushSync } from 'react-dom'
 import { useLibrary } from '../context/LibraryContext'
 import { usePlayback } from '../context/PlaybackContext'
 import { useAudio } from '../hooks/useAudio'
 import { useRegularLibraryTracks } from '../hooks/useRegularLibraryTracks'
-import { useScrollPersistence } from '../hooks/useScrollPersistence'
+import { useScrollPersistence, getSavedScrollAnchor, getSavedScrollTop, type ScrollAnchor } from '../hooks/useScrollPersistence'
 import { useScrollingClass } from '../hooks/useScrollingClass'
 import { sessionArtistImages, hashColor, initials } from '../utils/artistPortrait'
 import { compareNames, artistSectionLetter } from '../utils/artistSort'
@@ -41,6 +42,10 @@ import { GENRES } from '../../common/genre-vocab'
 import { playsEverywhere } from '../../common/plays-elsewhere'
 import { usePlaysElsewhere } from '../playsElsewhere'
 import { getPageFilter, setPageFilter, subscribePageFilter } from '../utils/pageFilter'
+import {
+  allLive, anchorId, isAllLive, nextFill, noneLive, parseAnchorId, rangesLive, totalCards, windowAround, withLive,
+  FILL_BATCH, SMALL_PAGE, type CardPlace, type CardRange, type Liveness, type SectionShape,
+} from '../artistsLazy'
 import '../styles/artists.css'
 import '../styles/artists-grid.css'
 
@@ -74,6 +79,108 @@ const plural = (n: number, w: string): string => `${n.toLocaleString()} ${w}${n 
 const top = (m: Map<string, number>): string => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
 const monthOf = (d: string): string => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Date unknown')
 const PHOTO_CONCURRENCY = 4
+/**
+ * The grid is "scrolling" (cards take no pointer: no hover restarting under a parked pointer, and a
+ * press that stops a glide opens nothing) until the page has been still this long (Project
+ * Fluidity P1-5, 2026-12-02). It was 150 ms, so a click up to 150 ms after the page had visibly
+ * stopped was dropped: in the rig a wheel flick ignored a click made 108 ms after the last
+ * movement, and a glide one made 119 ms after. While anything moves, scroll events come every
+ * frame (8–17 ms), so 50 ms still means "moving".
+ */
+const SCROLL_REST_MS = 50
+
+/** Liveness of the grid's cards (artistsLazy.ts), for the sections it was worked out for. */
+interface GridLiveness { shapes: SectionShape[]; flags: Liveness; all: boolean }
+
+/** The grid cell (card or stand-in) for card `index` of section `sec`. */
+function gridCell(root: HTMLElement, sec: number, index: number): HTMLElement | null {
+  const grid = sectionEls(root).find((el) => el.dataset.secI === String(sec))?.querySelector(':scope > .ag-grid')
+  return (grid?.children[index] as HTMLElement | undefined) ?? null
+}
+
+/**
+ * Bring `el` into view and keep it there for the next frames (Fluidity 4b). A jump draws the cards
+ * around it and lets the sections near it lay out for real; any of those above `el` that were
+ * standing in at an estimated height then move it. Each re-alignment runs in a frame callback,
+ * after the scroll handlers that drew them and before the paint, so the jump is never seen to
+ * miss. The hand's first wheel, press or key ends it.
+ */
+function pinIntoView(el: Element, block: ScrollLogicalPosition): void {
+  el.scrollIntoView({ block })
+  let frames = 3
+  let handMoved = false
+  const hand = (): void => { handMoved = true }
+  const events = ['wheel', 'pointerdown', 'keydown'] as const
+  for (const t of events) window.addEventListener(t, hand, { capture: true, passive: true, once: true })
+  const again = (): void => {
+    if (!handMoved && el.isConnected) el.scrollIntoView({ block })
+    if (--frames > 0 && !handMoved) requestAnimationFrame(again)
+    else for (const t of events) window.removeEventListener(t, hand, true)
+  }
+  requestAnimationFrame(again)
+}
+
+/** The grid's sections, in page order (the page's own children: no search through every card). */
+function sectionEls(root: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = []
+  for (const el of root.children) if (el instanceof HTMLElement && el.dataset.secI !== undefined) out.push(el)
+  return out
+}
+
+/** The first child of `parent` whose bottom is below `y` (children in page order). */
+function firstBelow(children: HTMLCollection | Element[], y: number): number {
+  let lo = 0
+  let hi = children.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if ((children[mid] as Element).getBoundingClientRect().bottom > y) hi = mid; else lo = mid + 1
+  }
+  return lo
+}
+
+/**
+ * The card at `dy` px below the top of the view: its section, its index, and how far the view's
+ * top is past the top of its cell (null above the first section: the shelves, the favourites).
+ */
+function gridPlaceAt(root: HTMLElement, dy: number): (CardPlace & { offset: number }) | null {
+  const y = root.getBoundingClientRect().top + dy
+  const secs = sectionEls(root)
+  if (!secs.length || secs[0].getBoundingClientRect().top > y) return null
+  const si = Math.min(firstBelow(secs, y), secs.length - 1)
+  const grid = secs[si].querySelector('.ag-grid')
+  if (!grid || !grid.children.length) return null
+  const index = Math.min(firstBelow(grid.children, y), grid.children.length - 1)
+  const sec = Number(secs[si].dataset.secI)
+  return { sec, index, offset: y - (grid.children[index] as Element).getBoundingClientRect().top }
+}
+
+/** The cards whose cells lie from `above` px over the view's top to `below` px under its bottom. */
+function gridRangesNear(root: HTMLElement, above: number, below: number): CardRange[] {
+  const r = root.getBoundingClientRect()
+  const y0 = r.top - above
+  const y1 = r.bottom + below
+  const out: CardRange[] = []
+  for (const sec of sectionEls(root)) {
+    const sr = sec.getBoundingClientRect()
+    if (sr.bottom < y0 || sr.top > y1) continue
+    const grid = sec.querySelector('.ag-grid')
+    if (!grid || !grid.children.length) continue
+    const from = firstBelow(grid.children, y0)
+    let to = firstBelow(grid.children, y1)
+    // include the whole last row that starts above y1
+    while (to < grid.children.length && (grid.children[to] as Element).getBoundingClientRect().top <= y1) to++
+    if (to > from) out.push({ sec: Number(sec.dataset.secI), from, to })
+  }
+  return out
+}
+
+/** Map a liveness onto a new set of sections: a section with the same name and size keeps its flags. */
+function remapLiveness(prev: GridLiveness, shapes: SectionShape[]): GridLiveness {
+  if (totalCards(shapes) <= SMALL_PAGE) return { shapes, flags: allLive(shapes), all: true }
+  const byKey = new Map(prev.shapes.map((sh, i) => [sh.key, { sh, flags: prev.flags[i] }]))
+  const flags = shapes.map((sh) => { const old = byKey.get(sh.key); return old && old.sh.count === sh.count ? old.flags : new Uint8Array(sh.count) })
+  return { shapes, flags, all: isAllLive(flags) }
+}
 
 interface ArtistCardProps {
   a: ArtistCard
@@ -125,6 +232,36 @@ const ArtistCardView = memo(function ArtistCardView({ a, slug, chip, wide, hideO
   )
 })
 
+interface GridSection { id?: string; title: string; sub?: string; items: ArtistCard[]; chip?: (a: ArtistCard) => string }
+
+interface ArtistSectionProps {
+  s: GridSection
+  si: number
+  /** One flag per card: drawn or a stand-in; null = all drawn. */
+  flags: Uint8Array | null
+  photos: Map<string, string | null>
+  hideOrigin: boolean
+  observe: (el: HTMLElement | null) => void
+  onOpen: (name: string) => void
+  onPlay: (a: ArtistCard) => void
+  onMenu: (e: React.MouseEvent, a: ArtistCard) => void
+}
+
+/** One letter (or sort group) of the grid. Memoized (Fluidity 4b): a batch of cards being drawn
+ *  re-renders only the sections it touched, not all ~6,400 cards' slots. */
+const ArtistSection = memo(function ArtistSection({ s, si, flags, photos, hideOrigin, observe, onOpen, onPlay, onMenu }: ArtistSectionProps) {
+  return (
+    <section className="ag-sec" data-letter={s.id} data-sec-i={si}>
+      <h2 className="ag-h2">{s.title} <small>{s.sub ? `${s.sub} · ` : ''}{plural(s.items.length, 'artist')}</small></h2>
+      <div className="ag-grid">{s.items.map((a, i) => (!flags || flags[i]
+        ? <ArtistCardView key={a.name} a={a} slug={photos.get(a.name)} chip={s.chip?.(a)} hideOrigin={hideOrigin}
+            observe={observe} onOpen={onOpen} onPlay={onPlay} onMenu={onMenu} />
+        // a card not drawn yet: its cell, at a card's usual size (artists-grid.css)
+        : <div key={a.name} className="ag-card-ph" aria-hidden="true"><div className="ag-card-ph-art" /></div>))}</div>
+    </section>
+  )
+})
+
 export default function ArtistsView(): JSX.Element {
   const { state: lib, dispatch: libDispatch } = useLibrary()
   const { state: pb, dispatch: pbDispatch } = usePlayback()
@@ -146,14 +283,38 @@ export default function ArtistsView(): JSX.Element {
   // 2026-10-20 — "Most played" counts the phone's and workmini's plays too. Display only.
   const elsewhere = usePlaysElsewhere()
   const viewRootRef = useRef<HTMLDivElement>(null)
-  useScrollPersistence('artists', viewRootRef)
+  // The grid's place is remembered by artist (Fluidity 4b): cards above the fold may still be
+  // stand-ins of an estimated height when the page comes back, so pixels alone would land on
+  // another artist. The anchor names the card at the top of the page and how far past its top.
+  const sectionsRef = useRef<Array<{ title: string; items: ArtistCard[] }>>([])
+  const sortRef = useRef<SortId>(sort)
+  sortRef.current = sort
+  const scrollAnchor = useMemo((): ScrollAnchor => ({
+    read: (el) => {
+      const at = gridPlaceAt(el, 0)
+      if (!at) return null
+      const s = sectionsRef.current[at.sec]
+      const a = s?.items[at.index]
+      return s && a ? { id: anchorId(sortRef.current, s.title, a.name), offset: at.offset } : null
+    },
+    resolve: (el, mark) => {
+      const m = parseAnchorId(mark.id)
+      if (!m || m.sort !== sortRef.current) return null
+      const sec = sectionsRef.current.findIndex((s) => s.title === m.section)
+      const index = sec >= 0 ? sectionsRef.current[sec].items.findIndex((a) => a.name === m.artist) : -1
+      const cell = index >= 0 ? gridCell(el, sec, index) : null
+      if (!cell) return null
+      return cell.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop + mark.offset
+    },
+  }), [])
+  useScrollPersistence('artists', viewRootRef, undefined, scrollAnchor)
   // Scroll cost (2026-10-21, measured off-screen at 120 Hz on the Artists
   // flick: 92 fps → 117 with both): hover is off while scrolling
   // (useScrollingClass), and letter sections out of view skip rendering
   // (content-visibility, artists-grid.css). Sections render fully on mount —
   // the scroll restore lands exactly and every section's real height is
   // remembered (contain-intrinsic-size: auto) — and only then start skipping.
-  useScrollingClass(viewRootRef)
+  useScrollingClass(viewRootRef, 'is-scrolling', SCROLL_REST_MS)
   const [skipOffscreen, setSkipOffscreen] = useState(false)
   useEffect(() => {
     let r2 = 0
@@ -214,7 +375,7 @@ export default function ArtistsView(): JSX.Element {
     return { rotation, fresh }
   }, [sort, q, heavy, byKey, artists])
 
-  const sections = useMemo((): Array<{ id?: string; title: string; sub?: string; items: ArtistCard[]; chip?: (a: ArtistCard) => string }> => {
+  const sections = useMemo((): GridSection[] => {
     const group = (key: (a: ArtistCard) => string): Map<string, ArtistCard[]> => {
       const m = new Map<string, ArtistCard[]>()
       for (const a of visible) { const k = key(a); m.set(k, [...(m.get(k) ?? []), a]) }
@@ -242,6 +403,83 @@ export default function ArtistsView(): JSX.Element {
     const m = group((a) => artistSectionLetter(a.name))
     return AZ_LETTERS.filter((L) => m.has(L)).map((L) => ({ id: L, title: L, items: m.get(L)! }))
   }, [sort, visible, fans])
+  sectionsRef.current = sections
+
+  // ── Which cards are drawn (Fluidity 4b, artistsLazy.ts) ──
+  // The first frame draws real cards only around where the page lands; the rest are one-element
+  // stand-ins in their grid cells, made real in idle batches (nearest first) and at once when they
+  // come near the screen. Before, the first frame built and laid out every card: 216 ms at 15k,
+  // 627 ms at 50k (rig traces).
+  const shapes = useMemo((): SectionShape[] => sections.map((s) => ({ key: s.title, count: s.items.length })), [sections])
+  const [liveness, setLiveness] = useState<GridLiveness>(() => {
+    if (totalCards(shapes) <= SMALL_PAGE) return { shapes, flags: allLive(shapes), all: true }
+    const mark = getSavedScrollAnchor('artists')
+    const m = mark ? parseAnchorId(mark.id) : null
+    const sec = m && m.sort === sort ? sections.findIndex((x) => x.title === m.section) : -1
+    const index = sec >= 0 ? sections[sec].items.findIndex((a) => a.name === m!.artist) : -1
+    if (index >= 0) return { shapes, flags: withLive(noneLive(shapes), windowAround(shapes, { sec, index })), all: false }
+    // A place remembered only in pixels (before the anchor existed) is put back exactly the old
+    // way, every card drawn, once; from then on the anchor is kept.
+    if (getSavedScrollTop('artists') > 400) return { shapes, flags: allLive(shapes), all: true }
+    return { shapes, flags: withLive(noneLive(shapes), windowAround(shapes, { sec: 0, index: 0 })), all: false }
+  })
+  let live = liveness
+  if (liveness.shapes !== shapes) {
+    // new sections (a sort, the filter, the library changed): keep what is drawn where it still applies
+    live = remapLiveness(liveness, shapes)
+    setLiveness(live)
+  }
+  const liveRef = useRef(live)
+  liveRef.current = live
+  /** Make `ranges` real now (before this frame is painted, when called from an event). */
+  const makeLive = useCallback((ranges: CardRange[], sync: boolean) => {
+    const cur = liveRef.current
+    if (cur.all || !ranges.length || rangesLive(cur.flags, ranges)) return
+    const update = (): void => setLiveness((prev) => {
+      if (prev.all || prev.shapes !== cur.shapes) return prev
+      const flags = withLive(prev.flags, ranges)
+      return { shapes: prev.shapes, flags, all: isAllLive(flags) }
+    })
+    if (sync) flushSync(update); else update()
+  }, [])
+  // Anything within a screen above and two below the view is drawn before it is painted: after
+  // every commit (a sort, the filter, the restore) and on every scroll.
+  const nearRanges = useCallback((): CardRange[] => {
+    const root = viewRootRef.current
+    if (!root || liveRef.current.all) return []
+    return gridRangesNear(root, root.clientHeight, 2 * root.clientHeight)
+  }, [])
+  useLayoutEffect(() => {
+    if (live.all) return
+    makeLive(nearRanges(), false)   // a setState in a layout effect is rendered before the paint
+  })
+  useEffect(() => {
+    const root = viewRootRef.current
+    if (!root || live.all) return
+    const onScroll = (): void => makeLive(nearRanges(), true)
+    root.addEventListener('scroll', onScroll, { passive: true })
+    return () => root.removeEventListener('scroll', onScroll)
+  }, [live.all, makeLive, nearRanges])
+  // The rest, a batch at a time while the renderer is idle, nearest to the view first.
+  useEffect(() => {
+    if (live.all) return
+    const idle = (cb: () => void): number => (typeof requestIdleCallback === 'function' ? requestIdleCallback(cb, { timeout: 250 }) : window.setTimeout(cb, 16))
+    const cancel = (h: number): void => { if (typeof cancelIdleCallback === 'function') cancelIdleCallback(h); else clearTimeout(h) }
+    const handle = idle(() => {
+      const cur = liveRef.current
+      if (cur.all) return
+      const root = viewRootRef.current
+      const near: CardPlace = (root && gridPlaceAt(root, 0)) || { sec: 0, index: 0 }
+      const ranges = nextFill(cur.shapes, cur.flags, near, FILL_BATCH)
+      startTransition(() => setLiveness((prev) => {
+        if (prev.all || prev.shapes !== cur.shapes) return prev
+        if (!ranges.length) return { ...prev, all: true }
+        const flags = withLive(prev.flags, ranges)
+        return { shapes: prev.shapes, flags, all: isAllLive(flags) }
+      }))
+    })
+    return () => cancel(handle)
+  }, [live])
 
   // Chromium decides a content-visibility:auto section is on screen one frame
   // LATE: a far jump (the smooth scroll-to-top, a scrollbar drag) painted
@@ -341,6 +579,12 @@ export default function ArtistsView(): JSX.Element {
   const autoScrollAtRef = useRef(0)
   const noteActivity = useCallback(() => { if (Date.now() - autoScrollAtRef.current > 200) lastActivityRef.current = Date.now() }, [])
   const flashCard = useCallback((name: string, block: ScrollLogicalPosition = 'center') => {
+    // Its card may still be a stand-in (Fluidity 4b): draw it and its neighbours first.
+    const secs = sectionsRef.current
+    for (let sec = 0; sec < secs.length; sec++) {
+      const index = secs[sec].items.findIndex((a) => a.name === name)
+      if (index >= 0) { makeLive(windowAround(liveRef.current.shapes, { sec, index }), true); break }
+    }
     // The artist's place in the list, not its copy in a shelf at the top
     // (Heavy rotation / New in your library) — a follow used to yank the page
     // up to the shelf (2026-10-21, measured: back landed at 694 px from 48,694).
@@ -348,10 +592,10 @@ export default function ArtistsView(): JSX.Element {
     const el = (viewRootRef.current?.querySelector(`.ag-sec ${sel}`) ?? viewRootRef.current?.querySelector(sel)) as HTMLElement | null
     if (!el) return
     autoScrollAtRef.current = Date.now()
-    el.scrollIntoView({ block })
+    pinIntoView(el, block)
     el.classList.add('find-hit')
     window.setTimeout(() => el.classList.remove('find-hit'), 1400)
-  }, [])
+  }, [makeLive])
   const find = useFindState(lib.currentView === 'artists')   // a kept-alive (hidden) grid never answers ⌘F
   const findMatches = useMemo(() => {
     const t = find.query.trim().toLowerCase()
@@ -411,16 +655,14 @@ export default function ArtistsView(): JSX.Element {
           <div className="ag-row">{shelves.fresh.map((a) => card(a, new Date(`${a.added}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), true))}</div>
         </section>
       )}
-      {sections.map((s) => (
-        <section key={s.title} className="ag-sec" data-letter={s.id}>
-          <h2 className="ag-h2">{s.title} <small>{s.sub ? `${s.sub} · ` : ''}{plural(s.items.length, 'artist')}</small></h2>
-          <div className="ag-grid">{s.items.map((a) => card(a, s.chip?.(a)))}</div>
-        </section>
+      {sections.map((s, si) => (
+        <ArtistSection key={s.title} s={s} si={si} flags={live.all ? null : live.flags[si]} photos={photos} hideOrigin={hideOrigin}
+          observe={observe} onOpen={openArtist} onPlay={playArtist} onMenu={openArtistMenu} />
       ))}
     </>
     // card() closes over exactly these:
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [shelves, sections, photos, hideOrigin, observe, openArtist, playArtist, openArtistMenu])
+  ), [shelves, sections, live, photos, hideOrigin, observe, openArtist, playArtist, openArtistMenu])
 
   return (
     <div className={`artists-view ag${skipOffscreen ? ' ag--skip-offscreen' : ''}`} ref={viewRootRef} onClickCapture={noteActivity} onWheelCapture={noteActivity} onKeyDownCapture={noteActivity}>
@@ -453,7 +695,7 @@ export default function ArtistsView(): JSX.Element {
           <div className="artists-az-rail">
             {AZ_LETTERS.map((L) => (
               <button key={L} type="button" className="artists-az-letter" disabled={!sections.some((s) => s.id === L)}
-                onClick={() => { autoScrollAtRef.current = Date.now(); viewRootRef.current?.querySelector(`[data-letter="${L}"]`)?.scrollIntoView({ block: 'start' }) }}>{L}</button>
+                onClick={() => { autoScrollAtRef.current = Date.now(); const sec = viewRootRef.current?.querySelector(`[data-letter="${L}"]`); if (sec) pinIntoView(sec, 'start') }}>{L}</button>
             ))}
           </div>
         </div>

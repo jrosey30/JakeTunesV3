@@ -50,3 +50,9 @@
 /* The hint names all three things the filter matches — give it room so it
    never clips ("Filter by artist, genre or cc", 10/11). */
 .ag-tools .list-filter { width: 300px; max-width: 46vw; }
+/* A card not drawn yet (Project Fluidity 4b, ArtistsView + artistsLazy.ts): its grid cell, at a
+   card's usual size: the photo circle's square, then a name line and two small lines (16.25 +
+   14.3 + 14.3 + the card's 2 px gaps). Empty, never seen: everything near the view is drawn. */
+.ag-card-ph { padding: 4px 2px 6px; pointer-events: none; }
+.ag-card-ph-art { aspect-ratio: 1; margin-bottom: 6px; }
+.ag-card-ph::after { content: ''; display: block; height: 51px; }

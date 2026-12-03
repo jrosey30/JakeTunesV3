@@ -15,6 +15,27 @@ import '../styles/scroll-restore.css'
 interface ScrollPosition {
   top: number
   left: number
+  /** Where the page was in its own words (a page that passes a ScrollAnchor; Fluidity 4b). */
+  anchor?: ScrollAnchorMark
+}
+
+/** A place in a page that doesn't depend on the heights above it: an item and how far past its top. */
+export interface ScrollAnchorMark { id: string; offset: number }
+
+/**
+ * A page whose content above the fold may not all be drawn yet (Artists, Project Fluidity
+ * Step 4b) remembers its place by an item, not only by pixels: `read` names the item at the top
+ * of the page and how far past its top the page is; `resolve` gives the scrollTop that shows that
+ * same place in the page as it is laid out now (null: not there, the pixels are used).
+ */
+export interface ScrollAnchor {
+  read: (el: HTMLElement) => ScrollAnchorMark | null
+  resolve: (el: HTMLElement, mark: ScrollAnchorMark) => number | null
+}
+
+function anchorMark(v: unknown): ScrollAnchorMark | undefined {
+  const a = v as { id?: unknown; offset?: unknown } | null | undefined
+  return a && typeof a.id === 'string' && typeof a.offset === 'number' && Number.isFinite(a.offset) ? { id: a.id, offset: a.offset } : undefined
 }
 
 const scrollCache = new Map<string, ScrollPosition>()
@@ -29,11 +50,13 @@ export function hydrateScrollCacheFromUiState(state: Record<string, unknown> | n
   const raw = state?.[SCROLL_UI_KEY]
   if (!raw || typeof raw !== 'object') return
   for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
-    const v = val as { top?: unknown; left?: unknown }
+    const v = val as { top?: unknown; left?: unknown; anchor?: unknown }
     if (typeof v?.top === 'number') {
+      const anchor = anchorMark(v.anchor)
       scrollCache.set(key, {
         top: v.top,
         left: typeof v.left === 'number' ? v.left : 0,
+        ...(anchor ? { anchor } : {}),
       })
     }
   }
@@ -108,6 +131,11 @@ export function getSavedScrollLeft(key: string): number {
   return scrollCache.get(key)?.left ?? 0
 }
 
+/** The remembered place of a page that passes a ScrollAnchor (null: none, or pixels only). */
+export function getSavedScrollAnchor(key: string): ScrollAnchorMark | null {
+  return scrollCache.get(key)?.anchor ?? null
+}
+
 /**
  * `arrival` (optional): how this page was reached. Left out, the saved
  * position is applied on every mount, as it always was. Given, it is applied
@@ -120,7 +148,10 @@ export function useScrollPersistence(
   key: string,
   containerRef: React.RefObject<HTMLElement | null>,
   arrival?: 'arrive' | 'return' | 'restore',
+  anchor?: ScrollAnchor,
 ): void {
+  const anchorRef = useRef(anchor)
+  anchorRef.current = anchor
   // True while the restore owns the position: the recorder below must NOT capture positions
   // then. Before this guard existed, a clamped restore (content not loaded yet → scrollTop
   // pinned to 0) dispatched a scroll event that RECORDED the 0, erasing the saved position on
@@ -140,6 +171,11 @@ export function useScrollPersistence(
       schedulePersistScrollCache(key)
     }
     if (saved === undefined) { navDxScroll({ restored: el.scrollTop }); return }
+    // A page with an anchor is put back at the same item, wherever the layout above it puts it now.
+    // (initialScroll hands back the remembered position itself, anchor included)
+    const savedAnchor = remembered !== undefined && saved === remembered ? remembered.anchor : undefined
+    const fromAnchor = savedAnchor && anchorRef.current ? anchorRef.current.resolve(el, savedAnchor) : null
+    const targetTop = fromAnchor ?? saved.top
     const apply = (top: number): void => {
       el.scrollTop = top
       el.scrollLeft = saved.left
@@ -149,8 +185,15 @@ export function useScrollPersistence(
       // onScroll) to recompute from the ACTUAL DOM position.
       el.dispatchEvent(new Event('scroll'))
     }
-    apply(saved.top)
-    if (Math.abs(el.scrollTop - saved.top) <= 2) { navDxScroll({ restored: el.scrollTop }); return }   // reached — done
+    // Landed: the anchor of the place it landed on is kept at once, so a page remembered only in
+    // pixels (before its anchor existed) is remembered by its anchor from this visit on.
+    const noteAnchor = (): void => {
+      const pos = scrollCache.get(key)
+      const mark = pos ? anchorRef.current?.read(el) : null
+      if (pos && mark) rememberScroll(key, { ...pos, anchor: mark })
+    }
+    apply(targetTop)
+    if (Math.abs(el.scrollTop - targetTop) <= 2) { navDxScroll({ restored: el.scrollTop }); noteAnchor(); return }   // reached — done
 
     // The assignment CLAMPED: the content isn't tall enough yet (async sections still loading).
     // Project Fluidity P1-4 (2026-12-02): until then the page painted where it clamped (the top)
@@ -174,15 +217,15 @@ export function useScrollPersistence(
         el.removeAttribute('data-jt-scroll-reserve')
       }
     }
-    let reserve = canReserve ? initialReserve(saved.top, el.scrollHeight, el.clientHeight) : 0
+    let reserve = canReserve ? initialReserve(targetTop, el.scrollHeight, el.clientHeight) : 0
     // Content arriving above the fold must not nudge the position while the restore holds it.
     el.style.overflowAnchor = 'none'
     if (reserve) {
       setReserve(reserve)
-      const measured = correctedReserve(reserve, saved.top, el.scrollHeight, el.clientHeight)
+      const measured = correctedReserve(reserve, targetTop, el.scrollHeight, el.clientHeight)
       if (measured !== reserve) { reserve = measured; setReserve(reserve) }
-      apply(saved.top)
-      if (Math.abs(el.scrollTop - saved.top) > 2) { reserve = 0; setReserve(0) }
+      apply(targetTop)
+      if (Math.abs(el.scrollTop - targetTop) > 2) { reserve = 0; setReserve(0) }
     }
     navDxScroll({ restored: el.scrollTop })
 
@@ -210,7 +253,7 @@ export function useScrollPersistence(
     const tick = (): void => {
       raf = 0
       if (!looping) return
-      const plan = planRestore(saved.top, reserve, {
+      const plan = planRestore(targetTop, reserve, {
         natural: el.scrollHeight - reserve,
         clientHeight: el.clientHeight,
         scrollTop: el.scrollTop,
@@ -222,9 +265,10 @@ export function useScrollPersistence(
       if (plan.scrollTo !== null && el.scrollHeight >= plan.scrollTo + el.clientHeight) apply(plan.scrollTo)
       if (!plan.done) { raf = requestAnimationFrame(tick); return }
       stopLoop()
-      if (handTookOver || Math.abs(el.scrollTop - saved.top) <= 2) {
+      if (handTookOver || Math.abs(el.scrollTop - targetTop) <= 2) {
         restoringRef.current = false
         stopListening()
+        if (!handTookOver) noteAnchor()
       }
       // Gave up short of the position (its content never came): the scroll the page makes as it
       // loses the room is not the hand's, so positions stay unrecorded until the hand moves.
@@ -243,7 +287,8 @@ export function useScrollPersistence(
     if (!el) return
     const handler = () => {
       if (restoringRef.current) return   // never record a position the restore is holding
-      rememberScroll(key, { top: el.scrollTop, left: el.scrollLeft })
+      const mark = anchorRef.current?.read(el) ?? null
+      rememberScroll(key, mark ? { top: el.scrollTop, left: el.scrollLeft, anchor: mark } : { top: el.scrollTop, left: el.scrollLeft })
     }
     el.addEventListener('scroll', handler, { passive: true })
     return () => el.removeEventListener('scroll', handler)

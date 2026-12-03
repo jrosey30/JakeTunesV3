@@ -1,0 +1,69 @@
+# Artists click after a scroll (P1-5): scenarios/artists-click.mjs (clicks aimed at the card's name), 2026-12-03
+
+## ac3-15k-before
+ARTISTS CLICK wheel {"afterMs":0,"scrolling":true,"lastScrollAgo":34,"aimedAt":"Blue Broken","opened":false,"scrollEventsFor":121}
+ARTISTS CLICK wheel {"afterMs":60,"scrolling":true,"lastScrollAgo":10,"aimedAt":"Blue Neon","opened":false,"scrollEventsFor":127}
+ARTISTS CLICK wheel {"afterMs":120,"scrolling":true,"lastScrollAgo":63,"aimedAt":"Blue Saint 2651","opened":false,"scrollEventsFor":117}
+ARTISTS CLICK wheel {"afterMs":180,"scrolling":true,"lastScrollAgo":116,"aimedAt":"The Broken","opened":false,"scrollEventsFor":118}
+ARTISTS CLICK wheel {"afterMs":240,"scrolling":false,"lastScrollAgo":226,"aimedAt":"The Broken","opened":true,"scrollEventsFor":119}
+ARTISTS CLICK wheel {"afterMs":300,"scrolling":false,"lastScrollAgo":256,"aimedAt":"Broken 409","opened":true,"scrollEventsFor":119}
+ARTISTS CLICK wheel {"afterMs":400,"scrolling":false,"lastScrollAgo":347,"aimedAt":"Broken 2512","opened":true,"scrollEventsFor":109}
+ARTISTS CLICK glide {"case":"click 300 ms into the glide","afterMs":0,"scrolling":true,"lastScrollAgo":57,"aimedAt":"Blue Broken","opened":false,"glideMs":2086,"scrollEvents":101,"scrollSpanMs":1293}
+ARTISTS CLICK glide {"case":"click 0 ms after the glide","afterMs":0,"scrolling":true,"lastScrollAgo":20,"aimedAt":"Blue Neon","opened":false,"glideMs":1347,"scrollEvents":104}
+ARTISTS CLICK glide {"case":"click 30 ms after the glide","afterMs":30,"scrolling":true,"lastScrollAgo":71,"aimedAt":"Blue Saint 2651","opened":false,"glideMs":1325,"scrollEvents":104}
+ARTISTS CLICK glide {"case":"click 60 ms after the glide","afterMs":60,"scrolling":true,"lastScrollAgo":99,"aimedAt":"Blue Saint 2651","opened":false,"glideMs":1310,"scrollEvents":104}
+ARTISTS CLICK glide {"case":"click 100 ms after the glide","afterMs":100,"scrolling":true,"lastScrollAgo":133,"aimedAt":"The Broken","opened":true,"glideMs":1349,"scrollEvents":104}
+ARTISTS CLICK glide {"case":"click 200 ms after the glide","afterMs":200,"scrolling":false,"lastScrollAgo":257,"aimedAt":"Broken 1452","opened":true,"glideMs":1351,"scrollEvents":103}
+ARTISTS CLICK flick {"frames":{"n":233,"vsyncMs":8.3,"worstGapMs":17.1,"dropped":2,"over50":0,"over100":0,"worstAt":827.3},"loaf":{"n":0,"maxMs":0},"long":{"n":0,"over50":0,"over200":0,"totalMs":0,"maxMs":0,"list":[]}}
+ARTISTS CLICK VERDICT: {"wheelOpensFrom":240,"wheelIgnoredAt":[0,60,120,180],"glideInsideOpened":false,"glideOpensFrom":100,"flickDropped":2,"flickWorstGap":17.1}
+
+## ac4c-15k-after
+ARTISTS CLICK wheel {"afterMs":0,"scrolling":true,"lastScrollAgo":85,"aimedAt":"Blue Broken","opened":false,"scrollEventsFor":151}
+ARTISTS CLICK wheel {"afterMs":60,"scrolling":true,"lastScrollAgo":11,"aimedAt":"Blue Neon","opened":false,"scrollEventsFor":122}
+ARTISTS CLICK wheel {"afterMs":120,"scrolling":true,"lastScrollAgo":60,"aimedAt":"Blue Saint 2651","opened":true,"scrollEventsFor":130}
+ARTISTS CLICK wheel {"afterMs":180,"scrolling":false,"lastScrollAgo":142,"aimedAt":"The Broken","opened":true,"scrollEventsFor":111}
+ARTISTS CLICK wheel {"afterMs":240,"scrolling":false,"lastScrollAgo":193,"aimedAt":"The Broken","opened":true,"scrollEventsFor":100}
+ARTISTS CLICK wheel {"afterMs":300,"scrolling":false,"lastScrollAgo":256,"aimedAt":"Broken 409","opened":true,"scrollEventsFor":110}
+ARTISTS CLICK wheel {"afterMs":400,"scrolling":false,"lastScrollAgo":351,"aimedAt":"Broken 2512","opened":true,"scrollEventsFor":109}
+ARTISTS CLICK glide {"case":"click 300 ms into the glide","afterMs":0,"scrolling":true,"lastScrollAgo":57,"aimedAt":"Blue Broken","opened":false,"glideMs":2072,"scrollEvents":100,"scrollSpanMs":1295}
+ARTISTS CLICK glide {"case":"click 0 ms after the glide","afterMs":0,"scrolling":true,"lastScrollAgo":18,"aimedAt":"Blue Neon","opened":false,"glideMs":1331,"scrollEvents":104}
+ARTISTS CLICK glide {"case":"click 30 ms after the glide","afterMs":30,"scrolling":true,"lastScrollAgo":62,"aimedAt":"Blue Saint 2651","opened":true,"glideMs":1339,"scrollEvents":103}
+ARTISTS CLICK glide {"case":"click 60 ms after the glide","afterMs":60,"scrolling":false,"lastScrollAgo":124,"aimedAt":"Blue Saint 2651","opened":true,"glideMs":1331,"scrollEvents":104}
+ARTISTS CLICK glide {"case":"click 100 ms after the glide","afterMs":100,"scrolling":false,"lastScrollAgo":136,"aimedAt":"The Broken","opened":true,"glideMs":1335,"scrollEvents":103}
+ARTISTS CLICK glide {"case":"click 200 ms after the glide","afterMs":200,"scrolling":false,"lastScrollAgo":238,"aimedAt":"Broken 1452","opened":true,"glideMs":1330,"scrollEvents":104}
+ARTISTS CLICK flick {"frames":{"n":219,"vsyncMs":8.3,"worstGapMs":17.4,"dropped":3,"over50":0,"over100":0,"worstAt":24.1},"loaf":{"n":0,"maxMs":0},"long":{"n":0,"over50":0,"over200":0,"totalMs":0,"maxMs":0,"list":[]}}
+ARTISTS CLICK VERDICT: {"wheelOpensFrom":120,"wheelIgnoredAt":[0,60],"glideInsideOpened":false,"glideOpensFrom":30,"flickDropped":3,"flickWorstGap":17.4}
+
+## ac3-50k-before
+ARTISTS CLICK wheel {"afterMs":0,"scrolling":true,"lastScrollAgo":113,"aimedAt":"Blue 1633","opened":false,"scrollEventsFor":176}
+ARTISTS CLICK wheel {"afterMs":60,"scrolling":true,"lastScrollAgo":19,"aimedAt":"The Blue 2923","opened":false,"scrollEventsFor":117}
+ARTISTS CLICK wheel {"afterMs":120,"scrolling":true,"lastScrollAgo":74,"aimedAt":"Blue 4271","opened":false,"scrollEventsFor":92}
+ARTISTS CLICK wheel {"afterMs":180,"scrolling":true,"lastScrollAgo":126,"aimedAt":"Blue 4271","opened":true,"scrollEventsFor":110}
+ARTISTS CLICK wheel {"afterMs":240,"scrolling":false,"lastScrollAgo":298,"aimedAt":"The Blue 5299","opened":true,"scrollEventsFor":98}
+ARTISTS CLICK wheel {"afterMs":300,"scrolling":false,"lastScrollAgo":250,"aimedAt":"Blue 6261","opened":true,"scrollEventsFor":103}
+ARTISTS CLICK wheel {"afterMs":400,"scrolling":false,"lastScrollAgo":351,"aimedAt":"Blue 7798","opened":true,"scrollEventsFor":111}
+ARTISTS CLICK glide {"case":"click 300 ms into the glide","afterMs":0,"scrolling":true,"lastScrollAgo":106,"aimedAt":"Blue 1633","opened":false,"glideMs":2189,"scrollEvents":94,"scrollSpanMs":1258}
+ARTISTS CLICK glide {"case":"click 0 ms after the glide","afterMs":0,"scrolling":true,"lastScrollAgo":21,"aimedAt":"The Blue 2923","opened":false,"glideMs":1368,"scrollEvents":102}
+ARTISTS CLICK glide {"case":"click 30 ms after the glide","afterMs":30,"scrolling":true,"lastScrollAgo":67,"aimedAt":"Blue 4271","opened":false,"glideMs":1333,"scrollEvents":102}
+ARTISTS CLICK glide {"case":"click 60 ms after the glide","afterMs":60,"scrolling":true,"lastScrollAgo":91,"aimedAt":"Blue 4271","opened":false,"glideMs":1358,"scrollEvents":102}
+ARTISTS CLICK glide {"case":"click 100 ms after the glide","afterMs":100,"scrolling":true,"lastScrollAgo":150,"aimedAt":"The Blue 5299","opened":true,"glideMs":1341,"scrollEvents":102}
+ARTISTS CLICK glide {"case":"click 200 ms after the glide","afterMs":200,"scrolling":false,"lastScrollAgo":320,"aimedAt":"The Blue 6932","opened":true,"glideMs":1342,"scrollEvents":101}
+ARTISTS CLICK flick {"frames":{"n":221,"vsyncMs":8.3,"worstGapMs":34.8,"dropped":14,"over50":0,"over100":0,"worstAt":3.2},"loaf":{"n":0,"maxMs":0},"long":{"n":0,"over50":0,"over200":0,"totalMs":0,"maxMs":0,"list":[]}}
+ARTISTS CLICK VERDICT: {"wheelOpensFrom":180,"wheelIgnoredAt":[0,60,120],"glideInsideOpened":false,"glideOpensFrom":100,"flickDropped":14,"flickWorstGap":34.8}
+
+## ac4c-50k-after
+ARTISTS CLICK wheel {"afterMs":0,"scrolling":true,"lastScrollAgo":271,"aimedAt":"Blue 1633","opened":false,"scrollEventsFor":336}
+ARTISTS CLICK wheel {"afterMs":60,"scrolling":true,"lastScrollAgo":19,"aimedAt":"The Blue 2923","opened":false,"scrollEventsFor":121}
+ARTISTS CLICK wheel {"afterMs":120,"scrolling":true,"lastScrollAgo":75,"aimedAt":"Blue 4271","opened":true,"scrollEventsFor":103}
+ARTISTS CLICK wheel {"afterMs":180,"scrolling":false,"lastScrollAgo":188,"aimedAt":"Blue 4271","opened":true,"scrollEventsFor":101}
+ARTISTS CLICK wheel {"afterMs":240,"scrolling":false,"lastScrollAgo":198,"aimedAt":"The Blue 5299","opened":true,"scrollEventsFor":91}
+ARTISTS CLICK wheel {"afterMs":300,"scrolling":false,"lastScrollAgo":273,"aimedAt":"Blue 6261","opened":true,"scrollEventsFor":108}
+ARTISTS CLICK wheel {"afterMs":400,"scrolling":false,"lastScrollAgo":373,"aimedAt":"Blue 7798","opened":true,"scrollEventsFor":110}
+ARTISTS CLICK glide {"case":"click 300 ms into the glide","afterMs":0,"scrolling":true,"lastScrollAgo":110,"aimedAt":"Blue 1633","opened":false,"glideMs":2197,"scrollEvents":89,"scrollSpanMs":1330}
+ARTISTS CLICK glide {"case":"click 0 ms after the glide","afterMs":0,"scrolling":true,"lastScrollAgo":22,"aimedAt":"The Blue 2923","opened":false,"glideMs":1331,"scrollEvents":103}
+ARTISTS CLICK glide {"case":"click 30 ms after the glide","afterMs":30,"scrolling":true,"lastScrollAgo":68,"aimedAt":"Blue 4271","opened":true,"glideMs":1324,"scrollEvents":98}
+ARTISTS CLICK glide {"case":"click 60 ms after the glide","afterMs":60,"scrolling":false,"lastScrollAgo":180,"aimedAt":"Blue 4271","opened":true,"glideMs":1355,"scrollEvents":98}
+ARTISTS CLICK glide {"case":"click 100 ms after the glide","afterMs":100,"scrolling":false,"lastScrollAgo":126,"aimedAt":"The Blue 5299","opened":true,"glideMs":1351,"scrollEvents":101}
+ARTISTS CLICK glide {"case":"click 200 ms after the glide","afterMs":200,"scrolling":false,"lastScrollAgo":245,"aimedAt":"The Blue 6932","opened":true,"glideMs":1334,"scrollEvents":102}
+ARTISTS CLICK flick {"frames":{"n":211,"vsyncMs":8.3,"worstGapMs":33.2,"dropped":15,"over50":0,"over100":0,"worstAt":1299.7},"loaf":{"n":0,"maxMs":0},"long":{"n":0,"over50":0,"over200":0,"totalMs":0,"maxMs":0,"list":[]}}
+ARTISTS CLICK VERDICT: {"wheelOpensFrom":120,"wheelIgnoredAt":[0,60],"glideInsideOpened":false,"glideOpensFrom":30,"flickDropped":15,"flickWorstGap":33.2}

@@ -9,17 +9,19 @@ on the MacBook. Every claim below says how it was established:
 - **Reproduced**: shown happening by a script or by the test rig.
 - **Read**: proven from the code. The exact failing sequence is stated, but it has not been run yet.
 
-## Status — 2026-12-02 night: Steps 0–3 merged (#535–#538); Step 4 done and measured, waits for Jake
+## Status — 2026-12-03: Steps 0–4 merged (#535–#540); Step 4b done and measured, waits for Jake
 
-- **Step 4** (P1-4 scroll restoration, P3-1 the jewel case's clicks): a page whose content comes
-  late now paints its first frame at the remembered position and doesn't move when the content
-  lands (before: first frame at the top, then a 2,000 px jump); the hand wins from its first wheel,
-  press or key anywhere; the map of positions is bounded. A click during the disc morph reaches the
-  sidebar exactly once (before: lost, open and close); nothing on the changing page plays. Motion,
-  pixels and timing unchanged. `step4/README.md`. Step 4b waits for Jake.
-- **Bounded save window** (#539, green, waits for Jake's merge): with edits every 400 ms, a save
-  used to wait until the edits stopped (15k: 15.9 s); now at most 2 s after the first unsaved
-  change (2.1 s). `step3/sustained-edits.txt` (in #539).
+- **Step 4b** (the Artists page, P2-1, P1-5): the page built and laid out every artist card in
+  its first frame (6,391 cards / 64,697 elements at 50k; Albums draws 42). It now draws real cards
+  around where it lands and the rest in the background. Longest frame on opening 224 → 83 ms (15k),
+  433 → 123 (30k), 661 → 180 (50k); Albums 64–73 / 102–103 / 156–158. It comes back to the same
+  artist (by artist, not by pixel). A click after a scroll opens once the page has been still
+  50 ms (was 150): from 240 → 120 ms after a wheel flick at 15k; a click during a glide still opens
+  nothing. All pages pixel-identical; every earlier scenario passes. `step4b/README.md`.
+- **Step 4** (#540, merged): pages come back where you left them without jumping; the jewel case
+  never eats a click. `step4/README.md`.
+- **Bounded save window** (#539, merged): with edits every 400 ms a save goes out within ~2.1 s
+  (was 15.9 s at 15k). `step3/sustained-edits.txt`.
 - **Step 3** (library save off the main thread, P1-1): main-process blocking per save at 15k
   273 ms → 0 ms (30k 547 → 0, 50k 900 → 4.5); the renderer's save freeze at 15k 146 ms → none over
   50 ms; a change made just before quitting is now saved. Same file, same guards, same order;
@@ -312,7 +314,7 @@ Explicitly **not** doing:
 | 2 ✅ | Destination identity + intent (shared change 1 and the rest of 2). P1-2, P1-3, P3-2, P0-4. | nav-history.ts, navIntent.ts, NavigationContext.tsx, discHandoff.ts, MainContent.tsx, App.tsx | medium; covered by scenarios 1–10, 14, 15 |
 | 3 ✅ | Library save: coalesce + off-main-thread write. P1-1. | App.tsx, state-cache.ts (+ worker) | medium; durability tests (kill mid-write, NAS away) |
 | 4 ✅ | Scroll restoration with readiness + user-wins + bounded map. P1-4. Click rescue for the disc handoff. P3-1. | useScrollPersistence.ts, scrollRestore.ts, discHandoff.ts, clickRescue.ts, pageSlide.ts | low |
-| 4b | Investigate the root causes of P1-5 (Artists ignores a click after a scroll) and P2-1 (Artists' long first frame), re-measured after Step 3; a fix only with its evidence. | Artists grid (investigation first) | — |
+| 4b ✅ | Investigate the root causes of P1-5 (Artists ignores a click after a scroll) and P2-1 (Artists' long first frame), re-measured after Step 3; a fix only with its evidence. | ArtistsView.tsx, artistsLazy.ts, useScrollPersistence.ts (anchor), artists-grid.css | — |
 | 5 | Brain-pull guard; temp-file cleanup (deleting the 3.8 GB only with Jake's yes); confirm idle polling. | brain-pull.ts, the analysis-queue writer | low |
 | 6 | Permanent rule in the desktop CLAUDE.md: every new page, subject, transition or entry point must pass the navigation suite. | CLAUDE.md | none |
 

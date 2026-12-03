@@ -35,7 +35,16 @@ node tools/renderer-rig/compare.mjs before after --md compare.md --json compare.
 # pictures: pixel by pixel (Pillow); run the same build twice first to see the noise floor
 python3 tools/renderer-rig/pixel-diff.py .out/results/pages-before .out/results/pages-after --out diffs/
 python3 tools/renderer-rig/pixel-diff.py --hash .out/results/pages-before > pixels.json   # fingerprints to keep
+# where a frame's time went: a scenario records a Chrome trace with h.trace(name, action); then
+node tools/renderer-rig/trace-summary.mjs .out/results/<label>/trace-<name>.json --in-task --fn ArtistsView,groupTracksByArtist
 ```
+
+`trace-summary.mjs` splits the renderer's main thread into script, GC, style, layout, pre-paint,
+paint, layerize, intersection observers and hit testing (self time, nothing counted twice), lists
+every task over 50 ms with its own split, counts image decodes on every thread, and reads the V8
+CPU profile (`--in-task`: only inside the longest task; `--fn`: inclusive time for named
+functions — the rig build is unminified, so the app's functions keep their names). A forced
+layout shows up as script self time of the function that forced it.
 
 To measure the code as it was, build it into its own folder from a clean checkout of that commit
 (`vite build --config tools/renderer-rig/vite.config.mjs`, then copy `.out/dist` to `.out/dist-<name>`)
@@ -98,6 +107,9 @@ the first render needs). The driver `h`:
 | `library-save.mjs` | Step 3: what a library save costs the renderer (long tasks, frames, memory) and a page change landing on one; run with a real-size library (`tools/save-bench/.out/fixtures`), never `--shots` |
 | `quit-flush.mjs` | Step 3: a change made just before quitting reaches main (main's before-quit asks for it) |
 | `scroll-restore.mjs` | Step 4: a remembered position on a page whose content comes late (the Record Shop, relaunched with its feed held back), traced every frame from the first (`page-agent.js` `traceScroll`, armed through sessionStorage so it survives the relaunch): the first frame, every move no hand made, and what wheel / keys / Space during the wait do (P1-4) |
+| `artists-open.mjs` | Step 4b: Songs → Artists and Songs → Albums, twice each, each as a Chrome trace plus the usual step (P2-1) |
+| `artists-click.mjs` | Step 4b: does a click open an artist right after a mouse-wheel scroll (0–400 ms), during a trackpad-style glide (must not) and after it; a 1.5 s scroll's frames (P1-5). Clicks aim at the card's name (the photo's middle holds the hover ▶) |
+| `artists-lazy.mjs` | Step 4b: Artists draws real cards near the view first: the same artist at the top after Back-through-the-sidebar and after a relaunch, the A–Z rail and a scrollbar jump at once after opening (no stand-in in view), ⌘F, and screenshots of five artists after a full layout pass (compare two builds pixel by pixel) |
 | `jewel-case-clicks.mjs` | Step 4: clicks while the jewel case moves: the sidebar during the open and the close morph, the album page's Play while it fades up, a double click on the cover, the sidebar while the case opens; every page change and every call that plays something, with a real Play as the control (P3-1) |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.
@@ -110,6 +122,7 @@ Main-process repros live with the unit tests (they need no renderer): e.g.
 `electronAPI` with the real preload's surface) · `gen-api.mjs` (reads `src/preload/index.ts` +
 `src/renderer/types.ts` and writes `.out/api-surface.json`: every method, its kind, a type-shaped
 default answer) · `lib/backend.mjs` (the fake main: fixtures, handlers, overrides; methods answered
-by a default are listed in every run.json) · `lib/driver.mjs` (input + steps) · `lib/art.mjs`
+by a default are listed in every run.json) · `lib/driver.mjs` (input + steps; `h.trace`, Chrome traces) · `lib/art.mjs`
 (placeholder artwork) · `page-agent.js` (in-page observers) · `make-fixture.mjs` · `summarize.mjs`
-(one run as a table) · `compare.mjs` (medians, before/after) · `pixel-diff.py` (pictures).
+(one run as a table) · `compare.mjs` (medians, before/after) · `pixel-diff.py` (pictures) ·
+`trace-summary.mjs` (a trace, by kind of work).

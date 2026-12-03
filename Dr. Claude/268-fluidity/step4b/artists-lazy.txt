@@ -1,0 +1,45 @@
+# Artists lazy cards (scenarios/artists-lazy.mjs), 2026-12-03
+
+## al4c-15k-before
+ARTISTS LAZY return: {"left":{"artist":"Paper 2116","standIn":false,"offset":173,"section":"P"},"firstFrame":{"artist":"Paper 2116","standIn":false,"offset":173,"section":"P"},"settled":{"artist":"Paper 2116","standIn":false,"offset":173,"section":"P"},"same":true}
+ARTISTS LAZY relaunch: {"left":{"artist":"Paper 2116","standIn":false,"offset":173,"section":"P"},"after":{"artist":"Paper 2116","standIn":false,"offset":173,"section":"P"},"same":true}
+ARTISTS LAZY az: {"standIns":0,"cards":32,"top":38666,"topSection":"S"}
+ARTISTS LAZY jump: {"standIns":0,"cards":32,"top":43798}
+ARTISTS LAZY find: {"flashed":true,"drawn":true,"inView":true,"wanted":"The Velvet 770"}
+ARTISTS LAZY VERDICT: {"return":"SAME ARTIST","relaunch":"SAME ARTIST","az":"CARDS (S)","jump":"CARDS","find":"FOUND"}
+
+## al4c-15k-after
+ARTISTS LAZY return: {"left":{"artist":"Paper 2116","standIn":false,"offset":106,"section":"P"},"firstFrame":{"artist":"Paper 2116","standIn":false,"offset":106,"section":"P"},"settled":{"artist":"Paper 2116","standIn":false,"offset":106,"section":"P"},"same":true}
+ARTISTS LAZY relaunch: {"left":{"artist":"Paper 2116","standIn":false,"offset":106,"section":"P"},"after":{"artist":"Paper 2116","standIn":false,"offset":105,"section":"P"},"same":true}
+ARTISTS LAZY az: {"standIns":0,"cards":32,"top":37812,"topSection":"S"}
+ARTISTS LAZY jump: {"standIns":0,"cards":40,"top":42760}
+ARTISTS LAZY find: {"flashed":true,"drawn":true,"inView":true,"wanted":"The Velvet 770"}
+ARTISTS LAZY VERDICT: {"return":"SAME ARTIST","relaunch":"SAME ARTIST","az":"CARDS (S)","jump":"CARDS","find":"FOUND"}
+
+## al4c-50k-after
+ARTISTS LAZY return: {"left":{"artist":"The Quiet 5354","standIn":false,"offset":-1,"section":"Q"},"firstFrame":{"artist":"The Quiet 5354","standIn":false,"offset":-1,"section":"Q"},"settled":{"artist":"The Quiet 5354","standIn":false,"offset":-2,"section":"Q"},"same":true}
+ARTISTS LAZY relaunch: {"left":{"artist":"The Quiet 5354","standIn":false,"offset":-2,"section":"Q"},"after":{"artist":"The Quiet 5354","standIn":false,"offset":-2,"section":"Q"},"same":true}
+ARTISTS LAZY az: {"standIns":0,"cards":32,"top":117696,"topSection":"S"}
+ARTISTS LAZY jump: {"standIns":0,"cards":32,"top":137568}
+ARTISTS LAZY find: {"flashed":true,"drawn":true,"inView":true,"wanted":"Velvet 699"}
+ARTISTS LAZY VERDICT: {"return":"SAME ARTIST","relaunch":"SAME ARTIST","az":"CARDS (S)","jump":"CARDS","find":"FOUND"}
+
+## pixels: the same five artists at the top after a full layout pass, old build vs new (second run)
+artists-at-1.png                            12718 px differ (0.981%), box (399, 155, 1395, 284)
+artists-at-2.png                                5 px differ (0.000%), box (336, 175, 1090, 233)
+artists-at-3.png                                5 px differ (0.000%), box (411, 192, 1035, 261)
+artists-at-4.png                            26561 px differ (2.049%), box (1122, 596, 1396, 878)
+artists-at-5.png                               17 px differ (0.001%), box (357, 169, 1319, 841)
+
+5 pictures, 5 differ
+
+## noise: the new build against itself
+artists-at-1.png                            13537 px differ (1.045%), box (21, 155, 1395, 610)
+artists-at-2.png                              826 px differ (0.064%), box (21, 175, 1289, 865)
+artists-at-3.png                              829 px differ (0.064%), box (21, 397, 1361, 847)
+artists-at-4.png                            41197 px differ (3.179%), box (21, 420, 1396, 878)
+artists-at-5.png                              836 px differ (0.065%), box (21, 169, 1319, 841)
+
+5 pictures, 5 differ
+
+Every difference is photos arriving at different moments, or the sidebar's small playlist covers (they differ between two runs of the same build too).

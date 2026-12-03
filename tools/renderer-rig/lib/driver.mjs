@@ -4,7 +4,7 @@
 // into Chromium's input pipeline, so pointerdown → pointerup → click, hover, focus
 // and the app's own click/pointer listeners behave as they do under a hand.
 import { writeFileSync, mkdirSync } from 'node:fs'
-import { app } from 'electron'
+import { app, contentTracing } from 'electron'
 import { join } from 'node:path'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -82,10 +82,11 @@ export function createDriver({ win, backend, outDir, log, opts }) {
     for (const ch of text) { await key(ch); await sleep(gapMs) }
   }
   /** Wheel over a point (or an element): `ticks` events of `deltaY` px each, one per frame. */
-  async function wheel(spec, { deltaY = -120, ticks = 1, gapMs = 16 } = {}) {
+  // precise: a trackpad's pixel deltas (Chromium scrolls by them at once, no wheel-tick animation)
+  async function wheel(spec, { deltaY = -120, ticks = 1, gapMs = 16, precise = false } = {}) {
     const loc = typeof spec === 'object' && 'x' in spec ? spec : await locate(spec)
     for (let i = 0; i < ticks; i++) {
-      wc.sendInputEvent({ type: 'mouseWheel', x: loc.x, y: loc.y, deltaX: 0, deltaY, canScroll: true })
+      wc.sendInputEvent({ type: 'mouseWheel', x: loc.x, y: loc.y, deltaX: 0, deltaY, canScroll: true, ...(precise ? { hasPreciseScrollingDeltas: true } : {}) })
       await sleep(gapMs)
     }
   }
@@ -243,7 +244,36 @@ export function createDriver({ win, backend, outDir, log, opts }) {
     return rec
   }
 
+  /**
+   * A Chrome performance trace of `action` and the `forMs` after it (Project Fluidity Step 4b):
+   * every task on the renderer's main thread split into script, style, layout, pre-paint, paint,
+   * layerize, intersection observers, GC…, plus image decodes on the raster threads and a V8 CPU
+   * profile (the build is unminified, so functions keep their names). Marks rig-trace-start /
+   * rig-trace-end bound the window. Summarise with `node tools/renderer-rig/trace-summary.mjs`.
+   */
+  const TRACE_CATEGORIES = [
+    'devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame',
+    'blink.user_timing', 'v8.execute', 'disabled-by-default-v8.cpu_profiler', 'blink', 'cc', 'toplevel', 'v8', 'loading',
+  ]
+  async function trace(name, action, { forMs = 1500, categories = TRACE_CATEGORIES } = {}) {
+    await contentTracing.startRecording({ included_categories: categories, excluded_categories: ['*'] })
+    await sleep(100)
+    await page(`performance.mark('rig-trace-start')`)
+    let result
+    try {
+      result = await action()
+      await sleep(forMs)
+    } finally {
+      await page(`performance.mark('rig-trace-end')`)
+      await sleep(100)
+    }
+    mkdirSync(outDir, { recursive: true })
+    const file = await contentTracing.stopRecording(join(outDir, `trace-${name}.json`))
+    return { result, file }
+  }
+
   return {
+    trace,
     page, eval: page, locate, click, clickAt, clickText, doubleClick, move, key, type, wheel, scrollTo, emit, waitFor, settle, sleep, screenshot, step, relaunch, focus, film,
     backend, steps, shots, log, opts,
     describe: () => page('__jtH.describe()'),
