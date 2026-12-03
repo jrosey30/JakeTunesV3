@@ -1,0 +1,16 @@
+# Artists at 50k while it fills (scenarios/artists-fill.mjs), original vs final, 2026-12-03
+# The flick: 40 wheel ticks up and 40 down, starting the moment Artists has opened.
+# Step 5's three runs of the same final code: worst gap 50 / 41.7 / 50.1 ms (step5/artists-fill.txt).
+
+fin-orig-artists-fill-50k    flick worst gap   50.3 ms, frames over 50 ms 1, over 100 ms 0 | long frames 1, longest 57 ms, script [0] ms, style+layout [12.2] ms
+    ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (193 frames, worst gap 50.3 ms)","end":"BOTTOM AND TOP, NO STAND-IN SEEN (42 frames)","endLater":"BOTTOM, PAGE HEIGHT ALREADY FINAL","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+fin-orig-af50-r1             flick worst gap     50 ms, frames over 50 ms 0, over 100 ms 0 | long frames 0, longest 0 ms, script [] ms, style+layout [] ms
+    ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (190 frames, worst gap 50 ms)","end":"BOTTOM AND TOP, NO STAND-IN SEEN (39 frames)","endLater":"BOTTOM, PAGE HEIGHT ALREADY FINAL","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+fin-final-artists-fill-50k   flick worst gap  150.6 ms, frames over 50 ms 4, over 100 ms 1 | long frames 4, longest 149 ms, script [16, 25, 15, 8] ms, style+layout [6.2, 10.2, 6, 5.2] ms
+    ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (327 frames, worst gap 150.6 ms)","end":"BOTTOM AND TOP, NO STAND-IN SEEN (129 frames)","endLater":"BOTTOM, PAGE HEIGHT ALREADY FINAL","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+fin-final-af50-r1            flick worst gap   58.2 ms, frames over 50 ms 2, over 100 ms 0 | long frames 1, longest 78 ms, script [8] ms, style+layout [7.8] ms
+    ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (332 frames, worst gap 58.2 ms)","end":"BOTTOM AND TOP, NO STAND-IN SEEN (143 frames)","endLater":"BOTTOM, PAGE HEIGHT ALREADY FINAL","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+fin-final-af50-r2            flick worst gap   48.7 ms, frames over 50 ms 0, over 100 ms 0 | long frames 0, longest 0 ms, script [] ms, style+layout [] ms
+    ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (338 frames, worst gap 48.7 ms)","end":"BOTTOM AND TOP, NO STAND-IN SEEN (133 frames)","endLater":"BOTTOM, PAGE HEIGHT ALREADY FINAL","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+fin-final-af50-r3            flick worst gap   41.8 ms, frames over 50 ms 0, over 100 ms 0 | long frames 0, longest 0 ms, script [] ms, style+layout [] ms
+    ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (338 frames, worst gap 41.8 ms)","end":"BOTTOM AND TOP, NO STAND-IN SEEN (116 frames)","endLater":"BOTTOM, PAGE HEIGHT ALREADY FINAL","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}

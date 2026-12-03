@@ -252,6 +252,112 @@ says to and explains why:
 
 ---
 
+## Engineering Standards — Project Fluidity (2026-12-03)
+
+Earned in Project Fluidity (`Dr. Claude/268-fluidity/`, Steps 0–5). Each rule names the defect it
+prevents and the check that holds it. A change in one of these areas is not done until its check
+passes. The rig is `tools/renderer-rig/` (README there); `npm run check` stays the commit gate.
+
+### 1. Navigation identity and consistency
+- A page's identity is view + subject (`renderer/keptView.ts` `viewTransitionKey` / `locationKey`).
+  It is the React key, the history entry, the slide decision, the scroll key and the dx.nav row.
+  Never decide by view alone (P0-1: a rename typed on playlist A was saved onto B).
+- Every page with a subject (playlist, smart playlist, iPod playlist, concert, mixtape, mix, artist,
+  album) carries it in the key. Dialogs acting on a subject (rename, delete) capture its id when
+  opened and close when the subject changes.
+- Back/Forward intent binds to the destination's key (`navIntent.ts`), never to a timer.
+- **Every new page, subject, transition or entry point passes `scenarios/nav-identity.mjs` and
+  `scenarios/ipod-playlist-wrong-target.mjs`**, relaunch cases included.
+
+### 2. Non-blocking background processing
+- Renderer: nothing over 50 ms on the main thread that the person didn't ask for; nothing over
+  200 ms ever. Big pure work goes to a worker (`workers/libraryPack.worker.ts`) or to idle batches
+  inside React transitions (`artistsLazy.ts`). The known exceptions, measured and accepted for now
+  (the save's copy to its worker at 30k / 50k, Artists' idle layout pass at 50k) are on the backlog
+  in `Dr. Claude/268-fluidity/COMPLETION.md` §5; a new one needs the same.
+- Main process: nothing that can block the thread that answers IPC and `ipod-audio://` (big JSON
+  parse/stringify, hashing, a stat on a network mount). The library save runs on a worker thread
+  (`library-save-worker.ts`).
+- One run at a time for background jobs, owned before the first `await` (`main/single-flight.ts`
+  `singleFlight`; P4-1: two brain pulls read homemini's files twice). A writer that saves the whole
+  of something on every change coalesces (`latestWins`).
+- A poll is cheap when nothing changed (`cd-poll.ts`: no process per poll); a poll that can hang
+  shares one look and has a budget (`ipod-mount-check.ts`).
+
+### 3. Library persistence and crash recovery
+- `library.json` is written only through `main/library-save.ts`: one chain in arrival order, the NAS
+  copy latest-wins, the bytes from `common/library-file.ts` (byte-identical format).
+- Never weaken: saves-locked, stale-base and newer-on-disk refusals, the shrink refusal, staging
+  `library.json.partial.json` + fsync + rename + directory fsync, verify-by-hash + heal, tombstones,
+  the 30-minute snapshot. Crash recovery reads `.partial.json` / `.new`: nothing deletes them.
+- Quit flushes the renderer's pending save; under sustained edits a change reaches disk within
+  ~2 s (`renderer/librarySaveTiming.ts` `SAVE_MAX_WAIT_MS`).
+- Checks: `library-save.test.ts` (durability: kill mid-write, NAS away, thread death…),
+  `library-save-timing.test.ts`, `backup.test.ts`; rig `quit-flush.mjs`, `sustained-edits.mjs`,
+  `library-save.mjs`; main-process cost `tools/save-bench`.
+
+### 4. Cache ownership, identity, retention and eviction
+- Every store is labelled AUTHORITATIVE, COSTLY-DERIVED or DISPOSABLE, with its owner and bound
+  (`Dr. Claude/268-fluidity/step5/stores.md`). A new store gets a row there.
+- A cache key carries content identity (fingerprint, or path + size + mtime), never a reusable id
+  (P0-3: the ALAC cache served another song under a reused id).
+- Bounded: owner, cap and eviction order declared; unbounded only as a deliberate, written decision.
+- Automatic deletion only of DISPOSABLE data and only by rule (`temp-sweep.ts`: a day old AND
+  empty, superseded or cut off). **Never automatically:** backups of any kind (whole, cut off or
+  empty: reported instead, Jake 2026-12-03), `.bak` files, `sync-convert-cache`, artwork, crash
+  recovery files.
+- Atomic JSON writes go through `writeJsonAtomic` (unique staging, removed on failure). No
+  hand-rolled tmp + rename (P4-2: 14,282 orphaned files).
+- A negative answer that costs network is remembered (`artwork-misses.ts`).
+
+### 5. Rendering scalability
+- A page's first frame must not grow with the library beyond its own data processing: draw what is
+  near the view (virtualized lists; Artists' landing window, one-element stand-ins, idle fill),
+  `content-visibility` for sections off screen.
+- Bar: a page's longest frame on opening comparable to Albums at 15k / 30k / 50k (2026-12-03:
+  Albums 64–73 / 102–107 / 156–159 ms; Artists 83 / 118 / 179 ms).
+- A lazy page keeps exact behaviour: it comes back to the same item (`useScrollPersistence`
+  `ScrollAnchor`), jumps draw first and re-align before the paint (`pinIntoView`), its real geometry
+  is restored in idle time (Artists' layout pass), End and Home reach the ends.
+- Memoize per section / row so a background batch re-renders only what it touched.
+
+### 6. User input takes precedence over background operations
+- The hand wins: any wheel, press, touch or key ends a scroll restore (`useScrollPersistence`), a
+  jump's re-alignment and End/Home following; nothing moves under it afterwards.
+- A click during a View Transition is never lost (`clickRescue.ts`: the page slide and the jewel
+  case's disc morph), delivered once; a click on content still changing is dropped.
+- A guard that blocks input while something moves ends when the movement ends (Artists: 50 ms of
+  rest), not after a fixed long delay (P1-5: clicks dropped 150 ms after the page had stopped).
+- Background batches yield (transitions, `requestIdleCallback`); idle passes wait while the page
+  scrolls or is hidden.
+
+### 7. Animation and visual preservation
+- Performance work changes no pixel, timing or easing unless Jake asked for it. Proof before merge:
+  `pixel-diff.py` on `scenarios/pages.mjs` shots taken the same day (the Music Man's line changes
+  daily), `scenarios/jewel-case.mjs` motion (every View Transition layer, duration, easing,
+  keyframes) and `motion-rules.test.ts`.
+- Run the same build twice for the noise floor before calling a difference real.
+
+### 8. Mandatory behavioral regression testing
+- Reproduce first: a defect gets a failing test or rig scenario on the current build before the fix.
+- Before merging a change to navigation, rendering, persistence, caches or background jobs: the rig
+  scenarios that cover it (README lists each) and every unit test that reads the changed files. CI
+  runs the unit tests; the rig runs locally (it needs Electron and a display).
+- A new rule is mutation-checked: break it, see a test fail.
+- Rig pitfalls: aim an artist click at the name (the photo's ▶ plays); `compare.mjs` reads
+  `<label>-<size>-<n>` folders, so use a fresh label; long scenarios need `--max-seconds`.
+
+### 9. Performance testing at 15k, 30k and 50k songs
+- Fixtures: `npm run rig:fixtures`. Timing route: `scenarios/baseline.mjs` ×3 at 15k and ×2 at 30k
+  and 50k per build, `compare.mjs` before / after. Where a frame's time goes: `h.trace` +
+  `trace-summary.mjs` (script, style, layout, paint, image decodes, CPU profile).
+- Main-process save cost: `tools/save-bench` on a copy of the real library and its 30k / 50k
+  scalings, at normal priority (never under `~/bin/jt-heavy`).
+- Budgets: no frame over 200 ms on the timing route at any size; main-process blocking under 20 ms
+  per save at 15k; a page whose first frame grows with library size needs a measured reason.
+
+---
+
 ## Streaming / workmini playback (CRITICAL)
 
 See `docs/postmortems/2026-08-11-workmini-playback-smb.md`.

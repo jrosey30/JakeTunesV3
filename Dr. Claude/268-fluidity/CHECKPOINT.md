@@ -110,5 +110,14 @@ PROJECT-FLUIDITY.md is the consolidated report and plan. No workers were relaunc
 - #541 merged on green CI (Auto-fix on); main 7e21c5bf = the tested tree.
 - Step 5: `step5/README.md`, `step5/stores.md`. Sources: the audit's brain-pull race harness (concert-repair/.../sync-net/f15), the usage log on homemini (`/api/usage-log/digest` and `/raw`, token from ~/.config/jaketunes/companion-token on stdin), rig scenarios idle and artists-fill.
 - Found Step 4b's End/Home shortfall at 50k only through the new artists-fill check; fixed here (idle layout pass + End/Home follow).
-- The launch sweep has NOT run on Jake's Mac: it runs when he runs the new build. Dry run: 5 files, 7.9 MB.
+- The launch sweep has NOT run on Jake's Mac: it runs when he runs the new build. Dry run after Jake's backup rule: 3 files, 28 KB removable; 2 incomplete backups kept and reported (they were 2 of the first dry run's 5 files, 7.9 MB).
 - Next: Jake reviews Step 5; Step 6 only on his word. Nothing is running.
+
+## 2026-12-03 (Opus 5.5) — #542 merged; Step 6 (standards + completion report), PR open; desktop Fluidity ends here
+- #542 merged on green CI (Auto-fix on); main a7474fd6 = the tested tree. Rebuilt from main, the renderer bundle is `index-BNvSDVrY.js`, the one measured.
+- Step 6: `CLAUDE.md` "Engineering Standards — Project Fluidity" (nine rules, each with its check); `COMPLETION.md` (original vs final through the same rig the same day, `final/`; the three-Mac check, `verify/`, with each Mac's pre-Fluidity baseline from the usage log).
+- Found in the final comparison, reported not fixed: 1 of 7 runs of a flick in Artists' first second at 50k had a 151 ms frame, mostly paint (COMPLETION §4, backlog 11). Artists settles 0.1–0.2 s later at 30k/50k while painting 0.1–0.5 s sooner. A save at 50k holds the window 78–97 ms
+  (was 442–503) but adds +259 to +444 MB for a moment (was +69 to +164): COMPLETION §4.
+- Evidence copies: `~/concert-repair/fluidity-2026-12-02/step6/` (logs, run.json, the three run scripts).
+- No Mac runs a Fluidity build yet: every real-world result is pending (COMPLETION §6).
+- Next: Jake reviews Step 6. After that, only the backlog; no further optimization round.

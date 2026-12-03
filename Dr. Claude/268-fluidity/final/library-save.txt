@@ -1,0 +1,12 @@
+# What one library save costs the renderer, original vs final (scenarios/library-save.mjs), 2026-12-03
+# Library: copies of the real one (tools/save-bench fixtures). 4 saves each; then a page change
+# timed to land as a save goes out (980 / 1000 / 1030 ms after the change), and the same page change with no save near it.
+
+fin-orig-save-15k    sent as objects | longest task per save [135, 138, 135, 136] ms | worst frame gap [126.1, 126.1, 125.9, 124.7] ms | extra memory [32.5, 16.9, 6, 17.7] MB
+                     page change on a save: paint [295, 313, 309] ms, worst gap [399.7, 233.6, 235] ms | with no save: paint [343, 320, 317] ms, worst gap [266.8, 250, 248.7] ms
+fin-final-save-15k   sent as bytes   | longest task per save [0, 0, 0, 0] ms | worst frame gap [41.7, 24.9, 33.2, 34.7] ms | extra memory [92, 39.9, 87.7, 61.3] MB
+                     page change on a save: paint [125, 122, 139] ms, worst gap [83.4, 83.4, 83.1] ms | with no save: paint [148, 144, 137] ms, worst gap [101.5, 83.3, 83.3] ms
+fin-orig-save-50k    sent as objects | longest task per save [503, 442, 443, 459] ms | worst frame gap [492.8, 434.5, 441.7, 459.4] ms | extra memory [163.5, 97.1, 69, 132.9] MB
+                     page change on a save: paint [807, 866, 340] ms, worst gap [767.3, 826.5, 491.6] ms | with no save: paint [383, 352, 375] ms, worst gap [308.3, 275.1, 300.8] ms
+fin-final-save-50k   sent as bytes   | longest task per save [94, 95, 78, 97] ms | worst frame gap [83.3, 91.4, 75, 91.6] ms | extra memory [444, 326.6, 294.5, 259] MB
+                     page change on a save: paint [216, 128, 168] ms, worst gap [183.2, 208.3, 108.1] ms | with no save: paint [200, 177, 172] ms, worst gap [150, 125, 116.5] ms
