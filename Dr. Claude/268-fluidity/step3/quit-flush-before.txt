@@ -1,0 +1,4 @@
+flush 1: NOT saved within 600 ms (a quit would lose it), no answer
+flush 2: NOT saved within 600 ms (a quit would lose it), no answer
+flush 3: NOT saved within 600 ms (a quit would lose it), no answer
+QUIT FLUSH: FAIL

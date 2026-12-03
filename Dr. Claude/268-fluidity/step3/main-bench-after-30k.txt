@@ -1,0 +1,45 @@
+{"lib":"library-30k.json","tracks":30000,"fileBytes":31045439,"node":"20.16.0","electron":"30.5.1","loadavg1":2.8}
+### AFTER: save-library-bytes (bytes over IPC; the work in the save worker) + NAS copy   (n=6; best / median / worst)
+  handlerMs              254 / 281.4 / 285.5
+  withBackgroundMs       340.9 / 363.4 / 367.5
+  cpuMs                  395.4 / 466.6 / 475.7
+  blockedMs              0 / 0 / 0
+  blockedInHandlerMs     0 / 0 / 0
+  blockedAfterReturnMs   0 / 0 / 0
+  longestBlockMs         0 / 0 / 0
+  blocksOver20           0 / 0 / 0
+  loopDelayMaxMs         1.6 / 2.1 / 2.3
+  gcMs                   1.1 / 1.3 / 2.2
+  peakExtraMB            60.1 / 141 / 252.5
+    step v8.deserialize(bytes) [IPC receive]                        0 / 0 / 0
+  main-thread stalls > 4 ms in the least-blocked run: [] ms
+JSON {"label":"AFTER: save-library-bytes (bytes over IPC; the work in the save worker) + NAS copy","n":6,"lib":"library-30k.json","tracks":30000,"fileBytes":31045439,"node":"20.16.0","electron":"30.5.1","loadavg1":2.8,"side":"after","workerStartMs":26.2,"handlerMs":{"best":254,"med":281.4,"worst":285.5},"withBackgroundMs":{"best":340.9,"med":363.4,"worst":367.5},"cpuMs":{"best":395.4,"med":466.6,"worst":475.7},"blockedMs":{"best":0,"med":0,"worst":0},"blockedInHandlerMs":{"best":0,"med":0,"worst":0},"blockedAfterReturnMs":{"best":0,"med":0,"worst":0},"longestBlockMs":{"best":0,"med":0,"worst":0},"blocksOver20":{"best":0,"med":0,"worst":0},"loopDelayMaxMs":{"best":1.6,"med":2.1,"worst":2.3},"gcMs":{"best":1.1,"med":1.3,"worst":2.2},"peakExtraMB":{"best":60.1,"med":141,"worst":252.5}}
+### AFTER: the first libraryCache.get() after a save (1 parse, on main)   (n=4; best / median / worst)
+  handlerMs              77.5 / 89.1 / 99.4
+  withBackgroundMs       77.5 / 89.1 / 99.4
+  cpuMs                  92.4 / 144.2 / 167.4
+  blockedMs              48.7 / 59.1 / 68.3
+  blockedInHandlerMs     48.7 / 59.1 / 68.3
+  blockedAfterReturnMs   0 / 0 / 0
+  longestBlockMs         48.7 / 59.1 / 68.3
+  blocksOver20           1 / 1 / 1
+  loopDelayMaxMs         48.7 / 59.2 / 68.4
+  gcMs                   6.9 / 14.2 / 18.3
+  peakExtraMB            60.2 / 142.2 / 142.8
+  main-thread stalls > 4 ms in the least-blocked run: [49] ms
+JSON {"label":"AFTER: the first libraryCache.get() after a save (1 parse, on main)","n":4,"lib":"library-30k.json","tracks":30000,"fileBytes":31045439,"node":"20.16.0","electron":"30.5.1","loadavg1":2.8,"side":"after-cold-cache","handlerMs":{"best":77.5,"med":89.1,"worst":99.4},"withBackgroundMs":{"best":77.5,"med":89.1,"worst":99.4},"cpuMs":{"best":92.4,"med":144.2,"worst":167.4},"blockedMs":{"best":48.7,"med":59.1,"worst":68.3},"blockedInHandlerMs":{"best":48.7,"med":59.1,"worst":68.3},"blockedAfterReturnMs":{"best":0,"med":0,"worst":0},"longestBlockMs":{"best":48.7,"med":59.1,"worst":68.3},"blocksOver20":{"best":1,"med":1,"worst":1},"loopDelayMaxMs":{"best":48.7,"med":59.2,"worst":68.4},"gcMs":{"best":6.9,"med":14.2,"worst":18.3},"peakExtraMB":{"best":60.2,"med":142.2,"worst":142.8}}
+### AFTER (fallback): save-library objects, packed on main, the rest in the worker   (n=3; best / median / worst)
+  handlerMs              496.2 / 516.7 / 711.2
+  withBackgroundMs       601.9 / 728.7 / 800
+  cpuMs                  674.2 / 712.1 / 961
+  blockedMs              230 / 279.7 / 343.5
+  blockedInHandlerMs     196.2 / 230 / 343.5
+  blockedAfterReturnMs   0 / 0 / 83.6
+  longestBlockMs         196.2 / 230 / 330.4
+  blocksOver20           1 / 1 / 2
+  loopDelayMaxMs         1.7 / 13.1 / 23.1
+  gcMs                   7.2 / 9.3 / 33.2
+  peakExtraMB            56 / 166.8 / 166.9
+    step v8.deserialize(args) [IPC receive]                         43.1 / 44 / 81.4
+  main-thread stalls > 4 ms in the least-blocked run: [230] ms
+JSON {"label":"AFTER (fallback): save-library objects, packed on main, the rest in the worker","n":3,"lib":"library-30k.json","tracks":30000,"fileBytes":31045439,"node":"20.16.0","electron":"30.5.1","loadavg1":2.8,"side":"after-fallback","handlerMs":{"best":496.2,"med":516.7,"worst":711.2},"withBackgroundMs":{"best":601.9,"med":728.7,"worst":800},"cpuMs":{"best":674.2,"med":712.1,"worst":961},"blockedMs":{"best":230,"med":279.7,"worst":343.5},"blockedInHandlerMs":{"best":196.2,"med":230,"worst":343.5},"blockedAfterReturnMs":{"best":0,"med":0,"worst":83.6},"longestBlockMs":{"best":196.2,"med":230,"worst":330.4},"blocksOver20":{"best":1,"med":1,"worst":2},"loopDelayMaxMs":{"best":1.7,"med":13.1,"worst":23.1},"gcMs":{"best":7.2,"med":9.3,"worst":33.2},"peakExtraMB":{"best":56,"med":166.8,"worst":166.9}}

@@ -53,7 +53,8 @@ export interface DigestTrack {
   rating?: number
 }
 
-function computeLibraryDigest(tracks: DigestTrack[]): string {
+/** The digest text for these tracks. Pure: the library save worker computes it off the main thread (library-save-ops.ts). */
+export function computeLibraryDigest(tracks: DigestTrack[]): string {
   if (!Array.isArray(tracks) || tracks.length === 0) return ''
   const artistCounts = new Map<string, number>()
   const genreCounts = new Map<string, number>()
@@ -202,6 +203,11 @@ export function refreshLibraryDigest(tracks: DigestTrack[]): void {
     console.warn('[taste-digest] compute failed:', err)
     cachedLibraryDigest = ''
   }
+}
+
+/** Store a digest computed elsewhere (the library save worker, from the same tracks it saved). */
+export function setLibraryDigest(digest: string): void {
+  cachedLibraryDigest = digest
 }
 
 export function getLibraryDigest(): string {

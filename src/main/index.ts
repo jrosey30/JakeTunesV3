@@ -16,6 +16,10 @@ process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '64'
 
 
 import { registerConcertsIpc } from './ipc/concerts-ipc.ts'
+import { atomicPublishToNas } from './atomic-publish.ts'
+import { createLibrarySaver } from './library-save.ts'
+import { createSaveWorker } from './library-save-worker-client.ts'
+import { startLibrarySaveThread } from './library-save-thread.ts'
 import { buildAppMenu } from './app-menu.ts'
 import { parseHubAdoptAck, startHubCatalogPoll } from './hub-catalog'
 import { forTheScreen } from './claude-screen-text.ts'
@@ -32,7 +36,7 @@ import {
 } from './persona-memory.ts'
 import {
   initLibraryDigest, type DigestTrack,
-  refreshLibraryDigest, getLibraryDigest, scheduleLibraryDigestRefresh,
+  refreshLibraryDigest, getLibraryDigest, scheduleLibraryDigestRefresh, setLibraryDigest,
 } from './library-digest.ts'
 import {
   initListenerProfile, loadListenerProfile, saveListenerProfile, appendListeningEvent,
@@ -189,7 +193,7 @@ import { STATE_DIR, STATE_IS_NAS, NAS_STATE_DIR_PATH, isNasMounted, nasAvailable
 import { startBrainPull } from './brain-pull'
 import { startTasteStatePull } from './taste-state.ts'
 import { machineBehindNas } from './stale-push-guard'
-import { snapshotLibrary, maybeAutoSnapshot } from './backup'
+import { snapshotLibrary, maybeAutoSnapshot, claimAutoSnapshot } from './backup'
 import { shouldRefuseSave, mayUnlinkDeletions, UNLINK_CAP } from './save-guards'
 import { computeTasteFingerprint, getTasteAnchors } from './taste-model'
 import { loadDiscoveryFocus, ARTIST_TAGS_FILE } from './discovery-focus'
@@ -3964,25 +3968,8 @@ async function detectStateConflicts(announce = true): Promise<void> {   // false
 // `verifyJson` JSON.parses the STAGED tmp BEFORE it is renamed live, so a bad
 // stage is discarded WITHOUT clobbering the prior good copy (used for
 // library.json, which the mobile backend hard-depends on).
-async function atomicPublishToNas(
-  destPath: string,
-  stage: (tmpPath: string) => Promise<void>,
-  opts?: { verifyJson?: boolean },
-): Promise<void> {
-  const tmp = `${destPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
-  try {
-    await stage(tmp)
-    if (opts?.verifyJson) {
-      // Parse the staged tmp before publishing. If it didn't round-trip we
-      // throw here and the prior good NAS file is left untouched.
-      JSON.parse(await readFile(tmp, 'utf-8'))
-    }
-    await rename(tmp, destPath)
-  } catch (err) {
-    try { await unlink(tmp) } catch { /* tmp may never have been created */ }
-    throw err
-  }
-}
+// The helper itself lives in atomic-publish.ts (2026-12-02), shared with the
+// library save worker, which publishes library.json the same way.
 
 // Stage helper: copy a local source file into the NAS tmp, then fsync it to the
 // Synology (not just the local SMB write cache). fsync is best-effort — some
@@ -4944,263 +4931,97 @@ async function mirrorLibraryToNas(library: unknown): Promise<void> {
 // instead. This is the highest-stakes file in the app — the NAS copy has been
 // zeroed once already — and the renderer's 1s debounce does NOT prevent
 // overlap: an 8.6 MB pretty-printed write to SMB can outlast the next debounce.
-let librarySaveChain: Promise<unknown> = Promise.resolve()
+//
+// Project Fluidity Step 3 (2026-12-02): the save itself is library-save.ts, its heavy work in
+// the library save worker (library-save-ops.ts). Its chain is the one described above: saves,
+// and remove-dead-tracks' write, one at a time in arrival order.
+// A thread once it has answered; the same work on the main thread if it ever can't start.
+const librarySaveWorker = createSaveWorker(startLibrarySaveThread, (m) => console.warn(m))
+const librarySaver = createLibrarySaver({
+  libraryPath: LIBRARY_PATH,
+  worker: librarySaveWorker,
+  isSaveLocked,
+  saveBase: librarySaveBase,
+  mtimes: {
+    lastLoaded: () => lastLoadedLibraryMtimeMs,
+    lastSelfWrite: () => lastSelfWriteMtimeMs,
+    setLastSelfWrite: (ms) => { lastSelfWriteMtimeMs = ms },
+  },
+  diskMtime: async () => {
+    // The file is briefly missing during an atomic replace: proceed (null), as before.
+    try { return Math.round((await stat(LIBRARY_PATH)).mtimeMs) } catch { return null }
+  },
+  invalidateCache: () => libraryCache.invalidate(),
+  externalChange: () => {
+    libraryCache.invalidate()
+    sendToRenderer('library-external-change')
+  },
+  setDigest: setLibraryDigest,
+  afterSave: (r, ctx) => phoneImportGuard.afterSaveComputed(r, ctx),   // 2026-10-20: what this save deleted → tombstones; ids stay spent
+  mirrorTarget: async () => {
+    // Same gate as detectStateConflicts: replicas do not publish library.json at all.
+    if (!libraryPublishTargets(await isHomeminiPlaybackClientCached()).nas) {
+      quietWarn('mirror-replica-skip', '[mirror] replica: library.json saved locally, not copied to the NAS')
+      return null
+    }
+    if (!(await nasAvailable())) return null   // breaker open: skip ALL NAS IO
+    return join(NAS_STATE_DIR_PATH, 'library.json')
+  },
+  nasStillAvailable: () => nasAvailable(),
+  claimSnapshot: () => claimAutoSnapshot(),
+  clearImportedFingerprints: clearSessionImportedFingerprints,
+  commitDeletions: async (deletedPaths, { force, adoption }) => {
+    // ── Audio-preservation guard ── Only auto-delete the underlying
+    // masters for a SMALL, plausibly-deliberate batch. A large drop keeps
+    // the files on disk as orphans (recoverable via
+    // scripts/recover-orphans.mjs) rather than permanently unlinking
+    // precious audio. `force` (explicit recovery/cleanup) bypasses the cap.
+    // Hub adoption is not a delete: the index drops rows the hub no longer
+    // lists, and the audio stays on this machine. `force` does not override
+    // that, and the iPod rebuild (which can unlink the same paths off a
+    // mounted iPod) is skipped for the same reason. No orphan banner —
+    // that dialog offers to delete the files.
+    let preservedOrphanCount = 0
+    const unlinkAudio = mayUnlinkDeletions(deletedPaths.length, force, { adoption })
+    if (unlinkAudio) {
+      const LOCAL_MOUNT = MUSIC_DIR.replace(/[/\\]iPod_Control[/\\]Music$/, '')
+      const pathSep = IS_WINDOWS ? '\\' : '/'
+      for (const colon of deletedPaths) {
+        const rel = colon.replace(/:/g, pathSep)
+        try { await unlink(join(LOCAL_MOUNT, rel)) } catch { /* file might already be gone */ }
+      }
+    } else if (adoption) {
+      console.warn(`[save-library] hub adoption dropped ${deletedPaths.length} track(s) from the index; audio left on disk.`)
+    } else {
+      preservedOrphanCount = deletedPaths.length
+      console.warn(`[save-library] preserved ${deletedPaths.length} audio file(s) on disk (exceeds unlink cap ${UNLINK_CAP}); index updated, files kept as orphans.`)
+    }
+    if (!adoption) scheduleDbRebuild(deletedPaths)
+    return preservedOrphanCount
+  },
+  // 4.5.0-115: a save is the most common way library.json changes: homemini's quick sync.
+  triggerSync: () => triggerSync('metadata-edit'),
+  ipcError: (err) => safeIpcError(err, 'io-failed'),
+})
 
+// Only our own top-level window may rewrite the library. `ipcMain.handle` answers any frame in
+// the app, and the Bandcamp store runs a remote page in a <webview> in this session.
+// The library as the file's exact bytes, packed off the renderer's main thread (Step 3).
+ipc.handle('save-library-bytes', async (_e, bytes: unknown, opts?: { force?: boolean; adoption?: boolean; baseSeq?: number }) => {
+  if (!(bytes instanceof Uint8Array)) return { ok: false, error: 'bad-payload' }
+  return librarySaver.saveBytes(bytes, {
+    force: opts?.force === true,
+    adoption: opts?.adoption === true,
+    baseSeq: typeof opts?.baseSeq === 'number' ? opts.baseSeq : undefined,
+  })
+}, { refuse: REFUSED_SENDER })
+// The older form (objects): the renderer's fallback when it can't pack. `adoption` is a fourth
+// argument on purpose. A truthy third argument is `force`, which bypasses the shrink refusal —
+// an options object there would do that.
 ipc.handle('save-library', (_e, tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean, baseSeq?: number) => {
-  // Only our own top-level window may rewrite the library. `ipcMain.handle`
-  // answers any frame in the app, and the Bandcamp store runs a remote page
-  // in a <webview> in this session.
-  // `adoption` is a fourth argument on purpose. A truthy third argument is
-  // `force`, which bypasses the shrink refusal — an options object there
-  // would do that.
-  const run = librarySaveChain.then(
-    () => saveLibraryImpl(tracks, playlists, force, adoption === true, baseSeq),
-    () => saveLibraryImpl(tracks, playlists, force, adoption === true, baseSeq),
-  )
-  // Chain-keeper only: save errors are surfaced by saveLibraryImpl itself
-  // (both .then arms call it); this catch merely keeps the chain adoptable.
-  // Silent BY DESIGN — do not convert to a warn (it would double-report).
-  librarySaveChain = run.catch(() => {})
-  return run
+  return librarySaver.saveObjects(tracks, playlists, { force: force === true, adoption: adoption === true, baseSeq })
 }, { refuse: REFUSED_SENDER })
 
-async function saveLibraryImpl(tracks: unknown[], playlists?: unknown[], force?: boolean, adoption?: boolean, baseSeq?: number) {
-  // Bug #1 guard: if we booted in local-fallback mode and NAS later
-  // reappeared, our in-memory tracks are stale relative to whatever
-  // workmini/homemini wrote to NAS while we were offline. Saving here
-  // would silently overwrite that work (the "12 vanished songs" bug).
-  // Refuse the write until restart; the renderer banner explains why.
-  const lockReason = isSaveLocked()
-  if (lockReason) {
-    console.warn(`[save-library] refused (saves locked): ${lockReason}`)
-    return { ok: false, error: 'state-save-locked', reason: lockReason }
-  }
-  // Bug #2 guard: another machine may have written to library.json on NAS
-  // since our last load/save. Check on-disk mtime against both baselines
-  // (lastLoadedLibraryMtimeMs from load-tracks + lastSelfWriteMtimeMs from
-  // our own writes). If on-disk is meaningfully newer than both, we'd be
-  // overwriting fresh work — refuse, surface the conflict, ask the
-  // renderer to reload. 2s tolerance matches the existing watcher's
-  // self-write skip window so atomic-rename drift doesn't false-positive.
-  // `force` skips the check (used by recovery paths).
-  // Also refused: a list built before a read that brought in another writer's changes (library-save-base.ts).
-  // The renderer merges its edits onto the fresh copy and saves again (common/library-edit-merge.ts).
-  if (!force && librarySaveBase.isStale(baseSeq)) {
-    console.warn(`[save-library] EXTERNAL-WRITE CONFLICT: this list was built on read ${baseSeq}, before another writer's changes were read. Refusing to overwrite.`)
-    return { ok: false, error: 'external-write-conflict', reason: 'stale-base' }
-  }
-  if (!force && lastLoadedLibraryMtimeMs > 0) {
-    try {
-      const onDisk = await stat(LIBRARY_PATH)
-      const onDiskMtime = Math.round(onDisk.mtimeMs)
-      const driftFromLoad = onDiskMtime - lastLoadedLibraryMtimeMs
-      const driftFromSelfWrite = onDiskMtime - lastSelfWriteMtimeMs
-      if (driftFromLoad > 2000 && driftFromSelfWrite > 2000) {
-        console.warn(`[save-library] EXTERNAL-WRITE CONFLICT: on-disk mtime ${onDiskMtime} > load ${lastLoadedLibraryMtimeMs} (+${driftFromLoad}ms) AND > self-write ${lastSelfWriteMtimeMs} (+${driftFromSelfWrite}ms). Refusing to overwrite.`)
-        libraryCache.invalidate()
-        sendToRenderer('library-external-change')
-        return {
-          ok: false,
-          error: 'external-write-conflict',
-          onDiskMtime,
-          lastLoadedMtime: lastLoadedLibraryMtimeMs,
-          lastSelfWriteMtime: lastSelfWriteMtimeMs,
-        }
-      }
-    } catch { /* file briefly missing during atomic replace — proceed */ }
-  }
-  try {
-    // Read the current on-disk library ONCE — reused by the empty/shrink
-    // data-loss guards and the deleted-paths diff below.
-    let prevTracks: Array<{ path?: string }> = []
-    try {
-      const prevLib = JSON.parse(await readFile(LIBRARY_PATH, 'utf-8')) as { tracks?: Array<{ path?: string }> }
-      prevTracks = Array.isArray(prevLib.tracks) ? prevLib.tracks : []
-    } catch { /* first save / unreadable — no prior state to protect */ }
-    const prevCount = prevTracks.length
-    const newCount = Array.isArray(tracks) ? tracks.length : 0
-
-    // ── Data-loss circuit-breaker (2026-05-29 shedding incident) ──
-    // Refuse to PERSIST a catastrophic shrink. A drop to empty, or to less
-    // than half the library in one save, is never a legitimate non-forced
-    // action — it's the signature of a torn load, a stale/partial in-memory
-    // list, or a reconcile gone wrong. Gates on count as a circuit-breaker
-    // only; per-track identity is protected by the no-mass-unlink rule
-    // below. `force` is the recovery escape hatch. On refusal we tell the
-    // renderer to reload, so its view re-syncs from the intact disk copy.
-    const refusal = shouldRefuseSave(prevCount, newCount, force)
-    if (refusal) {
-      console.warn(`[save-library] REFUSED (${refusal.error}): ${prevCount} → ${newCount} tracks. Pass force to override.`)
-      libraryCache.invalidate()
-      sendToRenderer('library-external-change')
-      return { ok: false, ...refusal }
-    }
-    if (newCount < prevCount) {
-      console.warn(`[save-library] library shrinking ${prevCount} → ${newCount} (-${prevCount - newCount}); audio preserved unless small & deliberate (see unlink guard).`)
-    }
-
-    // ── Detect deleted paths so we can clean up disk + iPod ──
-    // Compare the previous library.json on disk to the new track list.
-    // Any path that disappeared = a candidate deletion. Catches every
-    // removal mechanism (right-click, playlist removal, batch delete)
-    // without each call site pushing to the iPod itself.
-    // Gated on IDENTITY, not on path text — see library-deletions.ts. The old
-    // version diffed path sets, so a track whose path changed while the track
-    // still existed (re-import, sync rewrite, colon-path normalization) looked
-    // like a deletion and had its audio unlinked underneath it.
-    let deletedPaths: string[] = computeDeletedPaths(
-      prevTracks as Array<{ id?: number | string; path?: string }>,
-      tracks as Array<{ id?: number | string; path?: string }>,
-    )
-
-    // ── Atomic write: tmp file → rename ──
-    // Without this, any other process reading library.json
-    // simultaneously (e.g. the file-watcher-triggered reload, a
-    // Python script, or this same app's load-tracks fallback) could
-    // observe a half-written file, fail JSON.parse, and take the
-    // "fallback to iPod DB" path in load-tracks — which OVERWRITES
-    // library.json with iTunesDB content, losing any pending
-    // renderer-side edits. A rename() is atomic at the filesystem
-    // level: observers see either the old full file or the new full
-    // file, never a mid-write slice.
-    const library = { tracks, playlists: playlists || [] }
-    // 4.5: refresh the structural library digest so character calls
-    // see up-to-date ownership shape (new imports change top artists,
-    // genre counts, era spread). Called BEFORE write so even if write
-    // fails the digest matches the renderer's current state.
-    refreshLibraryDigest(tracks as DigestTrack[])
-    // 4.5.0-109: prime (not set) — cache stays hot in RAM but does NOT
-    // schedule a background NAS write of its own. The atomic write
-    // below is the single canonical writer; the cache's flush racing
-    // with it on SMB is what zeroed out NAS library.json overnight in
-    // -106/-108 (rename-after-unlink failure left a 0-byte file).
-    libraryCache.prime(library as unknown as CachedLibrary)
-    const tmp = LIBRARY_PATH + '.partial.json'
-    const payload = JSON.stringify(library, null, 2)
-    // Brief 166: hash the exact payload now; after the rename we hash what
-    // actually landed and compare hashes — not track counts.
-    const expectedHash = hashPayload(payload)
-    await writeFile(tmp, payload)
-    // Brief 168: fsync the staged file BEFORE the rename and the directory
-    // after it — rename alone does not survive a power loss.
-    await fsyncFile(tmp)
-    const { rename: renameFS, unlink: unlinkFS } = await import('fs/promises')
-    // Brief 016: pre-stamp lastSelfWriteMtimeMs BEFORE the rename so the
-    // fsWatch handler (which fires synchronously with the rename) reads
-    // a fresh value when it compares mtimes. Previously the stamp landed
-    // AFTER the await stat below, but fsWatch's own async stat() could
-    // resolve first and observe lastSelfWriteMtimeMs as 0 (or a stale
-    // value), produce the `self 0` smoking-gun in the logs, and dispatch
-    // library-external-change for what was really our own write.
-    //
-    // The post-rename stat below still runs to refine the value to the
-    // actual on-disk mtime — both writes stay within the watcher's
-    // 2-second skip window, so a small Date.now() vs. stat.mtimeMs drift
-    // doesn't matter.
-    lastSelfWriteMtimeMs = Date.now()
-    await renameFS(tmp, LIBRARY_PATH)
-    await fsyncParentDir(LIBRARY_PATH)
-    try {
-      const s = await stat(LIBRARY_PATH)
-      lastSelfWriteMtimeMs = Math.round(s.mtimeMs)
-    } catch { /* non-fatal */ }
-
-    // ── Torn-write self-heal (NAS/SMB) ── A rename over an SMB share can
-    // leave library.json missing or zero-byte — the 2026-05-29 incident,
-    // where the NAS copy vanished mid-save and the app then loaded empty.
-    // Brief 166: verify by HASH of the payload (a landing with the right
-    // track count but wrong content is still corruption), and heal by
-    // re-running the staged partial+rename path — NEVER an in-place write
-    // on the live file, whose crash window is the torn file this design
-    // exists to prevent.
-    const verify = await verifyLandedFile(LIBRARY_PATH, expectedHash)
-    if (!verify.ok) {
-      console.error(`[save-library] post-write verify failed (landed hash ${verify.actualHash ?? 'unreadable'} != written ${expectedHash}); self-healing via staged rename`)
-      try {
-        // Pre-stamp before the heal rename, same ordering as the main write.
-        lastSelfWriteMtimeMs = Date.now()
-        await stagePayloadAndRename(tmp, LIBRARY_PATH, payload)
-        const s2 = await stat(LIBRARY_PATH)
-        lastSelfWriteMtimeMs = Math.round(s2.mtimeMs)
-      } catch (healErr) {
-        console.error('[save-library] self-heal staged write also failed:', healErr)
-      }
-    }
-    const savedSeq = librarySaveBase.noteSelfWrite(lastSelfWriteMtimeMs)
-
-    // 4.5.0-114: async best-effort backup mirror to the NAS. Local is the
-    // source of truth; this just keeps an off-machine copy current. Fire-and-
-    // forget — never blocks the save, never affects local, so a flaky/torn
-    // NAS write here is harmless (the app never reads the NAS).
-    void mirrorLibraryToNas(library)
-    void phoneImportGuard.afterSave(prevTracks as never, tracks as never, { adoption, force })   // 2026-10-20: what this save deleted → tombstones; ids stay spent
-    // 4.5.0-117: throttled local backup snapshot (Phase 0). Best-effort, off
-    // the hot path — keeps a rotating restore history (≤1 snapshot / 30 min).
-    void maybeAutoSnapshot('save')
-
-    // Disk now reflects the current library — the session-level
-    // fingerprint set existed only to bridge the gap between an
-    // import succeeding and save-library flushing. Clear it so a
-    // user-initiated delete + re-import of the same source file
-    // doesn't get falsely flagged as a duplicate.
-    clearSessionImportedFingerprints()
-
-    // ── Commit deletions ──
-    let preservedOrphanCount = 0
-    // Delete the audio file from the local mirror immediately so the
-    // disk doesn't grow ghost orphans. Schedule a debounced iTunesDB
-    // rebuild to push the deletion to the iPod (if mounted) without
-    // hammering it on every individual delete in a batch.
-    if (deletedPaths.length > 0) {
-      // ── Audio-preservation guard ── Only auto-delete the underlying
-      // masters for a SMALL, plausibly-deliberate batch. A large drop keeps
-      // the files on disk as orphans (recoverable via
-      // scripts/recover-orphans.mjs) rather than permanently unlinking
-      // precious audio. `force` (explicit recovery/cleanup) bypasses the cap.
-      // Hub adoption is not a delete: the index drops rows the hub no longer
-      // lists, and the audio stays on this machine. `force` does not override
-      // that, and the iPod rebuild (which can unlink the same paths off a
-      // mounted iPod) is skipped for the same reason. No orphan banner —
-      // that dialog offers to delete the files.
-      const unlinkAudio = mayUnlinkDeletions(deletedPaths.length, force, { adoption: adoption === true })
-      if (unlinkAudio) {
-        const LOCAL_MOUNT = MUSIC_DIR.replace(/[/\\]iPod_Control[/\\]Music$/, '')
-        const pathSep = IS_WINDOWS ? '\\' : '/'
-        for (const colon of deletedPaths) {
-          const rel = colon.replace(/:/g, pathSep)
-          try { await unlinkFS(join(LOCAL_MOUNT, rel)) } catch { /* file might already be gone */ }
-        }
-      } else if (adoption === true) {
-        console.warn(`[save-library] hub adoption dropped ${deletedPaths.length} track(s) from the index; audio left on disk.`)
-      } else {
-        preservedOrphanCount = deletedPaths.length
-        console.warn(`[save-library] preserved ${deletedPaths.length} audio file(s) on disk (exceeds unlink cap ${UNLINK_CAP}); index updated, files kept as orphans.`)
-      }
-      if (adoption !== true) scheduleDbRebuild(deletedPaths)
-    }
-
-    // Brief 023: removed the mobile-snapshot auto-export. The
-    // export-library-snapshot / mobile-overrides-pick-file /
-    // mobile-overrides-apply IPC handlers, the
-    // exportSnapshotIfConfigured helper, and the
-    // library-snapshot.ts + library-overrides.ts modules they
-    // depended on are all gone. Plex (via tag write-back, Brief
-    // 020) is the path mobile consumes JakeTunes data through now.
-    // 4.5.0-115: debounced save-library is the most common path for
-    // library.json to change (edits, deletes, rating changes). Trigger
-    // homemini sync here — quick mode — so homemini isn't blocked on
-    // the 10-min safety-net full rsync that often times out mid-walk.
-    triggerSync('metadata-edit')
-    return {
-      ok: true,
-      deletedPaths: deletedPaths.length,
-      preservedOrphanCount,
-      seq: savedSeq,
-    }
-  } catch (err) {
-    return { ok: false, error: safeIpcError(err, 'io-failed') }
-  }
-}
 
 // ── Watch library.json for EXTERNAL modifications ──
 // If our Python maintenance scripts (repair_mismatches.py, etc.) or any
@@ -10246,7 +10067,7 @@ app.whenReady().then(async () => {
       // Inside the chain, re-check the on-disk mtime immediately before
       // the rename: if library.json moved since our read, refuse rather
       // than overwrite the newer state.
-      const writeRun = librarySaveChain.then(async (): Promise<boolean> => {
+      const writeRun = librarySaver.runExclusive(async (): Promise<boolean> => {
         if (readMtimeMs > 0) {
           try {
             if (Math.round((await stat(LIBRARY_PATH)).mtimeMs) !== readMtimeMs) return false
@@ -10266,10 +10087,10 @@ app.whenReady().then(async () => {
         librarySaveBase.noteMainWrite(lastSelfWriteMtimeMs)
         return true
       })
-      // Chain-keeper: keeps the chain adoptable for the next save even if
-      // this write fails (logged, not silent — the rails count silent
-      // catches); the handler reads the real outcome from writeRun itself.
-      librarySaveChain = writeRun.catch((err) => { console.warn('[remove-dead-tracks] chained write failed:', err) })
+      // The chain itself carries on whatever this write does (library-save.ts runExclusive); a
+      // failure is logged here (not silent — the rails count silent catches), and the handler
+      // reads the real outcome from writeRun itself.
+      writeRun.catch((err) => { console.warn('[remove-dead-tracks] chained write failed:', err) })
       if (!(await writeRun)) {
         console.warn('[remove-dead-tracks] REFUSED: library.json changed on disk during verification — not overwriting newer state')
         return { ok: false, error: 'library.json changed during verification; retry remove-dead-tracks', reason: 'external-write-conflict', deadCount: deadIds.size }
@@ -10793,6 +10614,20 @@ app.on('window-all-closed', () => {
 // the cache stats instead of vanishing. `quitDeferralStarted` guards
 // re-entry — the second 'before-quit' (our own app.quit()) proceeds.
 let quitDeferralStarted = false
+/**
+ * Ask the renderer to send the library save it is holding (its 1 s debounce) and wait until it
+ * has been handed to main — then it is on the save chain, which quit waits for. Resolves on the
+ * renderer's answer or after `boundMs`, whichever is first.
+ */
+function flushRendererLibrarySave(win: BrowserWindow, boundMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => { clearTimeout(timer); ipcMain.removeListener('library-save-flushed', onFlushed); resolve() }
+    const onFlushed = (e: Electron.IpcMainEvent): void => { if (e.sender === win.webContents) done() }
+    const timer = setTimeout(() => { console.warn('[quit] the renderer did not hand over its pending library save in time'); done() }, boundMs)
+    ipcMain.on('library-save-flushed', onFlushed)
+    try { win.webContents.send('library-save-flush') } catch { done() }
+  })
+}
 /** Brief 258: the Downloads list on disk; flushed on quit. */
 let downloadQueueStore: DownloadQueueStore | null = null
 let sidecarFlush: Promise<unknown> = Promise.resolve()
@@ -10818,6 +10653,10 @@ app.on('before-quit', (e) => {
       tagWriteback.stop(2000).catch(() => undefined),
       // Brief 258: the Downloads list's last save reaches the disk (bounded like the rest).
       Promise.race([downloadQueueStore?.flush() ?? Promise.resolve(), new Promise((r) => setTimeout(r, 2000))]).catch(() => undefined),
+      // Project Fluidity Step 3: a library save still waiting in the renderer's debounce is sent
+      // now and joins the save chain, which will-quit waits for (quit-finish.ts). Bounded like
+      // the rest: a renderer that never answers can't hold the app open.
+      hasWin ? flushRendererLibrarySave(win!, 2000) : Promise.resolve(),
       // Preserve the 180ms audio-fade deferral alongside the flush wait.
       new Promise((r) => setTimeout(r, hasWin ? 180 : 0)),
     ])
@@ -10831,7 +10670,7 @@ const quitSessions = () => (app.isReady() ? [session.defaultSession, session.fro
 const finishQuit = createQuitFinish({
   flushStorage: () => { for (const s of quitSessions()) s.flushStorageData() },
   flushCookies: () => Promise.all(quitSessions().map((s) => s.cookies.flushStore())),
-  librarySaved: () => librarySaveChain,
+  librarySaved: () => librarySaver.settled(),
   sidecarsFlushed: () => sidecarFlush,
   leave: leaveFor({ syncInFlight: () => syncEngine.isSyncInFlight(), exitNormally: () => app.exit(0), kill: hardExit }),
   // The kill comes in the same tick as the bound line, and console.warn reaches main.log through a queue.

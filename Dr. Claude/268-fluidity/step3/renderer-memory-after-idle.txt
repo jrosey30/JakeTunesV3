@@ -1,0 +1,1 @@
+renderer MB (15k real library): Step 2 build: before 259.3, right after a save 279.8, 35 s later 248.2 | Step 3 build: before 237.4, right after a save 281.5, 35 s later 193.8 (the packing worker let go after 30 s idle)

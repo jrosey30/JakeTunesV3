@@ -23,6 +23,11 @@ export function hashPayload(payload: string): string {
   return createHash('sha256').update(payload, 'utf-8').digest('hex')
 }
 
+/** sha256 hex of bytes — the same hash as hashPayload of the string they encode as UTF-8. */
+export function hashBytes(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
 /**
  * Hash the file currently at `path`. Returns ok:false with a null hash
  * when the file is missing or unreadable — a vanished landing (the
@@ -48,9 +53,11 @@ export async function verifyLandedFile(
 export async function stagePayloadAndRename(
   stagingPath: string,
   destPath: string,
-  payload: string,
+  payload: string | Uint8Array,
 ): Promise<void> {
-  await writeFile(stagingPath, payload, 'utf-8')
+  // A string is written as UTF-8; bytes (the library save worker's payload) as they are.
+  if (typeof payload === 'string') await writeFile(stagingPath, payload, 'utf-8')
+  else await writeFile(stagingPath, payload)
   // Brief 168: same durability discipline as the canonical save — fsync
   // the staged file before the rename, the directory after.
   await fsyncFile(stagingPath)

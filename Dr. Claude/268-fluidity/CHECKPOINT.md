@@ -87,3 +87,8 @@ PROJECT-FLUIDITY.md is the consolidated report and plan. No workers were relaunc
 - Step 2: `step2/README.md`. Rig: motion capture, filmstrips, relaunch, h.focus; scenarios nav-identity, jewel-case.
 - Formal scope (Jake): P1-5 and P2-1 investigated after Steps 2–3 (Step 4b). Deferred artwork/cache findings stay in the backlog.
 - Next: Jake reviews Step 2; Step 3 only on his word. Nothing is running.
+
+## 2026-12-02 late night (Opus 5.5) — Step 2 merged (#537); Step 3 done, measured, PR open; stopped before Step 4
+- Step 3: `step3/README.md`. Main bench `tools/save-bench/` (before/after on a copy of the real library, 15k/30k/50k); rig scenarios library-save, quit-flush; mixtape relaunch added to nav-identity.
+- Known, not done: the renderer's one copy to the packing worker is still 66–103 ms at 30k/50k (chunking it would remove it; changes the snapshot semantics, so for later). The first library-cache read after a save is a lazy parse on main (30 ms at 15k).
+- Next: Jake reviews Step 3; Step 4 only on his word. Nothing is running.

@@ -1004,6 +1004,10 @@ declare global {
       importPickFiles: () => Promise<{ ok: boolean; paths?: string[]; canceled?: boolean }>
       allowDroppedImportPaths: (files: File[]) => Promise<{ ok: boolean; paths?: string[]; error?: string }>
       saveLibrary: (tracks: Track[], playlists?: Playlist[], force?: boolean, adoption?: boolean, baseSeq?: number) => Promise<{ ok: boolean; deletedPaths?: number; preservedOrphanCount?: number; error?: string; seq?: number }>
+      /** The library as library.json's exact bytes (Project Fluidity Step 3; renderer/libraryPack.ts). */
+      saveLibraryBytes: (bytes: Uint8Array, opts: { adoption?: boolean; baseSeq?: number }) => Promise<{ ok: boolean; deletedPaths?: number; preservedOrphanCount?: number; error?: string; seq?: number }>
+      onLibrarySaveFlush: (callback: () => void) => () => void
+      librarySaveFlushed: () => void
       syncIpod: (existingIds: number[]) => Promise<{ ok: boolean; newTracks: Track[]; playlists: { name: string; trackIds: number[] }[]; totalIpod: number; error?: string }>
       syncToIpod: (tracks: Track[], playlists: Playlist[], convertOptions?: { enabled: boolean; targetKbps: 128 | 192 | 256 | 320; codec?: 'aac' | 'mp3' }, syncOpts?: { wipeFirst?: boolean; origin?: 'activity-click' | 'full-library-click' }) => Promise<{
         ok: boolean

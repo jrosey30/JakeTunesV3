@@ -177,9 +177,11 @@ describe('the evening, replayed on the desktop', () => {
 
   test('save-library wires it: after the write, both mirror reads, the import pipeline, the mirror tick', () => {
     const src = readFileSync(join(import.meta.dirname, '..', 'index.ts'), 'utf-8')
-    const save = src.slice(src.indexOf('async function saveLibraryImpl'), src.indexOf('// ── Watch library.json for EXTERNAL modifications'))
-    assert.ok(save.indexOf('phoneImportGuard.afterSave(prevTracks') > save.indexOf('await renameFS(tmp, LIBRARY_PATH)'), 'recorded only after the save landed')
-    assert.match(save, /afterSave\(prevTracks as never, tracks as never, \{ adoption, force \}\)/)
+    // Project Fluidity Step 3: the save is library-save.ts (its deletions worked out by the save worker).
+    const save = readFileSync(join(import.meta.dirname, '..', 'library-save.ts'), 'utf-8')
+    assert.ok(save.indexOf('void d.afterSave(') > save.indexOf("d.worker.call('rename'"), 'recorded only after the save landed')
+    assert.match(save, /d\.afterSave\(\{ maxId: prep\.maxId, tombstones: prep\.tombstones \}, \{ adoption: o\.adoption, force \}\)/)
+    assert.match(src, /afterSave: \(r, ctx\) => phoneImportGuard\.afterSaveComputed\(r, ctx\)/)
     assert.equal(src.split('phoneImportGuard.absorbableImports(').length - 1, 2, 'boot pull + mid-session push')
     assert.match(src, /idHighWater: phoneImportGuard\.idHighWater/)
     assert.match(src, /void phoneImportGuard\.tombstones\.tick\(\)/)
@@ -192,6 +194,22 @@ describe('the evening, replayed on the desktop', () => {
 // homemini at 10:24 with the 5-minute batch; an add at 10:24:44 was there at
 // 10:24:51. A delete now fires the same urgent sync, once homemini holds the
 // tombstones its publish guard asks for.
+// Project Fluidity Step 3 (2026-12-02): the library save worker works out a save's deletions
+// (tombstonesForRemoved) off the main thread; main records them with recordRemoved. Same result.
+describe('a save\'s deletions worked out elsewhere record the same', () => {
+  test('recordRemoved(tombstonesForRemoved(prev, next)) = recordSave(prev, next); adoption and force record nothing', async () => {
+    const a = createTrackTombstones({ dir: mkdtempSync(join(tmpdir(), 'jt-tomb-')), baseUrl: 'http://homemini:3000', fetchImpl: fakeHomemini(true).fetchImpl, ...quiet, debounceMs: 60_000 })
+    const b = createTrackTombstones({ dir: mkdtempSync(join(tmpdir(), 'jt-tomb-')), baseUrl: 'http://homemini:3000', fetchImpl: fakeHomemini(true).fetchImpl, ...quiet, debounceMs: 60_000 })
+    assert.equal(await a.recordSave([orb, drunks], [orb]), 1)
+    assert.equal(await b.recordRemoved(tombstonesForRemoved([orb, drunks], [orb], new Date().toISOString())), 1)
+    assert.deepEqual((await a.list()).map((t) => [t.id, t.audioFingerprint]), (await b.list()).map((t) => [t.id, t.audioFingerprint]))
+    const c = createTrackTombstones({ dir: mkdtempSync(join(tmpdir(), 'jt-tomb-')), baseUrl: 'http://homemini:3000', fetchImpl: fakeHomemini(true).fetchImpl, ...quiet, debounceMs: 60_000 })
+    const fresh = tombstonesForRemoved([orb, drunks], [orb], new Date().toISOString())
+    assert.equal(await c.recordRemoved(fresh, { adoption: true }), 0)
+    assert.equal(await c.recordRemoved(fresh, { force: true }), 0)
+  })
+})
+
 describe('a delete travels like an add', () => {
   test('homemini taking this session\'s deletes calls onLanded once; nothing new, nothing called', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jt-tomb-'))

@@ -1,0 +1,25 @@
+{"lib":"library-50k.json","tracks":50000,"fileBytes":51619244,"wireBytes":38252067,"node":"20.16.0","electron":"30.5.1","loadavg1":3.4}
+### BEFORE: save-library (objects over IPC; everything on main) + NAS mirror   (n=6; best / median / worst)
+  handlerMs              821.2 / 853.4 / 869
+  withBackgroundMs       1042.9 / 1081.6 / 1107.6
+  cpuMs                  1197.2 / 1211.1 / 1345.3
+  blockedMs              878.3 / 899.9 / 916.8
+  blockedInHandlerMs     721.2 / 739.9 / 751.7
+  blockedAfterReturnMs   157 / 158.1 / 186.6
+  longestBlockMs         413.5 / 432.6 / 440.7
+  blocksOver20           5 / 5 / 6
+  loopDelayMaxMs         413.7 / 432.8 / 440.9
+  gcMs                   41.7 / 43.8 / 56.2
+  peakExtraMB            279.1 / 350.9 / 684.7
+    step v8.deserialize(args) [IPC receive]                         63.2 / 65.3 / 67.9
+    step JSON.parse(prev library.json) [shrink guard + deleted paths] 71.9 / 72.2 / 108.8
+    step computeDeletedPaths(prev,next)                             13.2 / 14.2 / 14.9
+    step refreshLibraryDigest(tracks)                               20.6 / 21.6 / 21.8
+    step JSON.stringify(library,null,2)                             162.5 / 169.4 / 183
+    step hashPayload(payload) [sha256 of string]                    51.3 / 53.1 / 56.4
+    step writeFile(tmp,payload) sync part [utf8 encode]             84 / 86.7 / 87.9
+    step mirror: JSON.stringify(library,null,2) [2nd]               162.6 / 165.8 / 174.6
+    step mirror: fh.writeFile(json) sync part [utf8 encode]         84.8 / 85.3 / 88.2
+    step mirror: JSON.parse(staged copy) [verifyJson]               71.1 / 71.9 / 72.7
+  main-thread stalls > 4 ms in the least-blocked run: [65, 415, 10, 231, 85, 72] ms
+JSON {"label":"BEFORE: save-library (objects over IPC; everything on main) + NAS mirror","n":6,"lib":"library-50k.json","tracks":50000,"fileBytes":51619244,"wireBytes":38252067,"node":"20.16.0","electron":"30.5.1","loadavg1":3.4,"side":"before","handlerMs":{"best":821.2,"med":853.4,"worst":869},"withBackgroundMs":{"best":1042.9,"med":1081.6,"worst":1107.6},"cpuMs":{"best":1197.2,"med":1211.1,"worst":1345.3},"blockedMs":{"best":878.3,"med":899.9,"worst":916.8},"blockedInHandlerMs":{"best":721.2,"med":739.9,"worst":751.7},"blockedAfterReturnMs":{"best":157,"med":158.1,"worst":186.6},"longestBlockMs":{"best":413.5,"med":432.6,"worst":440.7},"blocksOver20":{"best":5,"med":5,"worst":6},"loopDelayMaxMs":{"best":413.7,"med":432.8,"worst":440.9},"gcMs":{"best":41.7,"med":43.8,"worst":56.2},"peakExtraMB":{"best":279.1,"med":350.9,"worst":684.7}}

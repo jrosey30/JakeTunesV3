@@ -1,0 +1,3 @@
+P0-4 relaunch mixtape: FAIL {"savedView":"mixtape-detail","before":"♪Rig Tape OnePlay4/2517:2821 more fitRECREWPLAYFFMICEJECTon the shelf — press RE","after":"That tape isn't on the shelf anymore."}
+NAV IDENTITY: 8 FAIL (P1-2, P3-2, P1-3, P0-4 back to mix, P0-4 relaunch concert, P0-4 relaunch iPod playlist, P0-4 relaunch mixtape, P0-4 relaunch mix)
+P0-4 relaunch mixtape: PASS {"savedView":"mixtape-detail","before":"♪Rig Tape OnePlay4/2517:2821 more fitRECREWPLAYFFMICEJECTon the shelf — press RE","after":"♪Rig Tape OnePlay4/2517:2821 more fitRECREWPLAYFFMICEJECTon the shelf — press REC to record onto itOpen on the deckExpor"}

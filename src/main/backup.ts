@@ -44,6 +44,18 @@ export async function restoreOverridesBackup(file: string): Promise<{ ok: boolea
   return restoreOverridesBackupAt(OVERRIDES_PATH, BACKUP_DIR, file)
 }
 
+/**
+ * The save hook's throttle, for a snapshot taken elsewhere (the library save worker): the
+ * paths when one is due now (and the throttle is taken), else null. Same rule as
+ * maybeAutoSnapshot: at most one per AUTO_THROTTLE_MS.
+ */
+export function claimAutoSnapshot(): { libraryPath: string; backupDir: string; overridesPath: string } | null {
+  const now = Date.now()
+  if (now - lastAutoSnapshotMs < AUTO_THROTTLE_MS) return null
+  lastAutoSnapshotMs = now
+  return { libraryPath: LIBRARY_PATH, backupDir: BACKUP_DIR, overridesPath: OVERRIDES_PATH }
+}
+
 /** Throttled auto-snapshot for the save hook — at most one per AUTO_THROTTLE_MS. */
 export async function maybeAutoSnapshot(reason = 'save'): Promise<void> {
   const now = Date.now()

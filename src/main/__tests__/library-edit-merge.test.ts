@@ -289,10 +289,13 @@ describe('wiring', () => {
 
   it('main numbers every read and save and refuses a stale one before writing', () => {
     assert.equal(index.match(/loadSeq = librarySaveBase\.noteLoad\(lastLoadedLibraryMtimeMs\)/g)?.length, 2, 'both load-tracks reads')
-    assert.match(index, /if \(!force && librarySaveBase\.isStale\(baseSeq\)\) \{/)
-    assert.match(index, /const savedSeq = librarySaveBase\.noteSelfWrite\(lastSelfWriteMtimeMs\)/)
+    // Project Fluidity Step 3: the save is library-save.ts, wired with this base.
+    const saver = readFileSync(join(here, '..', 'library-save.ts'), 'utf-8')
+    assert.match(index, /saveBase: librarySaveBase,/)
+    assert.match(saver, /if \(!force && d\.saveBase\.isStale\(o\.baseSeq\)\) \{/)
+    assert.match(saver, /const savedSeq = d\.saveBase\.noteSelfWrite\(d\.mtimes\.lastSelfWrite\(\)\)/)
     assert.match(index, /librarySaveBase\.noteMainWrite\(lastSelfWriteMtimeMs\)\n\s*return true/, 'remove-dead-tracks numbers its write')
-    assert.ok(index.indexOf('librarySaveBase.isStale(baseSeq)') < index.indexOf("const tmp = LIBRARY_PATH + '.partial.json'"))
+    assert.ok(saver.indexOf('d.saveBase.isStale(o.baseSeq)') < saver.indexOf("const tmp = d.libraryPath + '.partial.json'"), 'refused before anything is staged')
   })
 
   it('the renderer sends each save\'s base, merges a refused one, and adopts every load', () => {

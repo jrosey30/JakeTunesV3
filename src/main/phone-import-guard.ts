@@ -12,7 +12,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createTrackTombstones, liveFingerprints, type SavedTrackLike, type TrackTombstones } from './track-tombstones.ts'
+import { createTrackTombstones, liveFingerprints, type SavedTrackLike, type TrackTombstone, type TrackTombstones } from './track-tombstones.ts'
 import { createIdHighWater, TRACK_ID_HIGH_WATER_FILE, type IdHighWater } from './track-id-high-water.ts'
 
 export interface PhoneImportGuardOptions {
@@ -34,6 +34,11 @@ export interface PhoneImportGuard {
   idHighWater: IdHighWater
   /** save-library landed: record what it deleted and raise the id mark. Never throws. */
   afterSave(prev: readonly SavedTrackLike[], next: readonly SavedTrackLike[], ctx: { adoption?: boolean; force?: boolean }): Promise<void>
+  /**
+   * The same bookkeeping from what the library save worker worked out (Project Fluidity Step 3):
+   * the highest id the save saw (old and new lists) and its tombstones. Never throws.
+   */
+  afterSaveComputed(r: { maxId: number; tombstones: readonly TrackTombstone[] }, ctx: { adoption?: boolean; force?: boolean }): Promise<void>
   /**
    * The rows of this Mac's phone-import mirror (mobile-imports.json) that the
    * absorb may take: every row's id — and homemini's own importIdHighWater —
@@ -57,6 +62,14 @@ export function createPhoneImportGuard(opts: PhoneImportGuardOptions): PhoneImpo
       try {
         await idHighWater.raise([...prev, ...next].map((t) => t?.id))
         await tombstones.recordSave(prev, next, ctx)
+      } catch (err) {
+        warn('phone-import-guard-save', `[track-tombstones] after-save bookkeeping failed: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    },
+    async afterSaveComputed(r, ctx) {
+      try {
+        await idHighWater.raise([r.maxId])
+        await tombstones.recordRemoved(r.tombstones, ctx)
       } catch (err) {
         warn('phone-import-guard-save', `[track-tombstones] after-save bookkeeping failed: ${err instanceof Error ? err.message : String(err)}`)
       }

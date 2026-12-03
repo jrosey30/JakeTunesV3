@@ -1,0 +1,1418 @@
+{
+ "step2-15k": [
+  {
+   "run": 1,
+   "saves": [
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 0,
+     "longest": 144,
+     "loaf50": 1,
+     "loafLongest": 145,
+     "worstGap": 141.8,
+     "memExtraMB": 24.5
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 0,
+     "longest": 136,
+     "loaf50": 1,
+     "loafLongest": 137,
+     "worstGap": 134.7,
+     "memExtraMB": 35.5
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 0,
+     "longest": 141,
+     "loaf50": 1,
+     "loafLongest": 141,
+     "worstGap": 133.2,
+     "memExtraMB": 17.7
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 0,
+     "longest": 139,
+     "loaf50": 1,
+     "loafLongest": 139,
+     "worstGap": 133.5,
+     "memExtraMB": 16.7
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 272,
+     "long50": 1,
+     "longest": 134,
+     "loafLongest": 265,
+     "worstGap": 375.2
+    },
+    {
+     "offset": 1000,
+     "paint": 308,
+     "long50": 1,
+     "longest": 135,
+     "loafLongest": 261,
+     "worstGap": 241.6
+    },
+    {
+     "offset": 1030,
+     "paint": 322,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 268,
+     "worstGap": 250.1
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 360,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 283.8
+    },
+    {
+     "paint": 314,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 242.9
+    },
+    {
+     "paint": 312,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 240.4
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 269.2,
+     "peakMB": 293.7,
+     "endMB": 285.6,
+     "peakExtraMB": 24.5
+    },
+    {
+     "startMB": 285.6,
+     "peakMB": 321.2,
+     "endMB": 305,
+     "peakExtraMB": 35.5
+    },
+    {
+     "startMB": 305.1,
+     "peakMB": 322.8,
+     "endMB": 306.2,
+     "peakExtraMB": 17.7
+    },
+    {
+     "startMB": 306.2,
+     "peakMB": 323,
+     "endMB": 306.4,
+     "peakExtraMB": 16.7
+    }
+   ]
+  },
+  {
+   "run": 2,
+   "saves": [
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 0,
+     "longest": 146,
+     "loaf50": 1,
+     "loafLongest": 146,
+     "worstGap": 141.6,
+     "memExtraMB": 20.2
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 0,
+     "longest": 138,
+     "loaf50": 1,
+     "loafLongest": 138,
+     "worstGap": 133.2,
+     "memExtraMB": 35.2
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 0,
+     "longest": 137,
+     "loaf50": 1,
+     "loafLongest": 137,
+     "worstGap": 133.3,
+     "memExtraMB": 1.5
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 0,
+     "longest": 112,
+     "loaf50": 1,
+     "loafLongest": 112,
+     "worstGap": 108.8,
+     "memExtraMB": 8.7
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 268,
+     "long50": 1,
+     "longest": 150,
+     "loafLongest": 260,
+     "worstGap": 391.7
+    },
+    {
+     "offset": 1000,
+     "paint": 325,
+     "long50": 1,
+     "longest": 151,
+     "loafLongest": 279,
+     "worstGap": 258.3
+    },
+    {
+     "offset": 1030,
+     "paint": 309,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 255,
+     "worstGap": 233.1
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 353,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 291.2
+    },
+    {
+     "paint": 323,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 250.1
+    },
+    {
+     "paint": 320,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 241.5
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 270.1,
+     "peakMB": 290.3,
+     "endMB": 286.2,
+     "peakExtraMB": 20.2
+    },
+    {
+     "startMB": 286.2,
+     "peakMB": 321.4,
+     "endMB": 305.3,
+     "peakExtraMB": 35.2
+    },
+    {
+     "startMB": 305.3,
+     "peakMB": 306.8,
+     "endMB": 306.5,
+     "peakExtraMB": 1.5
+    },
+    {
+     "startMB": 306.5,
+     "peakMB": 315.2,
+     "endMB": 306.7,
+     "peakExtraMB": 8.7
+    }
+   ]
+  }
+ ],
+ "step3-15k": [
+  {
+   "run": 1,
+   "saves": [
+    {
+     "kind": "bytes",
+     "long50": 0,
+     "long200": 0,
+     "longest": 0,
+     "loaf50": 0,
+     "loafLongest": 0,
+     "worstGap": 42.2,
+     "memExtraMB": 101
+    },
+    {
+     "kind": "bytes",
+     "long50": 0,
+     "long200": 0,
+     "longest": 0,
+     "loaf50": 0,
+     "loafLongest": 0,
+     "worstGap": 42,
+     "memExtraMB": 39.3
+    },
+    {
+     "kind": "bytes",
+     "long50": 0,
+     "long200": 0,
+     "longest": 0,
+     "loaf50": 0,
+     "loafLongest": 0,
+     "worstGap": 34.4,
+     "memExtraMB": 31
+    },
+    {
+     "kind": "bytes",
+     "long50": 0,
+     "long200": 0,
+     "longest": 0,
+     "loaf50": 0,
+     "loafLongest": 0,
+     "worstGap": 42.6,
+     "memExtraMB": 85.5
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 306,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 272,
+     "worstGap": 250
+    },
+    {
+     "offset": 1000,
+     "paint": 319,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 244,
+     "worstGap": 216.4
+    },
+    {
+     "offset": 1030,
+     "paint": 353,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 298,
+     "worstGap": 273.7
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 354,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 283.3
+    },
+    {
+     "paint": 341,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 266.7
+    },
+    {
+     "paint": 335,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 250.2
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 270.4,
+     "peakMB": 371.4,
+     "endMB": 348.2,
+     "peakExtraMB": 101
+    },
+    {
+     "startMB": 347.9,
+     "peakMB": 387.2,
+     "endMB": 387.2,
+     "peakExtraMB": 39.3
+    },
+    {
+     "startMB": 387.2,
+     "peakMB": 418.2,
+     "endMB": 389.3,
+     "peakExtraMB": 31
+    },
+    {
+     "startMB": 389.3,
+     "peakMB": 474.8,
+     "endMB": 390.1,
+     "peakExtraMB": 85.5
+    }
+   ]
+  },
+  {
+   "run": 2,
+   "saves": [
+    {
+     "kind": "bytes",
+     "long50": 0,
+     "long200": 0,
+     "longest": 0,
+     "loaf50": 0,
+     "loafLongest": 0,
+     "worstGap": 33.7,
+     "memExtraMB": 114.1
+    },
+    {
+     "kind": "bytes",
+     "long50": 0,
+     "long200": 0,
+     "longest": 0,
+     "loaf50": 0,
+     "loafLongest": 0,
+     "worstGap": 25.1,
+     "memExtraMB": 101.5
+    },
+    {
+     "kind": "bytes",
+     "long50": 0,
+     "long200": 0,
+     "longest": 0,
+     "loaf50": 0,
+     "loafLongest": 0,
+     "worstGap": 33.3,
+     "memExtraMB": 40.5
+    },
+    {
+     "kind": "bytes",
+     "long50": 0,
+     "long200": 0,
+     "longest": 0,
+     "loaf50": 0,
+     "loafLongest": 0,
+     "worstGap": 34.8,
+     "memExtraMB": 60.4
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 294,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 255,
+     "worstGap": 233.3
+    },
+    {
+     "offset": 1000,
+     "paint": 332,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 266,
+     "worstGap": 241.6
+    },
+    {
+     "offset": 1030,
+     "paint": 375,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 312,
+     "worstGap": 283.3
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 405,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 324.9
+    },
+    {
+     "paint": 328,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 257.6
+    },
+    {
+     "paint": 304,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 224.9
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 269.1,
+     "peakMB": 383.2,
+     "endMB": 346,
+     "peakExtraMB": 114.1
+    },
+    {
+     "startMB": 345.6,
+     "peakMB": 447.1,
+     "endMB": 386.2,
+     "peakExtraMB": 101.5
+    },
+    {
+     "startMB": 386.2,
+     "peakMB": 426.7,
+     "endMB": 388.5,
+     "peakExtraMB": 40.5
+    },
+    {
+     "startMB": 388.5,
+     "peakMB": 448.9,
+     "endMB": 389.2,
+     "peakExtraMB": 60.4
+    }
+   ]
+  }
+ ],
+ "step2-30k": [
+  {
+   "run": 1,
+   "saves": [
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 243,
+     "loaf50": 1,
+     "loafLongest": 243,
+     "worstGap": 233.1,
+     "memExtraMB": 9
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 232,
+     "loaf50": 1,
+     "loafLongest": 232,
+     "worstGap": 225,
+     "memExtraMB": 23.3
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 234,
+     "loaf50": 1,
+     "loafLongest": 234,
+     "worstGap": 226.3,
+     "memExtraMB": 18.1
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 232,
+     "loaf50": 2,
+     "loafLongest": 232,
+     "worstGap": 224.7,
+     "memExtraMB": 9.5
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 542,
+     "long50": 1,
+     "longest": 266,
+     "loafLongest": 273,
+     "worstGap": 508.4
+    },
+    {
+     "offset": 1000,
+     "paint": 320,
+     "long50": 1,
+     "longest": 315,
+     "loafLongest": 316,
+     "worstGap": 316.9
+    },
+    {
+     "offset": 1030,
+     "paint": 311,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 256,
+     "worstGap": 233
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 375,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 300.1
+    },
+    {
+     "paint": 339,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 268.2
+    },
+    {
+     "paint": 323,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 250.2
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 330.5,
+     "peakMB": 339.5,
+     "endMB": 285.4,
+     "peakExtraMB": 9
+    },
+    {
+     "startMB": 285.4,
+     "peakMB": 308.7,
+     "endMB": 294.2,
+     "peakExtraMB": 23.3
+    },
+    {
+     "startMB": 294.2,
+     "peakMB": 312.3,
+     "endMB": 295.3,
+     "peakExtraMB": 18.1
+    },
+    {
+     "startMB": 295.3,
+     "peakMB": 304.8,
+     "endMB": 295.6,
+     "peakExtraMB": 9.5
+    }
+   ]
+  },
+  {
+   "run": 2,
+   "saves": [
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 244,
+     "loaf50": 1,
+     "loafLongest": 244,
+     "worstGap": 241.4,
+     "memExtraMB": 36.8
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 215,
+     "loaf50": 2,
+     "loafLongest": 215,
+     "worstGap": 208.5,
+     "memExtraMB": 15.7
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 226,
+     "loaf50": 2,
+     "loafLongest": 226,
+     "worstGap": 217.1,
+     "memExtraMB": 10.3
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 232,
+     "loaf50": 1,
+     "loafLongest": 232,
+     "worstGap": 233,
+     "memExtraMB": 53.9
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 570,
+     "long50": 1,
+     "longest": 294,
+     "loafLongest": 301,
+     "worstGap": 533.4
+    },
+    {
+     "offset": 1000,
+     "paint": 274,
+     "long50": 1,
+     "longest": 287,
+     "loafLongest": 292,
+     "worstGap": 524.7
+    },
+    {
+     "offset": 1030,
+     "paint": 316,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 260,
+     "worstGap": 233.3
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 372,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 299.6
+    },
+    {
+     "paint": 345,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 275
+    },
+    {
+     "paint": 345,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 267.9
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 342,
+     "peakMB": 378.8,
+     "endMB": 361.9,
+     "peakExtraMB": 36.8
+    },
+    {
+     "startMB": 362,
+     "peakMB": 377.7,
+     "endMB": 368.7,
+     "peakExtraMB": 15.7
+    },
+    {
+     "startMB": 368.7,
+     "peakMB": 379,
+     "endMB": 370,
+     "peakExtraMB": 10.3
+    },
+    {
+     "startMB": 370,
+     "peakMB": 423.9,
+     "endMB": 370.2,
+     "peakExtraMB": 53.9
+    }
+   ]
+  }
+ ],
+ "step3-30k": [
+  {
+   "run": 1,
+   "saves": [
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 56,
+     "loaf50": 1,
+     "loafLongest": 57,
+     "worstGap": 50,
+     "memExtraMB": 278.6
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 69,
+     "loaf50": 1,
+     "loafLongest": 69,
+     "worstGap": 66.3,
+     "memExtraMB": 216.5
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 69,
+     "loaf50": 2,
+     "loafLongest": 69,
+     "worstGap": 58.9,
+     "memExtraMB": 190.9
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 69,
+     "loaf50": 2,
+     "loafLongest": 69,
+     "worstGap": 66.5,
+     "memExtraMB": 223.8
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 310,
+     "long50": 1,
+     "longest": 61,
+     "loafLongest": 277,
+     "worstGap": 318.3
+    },
+    {
+     "offset": 1000,
+     "paint": 317,
+     "long50": 1,
+     "longest": 73,
+     "loafLongest": 285,
+     "worstGap": 333.9
+    },
+    {
+     "offset": 1030,
+     "paint": 373,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 285,
+     "worstGap": 258.5
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 371,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 301.7
+    },
+    {
+     "paint": 329,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 249.7
+    },
+    {
+     "paint": 330,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 250.2
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 342,
+     "peakMB": 620.6,
+     "endMB": 455.6,
+     "peakExtraMB": 278.6
+    },
+    {
+     "startMB": 455.1,
+     "peakMB": 671.6,
+     "endMB": 538.7,
+     "peakExtraMB": 216.5
+    },
+    {
+     "startMB": 538.8,
+     "peakMB": 729.6,
+     "endMB": 478.7,
+     "peakExtraMB": 190.9
+    },
+    {
+     "startMB": 478.7,
+     "peakMB": 702.4,
+     "endMB": 479.2,
+     "peakExtraMB": 223.8
+    }
+   ]
+  },
+  {
+   "run": 2,
+   "saves": [
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 57,
+     "loaf50": 1,
+     "loafLongest": 57,
+     "worstGap": 58.3,
+     "memExtraMB": 243.3
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 67,
+     "loaf50": 2,
+     "loafLongest": 67,
+     "worstGap": 59.2,
+     "memExtraMB": 231
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 69,
+     "loaf50": 1,
+     "loafLongest": 69,
+     "worstGap": 66.6,
+     "memExtraMB": 189.3
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 69,
+     "loaf50": 2,
+     "loafLongest": 69,
+     "worstGap": 66.9,
+     "memExtraMB": 221.6
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 401,
+     "long50": 1,
+     "longest": 61,
+     "loafLongest": 297,
+     "worstGap": 333.1
+    },
+    {
+     "offset": 1000,
+     "paint": 320,
+     "long50": 1,
+     "longest": 69,
+     "loafLongest": 285,
+     "worstGap": 325
+    },
+    {
+     "offset": 1030,
+     "paint": 369,
+     "long50": 0,
+     "longest": 0,
+     "loafLongest": 283,
+     "worstGap": 258.4
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 382,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 316.7
+    },
+    {
+     "paint": 346,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 276.7
+    },
+    {
+     "paint": 338,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 258.4
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 342.4,
+     "peakMB": 585.8,
+     "endMB": 380,
+     "peakExtraMB": 243.3
+    },
+    {
+     "startMB": 327.6,
+     "peakMB": 558.6,
+     "endMB": 410,
+     "peakExtraMB": 231
+    },
+    {
+     "startMB": 410,
+     "peakMB": 599.3,
+     "endMB": 351.6,
+     "peakExtraMB": 189.3
+    },
+    {
+     "startMB": 349.3,
+     "peakMB": 570.9,
+     "endMB": 352.2,
+     "peakExtraMB": 221.6
+    }
+   ]
+  }
+ ],
+ "step2-50k": [
+  {
+   "run": 1,
+   "saves": [
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 505,
+     "loaf50": 2,
+     "loafLongest": 510,
+     "worstGap": 500,
+     "memExtraMB": 153.9
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 453,
+     "loaf50": 2,
+     "loafLongest": 453,
+     "worstGap": 449,
+     "memExtraMB": 88
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 476,
+     "loaf50": 2,
+     "loafLongest": 476,
+     "worstGap": 466.6,
+     "memExtraMB": 95
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 503,
+     "loaf50": 2,
+     "loafLongest": 507,
+     "worstGap": 496,
+     "memExtraMB": 80.1
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 816,
+     "long50": 1,
+     "longest": 502,
+     "loafLongest": 512,
+     "worstGap": 774.9
+    },
+    {
+     "offset": 1000,
+     "paint": 326,
+     "long50": 1,
+     "longest": 505,
+     "loafLongest": 516,
+     "worstGap": 792.9
+    },
+    {
+     "offset": 1030,
+     "paint": 341,
+     "long50": 1,
+     "longest": 515,
+     "loafLongest": 515,
+     "worstGap": 508.3
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 398,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 315.4
+    },
+    {
+     "paint": 351,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 281.9
+    },
+    {
+     "paint": 393,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 308.3
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 334.5,
+     "peakMB": 488.4,
+     "endMB": 413.4,
+     "peakExtraMB": 153.9
+    },
+    {
+     "startMB": 412.3,
+     "peakMB": 500.2,
+     "endMB": 465.9,
+     "peakExtraMB": 88
+    },
+    {
+     "startMB": 465.9,
+     "peakMB": 560.9,
+     "endMB": 485.5,
+     "peakExtraMB": 95
+    },
+    {
+     "startMB": 483.9,
+     "peakMB": 564,
+     "endMB": 483,
+     "peakExtraMB": 80.1
+    }
+   ]
+  },
+  {
+   "run": 2,
+   "saves": [
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 505,
+     "loaf50": 2,
+     "loafLongest": 506,
+     "worstGap": 491.6,
+     "memExtraMB": 93
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 453,
+     "loaf50": 2,
+     "loafLongest": 453,
+     "worstGap": 441.8,
+     "memExtraMB": 103.6
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 450,
+     "loaf50": 2,
+     "loafLongest": 451,
+     "worstGap": 441.5,
+     "memExtraMB": 86.8
+    },
+    {
+     "kind": "objects",
+     "long50": 1,
+     "long200": 1,
+     "longest": 462,
+     "loaf50": 2,
+     "loafLongest": 462,
+     "worstGap": 449.6,
+     "memExtraMB": 119
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 827,
+     "long50": 1,
+     "longest": 503,
+     "loafLongest": 508,
+     "worstGap": 775.1
+    },
+    {
+     "offset": 1000,
+     "paint": 322,
+     "long50": 1,
+     "longest": 477,
+     "loafLongest": 483,
+     "worstGap": 756.8
+    },
+    {
+     "offset": 1030,
+     "paint": 346,
+     "long50": 1,
+     "longest": 501,
+     "loafLongest": 501,
+     "worstGap": 492.3
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 380,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 308.3
+    },
+    {
+     "paint": 388,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 324.9
+    },
+    {
+     "paint": 393,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 308.5
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 437.7,
+     "peakMB": 530.7,
+     "endMB": 486.8,
+     "peakExtraMB": 93
+    },
+    {
+     "startMB": 485.6,
+     "peakMB": 589.3,
+     "endMB": 539.1,
+     "peakExtraMB": 103.6
+    },
+    {
+     "startMB": 539.1,
+     "peakMB": 625.9,
+     "endMB": 591.5,
+     "peakExtraMB": 86.8
+    },
+    {
+     "startMB": 591.5,
+     "peakMB": 710.5,
+     "endMB": 643.9,
+     "peakExtraMB": 119
+    }
+   ]
+  }
+ ],
+ "step3-50k": [
+  {
+   "run": 1,
+   "saves": [
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 95,
+     "loaf50": 2,
+     "loafLongest": 95,
+     "worstGap": 91.7,
+     "memExtraMB": 444.7
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 96,
+     "loaf50": 2,
+     "loafLongest": 96,
+     "worstGap": 92.5,
+     "memExtraMB": 295.8
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 94,
+     "loaf50": 2,
+     "loafLongest": 95,
+     "worstGap": 91.9,
+     "memExtraMB": 295.8
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 95,
+     "loaf50": 2,
+     "loafLongest": 95,
+     "worstGap": 92,
+     "memExtraMB": 273.2
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 402,
+     "long50": 1,
+     "longest": 79,
+     "loafLongest": 303,
+     "worstGap": 349.9
+    },
+    {
+     "offset": 1000,
+     "paint": 424,
+     "long50": 1,
+     "longest": 91,
+     "loafLongest": 325,
+     "worstGap": 383.6
+    },
+    {
+     "offset": 1030,
+     "paint": 315,
+     "long50": 1,
+     "longest": 93,
+     "loafLongest": 310,
+     "worstGap": 366.3
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 415,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 341.7
+    },
+    {
+     "paint": 360,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 283.3
+    },
+    {
+     "paint": 364,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 291.7
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 437.9,
+     "peakMB": 882.6,
+     "endMB": 737.1,
+     "peakExtraMB": 444.7
+    },
+    {
+     "startMB": 737.1,
+     "peakMB": 1032.9,
+     "endMB": 683.1,
+     "peakExtraMB": 295.8
+    },
+    {
+     "startMB": 683.3,
+     "peakMB": 979,
+     "endMB": 691.1,
+     "peakExtraMB": 295.8
+    },
+    {
+     "startMB": 691.1,
+     "peakMB": 964.3,
+     "endMB": 667.7,
+     "peakExtraMB": 273.2
+    }
+   ]
+  },
+  {
+   "run": 2,
+   "saves": [
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 96,
+     "loaf50": 1,
+     "loafLongest": 96,
+     "worstGap": 91.6,
+     "memExtraMB": 444.5
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 103,
+     "loaf50": 2,
+     "loafLongest": 103,
+     "worstGap": 100.2,
+     "memExtraMB": 287.9
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 98,
+     "loaf50": 2,
+     "loafLongest": 99,
+     "worstGap": 92.8,
+     "memExtraMB": 415.8
+    },
+    {
+     "kind": "bytes",
+     "long50": 1,
+     "long200": 0,
+     "longest": 100,
+     "loaf50": 2,
+     "loafLongest": 101,
+     "worstGap": 91.4,
+     "memExtraMB": 289.9
+    }
+   ],
+   "navDuringSave": [
+    {
+     "offset": 980,
+     "paint": 414,
+     "long50": 1,
+     "longest": 78,
+     "loafLongest": 316,
+     "worstGap": 366.7
+    },
+    {
+     "offset": 1000,
+     "paint": 333,
+     "long50": 1,
+     "longest": 87,
+     "loafLongest": 326,
+     "worstGap": 383.2
+    },
+    {
+     "offset": 1030,
+     "paint": 431,
+     "long50": 2,
+     "longest": 96,
+     "loafLongest": 309,
+     "worstGap": 284
+    }
+   ],
+   "navQuiet": [
+    {
+     "paint": 396,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 324.1
+    },
+    {
+     "paint": 365,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 283.3
+    },
+    {
+     "paint": 371,
+     "long50": 0,
+     "longest": 0,
+     "worstGap": 291.6
+    }
+   ],
+   "memory": [
+    {
+     "startMB": 438.1,
+     "peakMB": 882.6,
+     "endMB": 737.3,
+     "peakExtraMB": 444.5
+    },
+    {
+     "startMB": 737.4,
+     "peakMB": 1025.3,
+     "endMB": 633.1,
+     "peakExtraMB": 287.9
+    },
+    {
+     "startMB": 633.2,
+     "peakMB": 1049,
+     "endMB": 710.5,
+     "peakExtraMB": 415.8
+    },
+    {
+     "startMB": 710.5,
+     "peakMB": 1000.4,
+     "endMB": 708.3,
+     "peakExtraMB": 289.9
+    }
+   ]
+  }
+ ]
+}
