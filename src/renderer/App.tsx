@@ -1415,10 +1415,11 @@ function AppInner() {
   useEffect(() => {
     if (!uiReady) return
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-    saveTimeoutRef.current = setTimeout(async () => {
-      const existing = await window.electronAPI.loadUiState().then(r => (r.ok && r.state) ? r.state : {}).catch(() => ({}))
+    saveTimeoutRef.current = setTimeout(() => {
+      // Only this page's own keys, as a patch (common/ui-state-patch.ts): until 2026-12-02
+      // it saved a loaded copy of the WHOLE file, which undid any write that landed in
+      // between (a scroll flush, the column layout) — Project Fluidity P0-2.
       const uiState: Record<string, unknown> = {
-        ...existing,
         sidebarWidth,
         currentView: libState.currentView,
         // The subjects of the pages that have one, so the saved page reopens
@@ -1432,7 +1433,7 @@ function AppInner() {
         sortDirection: libState.sortDirection,
         deletedIpodPlaylistNames: Array.from(libState.deletedIpodPlaylistNames),
       }
-      window.electronAPI.saveUiState(uiState)
+      void window.electronAPI.patchUiState({ set: uiState }).catch(() => undefined)
     }, 500)
   }, [uiReady, sidebarWidth, libState.currentView, libState.pendingAlbumKey, libState.activeArtist, libState.activePlaylistId, libState.activeSmartPlaylist, libState.sortColumn, libState.sortDirection, libState.deletedIpodPlaylistNames])
 
@@ -1440,11 +1441,10 @@ function AppInner() {
   useEffect(() => {
     const handler = (e: Event) => {
       const { colWidthMap, hiddenCols, columnOrder, colsV } = (e as CustomEvent).detail
-      // Merge column state into next save
-      window.electronAPI.loadUiState().then(r => {
-        const existing = (r.ok && r.state) ? r.state : {}
-        window.electronAPI.saveUiState({ ...existing, colWidthMap, hiddenCols, columnOrder, colsV })
-      })
+      // The column layout's own keys, as a patch (P0-2): never a re-save of a loaded copy.
+      const set: Record<string, unknown> = { colWidthMap, hiddenCols, columnOrder }
+      if (colsV !== undefined) set.colsV = colsV
+      void window.electronAPI.patchUiState({ set }).catch(() => undefined)
     }
     window.addEventListener('jaketunes-save-columns', handler)
     return () => window.removeEventListener('jaketunes-save-columns', handler)

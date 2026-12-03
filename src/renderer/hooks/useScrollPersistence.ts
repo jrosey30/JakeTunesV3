@@ -18,15 +18,12 @@ interface ScrollPosition {
 const scrollCache = new Map<string, ScrollPosition>()
 const SCROLL_UI_KEY = 'scrollPositions'
 
-/** In-memory ui-state snapshot — avoids loadUiState on every scroll flush. */
-let uiStateSnapshot: Record<string, unknown> | null = null
+/** Keys changed since the last flush (a deleted key is sent as null). */
+const dirtyKeys = new Set<string>()
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null
 
 export function hydrateScrollCacheFromUiState(state: Record<string, unknown> | null | undefined): void {
-  if (state && typeof state === 'object') {
-    uiStateSnapshot = { ...state }
-  }
   const raw = state?.[SCROLL_UI_KEY]
   if (!raw || typeof raw !== 'object') return
   for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
@@ -40,7 +37,8 @@ export function hydrateScrollCacheFromUiState(state: Record<string, unknown> | n
   }
 }
 
-function schedulePersistScrollCache(): void {
+function schedulePersistScrollCache(key: string): void {
+  dirtyKeys.add(key)
   if (persistTimer) clearTimeout(persistTimer)
   persistTimer = setTimeout(() => {
     persistTimer = null
@@ -49,21 +47,19 @@ function schedulePersistScrollCache(): void {
 }
 
 async function flushScrollCacheToUiState(): Promise<void> {
-  if (scrollCache.size === 0) return
+  if (dirtyKeys.size === 0) return
+  // Only the positions that changed, as entries of scrollPositions (Project Fluidity
+  // P0-2, 2026-12-02). Until then this loaded the whole ui-state, spread it and saved it
+  // back: a page change saving at the same moment undid this write, or this one undid
+  // the page's (a remembered position was lost 15 times in 18 when the two met). A
+  // patch names what it changes and main applies it to what is on disk now
+  // (common/ui-state-patch.ts), so neither can erase the other — nor any other key
+  // (the 2026-08-07 optConvertBitrate class).
+  const entries: Record<string, unknown> = {}
+  for (const k of dirtyKeys) entries[k] = scrollCache.get(k) ?? null
+  dirtyKeys.clear()
   try {
-    // ALWAYS merge onto the freshest on-disk state — never a held snapshot.
-    // A snapshot merge resurrects stale state and ERASES fields other
-    // writers added after the snapshot loaded: that clobber class is how
-    // Device view's optConvertBitrate vanished from ui-state, which made
-    // every plug-in auto-repair silently abort (2026-08-07, the 500-vs-103
-    // iPod investigation).
-    const r = await window.electronAPI.loadUiState()
-    const base = (r.ok && r.state && typeof r.state === 'object') ? r.state as Record<string, unknown> : (uiStateSnapshot ?? {})
-    const scrollPositions: Record<string, ScrollPosition> = {}
-    for (const [k, v] of scrollCache) scrollPositions[k] = v
-    const merged = { ...base, [SCROLL_UI_KEY]: scrollPositions }
-    uiStateSnapshot = merged
-    await window.electronAPI.saveUiState(merged)
+    await window.electronAPI.patchUiState({ entries: { [SCROLL_UI_KEY]: entries } })
   } catch {
     /* non-fatal — in-session cache still works */
   }
@@ -107,7 +103,7 @@ export function useScrollPersistence(
     navDxScroll({ saved: remembered?.top ?? null })
     if (arrival === 'arrive' && remembered !== undefined) {
       scrollCache.delete(key)
-      schedulePersistScrollCache()
+      schedulePersistScrollCache(key)
     }
     if (saved === undefined) { navDxScroll({ restored: el.scrollTop }); return }
     const apply = (): void => {
@@ -156,7 +152,7 @@ export function useScrollPersistence(
     const handler = () => {
       if (restoringRef.current) return   // never record a clamped restore
       scrollCache.set(key, { top: el.scrollTop, left: el.scrollLeft })
-      schedulePersistScrollCache()
+      schedulePersistScrollCache(key)
     }
     el.addEventListener('scroll', handler, { passive: true })
     return () => el.removeEventListener('scroll', handler)

@@ -224,33 +224,15 @@ export default function SmartPlaylistView() {
   // hydration completes and clobber persisted state with null defaults.
   useEffect(() => {
     if (!picksStateLoaded || !mmPicks) return
-    let cancelled = false
-    window.electronAPI.loadUiState().then((r) => {
-      if (cancelled) return
-      const existing = (r.ok && r.state) ? r.state : {}
-      window.electronAPI.saveUiState({ ...existing, 'musicman-picks': mmPicks })
-    }).catch(() => { setNotice("Couldn't save the Music Man's picks.", { kind: 'error', durationMs: 4000 }) })
-    return () => { cancelled = true }
+    window.electronAPI.patchUiState({ set: { 'musicman-picks': mmPicks } }).catch(() => { setNotice("Couldn't save the Music Man's picks.", { kind: 'error', durationMs: 4000 }) })
   }, [mmPicks, picksStateLoaded])
   useEffect(() => {
     if (!picksStateLoaded || !larryPicks) return
-    let cancelled = false
-    window.electronAPI.loadUiState().then((r) => {
-      if (cancelled) return
-      const existing = (r.ok && r.state) ? r.state : {}
-      window.electronAPI.saveUiState({ ...existing, 'larry-picks': larryPicks })
-    }).catch(() => { setNotice("Couldn't save Larry's Picks.", { kind: 'error', durationMs: 4000 }) })
-    return () => { cancelled = true }
+    window.electronAPI.patchUiState({ set: { 'larry-picks': larryPicks } }).catch(() => { setNotice("Couldn't save Larry's Picks.", { kind: 'error', durationMs: 4000 }) })
   }, [larryPicks, picksStateLoaded])
   useEffect(() => {
     if (!picksStateLoaded || !djHandsPicks) return
-    let cancelled = false
-    window.electronAPI.loadUiState().then((r) => {
-      if (cancelled) return
-      const existing = (r.ok && r.state) ? r.state : {}
-      window.electronAPI.saveUiState({ ...existing, 'dj-hands-picks': djHandsPicks })
-    }).catch(() => { setNotice("Couldn't save DJ Stephen Hands Picks.", { kind: 'error', durationMs: 4000 }) })
-    return () => { cancelled = true }
+    window.electronAPI.patchUiState({ set: { 'dj-hands-picks': djHandsPicks } }).catch(() => { setNotice("Couldn't save DJ Stephen Hands Picks.", { kind: 'error', durationMs: 4000 }) })
   }, [djHandsPicks, picksStateLoaded])
 
   // Generate this persona's picks if we don't have a fresh cached set.
@@ -450,10 +432,7 @@ export default function SmartPlaylistView() {
   }, [playlistId])
   const setTopWindowAndSave = useCallback((w: TopWindow) => {
     setTopWindow(w)
-    window.electronAPI.loadUiState().then(r => {
-      const existing = (r.ok && r.state) ? (r.state as Record<string, unknown>) : {}
-      window.electronAPI.saveUiState({ ...existing, topWindow: w })
-    })
+    void window.electronAPI.patchUiState({ set: { topWindow: w } }).catch(() => undefined)
   }, [])
 
   // 4.5: last-week snapshot for the ranked playlists. Rotates weekly: when
@@ -489,7 +468,7 @@ export default function SmartPlaylistView() {
       const { next, changed } = rotateRankSnap(existing[key], currentRanks, currentWeek)
       setRankSnapFor({ playlistId, snap: next })
       // Persist only if anything actually changed; avoid pointless writes.
-      if (changed) window.electronAPI.saveUiState({ ...existing, [key]: next })
+      if (changed) void window.electronAPI.patchUiState({ set: { [key]: next } })
     })
     return () => { cancelled = true }
   }, [playlistId, currentRanks])

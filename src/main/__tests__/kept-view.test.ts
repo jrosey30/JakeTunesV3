@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextKeptRoot, isKeptRoot, type KeptRoot } from '../../renderer/keptView.ts'
+import { nextKeptRoot, isKeptRoot, viewTransitionKey, type KeptRoot } from '../../renderer/keptView.ts'
 import { markHistoryNavigation, takeHistoryNavigation } from '../../renderer/navIntent.ts'
 
 /** Walk a navigation path and return the kept root after each step. */
@@ -67,5 +67,34 @@ describe('navIntent — back/forward is a return, taken exactly once', () => {
     markHistoryNavigation()
     await new Promise((r) => setTimeout(r, 560))
     assert.equal(takeHistoryNavigation(), false)
+  })
+})
+
+// Project Fluidity P0-1 (2026-12-02): a page is one page per SUBJECT. The concert, mixtape,
+// iPod playlist and mix pages were one page for every subject, so an open Rename… on one iPod
+// playlist survived a click on another and renamed it (tools/renderer-rig/scenarios/
+// ipod-playlist-wrong-target.mjs reproduces it in the real renderer).
+describe('viewTransitionKey — every page with a subject is keyed by it', () => {
+  const none = {}
+  it('two subjects of the same page are two pages', () => {
+    for (const [view, field] of [['concert-detail', 'concertKey'], ['mixtape-detail', 'mixtapeId'], ['ipod-playlist', 'ipodPlaylistKey'], ['mix-detail', 'mixId']] as const) {
+      const a = viewTransitionKey(view, { [field]: 'a' })
+      const b = viewTransitionKey(view, { [field]: 'b' })
+      assert.notEqual(a, b, view)
+      assert.equal(a, `${view}:a`)
+    }
+    assert.notEqual(viewTransitionKey('playlist', { activePlaylistId: 'a' }), viewTransitionKey('playlist', { activePlaylistId: 'b' }))
+    assert.notEqual(viewTransitionKey('artist-detail', { activeArtist: 'A' }), viewTransitionKey('artist-detail', { activeArtist: 'B' }))
+  })
+  it('a page with no subject keeps its bare name', () => {
+    for (const v of ['concert-detail', 'mixtape-detail', 'ipod-playlist', 'mix-detail', 'songs', 'home']) assert.equal(viewTransitionKey(v, none), v)
+  })
+  it('a subject only counts on its own page (a concert opened earlier does not make two Songs pages)', () => {
+    assert.equal(viewTransitionKey('songs', { concertKey: 'x', mixtapeId: 'y', ipodPlaylistKey: 'd/z', mixId: 'm' }), 'songs')
+  })
+  it('the usage log still names the page by its view (usageLog.ts screenOf reads up to the first ":")', () => {
+    const kind = (key: string): string => key.split(':')[0]
+    assert.equal(kind(viewTransitionKey('ipod-playlist', { ipodPlaylistKey: 'dev/pl-1' })), 'ipod-playlist')
+    assert.equal(kind(viewTransitionKey('concert-detail', { concertKey: 'geese|||live: at the paramount' })), 'concert-detail')
   })
 })

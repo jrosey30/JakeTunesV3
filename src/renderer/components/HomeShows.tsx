@@ -638,9 +638,7 @@ export default function HomeShows({ state, openLink, page }: { state: ConcertsFe
   }, [])
   const chooseFilter = useCallback((f: ConcertFilter) => {
     setFilter(f)
-    window.electronAPI.loadUiState()
-      .then((r) => window.electronAPI.saveUiState({ ...(r.ok && r.state ? r.state : {}), [FILTER_KEY]: f }))
-      .catch(() => undefined)
+    void window.electronAPI.patchUiState({ set: { [FILTER_KEY]: f } }).catch(() => undefined)
   }, [])
 
   const byId = useMemo(() => new Map((entries ?? []).map((e) => [e.eventId, e])), [entries])

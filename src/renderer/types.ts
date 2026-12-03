@@ -1121,6 +1121,8 @@ declare global {
       setConvertCacheCap?: (capGb: number | null) => Promise<ConvertCacheAnswer>
       clearConvertCache?: () => Promise<{ ok: true; removed: number; freedBytes: number; kept: number } | { ok: false; error: string }>
       saveUiState: (state: Record<string, unknown>) => Promise<{ ok: boolean }>
+      /** Field-level write: changes only what it names (common/ui-state-patch.ts). Prefer it to saveUiState. */
+      patchUiState: (patch: import('../common/ui-state-patch').UiStatePatch) => Promise<{ ok: boolean; error?: string }>
       // Spotify connect + Discover Weekly
       spotifyStatus: () => Promise<{ ok: boolean; hasClientId: boolean; connected: boolean; connectedAt?: string; lastPullAt?: string; redirectUri: string }>
       spotifySetClientId: (clientId: string) => Promise<{ ok: boolean; error?: string }>

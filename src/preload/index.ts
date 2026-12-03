@@ -832,6 +832,9 @@ const electronAPI = {
   clearConvertCache: (): Promise<unknown> => ipcRenderer.invoke('sync-convert-cache:clear'),
   saveUiState: (state: Record<string, unknown>): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('save-ui-state', state),
+  // Field-level write: changes only the keys / map entries named (common/ui-state-patch.ts).
+  patchUiState: (patch: { set?: Record<string, unknown>; entries?: Record<string, Record<string, unknown>> }): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('patch-ui-state', patch),
   // Spotify connect (PKCE) + Discover Weekly pull.
   spotifyStatus: (): Promise<{ ok: boolean; hasClientId: boolean; connected: boolean; connectedAt?: string; lastPullAt?: string; redirectUri: string }> =>
     ipcRenderer.invoke('spotify-status'),

@@ -11,7 +11,7 @@
  * What hasn't reached homemini yet says so ("Waiting for homemini"); a playlist
  * homemini held asks its question at the top, in words.
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useLibrary } from '../context/LibraryContext'
 import { useAudio } from '../hooks/useAudio'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -58,7 +58,13 @@ export default function IpodPlaylistView() {
 
   const [renaming, setRenaming] = useState<string | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  // Which playlist the open Delete… confirmation is for (`<device>/<id>`, captured when it opened).
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  // Which playlist the open Rename… field is for. A rename or a delete only ever acts on the
+  // playlist it was opened on (Project Fluidity P0-1, 2026-12-02: switching to another iPod
+  // playlist kept the field open and Enter renamed the other one).
+  const renameFor = useRef<string | null>(null)
+  const ownKey = own && device ? `${device}/${own.id}` : null
 
   const goBack = (): void => {
     if (!device) { dispatch({ type: 'SET_VIEW', view: 'songs' }); return }
@@ -134,6 +140,7 @@ export default function IpodPlaylistView() {
 
   const commitRename = async (): Promise<void> => {
     if (renaming === null || !own || !device) return
+    if (renameFor.current !== ownKey) { setRenaming(null); setRenameError(null); return }
     const check = checkPlaylistName(renaming, ipodName, { defaults: defaultNames, others: stored.rows.filter((p) => p.id !== own.id).map((p) => p.name) })
     if (!check.ok) { setRenameError(check.error); return }
     setRenaming(null)
@@ -175,8 +182,8 @@ export default function IpodPlaylistView() {
           {own?.waiting && !hold && <div className="album-page-creditline ipod-playlist-waiting">Waiting for homemini. Saved on this Mac; it goes when homemini answers.</div>}
           <div className="album-page-actions">
             <PlayButton className="album-page-play" name={name} disabled={!tracks.length} onPlay={() => { if (tracks.length) playTrack(tracks[0], tracks, 0, undefined, true, true) }} />
-            {editable && renaming === null && <button type="button" className="album-page-shuffle" onClick={() => { setRenaming(name); setRenameError(null) }}>Rename…</button>}
-            {editable && <button type="button" className="album-page-shuffle" onClick={() => setConfirmDelete(true)}>Delete…</button>}
+            {editable && renaming === null && <button type="button" className="album-page-shuffle" onClick={() => { renameFor.current = ownKey; setRenaming(name); setRenameError(null) }}>Rename…</button>}
+            {editable && <button type="button" className="album-page-shuffle" onClick={() => setConfirmDelete(ownKey)}>Delete…</button>}
           </div>
           {(own?.notices ?? []).map((n) => <div key={n} className="album-page-creditline ipod-playlist-notice">{n}</div>)}
         </div>
@@ -200,7 +207,7 @@ export default function IpodPlaylistView() {
           ) : (
             <>
               <span className="ipod-playlist-question-text">{ipodName} already has a playlist called “{hold.name}”. Rename this one.</span>
-              <button type="button" className="album-page-play" onClick={() => { setRenaming(name); setRenameError(null) }}>Rename…</button>
+              <button type="button" className="album-page-play" onClick={() => { renameFor.current = ownKey; setRenaming(name); setRenameError(null) }}>Rename…</button>
             </>
           )}
         </div>
@@ -230,14 +237,16 @@ export default function IpodPlaylistView() {
         )}
       />
 
-      {confirmDelete && own && device && (
+      {confirmDelete !== null && own && device && confirmDelete === ownKey && (
         <ConfirmDialog
           message={`Delete “${own.name}” from ${ipodName}?`}
           detail={`The songs stay on ${ipodName} and in your library. The playlist leaves ${ipodName} at its next sync.`}
           confirmLabel="Delete"
-          onCancel={() => setConfirmDelete(false)}
+          onCancel={() => setConfirmDelete(null)}
           onConfirm={() => {
-            setConfirmDelete(false)
+            const was = confirmDelete
+            setConfirmDelete(null)
+            if (was !== ownKey) return
             void deleteIpodPlaylist({ device, ipodName, id: own.id }).then((r) => {
               if (!r.ok) { setNotice(r.error, { kind: 'error', durationMs: 5000 }); return }
               goBack()

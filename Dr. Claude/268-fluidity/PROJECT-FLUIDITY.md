@@ -1,12 +1,40 @@
 # Project Fluidity — consolidated report and execution plan
 
-Desktop app (JakeTunesV3), code at origin/main `a47e18b4` (2026-12-02). Audit only: no production
-code has been changed. Evidence lives beside this file in `work/` (scripts, raw outputs, and the
-test rig). Every claim below says how it was established:
+Desktop app (JakeTunesV3), code at origin/main `a47e18b4` (2026-12-02). The audit changed no
+production code; Steps 0–1 since have (Status below). The audit's raw evidence (scripts, outputs)
+was in `work/` beside this file and is kept, uncommitted, in `~/concert-repair/fluidity-2026-12-02/audit-work/`
+on the MacBook. Every claim below says how it was established:
 
 - **Measured**: Jake's real usage logs (19 days, 2026-11-14 to 12-02, all three Macs) or a benchmark.
 - **Reproduced**: shown happening by a script or by the test rig.
 - **Read**: proven from the code. The exact failing sequence is stated, but it has not been run yet.
+
+## Status — 2026-12-02 evening: Steps 0 and 1 done, measured; Step 2 waits for Jake
+
+- **Step 0.** The rig is permanent: `tools/renderer-rig/` (README, `npm run rig`, `rig:build`,
+  `rig:fixtures`; `compare.mjs` for before/after timing, `pixel-diff.py` for pictures). Baselines
+  are in `baselines/` (README there says exactly how they were taken).
+- **Step 1.** P0-1, P0-2 and P0-3 fixed. Each was shown failing first, then passing:
+  - P0-1 in the rig (`scenarios/ipod-playlist-wrong-target.mjs`): on the old build a rename typed
+    on playlist A was saved onto B, and a Delete opened on B followed Back to A and deleted A. On
+    the new build nothing is written to the wrong playlist; the field and dialog close on the switch.
+  - P0-3: `stream-alac-cache-identity.test.ts` failed 2 of 4 on the old cache, passes 4 of 4.
+  - P0-2: `ui-state-patch.test.ts` reproduces the lost write with the old load-spread-save, then
+    shows concurrent patches all landing, unrelated keys and other entries of a nested map
+    untouched, a damaged file salvaged, and a failed write leaving the file and no temp file.
+- **Visual:** every primary page, pixel by pixel, is identical before and after (two runs of the
+  old build are identical too, so the comparison has no noise). The route screens at 15k/30k/50k
+  are identical except an overlay scrollbar caught mid-fade, which differs between two runs of
+  the old build in the same place. Motion test: pass before and after.
+- **Timing:** unchanged within noise at every size; no new long task or long frame anywhere.
+- **One behaviour change you can see:** moving from one iPod playlist (or concert, mixtape, mix)
+  to another now arrives as its own page, with the same 140 ms fade as going from one regular
+  playlist to another. Before, the content swapped in place, which is what let the old page's
+  open Rename… or Delete… act on the new one.
+- **New findings from the baselines** (not fixed; P1-5 and P2-1 below).
+- **Temp files (P4-2):** deleted with Jake's yes, after checking that the two processes that wrote
+  them were gone, nothing had them open and the queue file itself was untouched: 14,282 files,
+  3,636 MB, 3,610 MB freed. None have come back since.
 
 ## 1. What changed from the original picture
 
@@ -130,7 +158,21 @@ test rig). Every claim below says how it was established:
 - **Fix:** reserve the remembered height until content arrives, and treat any user scroll or key
   as ending restoration.
 
-### P2 — Smart playlists (remaining)
+**P1-5 The Artists grid ignores a click for 150 ms after any scroll.** (Reproduced, 2026-12-02)
+- **Why:** `styles/artists-grid.css:29` sets `.ag.is-scrolling .ag-card { pointer-events: none }`,
+  and `useScrollingClass` keeps that class for 150 ms after the last scroll event (a scroll-speed
+  measure from 2026-10-21).
+- **Effect:** in the rig, a click after a real wheel scroll was ignored 6 of 6 times at 53–146 ms
+  and opened the artist 4 of 4 times at 222–376 ms (`baselines/artists-scroll-click-probe.txt`).
+  Flick, see the artist, click: nothing happens. Clicking to stop a trackpad glide does the same.
+- **Fix (later step, with the click rescue of Step 4):** turn hover off while scrolling, but never
+  the click.
+
+
+**P2-1 Opening Artists holds one frame for 218 ms (15k), about 400 ms (30k), 600–717 ms (50k).**
+(Measured, 2026-12-02 baselines) The Long Tasks API sees nothing: the time is style, layout and
+paint, which only the long-animation-frame record shows. It grows with the number of artists.
+Not part of any approved step yet; re-measure after Step 3 and decide then.
 
 Since V7 the remaining cost is about a 130 ms commit plus late header content. No separate fix is
 proposed: P1-1 removes the stall tail.
@@ -165,7 +207,7 @@ their content pops in late:
   (`work/sync-net/f15/race.out`, `profile.out`)
 - **Fix:** take ownership before the first `await` in `brain-pull.ts`.
 
-**P4-2 3.8 GB of leftover temp files on the MacBook.** (Measured)
+**P4-2 3.8 GB of leftover temp files on the MacBook.** (Measured; deleted 2026-12-02 with Jake's yes — see Status)
 - **What:** 14,282 `audio-analysis-queue.json.*.tmp` files from May to August, left by
   interrupted atomic writes.
 - **Fix:** they are disposable, but only deleted with Jake's yes. Then make the writer remove its
@@ -186,7 +228,8 @@ their content pops in late:
 - **Bounded and owned.** Every cache declares its owner, cap and eviction order. The in-memory
   scroll map gets an LRU cap: the real ui-state already holds 145 entries.
 
-**Deferred** (workers stopped before evidence was complete; not in this plan):
+**Deferred** (workers stopped before evidence was complete; not in this plan; kept on purpose, to
+be reassessed once the major bottlenecks (Steps 2–3) are resolved):
 - artwork prefetch priority (F09/F10/F14);
 - startup ordering;
 - predictive warming. Navigation is concentrated, but the waits since V7 are short. Revisit only
@@ -236,8 +279,8 @@ Explicitly **not** doing:
 
 | Step | Content | Files (none protected) | Risk |
 |---|---|---|---|
-| 0 | Move the rig into the repo (`tools/renderer-rig/`, README, `npm run rig`). Capture baselines: screenshots of every primary page, motion-frames, the performance table at 15k/30k/50k. | new folder only | none |
-| 1 | P0-1, P0-3, P0-2 (small, data-integrity first). Subject keys for the four pages; captured-id guard on rename/delete; ALAC identity; `patchUiState` and migrate the four writers. | keptView.ts, MainContent.tsx, IpodPlaylistView.tsx, stream-alac-cache.ts, ui-state-ipc.ts, useScrollPersistence.ts, App.tsx, preload | low |
+| 0 ✅ | Move the rig into the repo (`tools/renderer-rig/`, README, `npm run rig`). Capture baselines: screenshots of every primary page, motion-frames, the performance table at 15k/30k/50k. | new folder only | none |
+| 1 ✅ | P0-1, P0-3, P0-2 (small, data-integrity first). Subject keys for the four pages; captured-id guard on rename/delete; ALAC identity; `patchUiState` and migrate the four writers. | keptView.ts, MainContent.tsx, IpodPlaylistView.tsx, stream-alac-cache.ts, ui-state-ipc.ts, useScrollPersistence.ts, App.tsx, preload | low |
 | 2 | Destination identity + intent (shared change 1 and the rest of 2). P1-2, P1-3, P3-2, P0-4. | nav-history.ts, navIntent.ts, NavigationContext.tsx, discHandoff.ts, MainContent.tsx, App.tsx | medium; covered by scenarios 1–10, 14, 15 |
 | 3 | Library save: coalesce + off-main-thread write. P1-1. | App.tsx, state-cache.ts (+ worker) | medium; durability tests (kill mid-write, NAS away) |
 | 4 | Scroll restoration with readiness + user-wins + bounded map. P1-4. Click rescue for the disc handoff. P3-1. | useScrollPersistence.ts, discHandoff.ts | low |
@@ -297,23 +340,27 @@ tests in the same PR that changes the behaviour.
 | Main-process block per library save, 15k | 257 ms (with NAS mirror) | ≤ 20 ms |
 | Renderer long tasks overlapping a save | 79% | ≤ 10% |
 | Lost slide after same-kind hop | every time (Read) | 0 |
-| ui-state lost updates (rig race test) | 15/18 | 0 |
+| ui-state lost updates (rig race test) | 15/18 | 0 (Step 1: concurrent patches all land, test) |
+| Artists open, longest frame (LoAF), 15k / 30k / 50k | 218 / 390 / 599 ms first visit | re-measure after Step 3 |
+| Artist card clicked within 150 ms of a scroll | ignored 6/6 | opens |
 | Arrivals painting at a clamped scroll position | 24% (Shop/Download) | ≤ 2% |
-| Wrong-subject actions (scenario 4) | possible | impossible (test) |
+| Wrong-subject actions (scenario 4) | possible (reproduced) | impossible (Step 1: rig scenario passes) |
 
 Also tracked: dropped or duplicated navigations, unexpected remounts, and memory after 200
 navigations.
 
 ## 8. What Jake needs to decide
 
-1. **Approve Steps 0–1 to start.** Step 1 is data integrity only, and each later step comes back
-   with its measured result.
-2. **Deleting the 3.8 GB of leftover temp files** on the MacBook (P4-2): yes or no.
+1. ~~Approve Steps 0–1~~ — approved and done (see Status).
+2. ~~Deleting the 3.8 GB of leftover temp files~~ — yes; done.
+3. **Step 2** (destination identity and intent: P1-2, P1-3, P3-2, P0-4): go or not.
 
 ## Evidence index
 
 | Topic | Where |
 |---|---|
+| Baselines and Step 1 before/after (timing, pixels, motion, repros) | `baselines/` |
+| The permanent test rig | `tools/renderer-rig/` (repo) |
 | Lead's verified navigation notes + contract draft | `work/lead/` |
 | Test rig (boots the real renderer on a fake backend; baseline at 15k with screenshots) | `work/harness/` (second copy in `work/wf1-smart-latency/harness/`) |
 | Library save | `work/state-cache/` |
