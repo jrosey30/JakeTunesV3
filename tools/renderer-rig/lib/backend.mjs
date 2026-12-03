@@ -253,6 +253,8 @@ export function createBackend({ surface, libraryPath, uiStatePath, artworkIndexP
     override: (name, fnOrValue) => { overrides.set(name, fnOrValue) },
     setDelay: (name, ms) => { if (ms) delays.set(name, ms); else delays.delete(name) },
     uiState: () => uiState,
+    /** Date.now() when the backend started: saves[].t, callLog[].t are ms after it. */
+    t0,
     dx, usage, callLog, saves, crashes, audioLog, subscriptions,
     navRows: (from = 0) => dx.slice(from).filter((r) => r.tag === 'nav').map((r) => r.detail),
     libraryStats: () => libraryStats,
