@@ -64,6 +64,7 @@ import { hydrateScrollCacheFromUiState } from './hooks/useScrollPersistence'
 import { restoreActionFor, savedLocation, legacyShopTab, locationOf } from './nav-history'
 import { enterSubjectOf } from './navSubjects'
 import { packLibrary } from './libraryPack'
+import { saveDelay } from './librarySaveTiming'
 import { getConcertKey, subscribeConcertKey } from './concertNav'
 import { getMixtapeId, subscribeMixtapes } from './mixtapes'
 import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from './ipodPlaylists'
@@ -1337,19 +1338,25 @@ function AppInner() {
     })
   }
 
+  // When the oldest change not yet sent was made: a save goes out no later than
+  // SAVE_MAX_WAIT_MS after it, however fast changes keep coming (librarySaveTiming.ts).
+  const savePendingSince = useRef<number | null>(null)
   function scheduleLibrarySave(tracks: typeof libState.tracks, playlists: typeof libState.playlists) {
     if (librarySaveRef.current) clearTimeout(librarySaveRef.current)
     // The list this one was built on, taken with it (librarySaveBase.ts).
     const built = saveBase.forSave()
+    const now = Date.now()
+    if (savePendingSince.current === null) savePendingSince.current = now
     const fire = (): void => {
       librarySaveRef.current = null
       saveTimerFire.current = null
+      savePendingSince.current = null
       const job = makeSaveJob(tracks, playlists, built)
       if (saveInFlight.current) saveWaiting.current = job
       else startSave(job)
     }
     saveTimerFire.current = fire
-    librarySaveRef.current = setTimeout(fire, 1000)
+    librarySaveRef.current = setTimeout(fire, saveDelay(now, savePendingSince.current))
   }
 
   // Quit (main's before-quit): the save still in its debounce goes now, a waiting save goes
