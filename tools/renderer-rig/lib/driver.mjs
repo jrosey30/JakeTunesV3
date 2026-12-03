@@ -118,6 +118,32 @@ export function createDriver({ win, backend, outDir, log, opts }) {
   }
 
   /**
+   * A filmstrip: screenshots (720 px wide) every `everyMs` for `forMs` while `action` runs, into
+   * <results>/film/<name>/NNN-<ms>ms.png, for looking at an animation frame by frame. Capturing
+   * costs the page time: never film a step whose timing is being measured.
+   */
+  async function film(name, action, { everyMs = 40, forMs = 1500 } = {}) {
+    const dir = join(outDir, 'film', name)
+    mkdirSync(dir, { recursive: true })
+    const t0 = Date.now()
+    let i = 0
+    const frames = []
+    const loop = (async () => {
+      while (Date.now() - t0 < forMs) {
+        const at = Date.now() - t0
+        const img = (await wc.capturePage()).resize({ width: 720, quality: 'good' })
+        const file = join(dir, `${String(i++).padStart(3, '0')}-${String(at).padStart(4, '0')}ms.png`)
+        writeFileSync(file, img.toPNG())
+        frames.push(file)
+        await sleep(everyMs)
+      }
+    })()
+    const result = await action()
+    await loop
+    return { result, frames }
+  }
+
+  /**
    * Quit and reopen the app, as Jake would: the renderer reloads from scratch and boots on what
    * the (fake) main process kept — the ui-state it saved, the library — and this waits until it
    * has painted and gone quiet again.
@@ -196,7 +222,7 @@ export function createDriver({ win, backend, outDir, log, opts }) {
   }
 
   return {
-    page, eval: page, locate, click, clickAt, clickText, doubleClick, move, key, type, wheel, scrollTo, emit, waitFor, settle, sleep, screenshot, step, relaunch, focus,
+    page, eval: page, locate, click, clickAt, clickText, doubleClick, move, key, type, wheel, scrollTo, emit, waitFor, settle, sleep, screenshot, step, relaunch, focus, film,
     backend, steps, shots, log, opts,
     describe: () => page('__jtH.describe()'),
     /** Ask the page for facts about elements: count, first text, rect. */

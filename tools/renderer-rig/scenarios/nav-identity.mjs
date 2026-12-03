@@ -78,8 +78,12 @@ export default async function navIdentity(h) {
   const busyBack = await h.step('P3-2 back (busy)', back, { expect: 'artist:' })
   const bn = navOf(busyBack)
   const restoredTop = await h.page(`(() => { const el = ${scroller}; return el ? Math.round(el.scrollTop) : null })()`)
-  say('P3-2', !!bn && bn.kind === 'return' && restoredTop !== null && Math.abs(restoredTop - scrolled) < 4 && kinds(busyBack).includes('slide-out') && !(busyBack.motion?.fades || []).some((f) => f.nav !== 'return' && !f.slide), {
-    arrival: bn?.kind ?? null, scrolledTo: scrolled, scrollAfterBack: restoredTop, motion: kinds(busyBack), fades: (busyBack.motion?.fades || []).map((f) => `${f.name}${f.nav ? ' ' + f.nav : ''}`),
+  // Compared with the position the app itself remembered (nav.scroll.saved): content that loads
+  // above after the scroll moves it (the browser keeps what you see in place), so it can differ
+  // from the number this scenario scrolled to.
+  const remembered = bn?.scroll?.saved ?? null
+  say('P3-2', !!bn && bn.kind === 'return' && remembered !== null && remembered > 0 && restoredTop !== null && Math.abs(restoredTop - remembered) < 4 && kinds(busyBack).includes('slide-out') && !(busyBack.motion?.fades || []).some((f) => f.nav !== 'return' && !f.slide), {
+    arrival: bn?.kind ?? null, scrolledTo: scrolled, remembered, scrollAfterBack: restoredTop, motion: kinds(busyBack), fades: (busyBack.motion?.fades || []).map((f) => `${f.name}${f.nav ? ' ' + f.nav : ''}`),
   })
 
   // ── P1-3: a search that opened the page already showing ──

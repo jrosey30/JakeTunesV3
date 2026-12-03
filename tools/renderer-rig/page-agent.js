@@ -66,6 +66,35 @@
       return vt
     }
   }
+  // Every animation the page runs (CSS animations and transitions, Web Animations: the jewel
+  // case's lid, tray and disc), sampled each frame while switched on (H.watchAnimations(true)):
+  // which element, how long, which curve, from where to where. Off by default: a getAnimations()
+  // per frame is not free, and timing runs must not pay for it.
+  const seenAnims = new WeakSet()
+  const allAnims = (H.allAnims = [])
+  let watchingAnims = false
+  const describeEl = (el) => el ? (el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '')) : null
+  const kfAll = (k) => {
+    if (!k) return null
+    const o = {}
+    for (const [p, v] of Object.entries(k)) if (p !== 'offset' && p !== 'computedOffset' && p !== 'composite' && v !== null && v !== '') o[p] = String(v).slice(0, 80)
+    return o
+  }
+  const sampleAnims = () => {
+    if (!watchingAnims) return
+    for (const a of document.getAnimations()) {
+      if (seenAnims.has(a)) continue
+      seenAnims.add(a)
+      const ef = a.effect
+      if (!ef || (ef.pseudoElement && ef.pseudoElement.startsWith('::view-transition'))) continue   // in H.motion already
+      const t = ef.getComputedTiming()
+      const ks = ef.getKeyframes()
+      allAnims.push({ s: now(), type: a.constructor.name, name: a.animationName || a.transitionProperty || a.id || null, target: describeEl(ef.target), pseudo: ef.pseudoElement || null, durationMs: t.duration, delayMs: t.delay, iterations: t.iterations, easing: ef.getTiming().easing, first: kfAll(ks[0]), last: kfAll(ks[ks.length - 1]) })
+    }
+    requestAnimationFrame(sampleAnims)
+  }
+  H.watchAnimations = (on) => { const was = watchingAnims; watchingAnims = !!on; if (watchingAnims && !was) requestAnimationFrame(sampleAnims); return watchingAnims }
+
   document.addEventListener('animationstart', (e) => {
     const el = e.target
     if (!(el instanceof Element) || !el.classList.contains('main-content-view')) return
@@ -263,6 +292,7 @@
           anims: m.anims,
         })),
         fades: fades.filter((f) => f.s >= t0).map((f) => ({ at: r1(f.s - t0), name: f.name, durationMs: f.durationMs, easing: f.easing, nav: f.nav, slide: f.slide })),
+        animations: watchingAnims ? allAnims.filter((x) => x.s >= t0).map((x) => ({ ...x, s: undefined, at: r1(x.s - t0) })) : undefined,
       },
       heapMB: mem ? r1(mem.usedJSHeapSize / 1048576) : null,
       counters: { mutations: H.mutations, images: H.images },

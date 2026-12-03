@@ -3,8 +3,11 @@
 Runs the **real JakeTunes renderer** (`src/renderer`, unmodified) in an invisible Electron
 window against a **fake `window.electronAPI`**, on a library of any size, and measures what a
 person would feel: click → commit → paint → settled for every navigation (the app's own dx.nav
-rows), long tasks (over 50 ms and over 200 ms), frame gaps, React commits, layout shifts, memory.
-It can also take screenshots for before/after visual comparison.
+rows), long tasks (over 50 ms and over 200 ms), long animation frames, frame gaps, React
+commits, layout shifts, memory. It records motion: every page slide and jewel-case handoff
+(which kind, which way, how long, which curve, from where to where) and, when asked, every
+other animation on the page; it can film one frame by frame, take screenshots for pixel
+comparison, and quit and reopen the app mid-scenario.
 
 No JakeTunes main-process code runs: nothing syncs, nothing touches the NAS, homemini, an iPod or
 your library. The app name is `jt-renderer-rig` and its userData is `tools/renderer-rig/.out/userdata`.
@@ -63,12 +66,22 @@ A scenario is a module: `export default async function (h) { ... }`, and optiona
 the first render needs). The driver `h`:
 
 - `h.step(name, action, { expect, shot })` — runs an action, waits until the page is quiet, and
-  records the navigation it caused (`expect` = the page key prefix it must reach).
+  records the navigation it caused (`expect` = the page key prefix it must reach) and its motion
+  (`motion.transitions`: slide-in / slide-out / disc-open / disc-close with each animation;
+  `motion.fades`: the page fade).
 - `h.click(spec)`, `h.clickAt(x, y)`, `h.clickText(text, { within })`, `h.key(key, ['meta'])`,
   `h.type(text)`, `h.wheel(spec)`, `h.move(x, y)` — real input events (`webContents.sendInputEvent`).
   `h.click` scrolls an off-screen target into view and then waits 250 ms before pressing, as a
   hand would (the Artists grid ignores clicks for 150 ms after a scroll).
 - `h.page(js)` — evaluate in the page; `h.waitFor(js)`; `h.settle()`; `h.screenshot(name)`.
+- `h.focus(spec)` — click into a field and give it focus as a focused window would (the rig's
+  window is never focused, so Chromium sends no focus event; a search box would never open).
+- `h.relaunch()` — quit and reopen the app: the renderer reloads and boots on what the fake main
+  kept (the saved ui-state, the library), like a real relaunch.
+- `h.film(name, action, { everyMs, forMs })` — a filmstrip of an animation (`film/<name>/`).
+  Capturing slows the page: never film a step being timed.
+- `h.page('__jtH.watchAnimations(true)')` — also record every other animation (the jewel case's
+  lid, tray, disc) in each step's `motion.animations`. Off by default (it costs a little per frame).
 - `h.backend.override(name, fnOrValue)` — answer an electronAPI method; `h.backend.picks` —
   things picked from the fixture by rule (largest artist, largest playlist, …), so every run and
   every size clicks the same things; `h.note(name, value)` — put a fact in run.json.
@@ -78,6 +91,8 @@ the first render needs). The driver `h`:
 | `baseline.mjs` | Jake's most-walked route, twice (first visits, then warm): Songs → smart playlists → a playlist → Artists → artist → album → Back → Back → Albums → album → Back → Home |
 | `ipod-playlist-wrong-target.mjs` | P0-1: an iPod playlist's Rename… / Delete… never acts on another playlist |
 | `pages.mjs` | a screenshot of every primary page (and an artist, an album, iPod lists and playlists) for pixel comparison |
+| `nav-identity.mjs` | Step 2: the slide after a same-kind hop (P1-2), Back on a busy machine stays a return with its scroll (P3-2), a search that opened the page already showing (P1-3), Back to a mix, and relaunch on a concert / iPod playlist / mix (P0-4) |
+| `jewel-case.mjs` | the Island Albums disc handoff, open and close: every transition and case animation recorded, plus filmstrips |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.
 `src/main/__tests__/stream-alac-cache-identity.test.ts` (P0-3, wrong song after an id is reused),

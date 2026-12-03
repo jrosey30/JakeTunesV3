@@ -89,7 +89,9 @@ export function createBackend({ surface, libraryPath, uiStatePath, artworkIndexP
       artist: whole.artist, album: whole.album, trackIds: albumTracks.map((t) => t.id),
       cues: albumTracks.map((t) => { const c = { trackId: t.id, title: t.title, artist: t.artist, startMs: at, durationMs: durMs(t) }; at += c.durationMs; return c }),
     }
-    return { topArtists: artists.slice(0, 5), playlistsBySize: pls, tracks: (lib.tracks || []).length, firstTrackIds: (lib.tracks || []).slice(0, 5).map((t) => t.id), liveAlbum }
+    // Whole albums by key order (4 to 20 songs), for scenarios that need a few real albums (island picks).
+    const albums = [...byAlbum.entries()].filter(([, a]) => a.tracks.length >= 4 && a.tracks.length <= 20).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).slice(0, 8).map(([, a]) => ({ artist: a.artist, album: a.album, n: a.tracks.length }))
+    return { topArtists: artists.slice(0, 5), playlistsBySize: pls, tracks: (lib.tracks || []).length, firstTrackIds: (lib.tracks || []).slice(0, 5).map((t) => t.id), liveAlbum, albums }
   })()
 
   async function readLibrary() {
