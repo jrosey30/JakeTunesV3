@@ -1,0 +1,10 @@
+# Leftover staging files on the MacBook, 2026-12-03: what the new build's launch sweep would do (dry run; nothing deleted)
+
+userData: would remove 1 (0.03 MB)
+    remove  ui-state.json.54703.1794630270691.ccjxcf94.tmp  (superseded, 27542 bytes)
+userData/artwork: would remove 2 (0.00 MB)
+    remove  index.json.36449.1795904521384.70p5l8sc.tmp  (empty, 0 bytes)
+    remove  index.json.36449.1795904522545.7b4akius.tmp  (empty, 0 bytes)
+userData/backups: never swept. Incomplete backups, reported and kept:
+    library-20261128-172158-14875tracks-save.json.tmp  7.9 MB  2026-11-28  cut off
+    metadata-overrides-20261128-172159-15588entries-save.json.tmp  0.0 MB  2026-11-28  cut off

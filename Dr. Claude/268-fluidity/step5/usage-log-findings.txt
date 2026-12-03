@@ -1,0 +1,35 @@
+# The MacBook's own usage log (homemini /api/usage-log), 2026-11-27 → 12-03, build cbdf973 (before Project Fluidity)
+## by name (top 25)
+  9557  network  net.summary                                      p50 63 p95 10003 max 1085783
+  1483  network  net.call                                         p50 8013 p95 990776 max 1085783
+   641  slow     main.loop-held                                   p50 33787 p95 998017 max 49092820
+   605  action   ipc.top1000:ties                                 p50 82 p95 5234 max 9235
+   128  memory   memory.hour                                      p50 - p95 - max -
+   101  slow     ipc.ipod-playlists:get                           p50 8005 p95 8018 max 8021
+    89  slow     ipc.check-ipod-mounted                           p50 2915 p95 98757 max 1007462
+    73  action   ipc.save-library                                 p50 227 p95 381 max 967
+    72  action   ipc.resolve-artwork                              p50 498 p95 564 max 610
+    54  slow     renderer.long-task                               p50 163 p95 197 max 537
+    40  action   edit.track                                       p50 0 p95 0 max 3
+    28  action   ipc.download-queue:save                          p50 12 p95 29 max 88
+    25  action   ipc.shop-qobuz-resolve                           p50 5062 p95 10356 max 11375
+    20  error    ipc.fetch-album-art                              p50 708 p95 1562 max 1609
+    19  action   ipc.fetch-album-art                              p50 939 p95 22207 max 22207
+    13  action   click.download-result-btn                        p50 - p95 - max -
+    13  action   ipc.shop-not-found:check                         p50 0 p95 1 max 1
+    12  action   download.qobuz                                   p50 13258 p95 20410 max 20410
+    12  action   ipc.shop-not-found:forget                        p50 0 p95 0 max 0
+    12  action   shop.download-path                               p50 13421 p95 20567 max 20567
+    10  slow     ipc.get-artist-image                             p50 1865 p95 2925 max 2925
+    10  action   ipc.set-call-watch                               p50 0 p95 0 max 0
+     9  slow     ipc.top1000-name:get                             p50 8006 p95 8015 max 8015
+     8  action   ipc.ipod-playlists:bpm                           p50 130 p95 716 max 716
+     8  action   ipc.shop-qobuz-lossless                          p50 937 p95 1368 max 1368
+
+## main.loop-held, 2026-12-01 and 12-02 (raw events): 140
+   CPU-bound (cpu >= 50% of the hold): 3, 199–257 ms. The other 137: cpuMs 0, the laptop asleep.
+
+## ipc.top1000:ties, 3 days: 303 calls; within 60 s of the previous: 19 (6%); p50 79 ms, p95 5.2 s
+
+## ipc.fetch-album-art, 7 days, all desktops: 135 failed ('No matching artwork found'), 21 found
+   workmini: 117 calls in 12 bursts; 7 bursts of exactly 16 (one per launch: App.tsx STARTUP_NETWORK_ART_CAP)

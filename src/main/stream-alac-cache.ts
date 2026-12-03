@@ -193,6 +193,31 @@ export function createStreamAlacCache(opts: StreamAlacCacheDeps): StreamAlacCach
   const log = opts.log ?? ((m: string) => console.log(m))
   const inflight = new Map<string, Promise<string>>()
 
+  // Project Fluidity P4-2 (2026-12-03): a decode cut off by a quit or a crash left its
+  // `<id>.alac.partial` (the raw download) behind, outside the cap's count, forever: 15 of them
+  // from 2026-11-08 were still there. Once, before the first decode, every `.partial` that no
+  // decode of this run owns and that is over ten minutes old is removed. It is this cache's own
+  // scratch, never a song.
+  let swept: Promise<void> | null = null
+  const sweepPartials = (): Promise<void> => {
+    swept ??= (async () => {
+      try {
+        const now = Date.now()
+        let n = 0
+        for (const name of await readdir(dir)) {
+          if (!name.endsWith('.partial')) continue
+          if (inflight.has(name.split('.')[0])) continue
+          const p = join(dir, name)
+          const st = await stat(p).catch(() => null)
+          if (!st || now - st.mtimeMs < 10 * 60_000) continue
+          await unlink(p).then(() => { n++ }, () => undefined)
+        }
+        if (n) log(`[stream-alac-cache] removed ${n} leftover partial file(s) from interrupted decodes`)
+      } catch { /* no folder yet */ }
+    })()
+    return swept
+  }
+
   async function enforceCap(justWritten: string): Promise<void> {
     try {
       const entries: Array<{ p: string; size: number; at: number }> = []
@@ -253,6 +278,9 @@ export function createStreamAlacCache(opts: StreamAlacCacheDeps): StreamAlacCach
       const metaTmp = `${metaPathOf(final)}.partial`
       try {
         await mkdir(dir, { recursive: true })
+        // (inside the decode, once it is registered: a second ask for this id still joins it,
+        // and the sweep skips every id with a decode under way, this one included)
+        await sweepPartials()
         await fetchRaw(String(trackId), raw)
         await transcode(raw, tmp)
         // The record first, then the copy: a copy never stands without saying what it is.

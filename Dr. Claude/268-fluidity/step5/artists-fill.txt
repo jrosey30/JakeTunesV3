@@ -1,0 +1,57 @@
+# Artists while it fills: Step 4b build (main 7e21c5bf) vs Step 5 (scenarios/artists-fill.mjs), 2026-12-03
+
+## s5-af-50k-before-1
+ARTISTS FILL flick: {"standInsAtStart":6249,"frames":290,"framesWithStandIns":0,"worst":0,"standInsLeft":0,"framesDropped":65,"worstGapMs":49.7,"longestFrame":69}
+ARTISTS FILL end: {"standInsAtStart":6249,"endTop":172005,"max":172849,"homeTop":0,"atEnd":{"standIns":0,"cards":32},"atHome":{"standIns":0,"cards":0},"framesWithStandIns":0,"frames":44}
+ARTISTS FILL end-later: {"maxBefore":172135,"endTop":172136,"max":174200}
+ARTISTS FILL tab: {"standInsAtStart":6175,"presses":40,"cardsVisited":21,"inOrder":true,"skippedCards":0,"lostToBody":false,"last":"Björk Glass"}
+ARTISTS FILL az: {"standInsAtStart":6241,"jumps":[{"letter":"M","top":"M","standIns":0,"cards":32},{"letter":"T","top":"T","standIns":0,"cards":32},{"letter":"B","top":"B","standIns":0,"cards":32}],"settledTop":"B"}
+ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (290 frames, worst gap 49.7 ms)","end":"end 172005/172849 home 0, stand-ins in 0 frames","endLater":"end 172136/174200 (height before 172135)","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+
+## s5-af-50k-before-2
+ARTISTS FILL flick: {"standInsAtStart":6249,"frames":295,"framesWithStandIns":0,"worst":0,"standInsLeft":0,"framesDropped":60,"worstGapMs":49.9,"longestFrame":0}
+ARTISTS FILL end: {"standInsAtStart":6249,"endTop":172007,"max":172590,"homeTop":0,"atEnd":{"standIns":0,"cards":32},"atHome":{"standIns":0,"cards":0},"framesWithStandIns":0,"frames":44}
+ARTISTS FILL end-later: {"maxBefore":172135,"endTop":172633,"max":174698}
+ARTISTS FILL tab: {"standInsAtStart":6175,"presses":40,"cardsVisited":21,"inOrder":true,"skippedCards":0,"lostToBody":false,"last":"Björk Glass"}
+ARTISTS FILL az: {"standInsAtStart":6241,"jumps":[{"letter":"M","top":"M","standIns":0,"cards":32},{"letter":"T","top":"T","standIns":0,"cards":32},{"letter":"B","top":"B","standIns":0,"cards":32}],"settledTop":"B"}
+ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (295 frames, worst gap 49.9 ms)","end":"end 172007/172590 home 0, stand-ins in 0 frames","endLater":"end 172633/174698 (height before 172135)","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+
+## s5-af-50k-after-1
+ARTISTS FILL flick: {"standInsAtStart":6249,"frames":345,"framesWithStandIns":0,"worst":0,"standInsLeft":0,"framesDropped":66,"worstGapMs":50,"longestFrame":51}
+ARTISTS FILL end: {"standInsAtStart":6249,"endTop":172510,"max":172510,"homeTop":0,"atEnd":{"standIns":0,"cards":26},"atHome":{"standIns":0,"cards":0},"framesWithStandIns":0,"frames":129}
+ARTISTS FILL end-later: {"maxBefore":177460,"endTop":177460,"max":177460}
+ARTISTS FILL tab: {"standInsAtStart":6295,"presses":40,"cardsVisited":21,"inOrder":true,"skippedCards":0,"lostToBody":false,"last":"The Window Glass"}
+ARTISTS FILL az: {"standInsAtStart":6191,"jumps":[{"letter":"M","top":"M","standIns":0,"cards":32},{"letter":"T","top":"T","standIns":0,"cards":32},{"letter":"B","top":"B","standIns":0,"cards":32}],"settledTop":"B"}
+ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (345 frames, worst gap 50 ms)","end":"BOTTOM AND TOP, NO STAND-IN SEEN (129 frames)","endLater":"BOTTOM, PAGE HEIGHT ALREADY FINAL","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+
+## s5-af-50k-after-2
+ARTISTS FILL flick: {"standInsAtStart":6249,"frames":360,"framesWithStandIns":0,"worst":0,"standInsLeft":0,"framesDropped":60,"worstGapMs":41.7,"longestFrame":0}
+ARTISTS FILL end: {"standInsAtStart":6249,"endTop":172640,"max":172640,"homeTop":0,"atEnd":{"standIns":0,"cards":26},"atHome":{"standIns":0,"cards":0},"framesWithStandIns":0,"frames":124}
+ARTISTS FILL end-later: {"maxBefore":177460,"endTop":177460,"max":177460}
+ARTISTS FILL tab: {"standInsAtStart":6295,"presses":40,"cardsVisited":21,"inOrder":true,"skippedCards":0,"lostToBody":false,"last":"The Window Glass"}
+ARTISTS FILL az: {"standInsAtStart":6191,"jumps":[{"letter":"M","top":"M","standIns":0,"cards":32},{"letter":"T","top":"T","standIns":0,"cards":32},{"letter":"B","top":"B","standIns":0,"cards":32}],"settledTop":"B"}
+ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (360 frames, worst gap 41.7 ms)","end":"BOTTOM AND TOP, NO STAND-IN SEEN (124 frames)","endLater":"BOTTOM, PAGE HEIGHT ALREADY FINAL","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+
+## s5-af-50k-after-3
+ARTISTS FILL flick: {"standInsAtStart":6249,"frames":331,"framesWithStandIns":0,"worst":0,"standInsLeft":0,"framesDropped":67,"worstGapMs":50.1,"longestFrame":0}
+ARTISTS FILL end: {"standInsAtStart":6249,"endTop":172675,"max":172675,"homeTop":0,"atEnd":{"standIns":0,"cards":26},"atHome":{"standIns":0,"cards":0},"framesWithStandIns":0,"frames":183}
+ARTISTS FILL end-later: {"maxBefore":177460,"endTop":177460,"max":177460}
+ARTISTS FILL tab: {"standInsAtStart":6295,"presses":40,"cardsVisited":21,"inOrder":true,"skippedCards":0,"lostToBody":false,"last":"The Window Glass"}
+ARTISTS FILL az: {"standInsAtStart":6191,"jumps":[{"letter":"M","top":"M","standIns":0,"cards":32},{"letter":"T","top":"T","standIns":0,"cards":32},{"letter":"B","top":"B","standIns":0,"cards":32}],"settledTop":"B"}
+ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (331 frames, worst gap 50.1 ms)","end":"BOTTOM AND TOP, NO STAND-IN SEEN (183 frames)","endLater":"BOTTOM, PAGE HEIGHT ALREADY FINAL","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+
+## s5-af-15k-before
+ARTISTS FILL flick: {"standInsAtStart":1769,"frames":242,"framesWithStandIns":0,"worst":0,"standInsLeft":0,"framesDropped":25,"worstGapMs":33.5,"longestFrame":0}
+ARTISTS FILL end: {"standInsAtStart":1769,"endTop":53496,"max":54241,"homeTop":96,"atEnd":{"standIns":0,"cards":32},"atHome":{"standIns":0,"cards":0},"framesWithStandIns":0,"frames":44}
+ARTISTS FILL end-later: {"maxBefore":53353,"endTop":53528,"max":54288}
+ARTISTS FILL tab: {"standInsAtStart":1792,"presses":40,"cardsVisited":21,"inOrder":true,"skippedCards":0,"lostToBody":false,"last":"Wild 2160"}
+ARTISTS FILL az: {"standInsAtStart":1703,"jumps":[{"letter":"M","top":"M","standIns":0,"cards":24},{"letter":"T","top":"T","standIns":0,"cards":32},{"letter":"B","top":"B","standIns":0,"cards":32}],"settledTop":"B"}
+ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (242 frames, worst gap 33.5 ms)","end":"end 53496/54241 home 96, stand-ins in 0 frames","endLater":"end 53528/54288 (height before 53353)","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}
+
+## af5-15k-after
+ARTISTS FILL flick: {"standInsAtStart":1769,"frames":292,"framesWithStandIns":0,"worst":0,"standInsLeft":0,"framesDropped":22,"worstGapMs":25.6,"longestFrame":0}
+ARTISTS FILL end: {"standInsAtStart":1769,"endTop":54161,"max":54161,"homeTop":0,"atEnd":{"standIns":0,"cards":25},"atHome":{"standIns":0,"cards":0},"framesWithStandIns":0,"frames":140}
+ARTISTS FILL end-later: {"maxBefore":54747,"endTop":54748,"max":54747}
+ARTISTS FILL tab: {"standInsAtStart":1816,"presses":40,"cardsVisited":21,"inOrder":true,"skippedCards":0,"lostToBody":false,"last":"The Wild Thunder"}
+ARTISTS FILL az: {"standInsAtStart":1760,"jumps":[{"letter":"M","top":"M","standIns":0,"cards":24},{"letter":"T","top":"T","standIns":0,"cards":32},{"letter":"B","top":"B","standIns":0,"cards":32}],"settledTop":"B"}
+ARTISTS FILL VERDICT: {"flick":"NO STAND-IN SEEN (292 frames, worst gap 25.6 ms)","end":"BOTTOM AND TOP, NO STAND-IN SEEN (140 frames)","endLater":"BOTTOM, PAGE HEIGHT ALREADY FINAL","tab":"IN ORDER (21 cards)","az":"EACH LETTER, CARDS"}

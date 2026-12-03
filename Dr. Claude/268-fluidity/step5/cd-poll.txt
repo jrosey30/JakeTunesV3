@@ -1,0 +1,4 @@
+# drutil status, the CD poll's question (MacBook, no optical drive), 2026-12-03
+drutil status: 4.3 ms wall, 3.2 ms CPU per run, 30 runs; readdir /Volumes: 0.008 ms
+The sidebar asks every 2.5 s (rig, idle: 24 a minute): before, 24 drutil runs a minute (~35,000 a day);
+after, one when /Volumes changes or the answer is 30 s old (2 a minute when nothing changes; cd-poll.test.ts).

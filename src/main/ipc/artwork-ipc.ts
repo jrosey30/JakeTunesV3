@@ -15,6 +15,7 @@ import { REFUSED_SENDER } from '../ipc-register.ts'
 import { IS_WINDOWS } from '../platform'
 import { triggerSync } from '../sync-orchestrator'
 import { safeIpcError } from '../safe-ipc-error'
+import { createMissMemory } from '../artwork-misses'
 import { getCoverArtUrlByMbid, getMusicBrainzReleaseMbid } from '../external'
 import {
   type ParsedPicture, artworkHash, extractAndSaveEmbeddedArtwork, getArtworkDir,
@@ -43,6 +44,9 @@ export interface ArtworkIpcHost {
 
 export function registerArtworkIpc(ipc: IpcRegistrar, host: ArtworkIpcHost): void {
   // Album artwork
+  // Albums with no cover anywhere, remembered for 30 days for automatic fetches (artwork-misses.ts):
+  // every launch used to ask the same 16 again. In userData, not the artwork folder (that one syncs).
+  const misses = createMissMemory(join(app.getPath('userData'), 'artwork-misses.json'))
   ipc.handle('fetch-album-art', async (_event, artist: string, album: string, force?: boolean) => {
     const dir = getArtworkDir()
     await mkdir(dir, { recursive: true })
@@ -69,6 +73,9 @@ export function registerArtworkIpc(ipc: IpcRegistrar, host: ArtworkIpcHost): voi
     const artistLower = artist.toLowerCase().trim()
     const albumLower = album.toLowerCase().trim()
 
+    // An automatic fetch of an album the internet had nothing for answers at once.
+    if (!force && (await misses.remembered(key))) return { ok: false, error: 'No matching artwork found' }
+
     try {
       // 4.3.0: Cover Art Archive first — higher quality than Deezer when
       // we can match a MusicBrainz release. Falls through to Deezer on
@@ -92,7 +99,10 @@ export function registerArtworkIpc(ipc: IpcRegistrar, host: ArtworkIpcHost): voi
         artUrl = await searchDeezerArt(album, artistLower, albumLower)
       }
 
-      if (!artUrl) return { ok: false, error: 'No matching artwork found' }
+      if (!artUrl) {
+        await misses.note(key)
+        return { ok: false, error: 'No matching artwork found' }
+      }
 
       const imgRes = await fetch(artUrl, { redirect: 'follow' })
       if (!imgRes.ok) return { ok: false, error: 'Failed to download image' }
@@ -112,6 +122,7 @@ export function registerArtworkIpc(ipc: IpcRegistrar, host: ArtworkIpcHost): voi
       const versionedHash = `${hash}_${Date.now()}`
       index[key] = versionedHash
       await saveArtworkIndex(index)
+      await misses.forget(key)
       // New art must reach homemini (the phone) now, not on the next 60 s home-only mirror (2026-10-06).
       triggerSync('artwork')
       return { ok: true, key, hash: versionedHash }

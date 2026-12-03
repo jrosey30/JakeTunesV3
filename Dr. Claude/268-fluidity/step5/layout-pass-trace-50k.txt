@@ -1,0 +1,8 @@
+# The idle layout pass at 50k: a trace of the 4 s after opening Artists (artists-open.mjs, JT_TRACE_MS=4000), Step 5 build
+trace-artists-1.json: window 6362.1 ms, main thread busy 1215 ms
+  all:   script 376.7 · gc 49.3 · style 179.8 · layout 191.9 · prepaint 60.9 · paint 60.7 · layerize 85 · intersect 89 · hittest 1.5 · other 118.5
+  task +363.7 ms, 165.5 ms: script 101.2 · gc 5.5 · style 29.2 · layout 23.9 · prepaint 3.6 · layerize 1.5 · other 0.6
+      FunctionCall 97.6 · Document::recalcStyle 24 · LocalFrameView::performLayout 23.5 · Document::rebuildLayoutTree 5.1 · Blink.PrePaint.UpdateTime 3.6 · V8.HandleInterrupts 3.3
+  task +1868.3 ms, 77.3 ms: style 28.1 · layout 33.9 · prepaint 6.2 · paint 1.4 · layerize 4.3 · intersect 1.6 · other 1.9
+      LocalFrameView::performLayout 33.6 · Document::recalcStyle 23.2 · Blink.PrePaint.UpdateTime 6.2 · Document::rebuildLayoutTree 4.8 · Blink.CompositingInputs.UpdateTime 4 · IntersectionObserverController::computeIntersections 1.6
+  image decodes: 260, 136.3 ms in all, 0 ms on the main thread

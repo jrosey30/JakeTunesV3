@@ -9,11 +9,13 @@
  * and a refused copy is not re-read until the NAS writes a new one.
  */
 import { join } from 'path'
-import { readFile, stat, writeFile, rename } from 'fs/promises'
+import { readFile, stat } from 'fs/promises'
 import { STATE_DIR, NAS_STATE_DIR_PATH, nasAvailable } from './state-dir'
 import { parseEmbeddingsBlob, getEmbeddingsMap, adoptEmbeddingsMap } from './ai/embeddings'
 import { getMoodIndexMap, adoptMoodIndexMap } from './ai/mood-index'
 import { planBrainAdopt, assertNoBrainPush } from '../common/brain-adopt'
+import { singleFlight } from './single-flight'
+import { writeJsonAtomic } from './atomic-write'
 
 interface PullState { [file: string]: { nasMtimeMs: number; adopted: boolean; at: string; note: string } }
 
@@ -22,10 +24,10 @@ const STATE_PATH = (): string => join(STATE_DIR, 'brain-pull-state.json')
 async function readState(): Promise<PullState> {
   try { return JSON.parse(await readFile(STATE_PATH(), 'utf8')) as PullState } catch { return {} }
 }
+// A unique staging file per write, removed if the write fails (atomic-write.ts). It was
+// `<state>.<pid>.tmp`: two pulls of one process shared it.
 async function writeState(s: PullState): Promise<void> {
-  const tmp = `${STATE_PATH()}.${process.pid}.tmp`
-  await writeFile(tmp, JSON.stringify(s, null, 2))
-  await rename(tmp, STATE_PATH())
+  await writeJsonAtomic(STATE_PATH(), s, true)
 }
 
 const FILES = [
@@ -33,12 +35,12 @@ const FILES = [
   { name: 'mood-index.bin', getLocal: getMoodIndexMap, adopt: adoptMoodIndexMap },
 ] as const
 
-let busy = false
-
-export async function pullBrainFromNas(getLibraryIds: () => Promise<Set<number>>): Promise<void> {
-  if (busy) return
+/**
+ * One pull at a time, owned before the NAS check is awaited (Project Fluidity P4-1): a caller
+ * that arrives during a pull waits for that pull instead of reading homemini's files again.
+ */
+export const pullBrainFromNas = singleFlight(async (getLibraryIds: () => Promise<Set<number>>): Promise<void> => {
   if (!(await nasAvailable())) return
-  busy = true
   try {
     const state = await readState()
     let changed = false
@@ -62,10 +64,8 @@ export async function pullBrainFromNas(getLibraryIds: () => Promise<Set<number>>
     if (changed) await writeState(state)
   } catch (err) {
     console.warn('[brain-pull] failed (will retry next tick):', err instanceof Error ? err.message : err)
-  } finally {
-    busy = false
   }
-}
+})
 
 /**
  * Boot + every 10 minutes. `pushList` is the auto-backup list; checking it

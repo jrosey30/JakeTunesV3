@@ -161,3 +161,68 @@ describe('backup-core — metadata-overrides.json (Brief 171)', () => {
     } finally { await cleanup() }
   })
 })
+
+// Project Fluidity Step 5 (2026-12-03): the backup path's regression gap. A backup cut off by a quit,
+// a crash or a full disk leaves `<backup>.json.tmp` (the MacBook had a 7.9 MB one from 2026-11-28).
+// Nothing tested what the backups do around it. Jake: incomplete backups are never removed
+// automatically and are reported separately (main/temp-sweep.ts findIncompleteBackups).
+describe('backup-core — an interrupted backup', () => {
+  async function withCutOff(trackCount = 4) {
+    const s = await setup(trackCount)
+    const { mkdir, utimes } = await import('node:fs/promises')
+    await mkdir(s.backups, { recursive: true })
+    const cutOff = 'library-20261128-172158-14875tracks-save.json.tmp'
+    await writeFile(join(s.backups, cutOff), '{"tracks":[{"id":1},{"id":2},{"ti')   // the write stopped here
+    const old = Date.now() / 1000 - 40 * 24 * 3600
+    await utimes(join(s.backups, cutOff), old, old)
+    return { ...s, cutOff }
+  }
+
+  it('is not a backup: not listed, and cannot be restored', async () => {
+    const { lib, backups, cutOff, cleanup } = await withCutOff()
+    try {
+      assert.deepEqual(await listBackupsAt(backups), [])
+      const res = await restoreBackupAt(lib, backups, cutOff)
+      assert.equal(res.ok, false)
+      assert.equal(JSON.parse(await readFile(lib, 'utf-8')).tracks.length, 4, 'the library is untouched')
+    } finally { await cleanup() }
+  })
+
+  it('never stops the next backup, and rotation never removes it or counts it', async () => {
+    const { lib, backups, cutOff, cleanup } = await withCutOff()
+    try {
+      for (let i = 0; i < 8; i++) await snapshotLibraryAt(lib, backups, 'save', 3, `20261201-0000${String(i).padStart(2, '0')}`)
+      const listed = await listBackupsAt(backups)
+      assert.equal(listed.length, 3, 'three real backups kept')
+      assert.ok(listed.every((b) => b.trackCount === 4))
+      assert.ok((await readdir(backups)).includes(cutOff), 'the incomplete one is still there')
+    } finally { await cleanup() }
+  })
+
+  it('the same for an overrides backup', async () => {
+    const { dir, backups, cleanup } = await setup(1)
+    try {
+      const { mkdir } = await import('node:fs/promises')
+      await mkdir(backups, { recursive: true })
+      const cutOff = 'metadata-overrides-20261128-172159-15588entries-save.json.tmp'
+      await writeFile(join(backups, cutOff), '')
+      const overrides = join(dir, 'metadata-overrides.json')
+      await writeFile(overrides, JSON.stringify({ a: { title: 'x' } }))
+      for (let i = 0; i < 4; i++) await snapshotOverridesAt(overrides, backups, 'save', 2, `20261201-0000${String(i).padStart(2, '0')}`)
+      assert.equal((await listOverridesBackupsAt(backups)).length, 2)
+      assert.equal((await restoreOverridesBackupAt(overrides, backups, cutOff)).ok, false)
+      assert.ok((await readdir(backups)).includes(cutOff))
+    } finally { await cleanup() }
+  })
+
+  it('the launch clean-up never removes it, whatever its age, and reports it', async () => {
+    const { backups, cutOff, cleanup } = await withCutOff()
+    try {
+      const { sweepStagingFiles, findIncompleteBackups } = await import('../temp-sweep.ts')
+      const r = await sweepStagingFiles(backups, Date.now() + 365 * 24 * 3600_000)
+      assert.equal(r.removed, 0)
+      assert.ok((await readdir(backups)).includes(cutOff))
+      assert.deepEqual((await findIncompleteBackups(backups)).map((b) => [b.name, b.whole]), [[cutOff, false]])
+    } finally { await cleanup() }
+  })
+})
