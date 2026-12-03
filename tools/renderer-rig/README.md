@@ -1,0 +1,94 @@
+# Renderer rig
+
+Runs the **real JakeTunes renderer** (`src/renderer`, unmodified) in an invisible Electron
+window against a **fake `window.electronAPI`**, on a library of any size, and measures what a
+person would feel: click → commit → paint → settled for every navigation (the app's own dx.nav
+rows), long tasks (over 50 ms and over 200 ms), frame gaps, React commits, layout shifts, memory.
+It can also take screenshots for before/after visual comparison.
+
+No JakeTunes main-process code runs: nothing syncs, nothing touches the NAS, homemini, an iPod or
+your library. The app name is `jt-renderer-rig` and its userData is `tools/renderer-rig/.out/userdata`.
+The window is never shown, never focused, ignores your mouse and is muted.
+
+Built for Project Fluidity (Dr. Claude/268-fluidity) and meant for every later project: any change
+to navigation, a page, a transition or a page-level performance path should run its scenarios here.
+
+## Use
+
+```bash
+npm run rig:fixtures                     # synthetic libraries: 15k, 30k, 50k tracks (deterministic)
+npm run rig:build                        # API surface + renderer build (heavy: wrapped in ~/bin/jt-heavy on the MacBook)
+npm run rig -- --library 15k --scenario tools/renderer-rig/scenarios/baseline.mjs --shots
+node tools/renderer-rig/summarize.mjs tools/renderer-rig/.out/results/<label>/run.json
+```
+
+Everything the rig writes goes under `tools/renderer-rig/.out/` (gitignored).
+
+Before / after a change:
+
+```bash
+# timing: label-<size>-<n> folders, medians across runs, B − A per step, every long task over 200 ms flagged
+node tools/renderer-rig/compare.mjs before after --md compare.md --json compare.json
+# pictures: pixel by pixel (Pillow); run the same build twice first to see the noise floor
+python3 tools/renderer-rig/pixel-diff.py .out/results/pages-before .out/results/pages-after --out diffs/
+python3 tools/renderer-rig/pixel-diff.py --hash .out/results/pages-before > pixels.json   # fingerprints to keep
+```
+
+To measure the code as it was, build it into its own folder from a clean checkout of that commit
+(`vite build --config tools/renderer-rig/vite.config.mjs`, then copy `.out/dist` to `.out/dist-<name>`)
+and pass `--build dist-<name>`.
+
+Options for `npm run rig --`:
+
+| Option | Meaning |
+|---|---|
+| `--library 15k\|30k\|50k\|<path>` | a generated fixture, or any library.json (e.g. a COPY of a real one) |
+| `--scenario <file>` | the scenario module (below); without one: boot and a screenshot |
+| `--label <name>` | results folder name (`.out/results/<name>/run.json`) |
+| `--shots` | scenarios that support it save a screenshot per step |
+| `--build dist\|dist-prof\|<dir>` | which renderer build (`JT_HARNESS_PROFILING=1 npm run rig:build` makes dist-prof: React profiling) |
+| `--ui-state <file>` | the starting ui-state (default `fixtures/ui-state.json`) |
+| `--art-index <file>`, `--state-dir <dir>` | optional artwork index / app state files |
+| `--start-view home` | the first page |
+| `--art-delay <ms>` | slow down every artwork answer |
+
+Measuring: run rig measurements one at a time and NOT through `jt-heavy` (it puts the job on the
+efficiency cores at background priority, which roughly triples every timing). Builds go through
+`jt-heavy`. Record the machine's load (each run.json has it).
+
+## Scenarios
+
+A scenario is a module: `export default async function (h) { ... }`, and optionally
+`export function setup(backend) { ... }`, which runs BEFORE the app boots (install fake answers
+the first render needs). The driver `h`:
+
+- `h.step(name, action, { expect, shot })` — runs an action, waits until the page is quiet, and
+  records the navigation it caused (`expect` = the page key prefix it must reach).
+- `h.click(spec)`, `h.clickAt(x, y)`, `h.clickText(text, { within })`, `h.key(key, ['meta'])`,
+  `h.type(text)`, `h.wheel(spec)`, `h.move(x, y)` — real input events (`webContents.sendInputEvent`).
+  `h.click` scrolls an off-screen target into view and then waits 250 ms before pressing, as a
+  hand would (the Artists grid ignores clicks for 150 ms after a scroll).
+- `h.page(js)` — evaluate in the page; `h.waitFor(js)`; `h.settle()`; `h.screenshot(name)`.
+- `h.backend.override(name, fnOrValue)` — answer an electronAPI method; `h.backend.picks` —
+  things picked from the fixture by rule (largest artist, largest playlist, …), so every run and
+  every size clicks the same things; `h.note(name, value)` — put a fact in run.json.
+
+| Scenario | What it guards |
+|---|---|
+| `baseline.mjs` | Jake's most-walked route, twice (first visits, then warm): Songs → smart playlists → a playlist → Artists → artist → album → Back → Back → Albums → album → Back → Home |
+| `ipod-playlist-wrong-target.mjs` | P0-1: an iPod playlist's Rename… / Delete… never acts on another playlist |
+| `pages.mjs` | a screenshot of every primary page (and an artist, an album, iPod lists and playlists) for pixel comparison |
+
+Main-process repros live with the unit tests (they need no renderer): e.g.
+`src/main/__tests__/stream-alac-cache-identity.test.ts` (P0-3, wrong song after an id is reused),
+`src/main/__tests__/ui-state-patch.test.ts` (P0-2, settings undone by a concurrent write).
+
+## Files
+
+`main.mjs` (Electron main: window, protocols, boot, results) · `preload.cjs` (exposes the fake
+`electronAPI` with the real preload's surface) · `gen-api.mjs` (reads `src/preload/index.ts` +
+`src/renderer/types.ts` and writes `.out/api-surface.json`: every method, its kind, a type-shaped
+default answer) · `lib/backend.mjs` (the fake main: fixtures, handlers, overrides; methods answered
+by a default are listed in every run.json) · `lib/driver.mjs` (input + steps) · `lib/art.mjs`
+(placeholder artwork) · `page-agent.js` (in-page observers) · `make-fixture.mjs` · `summarize.mjs`
+(one run as a table) · `compare.mjs` (medians, before/after) · `pixel-diff.py` (pictures).

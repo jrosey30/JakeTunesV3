@@ -1,0 +1,10 @@
+  probe wait 0 ms (since wheel 85 ms, is-scrolling true) → ignored
+  probe wait 60 ms (since wheel 78 ms, is-scrolling true) → ignored
+  probe wait 120 ms (since wheel 146 ms, is-scrolling true) → ignored
+  probe wait 200 ms (since wheel 222 ms, is-scrolling false) → OPENED
+  probe wait 300 ms (since wheel 375 ms, is-scrolling false) → OPENED
+  probe wait 0 ms (since wheel 53 ms, is-scrolling true) → ignored
+  probe wait 60 ms (since wheel 83 ms, is-scrolling true) → ignored
+  probe wait 120 ms (since wheel 132 ms, is-scrolling true) → ignored
+  probe wait 200 ms (since wheel 226 ms, is-scrolling false) → OPENED
+  probe wait 300 ms (since wheel 376 ms, is-scrolling false) → OPENED

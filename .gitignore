@@ -49,3 +49,9 @@ diagnostics/*
 # electron-builder ships the directory as Resources/bin.
 native/bin/*
 !native/bin/.gitkeep
+
+# Renderer rig build output, fixtures, results (tools/renderer-rig/README.md)
+tools/renderer-rig/.out/
+
+# Project Fluidity: the audit's raw outputs (220 MB), kept on disk, never committed
+Dr. Claude/268-fluidity/work/
