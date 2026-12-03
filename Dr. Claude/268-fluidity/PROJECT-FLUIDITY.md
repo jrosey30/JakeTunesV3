@@ -9,15 +9,17 @@ on the MacBook. Every claim below says how it was established:
 - **Reproduced**: shown happening by a script or by the test rig.
 - **Read**: proven from the code. The exact failing sequence is stated, but it has not been run yet.
 
-## Status — 2026-12-03: Steps 0–4 merged (#535–#540); Step 4b done and measured, waits for Jake
+## Status — 2026-12-03: Steps 0–4b merged (#535–#541); Step 5 done and measured, waits for Jake
 
-- **Step 4b** (the Artists page, P2-1, P1-5): the page built and laid out every artist card in
-  its first frame (6,391 cards / 64,697 elements at 50k; Albums draws 42). It now draws real cards
-  around where it lands and the rest in the background. Longest frame on opening 224 → 83 ms (15k),
-  433 → 123 (30k), 661 → 180 (50k); Albums 64–73 / 102–103 / 156–158. It comes back to the same
-  artist (by artist, not by pixel). A click after a scroll opens once the page has been still
-  50 ms (was 150): from 240 → 120 ms after a wheel flick at 15k; a click during a glide still opens
-  nothing. All pages pixel-identical; every earlier scenario passes. `step4b/README.md`.
+- **Step 5** (background work and caches, P4-1–P4-4): one brain pull at a time (two at once read
+  homemini's brain files twice; now once); orphaned temp files stopped at the source (the analysis
+  queue's writer) and cleared by rule a day later (never anything recovery reads); the CD poll no
+  longer starts a process every 2.5 s (24 a minute → 2); album covers the internet doesn't have are
+  remembered for 30 days (every launch asked the same 16 again). Every store labelled
+  (`step5/stores.md`). Also found and fixed: on Step 4b's Artists page End stopped up to 2,000 px
+  short of the bottom at 50k; every section is now laid out once while idle. `step5/README.md`.
+- **Step 4b** (#541, merged): Artists opens like Albums (longest frame 661 → 179 ms at 50k); a click
+  after a scroll opens the artist. `step4b/README.md`.
 - **Step 4** (#540, merged): pages come back where you left them without jumping; the jewel case
   never eats a click. `step4/README.md`.
 - **Bounded save window** (#539, merged): with edits every 400 ms a save goes out within ~2.1 s
@@ -315,7 +317,7 @@ Explicitly **not** doing:
 | 3 ✅ | Library save: coalesce + off-main-thread write. P1-1. | App.tsx, state-cache.ts (+ worker) | medium; durability tests (kill mid-write, NAS away) |
 | 4 ✅ | Scroll restoration with readiness + user-wins + bounded map. P1-4. Click rescue for the disc handoff. P3-1. | useScrollPersistence.ts, scrollRestore.ts, discHandoff.ts, clickRescue.ts, pageSlide.ts | low |
 | 4b ✅ | Investigate the root causes of P1-5 (Artists ignores a click after a scroll) and P2-1 (Artists' long first frame), re-measured after Step 3; a fix only with its evidence. | ArtistsView.tsx, artistsLazy.ts, useScrollPersistence.ts (anchor), artists-grid.css | — |
-| 5 | Brain-pull guard; temp-file cleanup (deleting the 3.8 GB only with Jake's yes); confirm idle polling. | brain-pull.ts, the analysis-queue writer | low |
+| 5 ✅ | Brain-pull guard; temp-file cleanup (deleting the 3.8 GB only with Jake's yes); confirm idle polling. | brain-pull.ts, single-flight.ts, the analysis-queue writer, temp-sweep.ts, cd-poll.ts, artwork-misses.ts, stream-alac-cache.ts; ArtistsView.tsx (End/Home, idle layout) | low |
 | 6 | Permanent rule in the desktop CLAUDE.md: every new page, subject, transition or entry point must pass the navigation suite. | CLAUDE.md | none |
 
 ## 6. Regression suite (the rig, deterministic fixtures, 15k library; 30k/50k for performance)

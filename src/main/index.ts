@@ -191,6 +191,8 @@ import { ARCHETYPES, buildArchetypeBlock, type ArchetypeId } from './archetypes'
 import { join, relative } from 'path'
 import { STATE_DIR, STATE_IS_NAS, NAS_STATE_DIR_PATH, isNasMounted, nasAvailable, isSaveLocked, startNasReconnectWatcher, isAwayFromHome } from './state-dir'
 import { startBrainPull } from './brain-pull'
+import { latestWins } from './single-flight'
+import { sweepStagingFiles } from './temp-sweep'
 import { startTasteStatePull } from './taste-state.ts'
 import { machineBehindNas } from './stale-push-guard'
 import { snapshotLibrary, maybeAutoSnapshot, claimAutoSnapshot } from './backup'
@@ -645,17 +647,20 @@ let audioAnalysisRunning = false
 const audioAnalysisQueuePath = (): string =>
   join(app.getPath('userData'), 'audio-analysis-queue.json')
 
-async function persistQueue(): Promise<void> {
+// Project Fluidity P4-2 (2026-12-03): this hand-rolled tmp + rename left its staging file behind
+// whenever the rename failed (14,282 of them, 3.6 GB, by 2026-12-02), and two writes in the same
+// millisecond shared one staging name. Now: the one atomic writer (unique staging, removed on
+// failure, fsynced), one write at a time, and the changes made meanwhile folded into one more
+// write of the newest queue — a 6,000-song backfill no longer writes the file once per job.
+const writeQueueLatest = latestWins(async () => {
   try {
-    const path = audioAnalysisQueuePath()
-    await mkdir(app.getPath('userData'), { recursive: true })
-    const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
-    await writeFile(tmp, JSON.stringify(audioAnalysisQueue, null, 2), 'utf-8')
-    const { rename } = await import('fs/promises')
-    await rename(tmp, path)
+    await writeJsonAtomic(audioAnalysisQueuePath(), audioAnalysisQueue, true)
   } catch (err) {
     console.warn('[audio-analysis] queue persist failed:', err instanceof Error ? err.message : err)
   }
+})
+function persistQueue(): Promise<void> {
+  return writeQueueLatest()
 }
 
 async function loadQueueFromDisk(): Promise<void> {
@@ -9610,6 +9615,21 @@ app.whenReady().then(async () => {
   // mirror to the NAS without ever surfacing a "go push it" banner.
   setInterval(() => { void autoBackupStateToNas() }, 120_000)
   startBrainPull(async () => new Set((((await libraryCache.get()) as { tracks?: Array<{ id: number }> }).tracks || []).map((t) => Number(t.id))), nasUp, STATE_FILE_NAMES) // NAS→laptop, never back
+  // Project Fluidity P4-2: staging files left by interrupted writes, once, two minutes after
+  // launch (off the boot path). Only `.tmp` staging files a day old that hold nothing anyone
+  // could need: empty, superseded by their file, or cut off mid-write; the rest are reported and
+  // kept (temp-sweep.ts). Never library.json.partial.json / .new: crash recovery reads those.
+  setTimeout(() => {
+    void (async () => {
+      const ud = app.getPath('userData')
+      for (const dir of [ud, join(ud, 'artwork'), join(ud, 'backups')]) {
+        const r = await sweepStagingFiles(dir).catch(() => null)
+        if (!r) continue
+        if (r.removed) console.log(`[temp-sweep] ${dir}: removed ${r.removed} leftover staging file(s), ${(r.bytes / 1e6).toFixed(1)} MB`)
+        for (const k of r.kept) console.warn(`[temp-sweep] kept ${join(dir, k.name)}: ${k.why}`)
+      }
+    })()
+  }, 120_000)
   startTasteStatePull({ localDir: STATE_DIR, nasDir: NAS_STATE_DIR_PATH, nasAvailable, hubBase: () => { try { return new URL(MOBILE_BACKEND_URL).origin } catch { return null } }, log: (m) => console.warn(m), onTop1000Pulled: (adopted) => ipodSyncReady.pulled(adopted) }) // learned taste (taste-engine): NAS, else homemini's /api/taste-state (workmini has no NAS mount)
   // 4.5: auto-index new songs into RAG (Jake: "every new song to auto index").
   // Boot + every 30s — embeds anything imported that lacks a vector, so RAG /

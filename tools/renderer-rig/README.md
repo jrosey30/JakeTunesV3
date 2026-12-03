@@ -110,6 +110,8 @@ the first render needs). The driver `h`:
 | `artists-open.mjs` | Step 4b: Songs → Artists and Songs → Albums, twice each, each as a Chrome trace plus the usual step (P2-1) |
 | `artists-click.mjs` | Step 4b: does a click open an artist right after a mouse-wheel scroll (0–400 ms), during a trackpad-style glide (must not) and after it; a 1.5 s scroll's frames (P1-5). Clicks aim at the card's name (the photo's middle holds the hover ▶) |
 | `artists-lazy.mjs` | Step 4b: Artists draws real cards near the view first: the same artist at the top after Back-through-the-sidebar and after a relaunch, the A–Z rail and a scrollbar jump at once after opening (no stand-in in view), ⌘F, and screenshots of five artists after a full layout pass (compare two builds pixel by pixel) |
+| `artists-fill.mjs` | Step 5: the hand on Artists while its cards are still being drawn: a fast flick (a stand-in ever in view), End then Home (top and bottom reached), End once all is drawn, Tab ×40 (in order), the A–Z rail three times |
+| `idle.mjs` | Step 5: five idle minutes on Home: every call to main (count, cadence), long tasks and frames, memory. Needs `--max-seconds 420` |
 | `jewel-case-clicks.mjs` | Step 4: clicks while the jewel case moves: the sidebar during the open and the close morph, the album page's Play while it fades up, a double click on the cover, the sidebar while the case opens; every page change and every call that plays something, with a real Play as the control (P3-1) |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.

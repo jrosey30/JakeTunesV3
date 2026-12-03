@@ -16,7 +16,9 @@ export default async function artistsOpen(h) {
   const open = async (name, label, expect) => {
     await songs()
     await h.settle(600, 4000)
-    const { result: rec } = await h.trace(name, () => h.step(name, () => h.clickText(label, { within: '.sidebar', exact: true }), { expect }), { forMs: 800 })
+    // JT_TRACE_MS: how long after the step settles the trace keeps recording (the background drawing
+    // and the idle layout pass that follow an Artists open take a few seconds at 50k)
+    const { result: rec } = await h.trace(name, () => h.step(name, () => h.clickText(label, { within: '.sidebar', exact: true }), { expect }), { forMs: Number(process.env.JT_TRACE_MS || 800) })
     const n = rec.nav?.[0]
     const r = { commit: n?.t?.commit ?? null, paint: n?.t?.paint ?? null, settled: n?.t?.settled ?? null, longestFrame: rec.loaf?.maxMs ?? 0, worstGap: rec.frames?.worstGapMs ?? null, loafTop: rec.loaf?.top?.[0] ?? null, cards: await h.page(`document.querySelectorAll('.ag-card, .album-card, .albums-card, [data-album-key]').length`), nodes: await h.page(`document.querySelectorAll('*').length`) }
     h.note(`open-${name}`, r)

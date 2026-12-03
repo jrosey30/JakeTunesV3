@@ -262,3 +262,47 @@ describe('the real ALAC → FLAC decode', () => {
     }
   })
 })
+
+// Project Fluidity P4-2: a decode cut off by a quit left `<id>.alac.partial` behind, outside the
+// cap's count, forever (15 from 2026-11-08 on the MacBook).
+describe('streamed ALAC decode cache: leftovers of interrupted decodes', () => {
+  test('old partials of other ids are removed before the first decode; a fresh one and the decoding id are not', async () => {
+    const dir = await freshDir('jt-salac-sweep-')
+    const old = Date.now() / 1000 - 3600
+    for (const name of ['12658.alac.partial', '12669.flac.partial', '12669.flac.json.partial']) {
+      await writeFile(join(dir, name), Buffer.alloc(64))
+      await utimes(join(dir, name), old, old)
+    }
+    await writeFile(join(dir, '777.alac.partial'), Buffer.alloc(8))     // fresh: another run may be writing it
+    await writeFile(join(dir, '500.flac'), Buffer.from('a cached song'))  // a real cache entry
+    let seenOwnRaw = false
+    const cache = createStreamAlacCache({
+      dir,
+      fetchRaw: async (_id, dest) => { await writeFile(dest, Buffer.from('raw')) },
+      transcode: async (src, tmp) => { seenOwnRaw = existsSync(src); await writeFile(tmp, Buffer.from('flac-bytes')) },
+      log: () => {},
+    })
+    const res = await cache.serve(42, 'bytes=0-3')
+    assert.equal(res.status, 206)
+    assert.equal(seenOwnRaw, true, 'the decode under way keeps its own raw file')
+    const left = (await readdir(dir)).sort()
+    assert.deepEqual(left.filter((n) => n.endsWith('.partial')), ['777.alac.partial'])
+    assert.ok(left.includes('500.flac'), 'cached songs are untouched')
+    assert.ok(left.includes('42.flac'))
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  test('two asks for one id at once are still one decode', async () => {
+    const dir = await freshDir('jt-salac-sweep2-')
+    let fetches = 0
+    const cache = createStreamAlacCache({
+      dir,
+      fetchRaw: async (_id, dest) => { fetches++; await writeFile(dest, Buffer.from('raw')) },
+      transcode: async (_src, tmp) => { await new Promise((r) => setTimeout(r, 20)); await writeFile(tmp, Buffer.from('flac-bytes')) },
+      log: () => {},
+    })
+    await Promise.all([cache.serve(7, 'bytes=0-1'), cache.serve(7, 'bytes=2-3')])
+    assert.equal(fetches, 1)
+    await rm(dir, { recursive: true, force: true })
+  })
+})

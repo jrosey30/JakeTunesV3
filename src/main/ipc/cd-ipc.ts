@@ -18,6 +18,7 @@ import {
   hasOpticalMedia, listMountPoints, volumeNameFromMount,
 } from '../platform'
 import { safeIpcError } from '../safe-ipc-error'
+import { createCdPoll } from '../cd-poll'
 import type { ImportFormat } from '../../common/import-format'
 
 export interface CdIpcHost {
@@ -86,9 +87,18 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
     }
   }
 
-  ipc.handle('check-cd-drive', async () => {
-    return detectAudioCD()
-  }, { public: true })
+  // The sidebar asks every 2.5 s. `drutil status` (a new process) ran on every ask; now only when
+  // /Volumes changed or the last answer is 30 s old (cd-poll.ts, Project Fluidity P4-3). Off the
+  // Mac there is no /Volumes to watch and every ask looks, as before.
+  const pollCd = createCdPoll({
+    volumes: async () => {
+      if (!IS_MAC) return null
+      const { readdir: readdirFS } = await import('fs/promises')
+      return (await readdirFS('/Volumes')).sort().join('\n')
+    },
+    detect: detectAudioCD,
+  })
+  ipc.handle('check-cd-drive', () => pollCd(), { public: true })
 
   ipc.handle('get-cd-info', async () => {
     const cd = await detectAudioCD()

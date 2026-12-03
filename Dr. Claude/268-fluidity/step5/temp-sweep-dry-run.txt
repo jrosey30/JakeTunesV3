@@ -1,0 +1,27 @@
+# Leftover staging files on the MacBook, 2026-12-03: what the new build's launch sweep would do (dry run; nothing deleted)
+
+userData: would remove 1 (0.03 MB)
+    remove  ui-state.json.54703.1794630270691.ccjxcf94.tmp  (superseded, 27542 bytes)
+userData/artwork: would remove 2 (0.00 MB)
+    remove  index.json.36449.1795904521384.70p5l8sc.tmp  (empty, 0 bytes)
+    remove  index.json.36449.1795904522545.7b4akius.tmp  (empty, 0 bytes)
+userData/backups: would remove 2 (7.86 MB)
+    remove  library-20261128-172158-14875tracks-save.json.tmp  (truncated, 7864320 bytes)
+    remove  metadata-overrides-20261128-172159-15588entries-save.json.tmp  (empty, 0 bytes)
+
+# and the stream ALAC cache's leftover partials (cleared by the cache itself before its first decode):
+Oct 17 02:17 730692 12609.alac.partial
+Oct 17 02:17 304772 12610.alac.partial
+Oct 17 02:17 3529493 12617.alac.partial
+Nov 8 00:48 21222832 12636.alac.partial
+Oct 17 02:26 12056 12637.alac.partial
+Oct 17 02:26 861084 12656.alac.partial
+Oct 17 02:26 2672867 12657.alac.partial
+Oct 17 02:26 876567 12658.alac.partial
+Oct 17 02:26 1483844 12666.alac.partial
+Oct 17 02:26 167688 12669.alac.partial
+Nov 8 00:48 13676340 12677.alac.partial
+Nov 8 00:48 1651361 12817.alac.partial
+Nov 8 00:48 9035865 12870.alac.partial
+Nov 8 00:48 16680472 12967.alac.partial
+Nov 8 00:48 7427948 13095.alac.partial

@@ -105,3 +105,10 @@ PROJECT-FLUIDITY.md is the consolidated report and plan. No workers were relaunc
 - Step 4b: `step4b/README.md`. Rig: `h.trace` (Chrome traces) + `trace-summary.mjs`; scenarios artists-open, artists-click, artists-lazy.
 - Rig gotchas found: a click aimed at an artist card's middle hits the hover ▶ and plays (aim at the name); shots taken across midnight differ by the Music Man's line of the day; the sidebar's small playlist covers differ run to run.
 - Next: Jake reviews Step 4b; Step 5 only on his word. Nothing is running.
+
+## 2026-12-03 (Opus 5.5) — #541 merged; Step 5 done, measured, PR open; stopped before Step 6
+- #541 merged on green CI (Auto-fix on); main 7e21c5bf = the tested tree.
+- Step 5: `step5/README.md`, `step5/stores.md`. Sources: the audit's brain-pull race harness (concert-repair/.../sync-net/f15), the usage log on homemini (`/api/usage-log/digest` and `/raw`, token from ~/.config/jaketunes/companion-token on stdin), rig scenarios idle and artists-fill.
+- Found Step 4b's End/Home shortfall at 50k only through the new artists-fill check; fixed here (idle layout pass + End/Home follow).
+- The launch sweep has NOT run on Jake's Mac: it runs when he runs the new build. Dry run: 5 files, 7.9 MB.
+- Next: Jake reviews Step 5; Step 6 only on his word. Nothing is running.

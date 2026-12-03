@@ -460,6 +460,92 @@ export default function ArtistsView(): JSX.Element {
     root.addEventListener('scroll', onScroll, { passive: true })
     return () => root.removeEventListener('scroll', onScroll)
   }, [live.all, makeLive, nearRanges])
+  // Every section laid out once, one a frame while nothing moves (Project Fluidity Step 5). Cards
+  // drawn while their section was off screen were never laid out, so the section kept the height
+  // its stand-ins had: End stopped 924 px short of the bottom at 50k, and a fast flick paid a
+  // section's first layout as it came into view (a 115 ms frame). Laid out once with its real
+  // cards, a section remembers its real height (content-visibility's `auto` size) and is skipped
+  // again; the page is then the page it was before Step 4b, without the first frame's cost.
+  const measuredRef = useRef(new Set<string>())
+  useEffect(() => {
+    const root = viewRootRef.current
+    if (!root || !live.all || !skipOffscreen) return
+    const idle = (cb: () => void): number => (typeof requestIdleCallback === 'function' ? requestIdleCallback(cb, { timeout: 500 }) : window.setTimeout(cb, 50))
+    const cancelIdle = (h: number): void => { if (typeof cancelIdleCallback === 'function') cancelIdleCallback(h); else clearTimeout(h) }
+    const keyOf = (el: HTMLElement): string => `${sortRef.current}|${sectionsRef.current[Number(el.dataset.secI)]?.title ?? ''}|${el.querySelector(':scope > .ag-grid')?.children.length ?? 0}`
+    let stopped = false
+    let handle = 0
+    let raf = 0
+    let current: HTMLElement | null = null
+    const step = (): void => {
+      if (stopped) return
+      // the hand first: not while the page moves, nor while it is put away (kept under an artist page)
+      if (root.classList.contains('is-scrolling') || root.offsetParent === null) { handle = idle(step); return }
+      const next = sectionEls(root).find((el) => !measuredRef.current.has(keyOf(el)))
+      if (!next) return
+      current = next
+      next.classList.add('ag-sec--measure')
+      // laid out in the next frame (its height recorded there), let go in the one after
+      raf = requestAnimationFrame(() => {
+        raf = requestAnimationFrame(() => {
+          next.classList.remove('ag-sec--measure')
+          measuredRef.current.add(keyOf(next))
+          current = null
+          handle = idle(step)
+        })
+      })
+    }
+    handle = idle(step)
+    return () => {
+      stopped = true
+      cancelIdle(handle)
+      cancelAnimationFrame(raf)
+      current?.classList.remove('ag-sec--measure')
+    }
+  }, [live.all, skipOffscreen, sections])
+
+  // End (or ⌘↓) means the last artist and Home (or ⌘↑) the first (Project Fluidity Step 5). Until
+  // every section has been laid out once (above), sections grow as the scroll passes them: End
+  // stopped 843 px short of the bottom at 50k in the first seconds after opening, and Home 33–128 px
+  // below the top. After either key, for up to 2.5 s and until the hand does anything else, the
+  // page goes on to its end once the scroll comes to rest short of it.
+  useEffect(() => {
+    const root = viewRootRef.current
+    if (!root) return
+    let until = 0
+    let raf = 0
+    const stop = (): void => { until = 0; cancelAnimationFrame(raf) }
+    const onKey = (e: KeyboardEvent): void => {
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey
+      const toEnd = (e.key === 'End' && plain) || (e.key === 'ArrowDown' && e.metaKey)
+      const toTop = (e.key === 'Home' && plain) || (e.key === 'ArrowUp' && e.metaKey)
+      const t = e.target as HTMLElement | null
+      if ((!toEnd && !toTop) || root.offsetParent === null || (t && t.closest('input, textarea, select, [contenteditable="true"]'))) { stop(); return }
+      until = performance.now() + 2500
+      let last = -1
+      let still = 0
+      cancelAnimationFrame(raf)
+      const follow = (): void => {
+        if (performance.now() > until) return
+        if (root.scrollTop === last) still++; else { still = 0; last = root.scrollTop }
+        const target = toEnd ? root.scrollHeight - root.clientHeight : 0
+        // once the scroll has come to rest short of an end that moved, go on to it
+        if (still >= 3 && Math.abs(root.scrollTop - target) > 2) { root.scrollTo({ top: target, behavior: 'smooth' }); still = 0 }
+        raf = requestAnimationFrame(follow)
+      }
+      raf = requestAnimationFrame(follow)
+    }
+    window.addEventListener('keydown', onKey, true)
+    root.addEventListener('wheel', stop, { passive: true })
+    root.addEventListener('pointerdown', stop, { passive: true })
+    return () => {
+      stop()
+      window.removeEventListener('keydown', onKey, true)
+      root.removeEventListener('wheel', stop)
+      root.removeEventListener('pointerdown', stop)
+    }
+  }, [])
+
   // The rest, a batch at a time while the renderer is idle, nearest to the view first.
   useEffect(() => {
     if (live.all) return

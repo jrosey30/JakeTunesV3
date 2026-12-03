@@ -1,0 +1,56 @@
+# Earlier scenarios and the idle renderer on the Step 5 build, 15k, 2026-12-03
+
+## s5-al-15k
+ARTISTS LAZY VERDICT: {"return":"SAME ARTIST","relaunch":"SAME ARTIST","az":"CARDS (S)","jump":"CARDS","find":"FOUND"}
+
+## s5-al-50k
+ARTISTS LAZY VERDICT: {"return":"SAME ARTIST","relaunch":"SAME ARTIST","az":"CARDS (S)","jump":"CARDS","find":"FOUND"}
+
+## s5-ac-15k
+ARTISTS CLICK VERDICT: {"wheelOpensFrom":120,"wheelIgnoredAt":[0,60],"glideInsideOpened":false,"glideOpensFrom":30,"flickDropped":4,"flickWorstGap":25}
+
+## s5-ac-50k
+ARTISTS CLICK VERDICT: {"wheelOpensFrom":120,"wheelIgnoredAt":[0,60],"glideInsideOpened":false,"glideOpensFrom":0,"flickDropped":14,"flickWorstGap":33.7}
+
+## s5-nav
+P1-2: PASS {"control":["slide-in"],"afterSameKindHop":["slide-in"]}
+P3-2: PASS {"arrival":"return","scrolledTo":1200,"remembered":1615.5,"scrollAfterBack":1616,"motion":["slide-out"],"fades":[]}
+P1-3: PASS {"searchReopened":false}
+P0-4 back to mix: PASS {"shown":"A"}
+P0-4 relaunch concert: PASS {"savedView":"concert-detail","before":"Live AlbumsSet posterBeyoncé MirrorOcean Fever Rose11 songs · 47:14Play◎ CrowdRe","after":"Live AlbumsSet posterBeyoncé MirrorOcean Fever Rose11 songs · 47:14Play◎ CrowdRemove Live Alb
+P0-4 relaunch iPod playlist: PASS {"savedView":"ipod-playlist","before":"‹ Rig iPod♪Rig iPodRig Playlist A3 songs, 13 minYour playlist on Rig iPod. It re","after":"‹ Rig iPod♪Rig iPodRig Playlist A3 songs, 13 minYour playlist on Rig iPod. It reaches th
+P0-4 relaunch mixtape: PASS {"savedView":"mixtape-detail","before":"♪Rig Tape OnePlay4/2517:2821 more fitRECREWPLAYFFMICEJECTon the shelf — press RE","after":"♪Rig Tape OnePlay4/2517:2821 more fitRECREWPLAYFFMICEJECTon the shelf — press REC to record o
+P0-4 relaunch mix: PASS {"savedView":"mix-detail","before":"‹ Back♪Your MixRig Mix Beta10 songsPlaySave to MixtapesExport as one filesecond#","after":"‹ Back♪Your MixRig Mix Beta10 songsPlaySave to MixtapesExport as one filesecond#NameArtistTime1Satell
+NAV IDENTITY: ALL PASS
+
+## s5-scroll
+SCROLL RESTORE VERDICT: {"late":"NO JUMP","wheel":"STAYED","keys":"STAYED","keys-in-page":"STAYED at 1388","space":"RESTORED"}
+
+## s5-jewel
+JEWEL CASE: OPEN AND CLOSE RAN {"open":["disc-open"],"close":["disc-close"],"caseAnimations":[11,13]}
+
+## s5-jewel-clicks
+JEWEL CLICKS VERDICT: {"play-control":"PLAY SEEN (audioLog, audioLog, audioLog)","sidebar-during-open":"SONGS","page-during-open":"NOTHING PLAYED","double-click-cover":"ONE ALBUM PAGE","sidebar-during-case":"SONGS, NO ALBUM","sidebar-during-close":"SONGS, CASE
+
+## s5-ipod
+WRONG-TARGET NOT POSSIBLE (PASS): {"rename":{"afterSwitch":{"fieldOpen":false,"fieldValue":null,"heading":"Rig Playlist B"},"writes":[],"wrongTarget":false},"delete":{"afterBack":{"open":false,"text":null,"heading":"Rig Playlist A"},"writes":[],"wrongTarget":f
+
+## s5-quit
+QUIT FLUSH: PASS
+
+## s5-sustained (#539)
+every 400 ms for 15 s: 33 edits, 6 saves while editing, longest an edit waited to be sent 2113 ms, last edit → save 1095 ms
+every 1.5 s for 15 s: 10 edits, 9 saves while editing, longest an edit waited to be sent 1119 ms, last edit → save 1116 ms
+
+## idle, 5 minutes on Home: Step 4b build (idle-15k-main) then Step 5
+IDLE 300s: 247 calls (49.4/min), long tasks 0, LoAF 0 (max 0 ms), heap 30 → 26 MB
+IDLE    120     24/min  every ~3 s  checkIpodMounted
+IDLE    120     24/min  every ~3 s  checkCdDrive
+IDLE      5      1/min  every ~60 s  yirGet
+IDLE      2    0.4/min  every ~0 s  ipodPlaylistsGet
+
+IDLE 300s: 247 calls (49.4/min), long tasks 0, LoAF 0 (max 0 ms), heap 28 → 26 MB
+IDLE    120     24/min  every ~3 s  checkIpodMounted
+IDLE    120     24/min  every ~3 s  checkCdDrive
+IDLE      5      1/min  every ~60 s  yirGet
+IDLE      2    0.4/min  every ~0 s  ipodPlaylistsGet
