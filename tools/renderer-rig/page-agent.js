@@ -35,6 +35,44 @@
     scripts: (e.scripts || []).map((x) => ({ inv: String(x.invoker || '').slice(0, 60), type: x.invokerType, d: x.duration, fsl: x.forcedStyleAndLayoutDuration, fn: x.sourceFunctionName || '', at: (String(x.sourceURL || '').split('/').pop() || '') + ':' + (x.sourceCharPosition ?? '') })),
   }))
 
+  // ── motion: every View Transition the app starts — the page slide (pageSlide.ts) and the
+  // jewel-case disc handoff (discHandoff.ts) — with the <html> classes that say which and which
+  // way (jt-page-vt--in / --out, jt-disc-vt / --back), and every animation it ran: the
+  // pseudo-element, duration, delay, curve, and the first and last keyframe (where it went from
+  // and to). Plus CSS animations that start on a page box (the 140 ms page fade). Wrapping
+  // startViewTransition returns the app's own transition untouched.
+  const motion = (H.motion = [])
+  const fades = (H.fades = [])
+  const kf = (k) => (k ? { transform: k.transform, opacity: k.opacity, width: k.width, height: k.height, easing: k.easing } : null)
+  if (typeof document.startViewTransition === 'function') {
+    const start = document.startViewTransition.bind(document)
+    document.startViewTransition = function (cb) {
+      const root = document.documentElement
+      const rec = { s: now(), classes: Array.from(root.classList).filter((c) => /^jt-(page|disc)-vt/.test(c)), morph: root.style.getPropertyValue('--jt-disc-morph') || null, anims: [], ready: null, finished: null, skipped: false }
+      motion.push(rec)
+      const vt = start(cb)
+      vt.ready.then(() => {
+        rec.ready = now()
+        for (const a of document.getAnimations()) {
+          const ef = a.effect
+          const pe = ef && ef.pseudoElement
+          if (!pe || !pe.startsWith('::view-transition')) continue
+          const t = ef.getComputedTiming()
+          const ks = ef.getKeyframes()
+          rec.anims.push({ pseudo: pe, name: a.animationName || null, durationMs: t.duration, delayMs: t.delay, easing: ef.getTiming().easing, first: kf(ks[0]), last: kf(ks[ks.length - 1]) })
+        }
+      }, () => { rec.skipped = true })
+      vt.finished.then(() => { rec.finished = now() }, () => { rec.finished = now() })
+      return vt
+    }
+  }
+  document.addEventListener('animationstart', (e) => {
+    const el = e.target
+    if (!(el instanceof Element) || !el.classList.contains('main-content-view')) return
+    const cs = getComputedStyle(el)
+    fades.push({ s: now(), name: e.animationName, durationMs: parseFloat(cs.animationDuration) * 1000, easing: cs.animationTimingFunction, nav: el.getAttribute('data-nav'), slide: el.hasAttribute('data-slide') })
+  }, true)
+
   // ── frames: every requestAnimationFrame timestamp ──
   const frames = (H.frames = [])
   const tick = (ts) => { frames.push(ts); requestAnimationFrame(tick) }
@@ -215,6 +253,17 @@
       loaf: { n: lf.length, over200: lf.filter((e) => e.d > 200).length, totalMs: r1(lf.reduce((a, e) => a + e.d, 0)), maxMs: r1(lf.reduce((a, e) => Math.max(a, e.d), 0)), blockingMs: r1(lf.reduce((a, e) => a + e.b, 0)), top: lfTop },
       events: ev.slice(0, 40).map((e) => ({ name: e.n, at: r1(e.s - t0), inputDelayMs: r1(e.ps - e.s), handlerMs: r1(e.pe - e.ps), toPaintMs: r1(e.d), interaction: e.id })),
       shift: { n: sh.length, score: Math.round(sh.reduce((a, e) => a + e.v, 0) * 10000) / 10000 },
+      motion: {
+        transitions: motion.filter((m) => m.s >= t0).map((m) => ({
+          at: r1(m.s - t0),
+          kind: m.classes.includes('jt-page-vt--in') ? 'slide-in' : m.classes.includes('jt-page-vt--out') ? 'slide-out'
+            : m.classes.includes('jt-disc-vt--back') ? 'disc-close' : m.classes.includes('jt-disc-vt') ? 'disc-open' : 'other',
+          classes: m.classes, morph: m.morph, skipped: m.skipped,
+          ranMs: m.finished && m.ready ? r1(m.finished - m.ready) : null,
+          anims: m.anims,
+        })),
+        fades: fades.filter((f) => f.s >= t0).map((f) => ({ at: r1(f.s - t0), name: f.name, durationMs: f.durationMs, easing: f.easing, nav: f.nav, slide: f.slide })),
+      },
       heapMB: mem ? r1(mem.usedJSHeapSize / 1048576) : null,
       counters: { mutations: H.mutations, images: H.images },
     }

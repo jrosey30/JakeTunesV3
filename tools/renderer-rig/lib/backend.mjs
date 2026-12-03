@@ -70,7 +70,24 @@ export function createBackend({ surface, libraryPath, uiStatePath, artworkIndexP
     const artists = [...albumsOf.entries()].map(([name, m]) => ({ name, albums: m.size, tracks: [...m.values()].reduce((a, n) => a + n, 0) }))
       .sort((a, b) => b.albums - a.albums || b.tracks - a.tracks || (a.name < b.name ? -1 : 1))
     const pls = (lib.playlists || []).map((p) => ({ id: p.id, name: p.name, n: (p.trackIds || []).length })).sort((a, b) => b.n - a.n || (a.name < b.name ? -1 : 1))
-    return { topArtists: artists.slice(0, 5), playlistsBySize: pls, tracks: (lib.tracks || []).length, firstTrackIds: (lib.tracks || []).slice(0, 5).map((t) => t.id) }
+    // A whole album a scenario can declare as a live concert: the first album (by artist, then
+    // title) with 4 to 20 songs, in track order. Its key is the app's album key, artist|||album.
+    const byAlbum = new Map()
+    for (const t of lib.tracks || []) {
+      if (!t.artist || !t.album) continue
+      const k = `${t.artist}|||${t.album}`
+      let a = byAlbum.get(k); if (!a) byAlbum.set(k, (a = { artist: t.artist, album: t.album, tracks: [] }))
+      a.tracks.push(t)
+    }
+    const whole = [...byAlbum.entries()].filter(([, a]) => a.tracks.length >= 4 && a.tracks.length <= 20 && !a.tracks.some((t) => t.id === 0))   // id 0 is falsy: not a fair test.sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))[0]?.[1] ?? null
+    const albumTracks = whole ? whole.tracks.slice().sort((a, b) => (Number(a.trackNumber) || 0) - (Number(b.trackNumber) || 0)) : []
+    const durMs = (t) => Math.round(Number(t.duration) > 10000 ? Number(t.duration) : (Number(t.duration) || 180) * 1000)
+    let at = 0
+    const liveAlbum = whole && {
+      artist: whole.artist, album: whole.album, trackIds: albumTracks.map((t) => t.id),
+      cues: albumTracks.map((t) => { const c = { trackId: t.id, title: t.title, artist: t.artist, startMs: at, durationMs: durMs(t) }; at += c.durationMs; return c }),
+    }
+    return { topArtists: artists.slice(0, 5), playlistsBySize: pls, tracks: (lib.tracks || []).length, firstTrackIds: (lib.tracks || []).slice(0, 5).map((t) => t.id), liveAlbum }
   })()
 
   async function readLibrary() {
@@ -124,6 +141,21 @@ export function createBackend({ surface, libraryPath, uiStatePath, artworkIndexP
       const keys = partial && typeof partial === 'object' ? Object.keys(partial) : []
       Object.assign(uiState, partial || {})
       saves.ui.push({ t: Date.now() - t0, keys: keys.length, bytes: JSON.stringify(partial ?? null).length })
+      return { ok: true }
+    },
+    async patchUiState(patch) {
+      // the real one: src/common/ui-state-patch.ts (set replaces named keys; entries change named
+      // entries of one map, null removes; undefined is skipped), applied to what is stored now
+      if (!patch || typeof patch !== 'object') return { ok: false, error: 'not an object' }
+      const set = patch.set || {}
+      const entries = patch.entries || {}
+      for (const [k, v] of Object.entries(set)) if (v !== undefined) uiState[k] = v
+      for (const [k, m] of Object.entries(entries)) {
+        const map = uiState[k] && typeof uiState[k] === 'object' && !Array.isArray(uiState[k]) ? { ...uiState[k] } : {}
+        for (const [e, v] of Object.entries(m || {})) { if (v === null) delete map[e]; else if (v !== undefined) map[e] = v }
+        uiState[k] = map
+      }
+      saves.ui.push({ t: Date.now() - t0, patch: true, keys: Object.keys(set).length + Object.keys(entries).length, bytes: JSON.stringify(patch).length })
       return { ok: true }
     },
     async navDxEnv() { return true },
