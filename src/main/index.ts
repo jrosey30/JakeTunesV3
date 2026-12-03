@@ -192,7 +192,7 @@ import { join, relative } from 'path'
 import { STATE_DIR, STATE_IS_NAS, NAS_STATE_DIR_PATH, isNasMounted, nasAvailable, isSaveLocked, startNasReconnectWatcher, isAwayFromHome } from './state-dir'
 import { startBrainPull } from './brain-pull'
 import { latestWins } from './single-flight'
-import { sweepStagingFiles } from './temp-sweep'
+import { sweepStagingFiles, findIncompleteBackups } from './temp-sweep'
 import { startTasteStatePull } from './taste-state.ts'
 import { machineBehindNas } from './stale-push-guard'
 import { snapshotLibrary, maybeAutoSnapshot, claimAutoSnapshot } from './backup'
@@ -9619,14 +9619,19 @@ app.whenReady().then(async () => {
   // launch (off the boot path). Only `.tmp` staging files a day old that hold nothing anyone
   // could need: empty, superseded by their file, or cut off mid-write; the rest are reported and
   // kept (temp-sweep.ts). Never library.json.partial.json / .new: crash recovery reads those.
+  // Never a backup (Jake, 2026-12-03): the backups folder is not swept, a backup's name is never
+  // removed anywhere, and incomplete backups are reported on their own line instead.
   setTimeout(() => {
     void (async () => {
       const ud = app.getPath('userData')
-      for (const dir of [ud, join(ud, 'artwork'), join(ud, 'backups')]) {
+      for (const dir of [ud, join(ud, 'artwork')]) {
         const r = await sweepStagingFiles(dir).catch(() => null)
         if (!r) continue
         if (r.removed) console.log(`[temp-sweep] ${dir}: removed ${r.removed} leftover staging file(s), ${(r.bytes / 1e6).toFixed(1)} MB`)
         for (const k of r.kept) console.warn(`[temp-sweep] kept ${join(dir, k.name)}: ${k.why}`)
+      }
+      for (const b of await findIncompleteBackups(join(STATE_DIR, 'backups')).catch(() => [])) {
+        console.warn(`[backups] incomplete backup kept (never removed automatically): ${b.name}, ${(b.size / 1e6).toFixed(1)} MB, ${new Date(b.mtimeMs).toISOString().slice(0, 10)}, ${b.whole ? 'whole (its rename did not happen)' : 'cut off mid-write'}`)
       }
     })()
   }, 120_000)

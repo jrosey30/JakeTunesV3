@@ -16,14 +16,15 @@ one of three kinds:
 | `artwork/` | 2,596 MB | AUTHORITATIVE | `artwork-engine.ts`; mirrored to homemini (the phone's covers) | none (covers are kept) | leftover staging files cleared (below) |
 | `stream-alac-cache/` | 2,088 MB | DISPOSABLE | `stream-alac-cache.ts` | 2 GB LRU over finished copies | half-written decodes cleared (below) |
 | `ipod-db-backups/` | 857 MB | AUTHORITATIVE | iPod sync backups | none | untouched |
-| `backups/` | 596 MB | AUTHORITATIVE | `backup.ts` / `backup-core.ts` | the backup schedule's own | leftover staging files cleared (below) |
+| `backups/` | 596 MB | AUTHORITATIVE | `backup.ts` / `backup-core.ts` | the backup schedule's own | never swept; incomplete backups (`*.json.tmp`) reported at launch and kept |
 | `artist-images/` | 341 MB | COSTLY-DERIVED | `artist-photo.ts` (photos confirmed against Jake's albums) | none; a few MB a month | untouched |
 | `embeddings.bin`, `mood-index.bin` (+ `.bak`) | 89 + 88 MB (+ 210 MB) | COSTLY-DERIVED (homemini trains; this Mac adopts) | `brain-pull.ts` | one copy + backups | pulled once per change, never twice (P4-1) |
 | `library.json` (+ dated `.bak` copies) | 15 MB (+ ~60 MB) | AUTHORITATIVE | `library-save.ts` | — | untouched |
 | `audio-analysis-queue.json` | small | AUTHORITATIVE (work to do) | `index.ts` | — | written atomically, coalesced (P4-2) |
 | `artwork-misses.json` | new, ≤ 5,000 entries | DISPOSABLE | `artwork-misses.ts` | 5,000, oldest first; 30 days each | new (below) |
 | `Cache/`, `Partitions/`, `Code` | 202 + 609 + 61 MB | DISPOSABLE (Chromium's own) | Electron | Chromium's own limits | untouched |
-| staging files `*.<pid>.<time>.tmp`, `*.json.tmp` | 7.9 MB on this Mac | DISPOSABLE when superseded, empty or cut off | the atomic writers | — | cleared a day later, by rule (P4-2) |
+| staging files `*.<pid>.<time>.tmp`, `*.json.tmp` (not backups) | 28 KB on this Mac | DISPOSABLE when superseded, empty or cut off | the atomic writers | — | cleared a day later, by rule (P4-2), in the app folder and `artwork/` only |
 
 Never touched by anything in this step: `library.json.partial.json` and `library.json.new` (crash
-recovery reads them), any `.bak`, any backup, the convert cache, artwork itself.
+recovery reads them), any `.bak`, any backup (whole, cut off or empty: Jake, 2026-12-03), the
+convert cache, artwork itself.

@@ -30,13 +30,20 @@ written with the one atomic writer (a unique staging name, removed on failure), 
   a 6,000-song backfill no longer writes the file once per job.
 - **A sweep after launch** (`main/temp-sweep.ts`; two minutes after launch, once, off the boot path)
   looks at the app's own staging files (`*.<pid>.<time>[.<random>].tmp`, `*.json.tmp`) in the app
-  folder, `artwork/` and `backups/`. It removes one only when it is a day old AND holds nothing
-  anyone could need: empty, superseded (its file exists and is at least as new), or a JSON file cut
-  off mid-write. Anything else is kept and reported. It never looks at `library.json.partial.json`
-  or `.new` (crash recovery reads those), a backup, a `.bak`, or artwork.
-  On this Mac today (`temp-sweep-dry-run.txt`, dry run, nothing deleted): 5 files, 7.9 MB — a
-  superseded ui-state, two empty artwork-index files, an empty one and an interrupted 7.9 MB
-  library backup that does not parse.
+  folder and `artwork/`. It removes one only when it is a day old AND holds nothing anyone could
+  need: empty, superseded (its file exists and is at least as new), or a JSON file cut off
+  mid-write. Anything else is kept and reported. It never looks at `library.json.partial.json` or
+  `.new` (crash recovery reads those), a `.bak`, or artwork.
+- **Backups are never cleaned** (Jake, 2026-12-03: "Exclude all library backups from automatic
+  temporary-file cleanup, including incomplete backups. Report them separately."): the backups
+  folder is not swept, and a backup's name (`library-…`, `metadata-overrides-…`, anything with
+  "backup" in it) is never removed anywhere, whole, cut off or empty. Incomplete backups are listed
+  on their own line in the log two minutes after launch (`[backups] incomplete backup kept …`,
+  `findIncompleteBackups`).
+- On this Mac today (`temp-sweep-dry-run.txt`, dry run, nothing deleted): 3 staging files removable
+  (a superseded ui-state, two empty artwork-index files, 28 KB); 2 incomplete backups kept and
+  reported (`library-20261128-172158-14875tracks-save.json.tmp`, 7.9 MB, cut off;
+  `metadata-overrides-20261128-172159-15588entries-save.json.tmp`, empty).
 - **The streamed-ALAC cache** left a decode cut off by a quit behind, outside its 2 GB cap's count:
   15 `.partial` files from 2026-11-08. Before its first decode the cache now removes `.partial`
   files over ten minutes old that no decode owns; a second ask for a song still joins its decode.
@@ -124,8 +131,11 @@ Fixed two ways (`views/ArtistsView.tsx`):
 
 ## Tests
 
-New: `single-flight.test.ts` (9), `temp-sweep.test.ts` (7), `cd-poll.test.ts` (7),
-`artwork-misses.test.ts` (5), `stream-alac-cache.test.ts` +2. Mutation-checked: dropping the
+New: `single-flight.test.ts` (9), `temp-sweep.test.ts` (11), `cd-poll.test.ts` (7),
+`artwork-misses.test.ts` (5), `stream-alac-cache.test.ts` +2, and the backup path's regression gap
+closed in `backup.test.ts` (+4): a backup cut off mid-write is not listed, cannot be restored, never
+stops the next backup, is never removed or counted by rotation (library and overrides), and the
+launch clean-up never removes it at any age and reports it. Removing the backup exclusion fails 2. Mutation-checked: dropping the
 single-flight guard fails 3; ignoring `/Volumes` fails 2; removing a whole staged file fails 2; never
 expiring a miss fails 1. (Dropping the ALAC sweep's "not a decode under way" check fails none: the
 sweep runs before any decode writes, and the ten-minute rule already covers it — kept as a second

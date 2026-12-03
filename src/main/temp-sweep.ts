@@ -9,11 +9,17 @@
  *
  * Only staging files are touched (never `library.json.partial.json` / `.new`, which crash recovery
  * reads, nor anything not ending in `.tmp`), only in the app's own folders, only when a day old,
- * and only when they hold nothing anyone could need:
+ * never a backup of any kind, and only when they hold nothing anyone could need:
  *   - empty;
  *   - superseded: the file it was staged for exists and is at least as new;
  *   - a JSON file cut off mid-write (it does not parse), so it can never be restored from.
  * Anything else is kept and reported: it may be the only copy of what it was staging.
+ *
+ * Backups are never cleaned (Jake, 2026-12-03: "Exclude all library backups from automatic
+ * temporary-file cleanup, including incomplete backups. Report them separately."): a backup's
+ * name (`library-…`, `metadata-overrides-…`, anything with "backup" in it) is never removed here,
+ * whole or cut off, and the launch does not sweep the backups folder at all.
+ * `findIncompleteBackups` lists the ones an interrupted backup left, for the log.
  *
  * `planSweep` is pure (src/main/__tests__/temp-sweep.test.ts); `sweepStagingFiles` does the I/O.
  */
@@ -21,6 +27,11 @@ import { readdir, stat, readFile, unlink } from 'fs/promises'
 import { join } from 'path'
 
 export const SWEEP_MIN_AGE_MS = 24 * 3600_000
+
+/** A backup, or a backup being written: never cleaned automatically, whatever state it is in. */
+export function isBackupName(name: string): boolean {
+  return /^(library|metadata-overrides)-\d{8}-\d{6}/i.test(name) || /backup/i.test(name)
+}
 
 /** `<dest>.<pid>.<ms>[.<rand>][.heal].tmp`, `<dest>.<pid>.tmp`, `<dest>.tmp` → `<dest>`. */
 export function stagingTarget(name: string): string | null {
@@ -48,6 +59,7 @@ export type SweepVerdict = { name: string; remove: true; why: 'empty' | 'superse
 
 export function planSweep(files: StagingFile[], now: number, minAgeMs = SWEEP_MIN_AGE_MS): SweepVerdict[] {
   return files.map((f): SweepVerdict => {
+    if (isBackupName(f.name)) return { name: f.name, remove: false, why: 'a backup: never cleaned automatically' }
     if (now - f.mtimeMs < minAgeMs) return { name: f.name, remove: false, why: 'recent (a write may still be using it)' }
     if (f.size === 0) return { name: f.name, remove: true, why: 'empty' }
     if (f.targetMtimeMs !== null && f.targetMtimeMs >= f.mtimeMs) return { name: f.name, remove: true, why: 'superseded' }
@@ -73,7 +85,7 @@ export async function sweepStagingFiles(dir: string, now = Date.now(), minAgeMs 
   const files: StagingFile[] = []
   for (const name of names) {
     const target = stagingTarget(name)
-    if (!target) continue
+    if (!target || isBackupName(name)) continue
     const st = await stat(join(dir, name)).catch(() => null)
     if (!st || !st.isFile()) continue
     const tst = await stat(join(dir, target)).catch(() => null)
@@ -91,4 +103,25 @@ export async function sweepStagingFiles(dir: string, now = Date.now(), minAgeMs 
     try { await unlink(join(dir, v.name)); out.removed++; out.bytes += size; out.removedNames.push({ name: v.name, why: v.why, size }) } catch { /* gone already */ }
   }
   return out
+}
+
+export interface IncompleteBackup { name: string; size: number; mtimeMs: number; whole: boolean }
+
+/**
+ * The backups an interrupted write left in `dir` (`<backup>.json.tmp`): reported, never removed.
+ * `whole`: the bytes parse (the write finished, the rename did not).
+ */
+export async function findIncompleteBackups(dir: string): Promise<IncompleteBackup[]> {
+  let names: string[]
+  try { names = await readdir(dir) } catch { return [] }
+  const out: IncompleteBackup[] = []
+  for (const name of names) {
+    if (!name.endsWith('.tmp') || !isBackupName(name)) continue
+    const st = await stat(join(dir, name)).catch(() => null)
+    if (!st || !st.isFile()) continue
+    let whole = false
+    if (st.size > 0) { try { JSON.parse(await readFile(join(dir, name), 'utf-8')); whole = true } catch { /* cut off */ } }
+    out.push({ name, size: st.size, mtimeMs: st.mtimeMs, whole })
+  }
+  return out.sort((a, b) => a.mtimeMs - b.mtimeMs)
 }
