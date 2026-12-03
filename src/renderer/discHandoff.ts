@@ -52,6 +52,7 @@ let runSeq = 0
 import { prefersReducedMotion } from './motion'
 import { pageSlideKind, pageSlideSupported, runPageSlide, slidesBetween } from './pageSlide'
 import { peekHistoryDirection } from './navIntent'
+import { documentClickRescuer } from './clickRescue'
 export { prefersReducedMotion }
 
 export function discHandoffSupported(): boolean {
@@ -153,7 +154,16 @@ function runDiscHandoff(kind: DiscHandoffKind, release: () => void): void {
     done()
     return
   }
-  vt.finished.then(done, done)
+  // A press during the morph (Project Fluidity P3-1, 2026-12-02): on Electron 30 it went to
+  // <html> and did nothing — Songs in the sidebar, pressed as the disc grew, was lost. Now, as
+  // in the page slide (clickRescue.ts), the press ends the morph at once and its click goes to
+  // what is under it, once; a press on the page that was changing (the album page still fading
+  // up, the shelf the case is coming back to) is dropped, so nothing you couldn't see yet plays
+  // or opens. The case's own steps (the lid, the disc's drop) wait on `finished` as before.
+  const rescuer = documentClickRescuer()
+  rescuer.arm(vt)
+  const end = (): void => { rescuer.disarm(vt); done() }
+  vt.finished.then(end, end)
   // A skipped transition (the guard above) rejects `ready`; the swap stands.
   vt.ready.catch((err: unknown) => {
     if (!(err instanceof DOMException && err.name === 'AbortError')) console.warn('[disc-handoff] transition skipped', err)

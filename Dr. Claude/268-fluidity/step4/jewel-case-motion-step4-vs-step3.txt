@@ -1,0 +1,9 @@
+# Jewel case motion: Step 3 build x2 vs Step 4 build x2 (scenarios/jewel-case.mjs, 15k, 2026-12-02)
+# Every View Transition layer (duration, delay, easing, first and last keyframe) and every case animation
+# (target, name, duration, delay, easing), compared with the layers in a fixed order (Chromium lists them in either order).
+
+all four identical (sorted): true
+open the case disc-open morph 420ms skipped false: ::view-transition-group(jt-disc) 420ms cubic-bezier(0.2, 0.8, 0.2, 1) | ::view-transition-group(root) 250ms ease | ::view-transition-new(jt-disc) 420ms cubic-bezier(0.2, 0.8, 0.2, 1) | ::view-transition-new(jt-disc) 420ms cubic-bezier(0.2, 0.8, 0.2, 1) | ::view-transition-new(root) 336ms ease | ::view-transition-new(root) 336ms ease | ::view-transition-old(jt-disc) 420ms cubic-bezier(0.2, 0.8, 0.2, 1) | ::view-transition-old(jt-disc) 420ms cubic-bezier(0.2, 0.8, 0.2, 1) | ::view-transition-old(root) 336ms ease | ::view-transition-old(root) 336ms ease
+  case animations: 11
+back into the case disc-close morph 260ms skipped false: ::view-transition-group(jt-disc) 260ms cubic-bezier(0.35, 0, 0.2, 1) | ::view-transition-group(root) 250ms ease | ::view-transition-new(jt-disc) 260ms cubic-bezier(0.35, 0, 0.2, 1) | ::view-transition-new(jt-disc) 260ms cubic-bezier(0.35, 0, 0.2, 1) | ::view-transition-new(root) 208.00000000000003ms ease | ::view-transition-new(root) 208.00000000000003ms ease | ::view-transition-old(jt-disc) 260ms cubic-bezier(0.35, 0, 0.2, 1) | ::view-transition-old(jt-disc) 260ms cubic-bezier(0.35, 0, 0.2, 1) | ::view-transition-old(jt-disc-lid) 260ms ease | ::view-transition-old(root) 208.00000000000003ms ease | ::view-transition-old(root) 208.00000000000003ms ease
+  case animations: 13

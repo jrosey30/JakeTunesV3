@@ -374,6 +374,41 @@
       hit: h.hit, topTag: h.top ? h.top.tagName.toLowerCase() + '.' + (typeof h.top.className === 'string' ? h.top.className.split(' ')[0] : '') : null,
     }
   }
+  // A scroller's position every frame, from the first frame it exists (Project Fluidity P1-4).
+  // Armed through sessionStorage so it survives a relaunch (wc.reload keeps the tab's session):
+  //   sessionStorage.jtRigScrollTrace = JSON.stringify({ selector, forMs })
+  // H.scrollTrace: [{ t (ms since load), top, h (scrollHeight), ch (clientHeight), reserve (the
+  // restore's room under the content, useScrollPersistence.ts) }],
+  // one row per frame in which something changed, plus the first.
+  H.scrollTrace = []
+  H.traceScroll = (selector, forMs = 8000) => {
+    H.scrollTrace = []
+    const until = now() + forMs
+    let last = ''
+    const tick = () => {
+      const el = document.querySelector(selector)
+      if (el) {
+        const row = { t: Math.round(now()), top: Math.round(el.scrollTop), h: el.scrollHeight, ch: el.clientHeight, reserve: el.style.getPropertyValue('--jt-scroll-reserve') || '' }
+        const sig = `${row.top}|${row.h}|${row.ch}|${row.reserve}`
+        if (sig !== last) { H.scrollTrace.push(row); last = sig }
+      }
+      if (now() < until) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }
+  try {
+    const armed = sessionStorage.getItem('jtRigScrollTrace')
+    if (armed) {
+      sessionStorage.removeItem('jtRigScrollTrace')
+      const o = JSON.parse(armed)
+      H.traceScroll(o.selector, o.forMs)
+    }
+  } catch { /* no session storage: no trace */ }
+  // Every user-input event the page saw (wheel, pointerdown, keydown), with the time.
+  H.inputLog = []
+  for (const type of ['wheel', 'pointerdown', 'keydown']) {
+    addEventListener(type, (e) => { if (H.inputLog.length < 400) H.inputLog.push({ type, t: Math.round(now()), key: e.key || null }) }, { capture: true, passive: true })
+  }
   // A cheap description of what is on screen (for run logs and assertions).
   H.describe = () => {
     const q = (s) => document.querySelectorAll(s).length

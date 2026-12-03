@@ -149,3 +149,49 @@ describe('a click during a page slide', () => {
     }
   })
 })
+
+// Project Fluidity P3-1 (2026-12-02): the jewel case's disc morph (discHandoff.ts) arms the same
+// rescuer. A slide cut off by the morph ends late; its end must not disarm the morph.
+describe('a click during the jewel case morph', () => {
+  test('only the transition that ended disarms: a slide ending late leaves the morph armed', () => {
+    const w = world()
+    let morphSkips = 0
+    const slide = w.vt
+    const morph = { skipTransition: () => { morphSkips++ } }
+    w.rescuer.arm(slide)
+    w.rescuer.arm(morph)          // the morph starts; the browser cuts the slide off
+    w.rescuer.disarm(slide)       // the slide's `finished` settles after that
+    w.tap()
+    assert.equal(morphSkips, 1, 'the press ends the morph')
+    assert.equal(w.skips(), 0, 'and not the slide that already ended')
+    assert.deepEqual(w.delivered.map((d) => d.to), ['sidebar-icon'])
+  })
+
+  test('the morph ending disarms it: a later press on <html> is left alone', () => {
+    const w = world()
+    w.rescuer.arm(w.vt)
+    w.rescuer.disarm(w.vt)
+    w.tap()
+    assert.equal(w.skips(), 0)
+    assert.equal(w.delivered.length, 0)
+    assert.equal(w.rootClicks(), 1, 'an ordinary click on <html> goes on as usual')
+  })
+
+  test('a press on the page that was changing is dropped (nothing you could not see yet plays)', () => {
+    const w = world(new Fake('album-play-button'), true)
+    w.rescuer.arm(w.vt)
+    w.tap()
+    assert.equal(w.skips(), 1, 'the morph ends')
+    assert.equal(w.delivered.length, 0)
+    assert.equal(w.rootClicks(), 0, 'and the click goes nowhere else')
+  })
+
+  test('a double press during the morph delivers one click per click, never more', () => {
+    const w = world()
+    w.rescuer.arm(w.vt)
+    w.tap()
+    w.tap({}, {}, { detail: 2 })
+    assert.equal(w.delivered.length, 2)
+    assert.deepEqual(w.delivered.map((d) => d.init.detail), [1, 2])
+  })
+})

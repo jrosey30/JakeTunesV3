@@ -91,7 +91,7 @@ export function runPageSlide(kind: PageSlideKind, release: () => void): void {
   // A press during the slide ends it and its click is carried over (clickRescue.ts).
   const rescuer = documentClickRescuer()
   rescuer.arm(vt)
-  const end = (): void => { if (run === runSeq) rescuer.disarm(); done() }
+  const end = (): void => { if (run === runSeq) rescuer.disarm(vt); done() }
   vt.finished.then(end, end)
   vt.ready.catch(() => { /* skipped (window hidden, a newer transition): the swap stands */ })
   // A transition the browser never starts must not strand the old page.

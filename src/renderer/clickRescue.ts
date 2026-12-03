@@ -1,5 +1,6 @@
 /**
- * A click during a page slide is never lost (V7 motion, pageSlide.ts).
+ * A click during a page slide (V7 motion, pageSlide.ts) or the jewel case's disc morph
+ * (discHandoff.ts, Project Fluidity P3-1) is never lost.
  *
  * While a View Transition runs, Electron 30's Chromium (124) sends every
  * pointer event to <html>, whatever motion.css's
@@ -65,8 +66,11 @@ interface PointerLike extends Event {
 export interface ClickRescuer {
   /** A slide started: presses on <html> end it and their clicks are carried over. */
   arm: (vt: RescueVt) => void
-  /** The slide ended. A press already made still gets its click. */
-  disarm: () => void
+  /**
+   * The slide ended. A press already made still gets its click. Given the transition that
+   * ended, only that one is disarmed: a slide ending late can't disarm the morph that cut it off.
+   */
+  disarm: (ended?: RescueVt) => void
 }
 
 export function createClickRescuer(env: RescueEnv): ClickRescuer {
@@ -122,7 +126,7 @@ export function createClickRescuer(env: RescueEnv): ClickRescuer {
 
   return {
     arm: (next) => { vt = next },
-    disarm: () => { vt = null },
+    disarm: (ended) => { if (!ended || ended === vt) vt = null },
   }
 }
 

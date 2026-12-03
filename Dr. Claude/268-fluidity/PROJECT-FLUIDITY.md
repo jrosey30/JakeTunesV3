@@ -9,12 +9,21 @@ on the MacBook. Every claim below says how it was established:
 - **Reproduced**: shown happening by a script or by the test rig.
 - **Read**: proven from the code. The exact failing sequence is stated, but it has not been run yet.
 
-## Status — 2026-12-02 night: Steps 0–2 merged (#535, #536, #537); Step 3 done and measured, waits for Jake
+## Status — 2026-12-02 night: Steps 0–3 merged (#535–#538); Step 4 done and measured, waits for Jake
 
+- **Step 4** (P1-4 scroll restoration, P3-1 the jewel case's clicks): a page whose content comes
+  late now paints its first frame at the remembered position and doesn't move when the content
+  lands (before: first frame at the top, then a 2,000 px jump); the hand wins from its first wheel,
+  press or key anywhere; the map of positions is bounded. A click during the disc morph reaches the
+  sidebar exactly once (before: lost, open and close); nothing on the changing page plays. Motion,
+  pixels and timing unchanged. `step4/README.md`. Step 4b waits for Jake.
+- **Bounded save window** (#539, green, waits for Jake's merge): with edits every 400 ms, a save
+  used to wait until the edits stopped (15k: 15.9 s); now at most 2 s after the first unsaved
+  change (2.1 s). `step3/sustained-edits.txt` (in #539).
 - **Step 3** (library save off the main thread, P1-1): main-process blocking per save at 15k
   273 ms → 0 ms (30k 547 → 0, 50k 900 → 4.5); the renderer's save freeze at 15k 146 ms → none over
   50 ms; a change made just before quitting is now saved. Same file, same guards, same order;
-  23 durability tests. `step3/README.md`. Step 4 waits for Jake.
+  23 durability tests. `step3/README.md`.
 - **Step 2** (destination identity and intent): all seven reproductions fail on the Step 1 build
   and pass after; pixels, slides and the jewel case unchanged; timing unchanged. `step2/README.md`.
   The mixtape relaunch case was added in Step 3 (fails on Step 1, passes on Step 2).
@@ -247,6 +256,13 @@ kept on purpose, to be reassessed once the major bottlenecks (Steps 2–3) are r
 - predictive warming. Navigation is concentrated, but the waits since V7 are short. Revisit only
   if Step 3 leaves a measurable gap.
 
+**Documented scalability issues left by Step 3** (Jake, 2026-12-02: keep them written down, do not
+address them prematurely; numbers in `step3/README.md`):
+- the renderer's one copy of the library to its packing worker: none over 50 ms at 15k, 66–103 ms
+  at 30k / 50k (splitting it into pieces would remove it, and changes what a save snapshots);
+- the parsed-library cache in main, re-read lazily after a save when something reads it: 30 ms at
+  15k, 59 ms at 30k, 107 ms at 50k.
+
 ### Not confirmed or already resolved
 
 - **F07 (context re-render fan-out):** a star changes `tracks` (0.6 ms in the reducer). Mounted
@@ -295,7 +311,7 @@ Explicitly **not** doing:
 | 1 ✅ | P0-1, P0-3, P0-2 (small, data-integrity first). Subject keys for the four pages; captured-id guard on rename/delete; ALAC identity; `patchUiState` and migrate the four writers. | keptView.ts, MainContent.tsx, IpodPlaylistView.tsx, stream-alac-cache.ts, ui-state-ipc.ts, useScrollPersistence.ts, App.tsx, preload | low |
 | 2 ✅ | Destination identity + intent (shared change 1 and the rest of 2). P1-2, P1-3, P3-2, P0-4. | nav-history.ts, navIntent.ts, NavigationContext.tsx, discHandoff.ts, MainContent.tsx, App.tsx | medium; covered by scenarios 1–10, 14, 15 |
 | 3 ✅ | Library save: coalesce + off-main-thread write. P1-1. | App.tsx, state-cache.ts (+ worker) | medium; durability tests (kill mid-write, NAS away) |
-| 4 | Scroll restoration with readiness + user-wins + bounded map. P1-4. Click rescue for the disc handoff. P3-1. | useScrollPersistence.ts, discHandoff.ts | low |
+| 4 ✅ | Scroll restoration with readiness + user-wins + bounded map. P1-4. Click rescue for the disc handoff. P3-1. | useScrollPersistence.ts, scrollRestore.ts, discHandoff.ts, clickRescue.ts, pageSlide.ts | low |
 | 4b | Investigate the root causes of P1-5 (Artists ignores a click after a scroll) and P2-1 (Artists' long first frame), re-measured after Step 3; a fix only with its evidence. | Artists grid (investigation first) | — |
 | 5 | Brain-pull guard; temp-file cleanup (deleting the 3.8 GB only with Jake's yes); confirm idle polling. | brain-pull.ts, the analysis-queue writer | low |
 | 6 | Permanent rule in the desktop CLAUDE.md: every new page, subject, transition or entry point must pass the navigation suite. | CLAUDE.md | none |
