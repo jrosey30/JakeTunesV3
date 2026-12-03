@@ -468,7 +468,7 @@ export default function SmartPlaylistView() {
       const { next, changed } = rotateRankSnap(existing[key], currentRanks, currentWeek)
       setRankSnapFor({ playlistId, snap: next })
       // Persist only if anything actually changed; avoid pointless writes.
-      if (changed) void window.electronAPI.patchUiState({ set: { [key]: next } })
+      if (changed) void window.electronAPI.patchUiState({ set: { [key]: next } }).catch(() => undefined)
     })
     return () => { cancelled = true }
   }, [playlistId, currentRanks])

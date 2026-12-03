@@ -58,10 +58,14 @@ async function flushScrollCacheToUiState(): Promise<void> {
   const entries: Record<string, unknown> = {}
   for (const k of dirtyKeys) entries[k] = scrollCache.get(k) ?? null
   dirtyKeys.clear()
+  // A write that fails goes again with the next flush (the whole-map save this replaced
+  // healed that way); the value sent then is whatever the position is by then.
+  const retryLater = (): void => { for (const k of Object.keys(entries)) dirtyKeys.add(k) }
   try {
-    await window.electronAPI.patchUiState({ entries: { [SCROLL_UI_KEY]: entries } })
+    const r = await window.electronAPI.patchUiState({ entries: { [SCROLL_UI_KEY]: entries } })
+    if (!r?.ok) retryLater()
   } catch {
-    /* non-fatal — in-session cache still works */
+    retryLater()   // non-fatal — in-session cache still works
   }
 }
 
