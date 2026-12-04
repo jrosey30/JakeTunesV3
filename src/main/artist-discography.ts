@@ -21,7 +21,8 @@
  * late under the Discography each time.
  */
 import { join } from 'path'
-import { readFile, writeFile, mkdir } from 'fs/promises'
+import { readFile, mkdir } from 'fs/promises'
+import { writeJsonAtomic } from './atomic-write.ts'
 import { createHash } from 'crypto'
 import { foldAccents, nameKey } from '../common/fold-text.ts'
 import { albumTitlesMatch, normAlbumTitle, type IdentityConfidence } from '../common/artist-identity.ts'
@@ -164,10 +165,13 @@ function gateGetJson(w: ArtistDiscographyWorld): GetJson {
   }
 }
 
+/// Written whole or not at all (tmp + rename, 2026-12-04): a lookup behind a stale answer
+/// rewrites the file while visits read it, and a torn read is a miss that runs the slow
+/// MusicBrainz lookup again (artist-discography-refresh.test.ts caught it under load).
 async function writeCache(path: string, result: DiscographyResult): Promise<void> {
   try {
     await mkdir(join(need().userDataDir(), 'discography-cache'), { recursive: true })
-    await writeFile(path, JSON.stringify(result), 'utf-8')
+    await writeJsonAtomic(path, result, false)
   } catch (err) {
     console.warn('[discography] cache write failed:', err)
   }
@@ -189,9 +193,17 @@ export function fetchArtistDiscography(artist: string): Promise<DiscographyResul
 
 /// Lookups running behind a stale answer (one per artist).
 const refreshing = new Map<string, Promise<unknown>>()
+/**
+ * Only another lookup BEHIND counts as "already running" here. refreshBehind is
+ * called from inside the very call that `inFlight` holds (the one returning the
+ * stale answer), so checking `inFlight` stopped every refresh: a stale list was
+ * shown forever (review of #545; artist-discography-refresh.test.ts). Other
+ * visits meanwhile read the same stale file, return it at once and land here,
+ * where `refreshing` keeps it to one lookup.
+ */
 function refreshBehind(artist: string): void {
   const key = nameKey(artist, '_') || artist
-  if (refreshing.has(key) || inFlight.has(key)) return
+  if (refreshing.has(key)) return
   const run = fetchArtistDiscographyOnce(artist, true)
     .catch((err: unknown) => console.warn(`[discography] ${artist}: refresh behind failed:`, err instanceof Error ? err.message : err))
     .finally(() => refreshing.delete(key))

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  headerPick, holdHeader, pickSrc, HERO_WAIT_MS, heroLayers, bioPlan, shownProfileState, initialScroll, artistImageUrl, WIKI_GRACE_MS,
+  headerPick, holdHeader, headerSignature, pickSrc, HERO_WAIT_MS, heroLayers, bioPlan, shownProfileState, initialScroll, artistImageUrl, WIKI_GRACE_MS,
   keep, kept, KEEP_WIKI_MS, KEEP_WIKI_NONE_MS, KEEP_DISCO_MS, KEEP_DISCO_INCOMPLETE_MS,
   type HeroLayer, type HeroEvent, type Kept,
 } from '../../renderer/artistPageModel.ts'
@@ -625,7 +625,7 @@ describe('one picture per visit: the header waits for the credited photo, then h
   it('WIRING: the page waits HERO_WAIT_MS, holds what HeroPhoto reports shown, and Back opens on the picture it left', () => {
     const view = renderer('views', 'ArtistDetailView.tsx')
     assert.match(view, /setTimeout\(\(\) => setHeroWaitOver\(true\), HERO_WAIT_MS\)/)
-    assert.match(view, /const pick = holdHeader\(shownHero, wanted, \{ failed: failedHero, needsCover: !!profile\?\.heroNeedsPhoto \}\)/)
+    assert.match(view, /const pick = holdHeader\(shownHero\?\.pick \?\? null, wanted, \{ failed: failedHero, needsCover: !!profile\?\.heroNeedsPhoto,/)
     assert.match(view, /arrival !== 'arrive' \? heroMemo\.get\(heroKey\) \?\? null : null/)
     assert.match(view, /onShown=\{onHeroShown\}/)
     const hero = renderer('components', 'artist', 'HeroPhoto.tsx')
@@ -648,5 +648,64 @@ describe('the store takes the sync\'s pushes', () => {
     const painted = cached()
     const rewritten: ArtistProfileState = { ...painted, profile: { ...GEESE, bio: { ...GEESE.bio!, lede: 'Rewritten.' } } }
     assert.equal(shownProfileState(painted, rewritten, { textPainted: true, scrolled: false }), painted)
+  })
+})
+
+// 2026-12-04, review of #545: a manually corrected photograph supersedes the one shown before,
+// on the page and on Back / Forward. A correction is the profile's header CHOICE changing
+// (headerSignature) or a new file under the same slug; a profile merely arriving late is not one.
+describe('a corrected photograph wins: on the page, and on Back / Forward', () => {
+  const none = new Set<string>()
+  const X = '/api/artist-photo/xxxx.jpg', Y = '/api/artist-photo/yyyy.jpg'
+  const withHero = (url: string): ArtistProfile => ({ ...GEESE, hero: { url, source: 'jake' } })
+  const heroPick = (url: string, slug: string) => ({ kind: 'hero', src: `artist-image://${slug}.jpg`, url } as const)
+  const artist = { kind: 'artist', src: 'artist-image://geese.jpg', slug: 'geese' } as const
+
+  it('another credited photo (Jake\'s or QA\'s replacement) replaces the one showing', () => {
+    const shown = heroPick(X, 'ap-x')
+    assert.deepEqual(holdHeader(shown, heroPick(Y, 'ap-y'), { failed: none, needsCover: false, shownSignature: headerSignature(withHero(X)), signature: headerSignature(withHero(Y)) }), heroPick(Y, 'ap-y'))
+  })
+
+  it('a header choice that changed (a credited photo added over the app photo) replaces it; while the new photo downloads the old one stays up', () => {
+    const before = { ...GEESE, hero: undefined }
+    const after = withHero(Y)
+    const ctx = { failed: none, needsCover: false, shownSignature: headerSignature(before), signature: headerSignature(after) }
+    assert.deepEqual(holdHeader(artist, heroPick(Y, 'ap-y'), ctx), heroPick(Y, 'ap-y'))
+    assert.deepEqual(holdHeader(artist, { kind: 'wait' }, ctx), { kind: 'wait' }, 'the page asks for ink…')
+    // …and HeroPhoto keeps the shown layer until the new picture has decoded (heroLayers: never a gap).
+    let layers = heroLayers(heroLayers([], { type: 'want', src: artist.src }), { type: 'loaded', src: artist.src, width: 900, height: 900 })
+    layers = heroLayers(layers, { type: 'want', src: null })
+    assert.ok(layers.every((l) => l.phase !== 'loading'))
+  })
+
+  it('a new file under the same slug (Jake\'s artist-photo pick) replaces it', () => {
+    const repicked = { kind: 'artist', src: 'artist-image://geese.jpg?v=9', slug: 'geese' } as const
+    assert.deepEqual(holdHeader(artist, repicked, { failed: none, needsCover: false, shownSignature: headerSignature(GEESE), signature: headerSignature(GEESE) }), repicked)
+  })
+
+  it('NOT a correction: the profile arriving after the picture showed (no profile then), or the same choice\'s photo landing late', () => {
+    assert.deepEqual(holdHeader(artist, heroPick(X, 'ap-x'), { failed: none, needsCover: false, shownSignature: null, signature: headerSignature(withHero(X)) }), artist)
+    const sig = headerSignature(withHero(X))
+    assert.deepEqual(holdHeader(artist, heroPick(X, 'ap-x'), { failed: none, needsCover: false, shownSignature: sig, signature: sig }), artist)
+    assert.equal(headerSignature(null), null)
+  })
+
+  it('the text that was painted stays, but a corrected header choice comes through at once, and the result is stable', () => {
+    const shown: ArtistProfileState = { name: 'Geese', profile: withHero(X), source: 'cache', photos: { [X]: 'ap-x' }, fetchedAt: 1 }
+    const rewritten = { ...withHero(Y), bio: { ...GEESE.bio!, lede: 'A different lede.' } }
+    const latest: ArtistProfileState = { name: 'Geese', profile: rewritten, source: 'homemini', photos: { [Y]: 'ap-y' }, fetchedAt: 2 }
+    const ctx = { textPainted: true, scrolled: true }
+    const next = shownProfileState(shown, latest, ctx)
+    assert.equal(next.profile?.bio?.lede, GEESE.bio!.lede, 'the bio being read stays')
+    assert.equal(next.profile?.hero?.url, Y, 'the corrected header photo comes through')
+    assert.equal(next.photos[Y], 'ap-y')
+    assert.equal(shownProfileState(next, latest, ctx), next, 'stable: no render loop')
+  })
+
+  it('WIRING: Back / Forward reopen on the remembered picture only while its profile\'s choice is unchanged', () => {
+    const view = renderer('views', 'ArtistDetailView.tsx')
+    assert.match(view, /const heroMemo = new Map<string, \{ pick: HeaderPick; signature: string \| null \}>\(\)/)
+    assert.match(view, /shownSignature: shownHero\?\.signature, signature \}\)/)
+    assert.match(view, /const shown = \{ pick, signature \}/)
   })
 })

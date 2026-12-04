@@ -11,11 +11,12 @@ const runs = args.map((p) => {
   const r = JSON.parse(readFileSync(p, 'utf-8'))
   const visits = r.steps.filter((s) => typeof s.note === 'string' && s.note.startsWith('visit ')).map((s) => s.value)
   const rapid = r.steps.find((s) => s.note === 'rapid')?.value
+  const corrections = r.steps.find((s) => s.note === 'corrections')?.value
   const boot = r.boot
   const mem = r.steps.filter((s) => s.rendererMemoryMB).map((s) => s.rendererMemoryMB.peakMB).filter((x) => typeof x === 'number')
   const heap = r.steps.map((s) => s.heapMB).filter((x) => typeof x === 'number')
   const mode = r.steps.find((s) => s.note === 'artist-pages')?.value?.mode ?? p
-  return { p, mode, visits, rapid, boot, memPeak: mem.length ? Math.max(...mem) : null, heapPeak: heap.length ? Math.max(...heap) : null }
+  return { p, mode, visits, rapid, corrections, boot, memPeak: mem.length ? Math.max(...mem) : null, heapPeak: heap.length ? Math.max(...heap) : null }
 })
 
 const med = (xs) => { const a = xs.filter((x) => typeof x === 'number').sort((x, y) => x - y); return a.length ? a[Math.floor((a.length - 1) / 2)] : null }
@@ -45,8 +46,9 @@ say(`|---|${runs.map(() => '---').join('|')}|`)
 const row = (name, fn) => say(`| ${name} | ${runs.map(fn).join(' | ')} |`)
 row('visits', (r) => r.visits.length)
 row('visits where the page shown was not the one asked for', (r) => r.visits.filter((v) => !v.ok).length)
-row('header pictures swapped after one showed', (r) => r.visits.reduce((n, v) => n + v.substitutions, 0))
-row('visits that opened on the wrong picture', (r) => r.visits.filter((v) => v.wrongFirst).length)
+const notCorrection = (v) => !/^correct/.test(v.case)
+row('header pictures swapped after one showed (corrections aside)', (r) => r.visits.filter(notCorrection).reduce((n, v) => n + v.substitutions, 0))
+row('visits that opened on the wrong picture (corrections aside)', (r) => r.visits.filter(notCorrection).filter((v) => v.wrongFirst).length)
 row('visits that ended on the wrong picture', (r) => r.visits.filter((v) => v.heroes.length && !v.endsRight).length)
 for (const [name, fn] of cases) {
   row(`${name}: first picture, median ms`, (r) => f(med(r.visits.filter(fn).map((v) => v.firstHeroMs))))
@@ -59,6 +61,7 @@ row('offline: bio shown (visits)', (r) => `${r.visits.filter((v) => /offline/.te
 row('layout shifts after first paint (score)', (r) => r.visits.reduce((n, v) => n + (v.shiftAfterPaint?.score ?? 0), 0).toFixed(3))
 row('long tasks during visits (n / ms)', (r) => `${r.visits.reduce((n, v) => n + (v.long?.n ?? 0), 0)} / ${r.visits.reduce((n, v) => n + (v.long?.totalMs ?? 0), 0)}`)
 row('rapid hops then 3× Back land right', (r) => (r.rapid ? (r.rapid.pass && r.rapid.afterHops === r.rapid.expectHops ? 'yes' : 'NO') : '–'))
+row('a corrected photo wins on Back / Forward (4 checks)', (r) => (r.corrections ? `${Object.values(r.corrections).filter((c) => c.pass).length} of ${Object.keys(r.corrections).length}` : '–'))
 row('renderer memory peak, MB', (r) => f(r.memPeak))
 row('JS heap peak, MB', (r) => (r.heapPeak == null ? '–' : r.heapPeak.toFixed(1)))
 row('JS heap held after GC, MB (median of visits / max)', (r) => { const xs = r.visits.map((v) => v.heapAfterGcMB).filter((x) => typeof x === 'number'); return xs.length ? `${med(xs)} / ${Math.max(...xs)}` : '–' })

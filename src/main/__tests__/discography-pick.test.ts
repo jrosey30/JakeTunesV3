@@ -154,6 +154,7 @@ describe('a discography past its time is shown while a fresh one is looked up be
     assert.match(once, /if \(stale && !behind\) \{ refreshBehind\(artist\); return stale \}/)
     assert.match(once, /const unavailable = async \(why: string\): Promise<null> => \{\n\s+if \(stale\) \{/, 'an outage keeps the older answer')
     assert.match(once, /if \(incomplete && stale && !stale\.incomplete\) return stale/, 'an unfinished lookup never replaces a finished answer')
-    assert.match(src, /if \(refreshing\.has\(key\) \|\| inFlight\.has\(key\)\) return/, 'one lookup behind per artist')
+    assert.match(src, /if \(refreshing\.has\(key\)\) return/, 'one lookup behind per artist')
+    assert.doesNotMatch(src, /refreshing\.has\(key\) \|\| inFlight\.has\(key\)/, 'never "in flight": refreshBehind runs inside that call (review of #545)')
   })
 })

@@ -12,7 +12,7 @@ import AlbumArtImage from '../components/AlbumArtImage'
 import { canonicalArtist, isSameArtist, artistIdentityKey, subscribeAliases, getAliasVersion } from '../utils/artistAlias'
 import { artistLibraryIndex, tracksOfArtist, libraryAlbumFacts, trackIdSet } from '../artistLibraryIndex'
 import {
-  headerPick, holdHeader, pickSrc, bioPlan, shownProfileState, WIKI_GRACE_MS, HERO_WAIT_MS, keep, kept, type Kept, type HeaderPick,
+  headerPick, holdHeader, headerSignature, pickSrc, bioPlan, shownProfileState, WIKI_GRACE_MS, HERO_WAIT_MS, keep, kept, type Kept, type HeaderPick,
   KEEP_WIKI_MS, KEEP_WIKI_NONE_MS, KEEP_DISCO_MS, KEEP_DISCO_INCOMPLETE_MS,
 } from '../artistPageModel'
 import { knownArtistPhoto, sessionArtistImages, artistPhotoVersions } from '../utils/artistPortrait'
@@ -125,8 +125,9 @@ const relatedArtistsCache: Record<string, RelatedArtist[]> = {}
 const wikiMemo = new Map<string, Kept<{ extract: string | null; pageUrl: string | null }>>()
 const discoMemo = new Map<string, Kept<DiscographyAlbum[] | 'empty'>>()
 // The header picture each artist's page showed last this session (2026-12-04):
-// Back and Forward open on the same picture you left, at once.
-const heroMemo = new Map<string, HeaderPick>()
+// Back and Forward open on the same picture you left, at once — unless it was
+// corrected since (its profile's header choice changed: holdHeader lets it go).
+const heroMemo = new Map<string, { pick: HeaderPick; signature: string | null }>()
 
 function relationLabel(rel: string): string {
   switch (rel) {
@@ -492,7 +493,7 @@ export default function ArtistDetailView() {
     const t = setTimeout(() => setHeroWaitOver(true), HERO_WAIT_MS)
     return () => clearTimeout(t)
   }, [lookupName])
-  const [shownHero, setShownHero] = useState<HeaderPick | null>(() => (arrival !== 'arrive' ? heroMemo.get(heroKey) ?? null : null))
+  const [shownHero, setShownHero] = useState<{ pick: HeaderPick; signature: string | null } | null>(() => (arrival !== 'arrive' ? heroMemo.get(heroKey) ?? null : null))
   const coverSrc = fallbackHash ? albumArtUrl(fallbackHash) : null
   const wanted = headerPick({
     profile,
@@ -504,16 +505,18 @@ export default function ArtistDetailView() {
     coverSrc,
     heroWaitOver,
   })
-  const pick = holdHeader(shownHero, wanted, { failed: failedHero, needsCover: !!profile?.heroNeedsPhoto })
+  const signature = headerSignature(profile)
+  const pick = holdHeader(shownHero?.pick ?? null, wanted, { failed: failedHero, needsCover: !!profile?.heroNeedsPhoto, shownSignature: shownHero?.signature, signature })
   const heroSrc = pickSrc(pick)
   const onHeroShown = useCallback((src: string) => {
     if (pickSrc(pick) !== src) return
-    setShownHero(pick)
-    heroMemo.set(heroKey, pick)
-  }, [pick, heroKey])
+    const shown = { pick, signature }
+    setShownHero(shown)
+    heroMemo.set(heroKey, shown)
+  }, [pick, heroKey, signature])
   const onHeroFailed = useCallback((src: string) => {
     setFailedHero((prev) => new Set(prev).add(src))
-    if (heroMemo.has(heroKey) && pickSrc(heroMemo.get(heroKey)) === src) heroMemo.delete(heroKey)
+    if (pickSrc(heroMemo.get(heroKey)?.pick) === src) heroMemo.delete(heroKey)
     if (pick.kind === 'hero' && src === pick.src) setBrokenHero(pick.url)
     else if (pick.kind === 'artist' && src === pick.src) setPhotoEntry({ name: lookupName, slug: photo?.slug ?? null, failed: true, v: photo?.v ?? 0 })
   }, [pick, lookupName, photo, heroKey])

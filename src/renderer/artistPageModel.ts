@@ -110,7 +110,19 @@ export interface HoldContext {
   failed: ReadonlySet<string>
   /** The profile says the app's artist image shows the wrong line-up. */
   needsCover: boolean
+  /** headerSignature of the profile the shown picture was chosen under, and of the profile now. */
+  shownSignature?: string | null
+  signature?: string | null
 }
+
+/**
+ * What a profile says about the header picture: its credited photo, heroNeedsPhoto, and the
+ * app's image it names. Two profiles with different signatures chose differently — a
+ * CORRECTION (Jake's pick, QA's replacement), never the same choice arriving late. Null when
+ * there is no profile (a profile arriving is timing, not a correction).
+ */
+export const headerSignature = (p: Pick<ArtistProfile, 'hero' | 'heroNeedsPhoto' | 'heroPhoto'> | null | undefined): string | null =>
+  p ? JSON.stringify([p.hero?.url ?? null, !!p.heroNeedsPhoto, p.heroPhoto ?? null]) : null
 
 /**
  * The header keeps the picture it is SHOWING for the rest of the visit
@@ -119,8 +131,10 @@ export interface HoldContext {
  * after the wait, the artist photo after a cover — waits for the next visit,
  * where it is on the first frame. It is let go only when it is wrong or
  * gone: it failed to draw, or it is the app's artist image and the profile
- * now says that image shows the wrong line-up. A pick of the same kind and
- * picture (a new file under the same slug: a new pick of Jake's) follows.
+ * now says that image shows the wrong line-up. A correction always wins
+ * (2026-12-04): a new file under the same slug (Jake's pick), another credited
+ * photo, or a profile whose header choice changed since the picture was shown
+ * (headerSignature) — on the page, and on Back / Forward too.
  * `shown` is what the header has actually shown (HeroPhoto onShown), or
  * null when nothing has been shown yet.
  */
@@ -130,8 +144,9 @@ export function holdHeader(shown: HeaderPick | null, next: HeaderPick, ctx: Hold
   if (ctx.failed.has(src)) return next
   if (pickSrc(next) === src) return next
   if (shown.kind === 'artist' && ctx.needsCover) return next
+  if (ctx.shownSignature && ctx.signature && ctx.shownSignature !== ctx.signature) return next
   if (shown.kind === 'artist' && next.kind === 'artist' && next.slug === shown.slug) return next
-  if (shown.kind === 'hero' && next.kind === 'hero' && next.url === shown.url) return next
+  if (shown.kind === 'hero' && next.kind === 'hero') return next
   return shown
 }
 
@@ -242,6 +257,19 @@ export function shownProfileState(shown: ArtistProfileState | null, latest: Arti
   if (shown.name.trim().toLowerCase() !== latest.name.trim().toLowerCase()) return latest
   if (sameDoc(shown.profile, latest.profile)) return latest
   if (!shown.profile && !ctx.textPainted && !ctx.scrolled) return latest
+  // The text stays; a corrected header choice does not wait (2026-12-04): the header's picture
+  // changes inside its own box, so nothing moves under the reader. Stable: once carried over,
+  // the same shown state comes back on the next render.
+  if (shown.profile && latest.profile && headerSignature(shown.profile) !== headerSignature(latest.profile)) {
+    const { hero, heroNeedsPhoto, heroPhoto } = latest.profile
+    const profile = { ...shown.profile, hero, heroNeedsPhoto, heroPhoto }
+    if (!hero) delete profile.hero
+    if (!heroNeedsPhoto) delete profile.heroNeedsPhoto
+    if (!heroPhoto) delete profile.heroPhoto
+    return { ...shown, profile, photos: { ...shown.photos, ...latest.photos } }
+  }
+  // Photos of the newer doc that land meanwhile still fill in (a corrected header photo arriving).
+  if (shown.profile && Object.keys(latest.photos).some((u) => shown.photos[u] !== latest.photos[u])) return { ...shown, photos: { ...shown.photos, ...latest.photos } }
   return shown
 }
 

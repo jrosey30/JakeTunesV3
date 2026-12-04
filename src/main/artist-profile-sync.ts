@@ -70,7 +70,7 @@ export function createProfileSync(deps: ProfileSyncDeps): ProfileSync {
         for (let i = 0; i < r.changed.length; i += PUSH_SLICE) deps.onChanged(r.changed.slice(i, i + PUSH_SLICE))
         log(r.unsupported
           ? '[artist-profile] sync: homemini has no batch route yet — pages keep asking one artist at a time'
-          : `[artist-profile] sync ${r.ok ? 'done' : 'stopped (homemini unreachable)'}: ${names.length} artists, ${r.changed.length} changed, ${r.same} same, ${r.missing} without a profile, ${r.requests} requests, ${Math.round(now() - began)} ms`)
+          : `[artist-profile] sync ${r.ok ? 'done' : 'stopped (homemini unreachable)'}: ${names.length} artists, ${r.changed.length} changed, ${r.same} same, ${r.missing} without a profile, ${r.unavailable} not readable on homemini (kept), ${r.heldDrops ? `${r.heldDrops} drops held by the brake, ` : ''}${r.requests} requests, ${Math.round(now() - began)} ms`)
       } catch (err) {
         log(`[artist-profile] sync failed: ${err instanceof Error ? err.message : String(err)}`)
       } finally {

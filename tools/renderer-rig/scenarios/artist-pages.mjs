@@ -49,7 +49,10 @@ function typeOf(name) {
   // homemini 2026-12-04: 2,249 profiles for ~2,348 artists (96%); 1,089 credited heroes, 967 heroNeedsPhoto.
   return b < 4 ? 'none' : b < 50 ? 'hero' : b < 91 ? 'needs' : 'plain'
 }
-const heroUrl = (name) => `/api/artist-photo/h${fnv('hero:' + key(name)).toString(16)}.jpg`
+// Jake's corrections (a new credited header photo; a new artist-image file under the same slug).
+const heroFix = new Map()
+const artistV = new Map()
+const heroUrl = (name) => heroFix.get(key(name)) ?? `/api/artist-photo/h${fnv('hero:' + key(name)).toString(16)}.jpg`
 const heroSlug = (name) => `cred-${fnv('hero:' + key(name)).toString(16)}`
 function profileOf(name) {
   const t = typeOf(name)
@@ -196,11 +199,11 @@ export function setup(backend) {
     }
     return { ok: true, started }
   })
-  backend.override('getArtistImage', async (name) => { await delay(6); return { ok: true, slug: slugOf(name), v: 1 } })
+  backend.override('getArtistImage', async (name) => { await delay(6); return { ok: true, slug: slugOf(name), v: artistV.get(key(name)) ?? 1 } })
   backend.override('artistPhotosKnown', async (list) => {
     await delay(10)
     const slugs = {}, versions = {}
-    for (const n of Array.isArray(list) ? list : []) if (typeof n === 'string' && n) { slugs[n] = slugOf(n); versions[slugOf(n)] = 1 }
+    for (const n of Array.isArray(list) ? list : []) if (typeof n === 'string' && n) { slugs[n] = slugOf(n); versions[slugOf(n)] = artistV.get(key(n)) ?? 1 }
     return { ok: true, slugs, versions, none: [] }
   })
   backend.override('getArtistWiki', async (name) => {
@@ -340,7 +343,7 @@ export default async function artistPages(h) {
     const ev = await h.page(`__ap.since(${t0})`)
     const onPage = await h.page('__ap.page()')
     const mine = ev.filter((e) => e.page === name)
-    const heroes = mine.filter((e) => e.kind === 'hero-in' || e.kind === 'hero-blank').map((e) => ({ t: e.t, kind: e.kind === 'hero-blank' ? 'blank' : kindOfSrc(e.src, name), instant: e.instant }))
+    const heroes = mine.filter((e) => e.kind === 'hero-in' || e.kind === 'hero-blank').map((e) => ({ t: e.t, kind: e.kind === 'hero-blank' ? 'blank' : kindOfSrc(e.src, name), instant: e.instant, src: e.src }))
     const at = (part) => { const e = mine.find((x) => x.kind === 'has' && x.part === part); return e ? e.t : null }
     const n0 = rec.nav?.[0]
     const paint = n0?.t?.paint ?? null
@@ -415,6 +418,34 @@ export default async function artistPages(h) {
     await h.relaunch()
     if (MODE === 'before') mac.related.clear()
     live.clear(); session.discoRunning.clear()
+  }
+
+  // 4b. Jake corrects two photos while their pages are in the history; Back and Forward must
+  //     open on the corrected ones, never on the picture remembered from before (heroMemo).
+  //     R0 → (its credited header replaced by a new one, already saved on this Mac)
+  //     R2 → (a new artist-image file under the same slug: an artist-photo pick)
+  {
+    const fixedHero = `/api/artist-photo/hfix${fnv('fix:' + key(R[0])).toString(16)}.jpg`
+    await visit('correct: open R2 (artist photo)', R[2], chip(R[2]), { case: 'correct', waitMs: 1500 })
+    await visit('correct: on to R3', R[3], chip(R[3]), { case: 'correct', waitMs: 1500 })
+    heroFix.set(key(R[0]), fixedHero)
+    mac.photos.add(fixedHero)
+    artistV.set(key(R[2]), 2)
+    if (MODE === 'after') emit?.('onArtistProfileSynced', [stateOf(R[0], true)])
+    const back2 = await visit('correct: Back → R2 (repicked)', R[2], back, { case: 'correct-back', waitMs: 1500 })
+    const back0 = await visit('correct: Back → R0 (new credited)', R[0], back, { case: 'correct-back', waitMs: 1500 })
+    const fwd2 = await visit('correct: Forward → R2', R[2], fwd, { case: 'correct-forward', waitMs: 1500 })
+    const back0b = await visit('correct: Back → R0 again', R[0], back, { case: 'correct-back', waitMs: 1500 })
+    const lastSrc = (v) => v.heroes.filter((x) => x.src).slice(-1)[0]?.src ?? ''
+    const fixedSlug = `cred-fix${fnv('fix:' + key(R[0])).toString(16)}`
+    out.corrections = {
+      r2Back: { last: lastSrc(back2), pass: /v=2/.test(lastSrc(back2)) },
+      r0Back: { last: lastSrc(back0), pass: lastSrc(back0).includes(fixedSlug) },
+      r2Forward: { last: lastSrc(fwd2), pass: /v=2/.test(lastSrc(fwd2)) },
+      r0BackAgain: { last: lastSrc(back0b), pass: lastSrc(back0b).includes(fixedSlug) && back0b.heroes.length === 1 },
+    }
+    h.note('corrections', out.corrections)
+    console.log(`  corrections: ${Object.entries(out.corrections).map(([k, v]) => `${k} ${v.pass ? 'PASS' : 'FAIL'} (${v.last.slice(0, 48)})`).join(' · ')}`)
   }
 
   // 5. Cold launch again: a cached artist and a never-visited one.

@@ -89,6 +89,9 @@ export const SYNC_BATCH = 200
 export const SYNC_PATH = '/api/artist-profiles/batch'
 /** Header photos one prefetch asks for (a page's owned related artists). */
 export const PREFETCH_MAX = 8
+/** A sync never drops more saved profiles than this at once (and more than SYNC_DROP_BRAKE_SHARE of them): see syncAll. */
+export const SYNC_DROP_BRAKE = 25
+export const SYNC_DROP_BRAKE_SHARE = 0.1
 
 interface CacheFile { name: string; doc: unknown; etag: string | null; confirmedAt: number; missing?: boolean }
 
@@ -102,6 +105,10 @@ export interface SyncResult {
   changed: ArtistProfileState[]
   same: number
   missing: number
+  /** homemini could not read these right now: the copy on this Mac stands (unavailable is not missing). */
+  unavailable: number
+  /** Drops refused by the brake (a run that would drop too many saved profiles at once). */
+  heldDrops: number
   requests: number
 }
 
@@ -401,7 +408,11 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
       if (!n || n.length > 300 || seen.has(n.toLowerCase())) continue
       seen.add(n.toLowerCase()); list.push(n)
     }
-    const out: SyncResult = { ok: true, changed: [], same: 0, missing: 0, requests: 0 }
+    const out: SyncResult = { ok: true, changed: [], same: 0, missing: 0, unavailable: 0, heldDrops: 0, requests: 0 }
+    // 1. Ask. Nothing is written until every answer is in, so the drop brake below sees the whole run.
+    type Answer = { etag?: unknown; profile?: unknown; same?: unknown; missing?: unknown; unavailable?: unknown }
+    const answers: Array<{ n: string; a: Answer; c: Awaited<ReturnType<typeof readCache>> }> = []
+    let cachedProfiles = 0
     for (let i = 0; i < list.length; i += SYNC_BATCH) {
       if (i > 0 && syncGapMs > 0) await new Promise((r) => setTimeout(r, syncGapMs))
       const chunk = list.slice(i, i + SYNC_BATCH)
@@ -410,6 +421,7 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
       for (const n of chunk) {
         const c = await readCache(n)
         cached.set(n, c)
+        if (c && !c.missing) cachedProfiles++
         if (c && !c.missing && c.etag) have[n] = c.etag
       }
       let res: ProfileFetchReply
@@ -422,37 +434,54 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
         }) as Record<string, unknown>)
       } catch (err) {
         noteReachable(false, err instanceof Error ? err.message : String(err))
-        return { ...out, ok: false }
+        out.ok = false
+        break
       }
       out.requests++
       if (res.status === 404) return { ...out, ok: false, unsupported: true }
-      if (!res.ok) { noteReachable(false, `batch ${res.status}`); return { ...out, ok: false } }
+      if (!res.ok) { noteReachable(false, `batch ${res.status}`); out.ok = false; break }
       const body = await res.json().catch(() => null) as { profiles?: Record<string, unknown> } | null
       if (!body || !body.profiles || typeof body.profiles !== 'object') {
         warn('sync-shape', '[artist-profile] sync: the batch reply is not a list of profiles — nothing changed')
-        return { ...out, ok: false }
+        out.ok = false
+        break
       }
       noteReachable(true)
       for (const n of chunk) {
-        const a = body.profiles[n] as { etag?: unknown; profile?: unknown; same?: unknown; missing?: unknown } | undefined
-        if (!a || typeof a !== 'object') continue
-        const k = n.toLowerCase()
-        const c = cached.get(n) ?? null
-        if (a.same === true) { out.same++; liveThisSession.add(k); continue }
-        if (a.missing === true) {
-          out.missing++
-          liveThisSession.delete(k)
-          // Better empty than wrong (as a 404 on a visit): drop a copy homemini withdrew; note "none" once.
-          if (!c || !c.missing) { await writeCache(n, { doc: null, etag: null, missing: true }); out.changed.push(await read(n)) }
-          continue
-        }
-        const profile = parseArtistProfile(a.profile)
-        if (!profile || typeof a.etag !== 'string') { warn(`sync-doc:${n}`, `[artist-profile] sync: ${n} is not a profile document — keeping what is cached`); continue }
-        await writeCache(n, { doc: a.profile, etag: a.etag })
-        liveThisSession.add(k)
-        lastWasMissing.delete(k)
-        out.changed.push(await read(n))
+        const a = body.profiles[n] as Answer | undefined
+        if (a && typeof a === 'object') answers.push({ n, a, c: cached.get(n) ?? null })
       }
+    }
+
+    // 2. The drop brake. `missing` drops a copy homemini withdrew (better empty than wrong), but a
+    //    run that would drop many at once is a store that went away (moved, not mounted, a bad
+    //    deploy), not that many withdrawn pages: nothing is dropped and it is said once.
+    const drops = answers.filter(({ a, c }) => a.missing === true && c && !c.missing).length
+    const brake = drops > SYNC_DROP_BRAKE && drops > cachedProfiles * SYNC_DROP_BRAKE_SHARE
+    if (brake) {
+      out.heldDrops = drops
+      warn('sync-brake', `[artist-profile] sync: homemini says ${drops} of ${cachedProfiles} saved profiles are gone — keeping them all (a store that went away, not that many withdrawn pages)`)
+    }
+
+    // 3. Write.
+    for (const { n, a, c } of answers) {
+      const k = n.toLowerCase()
+      if (a.same === true) { out.same++; liveThisSession.add(k); continue }
+      // homemini has (or may have) a profile but could not read it now: keep ours, change nothing.
+      if (a.unavailable === true) { out.unavailable++; continue }
+      if (a.missing === true) {
+        out.missing++
+        liveThisSession.delete(k)
+        if (c && !c.missing && brake) continue
+        if (!c || !c.missing) { await writeCache(n, { doc: null, etag: null, missing: true }); out.changed.push(await read(n)) }
+        continue
+      }
+      const profile = parseArtistProfile(a.profile)
+      if (!profile || typeof a.etag !== 'string') { warn(`sync-doc:${n}`, `[artist-profile] sync: ${n} is not a profile document — keeping what is cached`); continue }
+      await writeCache(n, { doc: a.profile, etag: a.etag })
+      liveThisSession.add(k)
+      lastWasMissing.delete(k)
+      out.changed.push(await read(n))
     }
     return out
   }

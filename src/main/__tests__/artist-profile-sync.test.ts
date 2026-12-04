@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { artistPhotoFileOf, photoCacheSlug, profileCacheFile } from '../../common/artist-profile.ts'
-import { createArtistProfileClient, SYNC_BATCH, SYNC_PATH, PREFETCH_MAX, READ_ALL_LIMIT, type ProfileFetchLike, type SyncResult } from '../artist-profile-client.ts'
+import { createArtistProfileClient, SYNC_BATCH, SYNC_PATH, PREFETCH_MAX, READ_ALL_LIMIT, SYNC_DROP_BRAKE, type ProfileFetchLike, type SyncResult } from '../artist-profile-client.ts'
 import { createProfileSync, SYNC_FIRST_DELAY_MS, SYNC_EVERY_MS, PUSH_SLICE } from '../artist-profile-sync.ts'
 import { waitFor } from './wait-for.ts'
 
@@ -34,6 +34,8 @@ interface World {
   photos: string[]
   photoDelayMs: number
   batchRoute: 'ok' | 'absent' | 'down'
+  /** Profiles homemini has but cannot read right now (its answer: `unavailable`). */
+  unreadable?: Set<string>
 }
 
 function fakeHub(w: World): ProfileFetchLike {
@@ -46,7 +48,8 @@ function fakeHub(w: World): ProfileFetchLike {
       const profiles: Record<string, unknown> = {}
       for (const n of body.names) {
         const p = w.profiles.get(n.toLowerCase())
-        if (!p) profiles[n] = { missing: true }
+        if (w.unreadable?.has(n.toLowerCase())) profiles[n] = { unavailable: true }
+        else if (!p) profiles[n] = { missing: true }
         else if (body.have[n] === p.etag) profiles[n] = { same: true }
         else profiles[n] = { etag: p.etag, profile: p.doc }
       }
@@ -123,6 +126,41 @@ describe('syncAll: every artist\'s profile on this Mac, changed ones only', () =
     assert.equal((await c.read('Geese')).profile, null)
   })
 
+  // Review of #899 / #545: unavailable is not missing.
+  it('a profile homemini cannot read right now is kept, untouched, and counted', async () => {
+    const c = client()
+    await c.syncAll(['Geese', 'Sublime'])
+    const file = join(dir, 'profiles', profileCacheFile('Geese'))
+    const before = await readFile(file, 'utf-8')
+    w.unreadable = new Set(['geese'])
+    const r = await c.syncAll(['Geese', 'Sublime'])
+    assert.equal(r.unavailable, 1)
+    assert.equal(r.missing, 0)
+    assert.deepEqual(r.changed, [])
+    assert.equal(await readFile(file, 'utf-8'), before, 'the copy on this Mac is not touched')
+    assert.equal((await c.read('Geese')).profile?.name, 'Geese')
+  })
+
+  it(`a run that would drop more than ${SYNC_DROP_BRAKE} saved profiles at once drops none (a store that went away), and says so`, async () => {
+    const names = Array.from({ length: 60 }, (_, i) => `Band ${i}`)
+    for (const n of names) w.profiles.set(n.toLowerCase(), { etag: `"${n}"`, doc: profile(n) })
+    const warned: string[] = []
+    const c = client({ warn: (_k: string, m: string) => warned.push(m) })
+    await c.syncAll(names)
+    for (const n of names) w.profiles.delete(n.toLowerCase())   // homemini's store "empty"
+    const r = await c.syncAll(names)
+    assert.equal(r.heldDrops, 60)
+    assert.deepEqual(r.changed, [])
+    for (const n of names.slice(0, 5)) assert.equal((await c.read(n)).profile?.name, n, `${n} kept`)
+    assert.ok(warned.some((m) => /keeping them all/.test(m)))
+    // One page withdrawn among many is a real withdrawal: dropped.
+    for (const n of names) w.profiles.set(n.toLowerCase(), { etag: `"${n}"`, doc: profile(n) })
+    w.profiles.delete('band 7')
+    const one = await c.syncAll(names)
+    assert.equal(one.heldDrops, 0)
+    assert.deepEqual(one.changed.map((s) => [s.name, s.source]), [['Band 7', 'missing']])
+  })
+
   it(`asks ${SYNC_BATCH} artists a request`, async () => {
     const names = Array.from({ length: SYNC_BATCH * 2 + 5 }, (_, i) => `Artist ${i}`)
     const r = await client().syncAll(names)
@@ -135,7 +173,7 @@ describe('syncAll: every artist\'s profile on this Mac, changed ones only', () =
     await c.syncAll(['Geese'])
     const before = await readdir(join(dir, 'profiles'))
     w.batchRoute = 'absent'
-    assert.deepEqual(await c.syncAll(['Geese', 'Sublime']), { ok: false, unsupported: true, changed: [], same: 0, missing: 0, requests: 1 })
+    assert.deepEqual(await c.syncAll(['Geese', 'Sublime']), { ok: false, unsupported: true, changed: [], same: 0, missing: 0, unavailable: 0, heldDrops: 0, requests: 1 })
     w.batchRoute = 'down'
     const down = await c.syncAll(['Geese', 'Sublime'])
     assert.equal(down.ok, false)
@@ -157,25 +195,39 @@ describe('photos: the cached profile\'s start at once; owned related artists\' a
   })
   afterEach(async () => { await rm(dir, { recursive: true, force: true, maxRetries: 5 }) })
 
-  it('refresh of a cached profile asks for its credited photo before homemini has answered the GET', async () => {
+  // The guarantee: the photo is asked for WITHOUT waiting for the GET's answer (it waited for the
+  // 304 before, ~75 ms, while the page showed the app's photo). Which of the two requests leaves
+  // first is not part of it: the photo path stats the cache and the photo file first, so on a busy
+  // CI runner the GET can leave a moment earlier (CI run 47361100745 failed on an order assert).
+  // So the GET is held unanswered, and the photo must be asked for, and land, while it is held.
+  it('refresh of a cached profile asks for its credited photo while homemini has not answered the GET', async () => {
     w.profiles.set('geese', { etag: '"g1"', doc: profile('Geese', { hero: hero('bbbb2222bbbb2222') }) })
     let release: () => void = () => {}
     const gate = new Promise<void>((r) => { release = r })
     const inner = fakeHub(w)
-    const order: string[] = []
+    let getAsked = false, getAnswered = false
+    const photoAskedWhileGetOpen: boolean[] = []
     const fetchImpl: ProfileFetchLike = async (url, init) => {
-      if (url.includes('/api/artist/') && url.endsWith('/profile')) { order.push('get'); await gate }
-      if (url.includes('/api/artist-photo/')) order.push('photo')
+      if (url.includes('/api/artist/') && url.endsWith('/profile')) {
+        getAsked = true
+        await gate
+        getAnswered = true
+      }
+      if (url.includes('/api/artist-photo/')) photoAskedWhileGetOpen.push(!getAnswered)
       return inner(url, init)
     }
-    const c = createArtistProfileClient({ baseUrl: 'http://h', profileDir: join(dir, 'p'), photoDir: join(dir, 'ph'), fetchImpl, warn: () => {}, syncGapMs: 0 })
+    const landed: string[] = []
+    const c = createArtistProfileClient({ baseUrl: 'http://h', profileDir: join(dir, 'p'), photoDir: join(dir, 'ph'), fetchImpl, warn: () => {}, syncGapMs: 0, onUpdate: (s) => { if (s.photos['/api/artist-photo/bbbb2222bbbb2222.jpg']) landed.push(s.name) } })
     await c.syncAll(['Geese'])
     const p = c.refresh('Geese')
-    await waitFor(() => order.includes('photo'), { what: 'the photo asked while the GET is still out' })
-    assert.equal(order[0], 'photo', 'the photo went first, while the GET waits')
+    await waitFor(() => landed.length > 0, 'the credited photo saved while the GET is still unanswered', 3000)
+    assert.equal(getAsked, true, 'the revalidation still runs beside it')
+    assert.equal(getAnswered, false, 'and has not answered yet')
+    assert.deepEqual(photoAskedWhileGetOpen, [true], 'the photo was asked for before the GET answered')
     release()
     await p
     await c.idle()
+    assert.equal(getAnswered, true)
   })
 
   it('prefetchHeroes: credited header photos only, of cached profiles, not already saved, at most 8', async () => {
@@ -223,7 +275,7 @@ describe('createProfileSync: when the copy is refreshed', () => {
       pending: () => timers.length,
     }
   }
-  const ok = (changed = 0): SyncResult => ({ ok: true, changed: Array.from({ length: changed }, (_, i) => ({ name: `A${i}`, profile: null, source: 'missing', photos: {}, fetchedAt: 1 })), same: 0, missing: changed, requests: 1 })
+  const ok = (changed = 0): SyncResult => ({ ok: true, changed: Array.from({ length: changed }, (_, i) => ({ name: `A${i}`, profile: null, source: 'missing', photos: {}, fetchedAt: 1 })), same: 0, missing: changed, unavailable: 0, heldDrops: 0, requests: 1 })
 
   it(`first run ${SYNC_FIRST_DELAY_MS / 1000} s after the names arrive, then every ${SYNC_EVERY_MS / 3600_000} h, with the newest names`, async () => {
     const c = clock()
@@ -263,7 +315,7 @@ describe('createProfileSync: when the copy is refreshed', () => {
     const c = clock()
     let n = 0
     const logs: string[] = []
-    const s = createProfileSync({ sync: async () => { n++; if (n === 1) throw new Error('boom'); return { ok: false, unsupported: true, changed: [], same: 0, missing: 0, requests: 1 } }, onChanged: () => { throw new Error('nothing to push') }, log: (m) => logs.push(m), ...c })
+    const s = createProfileSync({ sync: async () => { n++; if (n === 1) throw new Error('boom'); return { ok: false, unsupported: true, changed: [], same: 0, missing: 0, unavailable: 0, heldDrops: 0, requests: 1 } }, onChanged: () => { throw new Error('nothing to push') }, log: (m) => logs.push(m), ...c })
     s.want(['a'])
     await c.advance(SYNC_FIRST_DELAY_MS)
     await c.advance(SYNC_EVERY_MS)
