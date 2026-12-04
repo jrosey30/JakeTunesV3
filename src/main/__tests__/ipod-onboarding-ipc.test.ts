@@ -22,6 +22,9 @@ import { driveIdFromDiskutil } from '../ipod-onboarding-system.ts'
 import { cardPlugged, flushCardProof, resetCardProof } from '../ipod-card-proof.ts'
 import { confirmWriteOnCard } from '../ipod-sync-card.ts'
 import type { IpodSetupLook, IpodUsbFacts } from '../../common/ipod-onboarding.ts'
+import { readListenTest, writeListenTest } from '../ipod-listen-test-store.ts'
+import { profileStorePath, readProfileStore } from '../ipod-audio-profiles.ts'
+import { LAST_SYNC_MANIFEST_FILE } from '../ipod-swap-sync.ts'
 
 const CORE = resolve(import.meta.dirname, '../../../core')
 const EIGHTIES = '5e7f7a64-f770-48bd-a3dc-58bca2a6b716'
@@ -58,7 +61,7 @@ async function snapshot(dir: string): Promise<Record<string, number>> {
 }
 
 /** The handlers, registered for real, with the Mac's answers supplied here. */
-async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?: string } = {}) {
+async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?: string; lists?: unknown[]; tracks?: () => Promise<unknown[]> } = {}) {
   const root = await tempDir('jt-ipod-ipc-')
   const mount = join(root, 'IPOD')
   const stateDir = join(root, 'state')
@@ -75,7 +78,7 @@ async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?:
     isSyncInFlight: () => state.sync,
     onDeviceChanged: () => { state.changed++ },
     baseUrl: () => 'http://homemini.test:3000',
-    libraryTracks: async () => [1, 2, 3, 4, 5].map((id) => ({ id, fileSize: 30_000_000 })),
+    libraryTracks: over.tracks ?? (async () => [1, 2, 3, 4, 5].map((id) => ({ id, fileSize: 30_000_000 }))),
     isReplica: over.replica ?? (async () => false),
     sleep: async () => undefined,
     ...(over.artworkModelsFile ? { artworkModelsFile: over.artworkModelsFile } : {}),
@@ -94,7 +97,7 @@ async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?:
       const u = String(url)
       const method = String((init as { method?: string } | undefined)?.method ?? 'GET')
       if (method === 'PATCH') { state.patches.push(JSON.parse(String((init as { body?: string }).body))); return { status: 200, json: async () => ({}) } }
-      if (u.endsWith('/api/ipod-lists')) return { status: 200, json: async () => ({ lists: LISTS }) }
+      if (u.endsWith('/api/ipod-lists')) return { status: 200, json: async () => ({ lists: over.lists ?? LISTS }) }
       return { status: 404, json: async () => ({}) }
     },
   }
@@ -686,5 +689,111 @@ describe('album covers: which iPod, before the first sync', () => {
     assert.equal(done.ok, true, String(done.error))
     const id = await identifyIpod(t.mount, t.stateDir)
     assert.equal(await rememberedArtworkFamily(ipodStateDirFor(t.stateDir, id.status === 'known' ? id.device : null)), 'nano-2g')
+  })
+})
+
+describe('Gen 1 (2026-12-04): sized in its own format, and five test songs before the rest', () => {
+  const GEN1 = 'f8ff5c4e-f4d1-41a7-9c4c-57cca2f867ca'
+  const GEN1_LIST = { id: GEN1, name: 'Gen 1', purpose: null, cap: 1000, ids: [1, 2, 3, 4, 5, 6, 7, 8], adds: [], removed: [], updatedAt: '2026-12-04T00:00:00.000Z', brain: { enabled: false, perDay: 0 } }
+  // Lossless originals far bigger than any disk, four minutes each: at 320k MP3 they are ~9.6 MB.
+  const HUGE = async () => [1, 2, 3, 4, 5, 6, 7, 8].map((id) => ({ id, fileSize: 10_000_000_000_000, duration: 240_000, path: `:iPod_Control:Music:F0${id}:S${id}.m4a` }))
+  const sealedManifest = async (stateDir: string, songs: number, at: string) => {
+    const dir = ipodStateDirFor(stateDir, { id: GEN1, name: 'Gen 1', primary: false } as never)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, LAST_SYNC_MANIFEST_FILE), JSON.stringify({ sealed: true, syncedAt: at, tracks: Array.from({ length: songs }, (_, i) => ({ id: i + 1 })) }))
+    return dir
+  }
+
+  test('the size check adds up the MP3s this iPod gets, not the lossless originals', async () => {
+    const t = await rig({ lists: [GEN1_LIST], tracks: HUGE })
+    const picked = await t.pick(GEN1)
+    // Before: "Gen 1 needs 80 TB; this iPod holds …" stopped the set-up.
+    assert.equal(picked.step.step, 'prepare', JSON.stringify(picked.step))
+  })
+
+  test('the road: set up → Sync puts five on → listen → wrong / again / right → the rest → the checklist', async () => {
+    const t = await rig({ lists: [GEN1_LIST], tracks: HUGE })
+    await t.pick(GEN1)
+    const done = await t.call('ipod-setup:prepare', { listId: GEN1, name: null, color: null, typed: null, matchCover: false })
+    assert.equal(done.ok, true, String(done.error))
+    const before = await t.look()
+    assert.equal(before.step.step, 'first-sync')
+    assert.match(before.step.step === 'first-sync' ? before.step.line : '', /5 test songs go on first, so you can hear the 320k MP3 files before the rest/)
+    assert.equal((await t.call('ipod-setup:listened', { sound: 'clean' })).ok, false, 'nothing to answer before the test sync')
+
+    // The test sync (what the sync engine records once it is sealed).
+    const dir = await sealedManifest(t.stateDir, 5, '2026-12-04T20:00:00.000Z')
+    await writeListenTest(dir, { syncedAt: '2026-12-04T20:00:00.000Z', ids: [1, 2, 3, 4, 5], codec: 'mp3', kbps: 320, answer: null })
+    const listen = await t.look()
+    assert.equal(listen.step.step, 'listen', JSON.stringify(listen.step))
+    assert.match(listen.step.step === 'listen' ? listen.step.line : '', /The 5 test songs \(320k MP3\) are on Gen 1\. Eject it and play all of them start to finish\. How do they sound\?/)
+
+    assert.equal((await t.call('ipod-setup:listened', { sound: 'again' })).ok, false, '"listen again" only after "wrong"')
+    assert.equal((await t.call('ipod-setup:listened', { sound: 'off' })).ok, true)
+    const off = await t.look()
+    assert.equal(off.step.step === 'listen' && off.step.off, true)
+    assert.equal((await t.call('ipod-setup:listened', { sound: 'clean' })).ok, false, 'a "wrong" is taken back first, never overwritten')
+    assert.equal((await readProfileStore(profileStorePath(t.stateDir))).ok && Object.keys((await readProfileStore(profileStorePath(t.stateDir)) as { store: object }).store).length, 0, 'nothing recorded as heard')
+
+    assert.equal((await t.call('ipod-setup:listened', { sound: 'again' })).ok, true)
+    assert.equal((await t.look()).step.step, 'listen')
+    assert.equal((await t.call('ipod-setup:listened', { sound: 'clean' })).ok, true)
+
+    // Heard clean: recorded on the physical iPod's profile, the format unchanged.
+    const store = await readProfileStore(profileStorePath(t.stateDir))
+    assert.equal(store.ok, true)
+    const entries = Object.entries(store.ok ? store.store : {})
+    assert.equal(entries.length, 1)
+    assert.deepEqual(entries[0][1], { codec: 'mp3', kbps: 320, enabled: true, verifiedFormats: ['mp3'] })
+    assert.equal((await readListenTest(dir))?.answer, 'clean')
+
+    const rest = await t.look()
+    assert.equal(rest.step.step, 'first-sync', 'the five test songs are not the first sync')
+    assert.match(rest.step.step === 'first-sync' ? rest.step.line : '', /The test songs sound right\. Press Sync Gen 1 to put the rest on\./)
+
+    // The whole list goes on: now the checklist.
+    await sealedManifest(t.stateDir, 8, '2026-12-04T21:00:00.000Z')
+    const proof = await t.look()
+    assert.equal(proof.step.step, 'proof')
+    assert.match(proof.step.step === 'proof' ? proof.step.line : '', /Synced 8 songs/)
+  })
+
+  test('a pending record (the sync sealed, its tie did not save): asked as the test; "right" ties it, and the list goes on next', async () => {
+    const t = await rig({ lists: [GEN1_LIST], tracks: HUGE })
+    await t.pick(GEN1)
+    await t.call('ipod-setup:prepare', { listId: GEN1, name: null, color: null, typed: null, matchCover: false })
+    const dir = await sealedManifest(t.stateDir, 5, '2026-12-04T20:00:00.000Z')
+    await writeListenTest(dir, { syncedAt: 'pending:2026-12-04T19:59:00.000Z', ids: [1, 2, 3, 4, 5], codec: 'mp3', kbps: 320, answer: null })
+    assert.equal((await t.look()).step.step, 'listen')
+    assert.equal((await t.call('ipod-setup:listened', { sound: 'clean' })).ok, true)
+    assert.equal((await readListenTest(dir))?.syncedAt, '2026-12-04T20:00:00.000Z')
+    assert.equal((await t.look()).step.step, 'first-sync')
+    await sealedManifest(t.stateDir, 8, '2026-12-04T21:00:00.000Z')
+    assert.equal((await t.look()).step.step, 'proof')
+  })
+
+  test('the sync engine notes the test before the card is touched, and stops if it can’t', async () => {
+    const src = await readFile(resolve(import.meta.dirname, '../sync-engine/index.ts'), 'utf-8')
+    const pending = src.indexOf('syncedAt: `${LISTEN_TEST_PENDING}${new Date().toISOString()}`')
+    assert.ok(pending > 0 && pending < src.indexOf('const result = await runActivitySync({'))
+    assert.match(src.slice(pending, src.indexOf('const result = await runActivitySync({')), /return \{ ok: false, copied: 0, error: msg \}/)
+  })
+
+  test('an iPod that keeps its songs as they are (ALAC) gets no test', async () => {
+    const t = await rig()
+    await t.pick(EIGHTIES)
+    await t.call('ipod-setup:prepare', { listId: EIGHTIES, name: null, color: 'purple', typed: null, matchCover: true })
+    const s = await t.look()
+    assert.equal(s.step.step === 'first-sync' && s.step.line, '80sPod is set up. Press Sync 80sPod.')
+  })
+
+  test('the sync engine asks before anything touches the card, and only for the one-button Sync', async () => {
+    const src = await readFile(resolve(import.meta.dirname, '../sync-engine/index.ts'), 'utf-8')
+    const gate = src.indexOf('listenTestSyncRefusal(test, ipod.device.name)')
+    assert.ok(gate > 0)
+    assert.ok(gate < src.indexOf('securePlaysBeforeSync('), 'before the plays are taken off the card')
+    assert.ok(gate < src.indexOf('applyDevicePlaylists({'), 'before the playlists are worked out (they follow the test songs)')
+    assert.ok(gate < src.indexOf('runActivitySync({'))
+    assert.match(src, /listOnlyIpod && syncOpts\?\.origin === 'activity-click'\) \{\n\s+const test = listenTestState/)
   })
 })

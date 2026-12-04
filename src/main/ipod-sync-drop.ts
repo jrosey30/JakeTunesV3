@@ -339,7 +339,7 @@ export async function cardFileFacts(abs: string): Promise<{ size: number; mtimeM
 
 // ── Gentler writes on the old hard-drive iPods ──
 
-/** A breather every this many bytes, on a 1G–4G or mini only. */
+/** A breather every this many bytes, on a 1G–4G or mini only (the 1G's 2001 drive too, 2026-12-04). */
 export const OLD_IPOD_PAUSE_EVERY_BYTES = 200 * 1024 * 1024
 export const OLD_IPOD_PAUSE_MS = 1_500
 
@@ -349,7 +349,7 @@ export const OLD_IPOD_PAUSE_MS = 1_500
  * sparse). 'classic' and 'default' never pace.
  */
 export function pacesWrites(hw: IpodHardware, listModel?: IpodModel | null): boolean {
-  if (hw === '3g' || hw === '4g' || hw === 'mini' || hw === 'mini-1g' || hw === 'mini-2g') return true
+  if (hw === '1g' || hw === '3g' || hw === '4g' || hw === 'mini' || hw === 'mini-1g' || hw === 'mini-2g') return true
   return hw === 'unknown' && (listModel === '3g' || listModel === 'mini')
 }
 

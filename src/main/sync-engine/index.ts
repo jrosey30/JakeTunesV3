@@ -14,7 +14,9 @@
 
 import { convertOptionsForProfile, describeProfile } from '../../common/ipod-audio-format.ts'
 import { profileForSync, profileStorePath, profileStoreRefusal } from '../ipod-audio-profiles.ts'
-import { readOnboardingRecords } from '../ipod-onboarding.ts'
+import { readLastSync, readOnboardingRecords } from '../ipod-onboarding.ts'
+import { readListenTest, writeListenTest } from '../ipod-listen-test-store.ts'
+import { LISTEN_TEST_PENDING, listenTestState, listenTestSyncRefusal, pickListenTestSongs } from '../../common/ipod-listen-test.ts'
 import { app } from 'electron'
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
@@ -376,6 +378,8 @@ export function createSyncEngine(host: SyncEngineHost) {
     // The model homemini's list names for this iPod (Brief 260 follow-up): paces an old
     // hard-drive iPod whose SysInfo can't say what it is. This Mac's copy of the lists only.
     let ipodModel: IpodModel | undefined
+    // Set when this sync is the five-song test (above): recorded once it is sealed.
+    let listenTest: { codec: 'aac' | 'mp3'; kbps: number | null; ids: number[] } | null = null
     if (gateMount) {
       const ipod = await resolveIpodState(gateMount, STATE_DIR, { forSync: true })
       if (ipod.refusal) {
@@ -417,6 +421,26 @@ export function createSyncEngine(host: SyncEngineHost) {
       if (ownFormat !== convertOptions) {
         console.log(`sync-to-ipod: ${ipod.device?.name} gets ${describeProfile(audioProfile)}`)
         convertOptions = ownFormat
+      }
+      // Five songs first (2026-12-04, common/ipod-listen-test.ts): an iPod whose songs are
+      // converted, in a format nobody has heard on it yet, gets five test songs from its list,
+      // and the rest wait for Jake's ears (the nano squeaked on 206 songs before one was heard).
+      // Before anything is read from or written to the card.
+      if (ipod.device && !ipod.device.primary && listOnlyIpod && syncOpts?.origin === 'activity-click') {
+        const test = listenTestState({
+          profile: audioProfile, primary: false,
+          last: await readLastSync(syncStateDir), test: await readListenTest(syncStateDir),
+        })
+        const no = listenTestSyncRefusal(test, ipod.device.name)
+        if (no) {
+          console.error(`sync-to-ipod: REFUSED — ${no}`)
+          return { ok: false, copied: 0, error: no }
+        }
+        if (test.kind === 'before' && audioProfile && audioProfile.codec !== 'alac') {
+          tracks = pickListenTestSongs(tracks)
+          listenTest = { codec: audioProfile.codec, kbps: audioProfile.kbps ?? null, ids: tracks.map((t) => Number(t.id)) }
+          console.log(`sync-to-ipod: ${ipod.device.name} — ${test.format} hasn't been heard on it yet: ${tracks.length} test songs first (ids ${listenTest.ids.join(', ')})`)
+        }
       }
       // Plays first (2026-10-28): keep a copy of Play Counts/OTG + the pre-sync
       // catalog and manifest, bring the plays home, and confirm they are
@@ -460,7 +484,18 @@ export function createSyncEngine(host: SyncEngineHost) {
     }
     syncCancelRequested = false
     if (syncOpts?.origin === 'activity-click') {
-      return runActivitySync({
+      if (listenTest) {
+        // Written BEFORE the card is touched, as pending: a record that can't be saved stops the
+        // sync, so the whole list can never go on because the test went unrecorded.
+        try {
+          await writeListenTest(syncStateDir, { syncedAt: `${LISTEN_TEST_PENDING}${new Date().toISOString()}`, ids: listenTest.ids, codec: listenTest.codec, kbps: listenTest.kbps, answer: null })
+        } catch (err) {
+          const msg = `Couldn’t note the test songs on this Mac (${err instanceof Error ? err.message : String(err)}). Nothing on the iPod was changed.`
+          console.error(`sync-to-ipod: REFUSED — ${msg}`)
+          return { ok: false, copied: 0, error: msg }
+        }
+      }
+      const result = await runActivitySync({
         pythonCmd: PYTHON_CMD ?? 'python3',
         pythonHint: PYTHON_INSTALL_HINT,
         coreScript: (rel) => join(app.isPackaged ? process.resourcesPath : app.getAppPath(), rel),
@@ -495,6 +530,20 @@ export function createSyncEngine(host: SyncEngineHost) {
         resolveArtworkFile,
         artworkFamilyByUsb: () => { const m = host.getMount(); return m ? artworkFamilyByUsb(m, realIpodSetupSystem.usb) : Promise.resolve(null) },
       }, { tracks, playlists, convertOptions, listOnly: listOnlyIpod, ipodName, ipodModel })
+      if (listenTest && result.ok) {
+        // The test is the sync whose manifest is sealed now; its syncedAt ties the two together.
+        const last = await readLastSync(syncStateDir)
+        if (last?.sealed && last.at) {
+          // Tied to its sealed sync. If this write fails the pending record stands, and a pending
+          // record already counts as the test (common/ipod-listen-test.ts).
+          await writeListenTest(syncStateDir, { syncedAt: last.at, ids: listenTest.ids, codec: listenTest.codec, kbps: listenTest.kbps, answer: null })
+            .catch((err) => console.warn(`sync-to-ipod: couldn’t tie the test songs to their sync (${err instanceof Error ? err.message : err}); the pending record stands`))
+          // The set-up strip looks again: it now asks how the test songs sound.
+          sendToRenderer('ipod-device-changed', null)
+          return { ...result, listenTest: { songs: last.songs } }
+        }
+      }
+      return result
     }
     if (syncOpts?.wipeFirst) {
       return { ok: false, copied: 0, error: 'Activity Sync is the dedicated engine, not this copy loop.' }

@@ -6,7 +6,8 @@
  * is handed and sends back what Jake picked or typed.
  *
  *   mode 'setup' — an iPod with no ID file: list → name → checks → confirm → set up
- *   mode 'tail'  — an iPod already set up: first sync, the on-device checklist,
+ *   mode 'tail'  — an iPod already set up: first sync (five test songs first when its songs are
+ *                  converted: Jake listens and answers here), the on-device checklist,
  *                  and anything the plug-in check says must be looked at
  */
 import { useEscape } from '../hooks/useKeyboard'
@@ -109,7 +110,7 @@ export default function IpodSetupSheet({ mode, onClose }: { mode: 'setup' | 'tai
   if (mode === 'tail') {
     // An iPod that is set up, synced and checked says nothing here unless the plug-in check found something.
     if (step.step === 'done' && stops.length === 0) return null
-    if (step.step !== 'first-sync' && step.step !== 'proof' && step.step !== 'done') return null
+    if (step.step !== 'first-sync' && step.step !== 'listen' && step.step !== 'proof' && step.step !== 'done') return null
   }
 
   const pick = (id: string) => {
@@ -280,6 +281,43 @@ export default function IpodSetupSheet({ mode, onClose }: { mode: 'setup' | 'tai
         <>
           <span className="ipod-id-note ipod-id-note--strong">{step.line}</span>
           {step.estimate && <span className="ipod-id-note">{step.estimate}</span>}
+        </>
+      )}
+
+      {step.step === 'listen' && (
+        <>
+          <span className="ipod-id-note ipod-id-note--strong">{step.line}</span>
+          <div className="ipod-id-actions">
+            {step.off ? (
+              <button
+                type="button" className="device-itunes-btn" disabled={!!busy}
+                onClick={() => { void run('Saving…', async () => {
+                  const r = await window.electronAPI.ipodSetupListened?.({ sound: 'again' })
+                  if (r && !r.ok) setError(r.error ?? 'Couldn’t save that. Try again.')
+                  await refresh()
+                }) }}
+              >Listen again</button>
+            ) : (
+              <>
+                <button
+                  type="button" className="device-itunes-btn" disabled={!!busy}
+                  onClick={() => { void run('Saving…', async () => {
+                    const r = await window.electronAPI.ipodSetupListened?.({ sound: 'clean' })
+                    if (r && !r.ok) setError(r.error ?? 'Couldn’t save that. Try again.')
+                    await refresh()
+                  }) }}
+                >They sound right</button>
+                <button
+                  type="button" className="device-itunes-btn" disabled={!!busy}
+                  onClick={() => { void run('Saving…', async () => {
+                    const r = await window.electronAPI.ipodSetupListened?.({ sound: 'off' })
+                    if (r && !r.ok) setError(r.error ?? 'Couldn’t save that. Try again.')
+                    await refresh()
+                  }) }}
+                >Something sounds wrong</button>
+              </>
+            )}
+          </div>
         </>
       )}
 

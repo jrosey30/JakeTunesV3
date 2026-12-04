@@ -22,6 +22,8 @@
  *       the checks (2026-11-23). Kept for this drive only, in memory, until 'prepare' saves it
  *       with the iPod (ipod-artwork.ts rememberArtworkFamily). Writes nothing anywhere.
  *   'ipod-setup:checked' → only at the proof step.
+ *   'ipod-setup:listened' ({ sound }) → only at the listen step: how the five test songs
+ *       sound (common/ipod-listen-test.ts). 'clean' records the format on the iPod's profile.
  *   'ipod-setup:readopt-original' → only when the look says "this looks like
  *       your Original": its ID file goes back on, unchanged.
  *   'register-ipod-device' → "This is my original iPod" (no Original on this
@@ -48,7 +50,10 @@ import type { IpodList } from '../../common/ipod-list-doc.ts'
 import { checkIpodName } from '../../common/ipod-name.ts'
 import { normalizeIpodColor } from '../../common/ipod-covers.ts'
 import { artworkFamilies, rememberArtworkFamily, rememberedArtworkFamily } from '../ipod-artwork.ts'
-import { carryProfileForMovedCard, profileStorePath } from '../ipod-audio-profiles.ts'
+import { carryProfileForMovedCard, profileStorePath, readProfileStore } from '../ipod-audio-profiles.ts'
+import { resolveIpodAudioProfile } from '../../common/ipod-audio-format.ts'
+import { LISTEN_TEST_SONGS, isTestSync, listBytesOnIpod, listenTestState, lossyFormatName } from '../../common/ipod-listen-test.ts'
+import { answerListenTest, readListenTest } from '../ipod-listen-test-store.ts'
 import {
   STABLE_READS_NEEDED, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck,
   onboardingActionRefusal, onboardingStep, rebindRecord, replacedLabel, sameIpodOffer,
@@ -130,16 +135,23 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
   const knownFamilies = async (): Promise<string[]> =>
     (host.artworkModelsFile ? await artworkFamilies(host.artworkModelsFile) : []).map((f) => f.family)
 
+  /**
+   * What the list takes on the iPod in the iPod's own format (2026-12-04): a 320k MP3 iPod is
+   * sized at 320k, not at the originals' size ("Gen 1 needs 17 GB; this iPod holds 10 GB", where
+   * its MP3s are ~6.6 GB). The profile is the one a sync of this list would use (stored, else
+   * Jake's seed); a profile file that can't be read sizes the originals, the larger answer.
+   */
   async function listBytes(list: IpodList): Promise<number | null> {
     try {
       const want = new Set(list.ids)
-      let bytes = 0
-      let found = 0
+      const read = await readProfileStore(profileStorePath(host.stateDir))
+      const profile = read.ok ? resolveIpodAudioProfile(read.store, { deviceId: list.id, listId: list.id }) : null
+      const rows: Array<Record<string, unknown>> = []
       for (const t of await host.libraryTracks()) {
-        const r = t as { id?: unknown; fileSize?: unknown } | null
-        if (r && want.has(Number(r.id)) && Number(r.fileSize) > 0) { bytes += Number(r.fileSize); found++ }
+        const r = t as Record<string, unknown> | null
+        if (r && want.has(Number(r.id))) rows.push(r)
       }
-      return found > 0 ? bytes : null
+      return listBytesOnIpod(rows, profile)
     } catch (err) {
       console.warn('[ipod-setup] sizing the list:', message(err))
       return null
@@ -197,11 +209,14 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
         .catch((err) => console.warn('[ipod-setup] record:', message(err)))
     }
     const records = await readOnboardingRecords(host.stateDir)
+    const listen = marker && !marker.primary ? await listenProgress(marker, records, last) : null
     const progress: OnboardingProgress = {
-      firstSync: last?.sealed ? { songs: last.songs, at: last.at } : null,
+      // The five-song test is not the first sync: the list still has to go on.
+      firstSync: last?.sealed && !listen?.lastIsTest ? { songs: last.songs, at: last.at } : null,
       listSongs: mine?.ids.length ?? null,
       playlists: 'not-built-yet',
       bpm: marker && !marker.primary && !target ? await bpmFor(marker.id) : null,
+      listen: listen?.progress ?? null,
     }
     const tail = !target && mine && marker && !marker.primary ? await targetFor(mine.id, lists) : null
     const step = onboardingStep({
@@ -211,6 +226,30 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       records, progress,
     })
     return { mount, facts, lists, target, step, marker, mine, last }
+  }
+
+  /**
+   * The five-song test for this iPod (common/ipod-listen-test.ts): where it stands, and whether
+   * the last sealed sync was the test. A profile file that can't be read says nothing here; the
+   * sync itself refuses on it.
+   */
+  async function listenProgress(
+    marker: IpodDeviceMarker,
+    records: Awaited<ReturnType<typeof readOnboardingRecords>>,
+    last: Survey['last'],
+  ): Promise<{ progress: OnboardingProgress['listen']; lastIsTest: boolean }> {
+    const dir = ipodStateDirFor(host.stateDir, marker)
+    const test = await readListenTest(dir)
+    const lastIsTest = isTestSync(last, test)
+    const read = await readProfileStore(profileStorePath(host.stateDir))
+    if (!read.ok) return { progress: null, lastIsTest }
+    const serial = records.find((r) => r.listId === marker.id && !r.released)?.serial ?? null
+    const profile = resolveIpodAudioProfile(read.store, { serial, deviceId: marker.id })
+    const state = listenTestState({ profile, primary: !!marker.primary, last, test })
+    if (state.kind === 'listen') return { progress: { kind: 'listen', songs: state.songs, format: state.format }, lastIsTest }
+    if (state.kind === 'before' || state.kind === 'off') return { progress: { kind: state.kind, songs: LISTEN_TEST_SONGS, format: state.format }, lastIsTest }
+    if (lastIsTest && test && test.answer === 'clean') return { progress: { kind: 'clean', songs: last!.songs, format: lossyFormatName(test.codec, test.kbps) }, lastIsTest }
+    return { progress: null, lastIsTest }
   }
 
   /** May `action` go ahead now? The survey, then the same rule for every handler. */
@@ -355,6 +394,34 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       const r = await sealOnboarding(host.stateDir, act.s.marker, new Date().toISOString())
       if (r.ok) host.onDeviceChanged()
       return r
+    } catch (err) {
+      console.warn('[ipod-setup]', message(err))
+      return { ok: false, error: 'Couldn’t save that. Try again.' }
+    }
+  }, { refuse: REFUSED_SENDER })
+
+  // Jake's answer to the five-song test: { sound: 'clean' | 'off' | 'again' }. 'clean' records the
+  // format as heard on this iPod (its profile's verifiedFormats) and the rest of the list can go on;
+  // 'off' keeps everything else off; 'again' takes back an 'off' to listen once more.
+  ipc.handle('ipod-setup:listened', async (_e, raw) => {
+    try {
+      const sound = (raw as { sound?: unknown } | null)?.sound
+      if (sound !== 'clean' && sound !== 'off' && sound !== 'again') return { ok: false, error: 'Say how the test songs sound.' }
+      const act = await mayAct('listened', undefined)
+      if (!act.ok) return act
+      const marker = act.s.marker
+      if (!marker) return { ok: false, error: 'Set up this iPod first.' }
+      const step = act.s.step
+      if (step.step !== 'listen' || (sound === 'again') !== step.off) return { ok: false, error: step.step === 'listen' ? step.line : 'There’s no test on this iPod to answer.' }
+      const serial = (await readOnboardingRecords(host.stateDir)).find((r) => r.listId === marker.id && !r.released)?.serial ?? null
+      const r = await answerListenTest({
+        stateDir: host.stateDir, ipodStateDir: ipodStateDirFor(host.stateDir, marker),
+        ref: { serial, deviceId: marker.id }, answer: sound === 'again' ? null : sound, now: new Date().toISOString(),
+      })
+      if (!r.ok) return r
+      console.log(`[ipod-setup] ${marker.name}: the test songs ${sound === 'clean' ? 'sound right; the rest can go on' : sound === 'off' ? 'don’t sound right; nothing more goes on' : 'are being listened to again'}`)
+      host.onDeviceChanged()
+      return { ok: true }
     } catch (err) {
       console.warn('[ipod-setup]', message(err))
       return { ok: false, error: 'Couldn’t save that. Try again.' }
