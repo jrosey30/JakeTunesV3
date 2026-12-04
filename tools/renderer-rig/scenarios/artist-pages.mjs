@@ -117,8 +117,31 @@ function startPhotos(name) {
   next()
 }
 
+let CAST = null
+/** The artists every run visits, each given a kind of header: fixed BEFORE the app boots, so the
+ *  boot seed and every later answer agree on what each one is. */
+function cast(picks) {
+  const [A, B, C] = picks.topArtists.map((a) => a.name)
+  const pool = picks.artistNames.filter((n) => ![A, B, C].includes(n) && bucket(n, 'visited') >= 5)
+  const R = pool.slice(10, 17)
+  const kinds = { [A]: 'hero', [B]: 'hero', [C]: 'needs', [R[0]]: 'hero', [R[1]]: 'needs', [R[2]]: 'plain', [R[3]]: 'hero', [R[4]]: 'none', [R[5]]: 'hero', [R[6]]: 'hero' }
+  for (const [n, t] of Object.entries(kinds)) typeOverride.set(key(n), t)
+  const rel = (...xs) => [...xs.map((n) => ({ name: n, relation: 'similar' })), { name: 'Somebody Not Owned', relation: 'collaborator' }]
+  relatedFixed.set(key(A), rel(R[0], R[1], R[2], R[3]))
+  relatedFixed.set(key(R[0]), rel(R[1], R[2], A, R[5], R[6]))
+  relatedFixed.set(key(R[1]), rel(R[2], R[3], R[0], R[4]))
+  relatedFixed.set(key(R[2]), rel(R[3], R[4], R[5], A))
+  relatedFixed.set(key(R[3]), rel(R[4], R[5], R[0], A))
+  relatedFixed.set(key(R[5]), rel(R[0], R[1], A, R[2]))
+  return { A, B, C, R, kinds }
+}
+
 export function setup(backend) {
   names = backend.picks.artistNames
+  CAST = cast(backend.picks)
+  // One first visit whose "More from" list is on this Mac but older than 7 days (29 of the
+  // MacBook's 46 were): before, it waits on MusicBrainz; after, it shows at once.
+  mac.disco.set(key(CAST.C), 'stale')
   // Record covers: the synthetic library has no artwork index, so every album gets one (95%,
   // by name), or the header's cover fallback could never be seen.
   {
@@ -229,31 +252,39 @@ const OBSERVER = `(() => {
   const ap = window.__ap = { ev: [] }
   const log = (kind, d) => ap.ev.push({ t: performance.now(), kind, ...d })
   const seenIn = new WeakSet(), seenHas = new Set()
-  const page = () => (document.querySelector('.artist-detail h1.ad-name')?.textContent || '').trim()
+  // The page on screen: during a slide two artist pages are in the DOM, so every element is
+  // credited to ITS OWN page (the .artist-detail it sits in), never to whichever comes first.
+  const nameOf = (root) => (root?.querySelector('h1.ad-name')?.textContent || '').trim()
+  const page = () => { const all = document.querySelectorAll('.artist-detail'); return nameOf(all[all.length - 1]) }
   const check = () => {
-    const name = page()
-    const shownNow = document.querySelectorAll('.artist-detail .ad-hero-layer.is-in').length
-    if (ap.hadHero === name && shownNow === 0 && document.querySelector('.artist-detail .ad-hero-photo')) { log('hero-blank', { page: name }); ap.hadHero = null }
-    if (shownNow > 0) ap.hadHero = name
-    for (const layer of document.querySelectorAll('.artist-detail .ad-hero-layer.is-in')) {
-      if (seenIn.has(layer)) continue
-      seenIn.add(layer)
-      const img = layer.querySelector('img')
-      log('hero-in', { page: name, src: img ? img.getAttribute('src') : null, instant: layer.classList.contains('is-instant') })
+    for (const root of document.querySelectorAll('.artist-detail')) {
+      const name = nameOf(root)
+      const shownNow = root.querySelectorAll('.ad-hero-layer.is-in').length
+      if (ap.hadHero?.root === root && shownNow === 0 && root.querySelector('.ad-hero-photo')) { log('hero-blank', { page: name }); ap.hadHero = null }
+      if (shownNow > 0) ap.hadHero = { root }
+      for (const layer of root.querySelectorAll('.ad-hero-layer.is-in')) {
+        if (seenIn.has(layer)) continue
+        seenIn.add(layer)
+        const img = layer.querySelector('img')
+        log('hero-in', { page: name, src: img ? img.getAttribute('src') : null, instant: layer.classList.contains('is-instant') })
+      }
+      checkParts(root, name)
     }
+  }
+  const checkParts = (root, name) => {
     const parts = {
-      bio: '.artist-detail .ad-about .ad-lede, .artist-detail .ad-about .ad-body:not(.ad-body--quiet)',
-      lookingUp: '.artist-detail .ad-about .ad-body--quiet',
-      oneliner: '.artist-detail .ad-oneliner',
-      eyebrow: '.artist-detail .ad-eyebrow--hero',
-      members: '.artist-detail .ad-members',
-      related: '.artist-detail .ad-related-row',
-      findingConnections: '.artist-detail .ad-related .ad-body--quiet',
-      moreFrom: '.artist-detail .ad-more',
-      disco: '.artist-detail .ad-disco',
+      bio: '.ad-about .ad-lede, .ad-about .ad-body:not(.ad-body--quiet)',
+      lookingUp: '.ad-about .ad-body--quiet',
+      oneliner: '.ad-oneliner',
+      eyebrow: '.ad-eyebrow--hero',
+      members: '.ad-members',
+      related: '.ad-related-row',
+      findingConnections: '.ad-related .ad-body--quiet',
+      moreFrom: '.ad-more',
+      disco: '.ad-disco',
     }
     for (const [k, sel] of Object.entries(parts)) {
-      const el = document.querySelector(sel)
+      const el = root.querySelector(sel)
       const text = el ? (el.textContent || '').trim() : ''
       const id = name + '|' + k + '|' + (el ? text.slice(0, 40) : '')
       if (el && text && !seenHas.has(id)) { seenHas.add(id); log('has', { page: name, part: k, text: text.slice(0, 60) }) }
@@ -291,20 +322,8 @@ export default async function artistPages(h) {
   await h.settle(400, 3000)
   await h.page(OBSERVER)
 
-  // The artists every run visits, each given a kind of header.
-  const [A, B, C] = picks.topArtists.map((a) => a.name)
-  const pool = picks.artistNames.filter((n) => ![A, B, C].includes(n) && bucket(n, 'visited') >= 5)
-  const R = pool.slice(10, 17)
-  const kinds = { [A]: 'hero', [B]: 'hero', [C]: 'needs', [R[0]]: 'hero', [R[1]]: 'needs', [R[2]]: 'plain', [R[3]]: 'hero', [R[4]]: 'none', [R[5]]: 'hero', [R[6]]: 'hero' }
-  for (const [n, t] of Object.entries(kinds)) typeOverride.set(key(n), t)
-  const rel = (...xs) => [...xs.map((n) => ({ name: n, relation: 'similar' })), { name: 'Somebody Not Owned', relation: 'collaborator' }]
-  relatedFixed.set(key(A), rel(R[0], R[1], R[2], R[3]))
-  relatedFixed.set(key(R[0]), rel(R[1], R[2], A, R[5], R[6]))
-  relatedFixed.set(key(R[1]), rel(R[2], R[3], R[0], R[4]))
-  relatedFixed.set(key(R[2]), rel(R[3], R[4], R[5], A))
-  relatedFixed.set(key(R[3]), rel(R[4], R[5], R[0], A))
-  relatedFixed.set(key(R[5]), rel(R[0], R[1], A, R[2]))
-  h.note('artists', { A, B, C, R, kinds })
+  const { A, B, C, R, kinds } = CAST
+  h.note('artists', CAST)
 
   const side = (text) => () => h.clickText(text, { within: '.sidebar', exact: true })
   const back = () => h.key('[', ['meta'])
@@ -337,6 +356,7 @@ export default async function artistPages(h) {
       bio: at('bio'), lookingUp: at('lookingUp'), oneliner: at('oneliner'), members: at('members'), related: at('related'), findingConnections: at('findingConnections'), moreFrom: at('moreFrom'),
       shiftAfterPaint: { n: shifts.length, score: +shifts.reduce((s, e) => s + e.value, 0).toFixed(4) },
       long: rec.long, memMB: rec.rendererMemoryMB, ipc: rec.ipc,
+      heapAfterGcMB: await h.gcHeapMB(),
     }
     out.visits.push(v)
     h.note(`visit ${label}`, v)
@@ -422,7 +442,7 @@ export default async function artistPages(h) {
   await h.step('artists', side('Artists'), { expect: 'artists' })
   await visit('offline: R6 (never)', R[6], fromGrid(R[6]), { case: 'offline-never', waitMs: 7000 })
   // R0 → Artists → R6: Back twice lands on R0 again.
-  await visit('offline: back ×2', R[0], async () => { await back(); await sleep(700); await back() }, { case: 'offline-back', waitMs: 1000 })
+  await visit('offline: back ×2', R[0], async () => { await back(); await sleep(700); await back() }, { case: 'offline-back', waitMs: 1000, expectNav: false })
   NET = 'home'
   h.note('artist-pages', out)
   return out

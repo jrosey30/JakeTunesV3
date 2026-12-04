@@ -272,8 +272,18 @@ export function createDriver({ win, backend, outDir, log, opts }) {
     return { result, file }
   }
 
+  /** The page's JS heap after a full garbage collection (DevTools protocol): what is really held,
+   *  not what the collector has not got to yet (usedJSHeapSize swings with GC timing). */
+  async function gcHeapMB() {
+    const d = wc.debugger
+    if (!d.isAttached()) d.attach('1.3')
+    await d.sendCommand('HeapProfiler.collectGarbage')
+    const u = await d.sendCommand('Runtime.getHeapUsage')
+    return Math.round((u.usedSize / 1048576) * 10) / 10
+  }
+
   return {
-    trace,
+    trace, gcHeapMB,
     page, eval: page, locate, click, clickAt, clickText, doubleClick, move, key, type, wheel, scrollTo, emit, waitFor, settle, sleep, screenshot, step, relaunch, focus, film,
     backend, steps, shots, log, opts,
     describe: () => page('__jtH.describe()'),
