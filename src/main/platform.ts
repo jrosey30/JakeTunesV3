@@ -6,6 +6,7 @@ import { DEFAULT_IMPORT_FORMAT as COMMON_DEFAULT_IMPORT_FORMAT } from '../common
 import { join } from 'path'
 import { open, readdir, stat } from 'fs/promises'
 import { execFile, execSync } from 'child_process'
+import { pythonEnv } from './python-env.ts'
 import { promisify } from 'util'
 import { remountUnmountArgSets } from './remount-unmount-args.ts'
 import { withFileWriteLock } from './audio-write-guard.ts'
@@ -55,6 +56,7 @@ function tryPython(cmd: string): { ok: boolean; version?: string; error?: string
       encoding: 'utf-8',
       timeout: 3000,
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: pythonEnv(),
     }).trim()
     return { ok: true, version: output }
   } catch (err) {
@@ -552,7 +554,7 @@ export async function fullFsync(filePath: string): Promise<void> {
       '-c',
       'import fcntl,os,sys; fd=os.open(sys.argv[1], os.O_RDWR); fcntl.fcntl(fd, fcntl.F_FULLFSYNC); os.close(fd)',
       filePath,
-    ], { timeout: 20000 })
+    ], { timeout: 20000, env: pythonEnv() })
   } catch { /* fsync already ran */ }
 }
 
@@ -927,7 +929,7 @@ async function embedTags(path: string, tags: AudioTags): Promise<void> {
   await withFileWriteLock(path, () => new Promise<void>((resolve) => {
     // embedTags only needs mutagen, not librosa, so we fall back to
     // a bare 'python3' if the librosa-aware resolver returned null.
-    const py = spawn(PYTHON_CMD ?? 'python3', [script, path])
+    const py = spawn(PYTHON_CMD ?? 'python3', [script, path], { env: pythonEnv() })
     let stderr = ''
     py.stderr.on('data', (d: Buffer) => { stderr += d.toString() })
     py.on('error', (err) => {

@@ -24,6 +24,7 @@
 
 import { cardTooSmall } from './ipod-card-fit.ts'
 import { spawn } from 'child_process'
+import { pythonEnv } from './python-env.ts'
 import { createHash } from 'crypto'
 import { appendFile, copyFile, mkdir, readFile, rename, stat, statfs, lstat, open, unlink, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
@@ -307,9 +308,9 @@ export async function cardHasSongListFile(mount: string): Promise<boolean> {
   } catch { return false }
 }
 
-async function spawnJson(cmd: string, args: string[], stdin: string): Promise<{ code: number; stdout: string; stderr: string; err?: Error }> {
+async function spawnPythonJson(python: string, args: string[], stdin: string): Promise<{ code: number; stdout: string; stderr: string; err?: Error }> {
   return await new Promise((resolve) => {
-    const py = spawn(cmd, args)
+    const py = spawn(python, args, { env: pythonEnv() })
     let stdout = ''
     let stderr = ''
     py.stdout.on('data', (d: Buffer) => { stdout += d.toString() })
@@ -1668,7 +1669,7 @@ async function runActivitySyncHolding(
     const artArgs = host.resolveArtworkFile
       ? await prepareArtworkArgs(tracks, host.resolveArtworkFile, localArt, (line) => console.log(`activity-sync: ${line}`), { ipodStateDir: host.stateDir, usbFamily: host.artworkFamilyByUsb })
       : []
-    const written = await spawnJson(
+    const written = await spawnPythonJson(
       python,
       [host.coreScript('core/db_reader.py'), '--write', localDb, '--template', ipodDb, '--ipod-root', IPOD_MOUNT, ...artArgs],
       JSON.stringify({ tracks, playlists, masterName: input.ipodName }),
@@ -1874,7 +1875,7 @@ async function runActivitySyncHolding(
 
     const semanticScript = host.coreScript('core/tools/itdb_verify.py')
     const semantic = await new Promise<{ ok: boolean; output: string }>((done) => {
-      const check = spawn(python, [semanticScript, ipodDb, '--root', IPOD_MOUNT, '--expect', String(target)])
+      const check = spawn(python, [semanticScript, ipodDb, '--root', IPOD_MOUNT, '--expect', String(target)], { env: pythonEnv() })
       let output = ''
       check.stdout.on('data', (d: Buffer) => { output += d.toString() })
       check.stderr.on('data', (d: Buffer) => { output += d.toString() })
