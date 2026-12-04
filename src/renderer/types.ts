@@ -1299,6 +1299,9 @@ declare global {
       artistProfileAll?: () => Promise<{ ok: boolean; states?: import('../common/artist-profile').ArtistProfileState[]; complete?: boolean }>
       artistPhotosKnown?: (names: string[]) => Promise<{ ok: boolean; slugs?: Record<string, string>; versions?: Record<string, number>; none?: string[] }>
       onArtistProfileUpdated?: (cb: (state: import('../common/artist-profile').ArtistProfileState) => void) => () => void
+      artistProfileSync?: (names: string[]) => Promise<{ ok: boolean }>
+      artistProfilePrefetch?: (names: string[]) => Promise<{ ok: boolean; started?: number }>
+      onArtistProfileSynced?: (cb: (states: import('../common/artist-profile').ArtistProfileState[]) => void) => () => void
       artistMemberPhotoSet?: (artist: string, member: string, file: File | null) => Promise<
         { ok: true; state: import('../common/artist-profile').ArtistProfileState } | { ok: false; canceled?: boolean; error?: string }>
       // 2026-10-18 — synced picks (Island Albums + Favorite Artists) via

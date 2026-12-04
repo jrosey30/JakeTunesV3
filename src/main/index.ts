@@ -1459,9 +1459,11 @@ function appSettingsPath(): string {
 
 // Related-artists graph (associate, don't merge). Reads homemini's list (the one
 // the phone shows — GET /api/artist/:name/related) and asks Claude here only
-// when homemini can't answer; cached a day. All of it lives in related-artists.ts.
+// when homemini can't answer; cached a day, and homemini's answers kept on disk
+// (shown at once after a relaunch or offline). All of it lives in related-artists.ts.
 const relatedArtists = createRelatedArtistsClient({
   baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''),
+  dir: join(app.getPath('userData'), 'related-artists'),
   askLocal: async (system, user) => {
     const reply = await claudeCall('related-artists', { model: MODEL_FAST, max_tokens: RELATED_MAX_TOKENS, system, messages: [{ role: 'user', content: user }] })
     const block = reply.content[0]

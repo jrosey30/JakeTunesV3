@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  headerPick, heroLayers, bioPlan, shownProfileState, initialScroll, artistImageUrl, WIKI_GRACE_MS,
+  headerPick, holdHeader, headerSignature, pickSrc, HERO_WAIT_MS, heroLayers, bioPlan, shownProfileState, initialScroll, artistImageUrl, WIKI_GRACE_MS,
   keep, kept, KEEP_WIKI_MS, KEEP_WIKI_NONE_MS, KEEP_DISCO_MS, KEEP_DISCO_INCOMPLETE_MS,
   type HeroLayer, type HeroEvent, type Kept,
 } from '../../renderer/artistPageModel.ts'
@@ -228,8 +228,10 @@ describe('the header picture is decided from what is known, once', () => {
     for (const artistSlug of ['geese', null, undefined]) assert.equal(headerPick({ ...base, profile: p, artistSlug }).kind, 'cover')
   })
 
-  it('a credited photo still downloading: the artist image meanwhile (it cross-fades when it lands)', () => {
-    assert.equal(headerPick({ ...base, profile: GEESE, photos: {}, artistSlug: 'geese' }).kind, 'artist')
+  it('a credited photo still downloading: ink while it is waited for, then the artist image (2026-12-04: no swap after — holdHeader)', () => {
+    assert.deepEqual(headerPick({ ...base, profile: GEESE, photos: {}, artistSlug: 'geese', heroWaitOver: false }), { kind: 'wait' })
+    assert.equal(headerPick({ ...base, profile: GEESE, photos: {}, artistSlug: 'geese', heroWaitOver: true }).kind, 'artist')
+    assert.equal(headerPick({ ...base, profile: GEESE, photos: {}, artistSlug: 'geese' }).kind, 'artist', 'a caller that does not wait (the tiles) is unchanged')
   })
 
   it('a picture that fails to draw steps down, never to a broken image', () => {
@@ -565,5 +567,178 @@ describe('WIRING: the first frame is drawn from memory', () => {
     const hook = renderer('artistProfile.ts')
     assert.match(hook, /useSyncExternalStore\(artistProfileStore\.subscribe, \(\) => artistProfileStore\.peek\(name\)\)/)
     assert.match(hook, /void artistProfileStore\.open\(name\)/)
+  })
+})
+
+// 2026-12-04 (Desktop Artist Experience). Measured in the renderer rig (artist-pages.mjs) before
+// this: every first visit to an artist with a credited photo showed the app's photo and swapped to
+// the credited one 110–290 ms later; a heroNeedsPhoto artist showed the wrong line-up, then the cover.
+describe('one picture per visit: the header waits for the credited photo, then holds what it showed', () => {
+  const base = { profile: null, photos: {}, brokenHero: null, artistPhotoFailed: false, coverSrc: 'album-art://cover.jpg' }
+  const none = { failed: new Set<string>(), needsCover: false }
+  const artist = { kind: 'artist', src: 'artist-image://geese.jpg', slug: 'geese' } as const
+  const credited = { kind: 'hero', src: 'artist-image://ap-hero-1.jpg', url: HERO_URL, credit: 'X, CC BY 2.0' } as const
+  const cover = { kind: 'cover', src: 'album-art://cover.jpg' } as const
+
+  it('the wait is short: main fetches the photo the moment the page opens (homemini: 40–220 ms)', () => {
+    assert.ok(HERO_WAIT_MS >= 400 && HERO_WAIT_MS <= 1000, `${HERO_WAIT_MS}`)
+  })
+
+  it('the credited photo landing inside the wait is the ONLY picture: ink, then it', () => {
+    const waiting = headerPick({ ...base, profile: GEESE, photos: {}, artistSlug: 'geese', heroWaitOver: false })
+    assert.equal(pickSrc(waiting), null)
+    const shown = holdHeader(null, waiting, none)
+    assert.equal(shown.kind, 'wait')
+    const landed = headerPick({ ...base, profile: GEESE, photos: { [HERO_URL]: 'ap-hero-1' }, artistSlug: 'geese', heroWaitOver: false })
+    assert.deepEqual(holdHeader(null, landed, none), credited)
+  })
+
+  it('past the wait the next-best picture shows, and the credited photo landing later waits for the next visit', () => {
+    const fallback = headerPick({ ...base, profile: GEESE, photos: {}, artistSlug: 'geese', heroWaitOver: true })
+    assert.deepEqual(fallback, artist)
+    const later = headerPick({ ...base, profile: GEESE, photos: { [HERO_URL]: 'ap-hero-1' }, artistSlug: 'geese', heroWaitOver: true })
+    assert.deepEqual(later, credited)
+    assert.deepEqual(holdHeader(artist, later, none), artist, 'no swap under the reader')
+  })
+
+  it('a cover that showed is kept when the artist photo turns up (it was a cover → photo swap)', () => {
+    assert.deepEqual(holdHeader(cover, artist, none), cover)
+  })
+
+  it('let go only when wrong or gone: it failed to draw, or the profile says the photo is the wrong line-up', () => {
+    assert.deepEqual(holdHeader(artist, cover, { failed: new Set([artist.src]), needsCover: false }), cover)
+    assert.deepEqual(holdHeader(artist, cover, { failed: new Set(), needsCover: true }), cover, 'heroNeedsPhoto: the wrong line-up is corrected')
+    assert.deepEqual(holdHeader(credited, artist, { failed: new Set([credited.src]), needsCover: false }), artist)
+  })
+
+  it("the same picture under a new address follows (Jake's new pick under the same slug)", () => {
+    const repicked = { kind: 'artist', src: 'artist-image://geese.jpg?v=2', slug: 'geese' } as const
+    assert.deepEqual(holdHeader(artist, repicked, none), repicked)
+  })
+
+  it('nothing shown yet (or only ink): the newest pick, whatever it is', () => {
+    assert.deepEqual(holdHeader(null, cover, none), cover)
+    assert.deepEqual(holdHeader({ kind: 'wait' }, credited, none), credited)
+    assert.deepEqual(holdHeader({ kind: 'none' }, artist, none), artist)
+  })
+
+  it('WIRING: the page waits HERO_WAIT_MS, holds what HeroPhoto reports shown, and Back opens on the picture it left', () => {
+    const view = renderer('views', 'ArtistDetailView.tsx')
+    assert.match(view, /setTimeout\(\(\) => setHeroWaitOver\(true\), HERO_WAIT_MS\)/)
+    assert.match(view, /const pick = holdHeader\(shownHero\?\.pick \?\? null, wanted, \{ failed: failedHero, needsCover: !!profile\?\.heroNeedsPhoto,/)
+    assert.match(view, /arrival !== 'arrive' \? heroMemo\.get\(heroKey\) \?\? null : null/)
+    assert.match(view, /onShown=\{onHeroShown\}/)
+    const hero = renderer('components', 'artist', 'HeroPhoto.tsx')
+    assert.match(hero, /if \(l\.phase === 'loading'\) onShown\?\.\(l\.src\)/)
+  })
+})
+
+describe('the store takes the sync\'s pushes', () => {
+  it('merge: many profiles, one notification; an open page keeps the text it painted (shownProfileState)', () => {
+    const store = createArtistProfileStore(() => undefined, () => {})
+    store.seed([], true)
+    let heard = 0
+    store.subscribe(() => { heard++ })
+    const a = cached()
+    const b: ArtistProfileState = { ...cached(), name: 'Sublime', profile: { ...GEESE, name: 'Sublime' } }
+    store.merge([a, b, { ...a, name: 'Not Geese' } as ArtistProfileState])
+    assert.equal(heard, 1)
+    assert.equal(store.peek('geese').state.profile?.name, 'Geese')
+    assert.equal(store.peek('SUBLIME').state.profile?.name, 'Sublime')
+    const painted = cached()
+    const rewritten: ArtistProfileState = { ...painted, profile: { ...GEESE, bio: { ...GEESE.bio!, lede: 'Rewritten.' } } }
+    assert.equal(shownProfileState(painted, rewritten, { textPainted: true, scrolled: false }), painted)
+  })
+})
+
+// 2026-12-04, review of #545: a manually corrected photograph supersedes the one shown before,
+// on the page and on Back / Forward. A correction is the profile's header CHOICE changing
+// (headerSignature) or a new file under the same slug; a profile merely arriving late is not one.
+describe('a corrected photograph wins: on the page, and on Back / Forward', () => {
+  const none = new Set<string>()
+  const X = '/api/artist-photo/xxxx.jpg', Y = '/api/artist-photo/yyyy.jpg'
+  const withHero = (url: string): ArtistProfile => ({ ...GEESE, hero: { url, source: 'jake' } })
+  const heroPick = (url: string, slug: string) => ({ kind: 'hero', src: `artist-image://${slug}.jpg`, url } as const)
+  const artist = { kind: 'artist', src: 'artist-image://geese.jpg', slug: 'geese' } as const
+
+  it('another credited photo (Jake\'s or QA\'s replacement) replaces the one showing', () => {
+    const shown = heroPick(X, 'ap-x')
+    assert.deepEqual(holdHeader(shown, heroPick(Y, 'ap-y'), { failed: none, needsCover: false, shownSignature: headerSignature(withHero(X)), signature: headerSignature(withHero(Y)) }), heroPick(Y, 'ap-y'))
+  })
+
+  it('a header choice that changed (a credited photo added over the app photo) replaces it; while the new photo downloads the old one stays up', () => {
+    const before = { ...GEESE, hero: undefined }
+    const after = withHero(Y)
+    const ctx = { failed: none, needsCover: false, shownSignature: headerSignature(before), signature: headerSignature(after) }
+    assert.deepEqual(holdHeader(artist, heroPick(Y, 'ap-y'), ctx), heroPick(Y, 'ap-y'))
+    assert.deepEqual(holdHeader(artist, { kind: 'wait' }, ctx), { kind: 'wait' }, 'the page asks for ink…')
+    // …and HeroPhoto keeps the shown layer until the new picture has decoded (heroLayers: never a gap).
+    let layers = heroLayers(heroLayers([], { type: 'want', src: artist.src }), { type: 'loaded', src: artist.src, width: 900, height: 900 })
+    layers = heroLayers(layers, { type: 'want', src: null })
+    assert.ok(layers.every((l) => l.phase !== 'loading'))
+  })
+
+  it('a new file under the same slug (Jake\'s artist-photo pick) replaces it', () => {
+    const repicked = { kind: 'artist', src: 'artist-image://geese.jpg?v=9', slug: 'geese' } as const
+    assert.deepEqual(holdHeader(artist, repicked, { failed: none, needsCover: false, shownSignature: headerSignature(GEESE), signature: headerSignature(GEESE) }), repicked)
+  })
+
+  it('NOT a correction: the profile arriving after the picture showed (no profile then), or the same choice\'s photo landing late', () => {
+    assert.deepEqual(holdHeader(artist, heroPick(X, 'ap-x'), { failed: none, needsCover: false, shownSignature: null, signature: headerSignature(withHero(X)) }), artist)
+    const sig = headerSignature(withHero(X))
+    assert.deepEqual(holdHeader(artist, heroPick(X, 'ap-x'), { failed: none, needsCover: false, shownSignature: sig, signature: sig }), artist)
+    assert.equal(headerSignature(null), null)
+  })
+
+  it('the text that was painted stays, but a corrected header choice comes through at once, and the result is stable', () => {
+    const shown: ArtistProfileState = { name: 'Geese', profile: withHero(X), source: 'cache', photos: { [X]: 'ap-x' }, fetchedAt: 1 }
+    const rewritten = { ...withHero(Y), bio: { ...GEESE.bio!, lede: 'A different lede.' } }
+    const latest: ArtistProfileState = { name: 'Geese', profile: rewritten, source: 'homemini', photos: { [Y]: 'ap-y' }, fetchedAt: 2 }
+    const ctx = { textPainted: true, scrolled: true }
+    const next = shownProfileState(shown, latest, ctx)
+    assert.equal(next.profile?.bio?.lede, GEESE.bio!.lede, 'the bio being read stays')
+    assert.equal(next.profile?.hero?.url, Y, 'the corrected header photo comes through')
+    assert.equal(next.photos[Y], 'ap-y')
+    assert.equal(shownProfileState(next, latest, ctx), next, 'stable: no render loop')
+  })
+
+  it('WIRING: Back / Forward reopen on the remembered picture only while its profile\'s choice is unchanged', () => {
+    const view = renderer('views', 'ArtistDetailView.tsx')
+    assert.match(view, /const heroMemo = new Map<string, \{ pick: HeaderPick; signature: string \| null \}>\(\)/)
+    assert.match(view, /shownSignature: shownHero\?\.signature, signature \}\)/)
+    assert.match(view, /const shown = \{ pick, signature \}/)
+  })
+})
+
+// Review of #545: a sync pushes what it changed when its whole run ends, after a page's own
+// refresh (or Jake's member photo) may already have brought a newer copy. Main stamps each copy
+// with when it saved it (fetchedAt); the store never lets an older copy replace a newer one.
+describe('the store keeps the newest copy, whichever door an older one comes through', () => {
+  const at = (t: number, lede: string): ArtistProfileState => ({ name: 'Geese', profile: { ...GEESE, bio: { ...GEESE.bio!, lede } }, source: 'homemini', photos: {}, fetchedAt: t })
+  it('a late sync push (older) does not replace a page refresh or a correction (newer)', () => {
+    const store = createArtistProfileStore(() => undefined, () => {})
+    store.seed([], true)
+    store.apply(at(200, "Jake's correction"))
+    store.merge([at(100, 'what the batch was told')])
+    assert.equal(store.peek('geese').state.profile?.bio?.lede, "Jake's correction")
+    store.merge([at(300, 'newer still')])
+    assert.equal(store.peek('geese').state.profile?.bio?.lede, 'newer still', 'a newer push is taken')
+    store.apply(at(250, 'an older photo push'))
+    assert.equal(store.peek('geese').state.profile?.bio?.lede, 'newer still')
+  })
+  it('a refresh answer older than a push that already landed is not taken either', async () => {
+    let answer: (v: unknown) => void = () => {}
+    const api: ProfileApi = {
+      artistProfileGet: async () => ({ ok: true, state: at(100, 'cached') }),
+      artistProfileRefresh: () => new Promise((r) => { answer = r }) as Promise<{ ok: boolean; state?: ArtistProfileState }>,
+    }
+    const store = createArtistProfileStore(() => api, () => {})
+    const open = store.open('Geese')
+    await new Promise((r) => setTimeout(r, 5))
+    store.merge([at(300, 'pushed meanwhile')])
+    answer({ ok: true, state: at(200, 'the refresh, asked earlier') })
+    await open
+    assert.equal(store.peek('geese').state.profile?.bio?.lede, 'pushed meanwhile')
+    assert.equal(store.peek('geese').settled, true, 'the refresh still counts as settled')
   })
 })

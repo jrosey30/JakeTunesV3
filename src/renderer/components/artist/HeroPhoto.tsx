@@ -27,6 +27,8 @@ export interface HeroPhotoProps {
   /** A page you came Back to: its first picture shows at once, no fade. */
   instantFirst: boolean
   onFailed: (src: string) => void
+  /** A picture is now showing (it decoded and faded in, or showed at once): the page holds it for the visit (artistPageModel.ts holdHeader). */
+  onShown?: (src: string) => void
 }
 
 /** A picture that loads this soon after the page mounted was already decoded: show it, don't fade it. */
@@ -34,7 +36,7 @@ const ALREADY_HERE_MS = 80
 /** Longer than the fade (artist-detail.css --ad-fade): a faded-out layer whose transitionend never came is removed anyway. */
 const OUT_SWEEP_MS = 500
 
-export default function HeroPhoto({ src, alt, title, kind, framed, instantFirst, onFailed }: HeroPhotoProps) {
+export default function HeroPhoto({ src, alt, title, kind, framed, instantFirst, onFailed, onShown }: HeroPhotoProps) {
   const [layers, dispatch] = useReducer(heroLayers, src, (s): readonly HeroLayer[] => (s ? [{ src: s, phase: 'loading' }] : []))
   const mountedAt = useRef(typeof performance !== 'undefined' ? performance.now() : 0)
   const meta = useRef(new Map<string, { title?: string; framed: boolean }>())
@@ -88,6 +90,7 @@ export default function HeroPhoto({ src, alt, title, kind, framed, instantFirst,
                 const first = !layers.some((x) => x.phase !== 'loading')
                 const instant = first && (instantFirst || performance.now() - mountedAt.current < ALREADY_HERE_MS)
                 dispatch({ type: 'loaded', src: l.src, width: im.naturalWidth, height: im.naturalHeight, instant })
+                if (l.phase === 'loading') onShown?.(l.src)
               }}
               onError={() => { dispatch({ type: 'failed', src: l.src }); onFailed(l.src) }}
             />

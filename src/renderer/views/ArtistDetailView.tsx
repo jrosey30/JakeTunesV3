@@ -12,7 +12,7 @@ import AlbumArtImage from '../components/AlbumArtImage'
 import { canonicalArtist, isSameArtist, artistIdentityKey, subscribeAliases, getAliasVersion } from '../utils/artistAlias'
 import { artistLibraryIndex, tracksOfArtist, libraryAlbumFacts, trackIdSet } from '../artistLibraryIndex'
 import {
-  headerPick, bioPlan, shownProfileState, WIKI_GRACE_MS, keep, kept, type Kept,
+  headerPick, holdHeader, headerSignature, pickSrc, bioPlan, shownProfileState, WIKI_GRACE_MS, HERO_WAIT_MS, keep, kept, type Kept, type HeaderPick,
   KEEP_WIKI_MS, KEEP_WIKI_NONE_MS, KEEP_DISCO_MS, KEEP_DISCO_INCOMPLETE_MS,
 } from '../artistPageModel'
 import { knownArtistPhoto, sessionArtistImages, artistPhotoVersions } from '../utils/artistPortrait'
@@ -124,6 +124,10 @@ const relatedArtistsCache: Record<string, RelatedArtist[]> = {}
 // unfinished discography for six, so a long session asks again when main would.
 const wikiMemo = new Map<string, Kept<{ extract: string | null; pageUrl: string | null }>>()
 const discoMemo = new Map<string, Kept<DiscographyAlbum[] | 'empty'>>()
+// The header picture each artist's page showed last this session (2026-12-04):
+// Back and Forward open on the same picture you left, at once — unless it was
+// corrected since (its profile's header choice changed: holdHeader lets it go).
+const heroMemo = new Map<string, { pick: HeaderPick; signature: string | null }>()
 
 function relationLabel(rel: string): string {
   switch (rel) {
@@ -475,9 +479,23 @@ export default function ArtistDetailView() {
   // first frame — the header never sits blank on a lookup (offline it takes
   // 8 s to give up). A later, better picture cross-fades in inside the same
   // box (HeroPhoto).
+  //
+  // 2026-12-04: a credited photo not on this Mac yet is waited for in ink for
+  // HERO_WAIT_MS (main fetches it the moment the page opens), and the picture
+  // the header has SHOWN stays for the visit unless it is wrong or broken
+  // (holdHeader) — a first visit shows one picture, not one and then another.
+  // Coming Back opens on the picture that was showing (heroMemo).
+  const heroKey = lookupName.trim().toLowerCase()
   const [brokenHero, setBrokenHero] = useState<string | null>(null)
+  const [failedHero, setFailedHero] = useState<ReadonlySet<string>>(() => new Set())
+  const [heroWaitOver, setHeroWaitOver] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setHeroWaitOver(true), HERO_WAIT_MS)
+    return () => clearTimeout(t)
+  }, [lookupName])
+  const [shownHero, setShownHero] = useState<{ pick: HeaderPick; signature: string | null } | null>(() => (arrival !== 'arrive' ? heroMemo.get(heroKey) ?? null : null))
   const coverSrc = fallbackHash ? albumArtUrl(fallbackHash) : null
-  const pick = headerPick({
+  const wanted = headerPick({
     profile,
     photos: profileState.photos,
     brokenHero,
@@ -485,12 +503,23 @@ export default function ArtistDetailView() {
     artistVersion: photo?.v,
     artistPhotoFailed: !!photo?.failed,
     coverSrc,
+    heroWaitOver,
   })
-  const heroSrc = pick.kind === 'none' ? null : pick.src
+  const signature = headerSignature(profile)
+  const pick = holdHeader(shownHero?.pick ?? null, wanted, { failed: failedHero, needsCover: !!profile?.heroNeedsPhoto, shownSignature: shownHero?.signature, signature })
+  const heroSrc = pickSrc(pick)
+  const onHeroShown = useCallback((src: string) => {
+    if (pickSrc(pick) !== src) return
+    const shown = { pick, signature }
+    setShownHero(shown)
+    heroMemo.set(heroKey, shown)
+  }, [pick, heroKey, signature])
   const onHeroFailed = useCallback((src: string) => {
+    setFailedHero((prev) => new Set(prev).add(src))
+    if (pickSrc(heroMemo.get(heroKey)?.pick) === src) heroMemo.delete(heroKey)
     if (pick.kind === 'hero' && src === pick.src) setBrokenHero(pick.url)
     else if (pick.kind === 'artist' && src === pick.src) setPhotoEntry({ name: lookupName, slug: photo?.slug ?? null, failed: true, v: photo?.v ?? 0 })
-  }, [pick, lookupName, photo])
+  }, [pick, lookupName, photo, heroKey])
 
   // Related-artists graph (associate, not merge): this artist's band(s),
   // bandmates, side projects + key collaborators. The ones you OWN are
@@ -520,6 +549,18 @@ export default function ArtistDetailView() {
       .finally(() => { if (!cancelled) setRelatedLoading(false) })
     return () => { cancelled = true }
   }, [lookupName])
+  // The owned related artists are where a click goes next (2026-12-04: three of the MacBook's
+  // last nine artist visits were Related chips): their credited header photos are fetched a
+  // second after the list shows, so the next page opens on its right picture.
+  useEffect(() => {
+    if (related.length === 0) return
+    const names = related.map((r) => canonicalArtist(r.name)).filter((n) => ownedArtistKeys.has(artistIdentityKey(n))).slice(0, 6)
+    if (names.length === 0) return
+    const t = setTimeout(() => {
+      window.electronAPI.artistProfilePrefetch?.(names)?.catch((err: unknown) => console.warn('[artist-detail] prefetch failed:', err instanceof Error ? err.message : err))
+    }, 1000)
+    return () => clearTimeout(t)
+  }, [related, ownedArtistKeys])
 
   // 4.5: full discography from MusicBrainz (release groups + tracklists),
   // per persona, cached 7 days in main. Since 10/20 (V3 #215) main refuses a
@@ -703,6 +744,7 @@ export default function ArtistDetailView() {
           framed={pick.kind === 'hero'}
           instantFirst={arrival !== 'arrive'}
           onFailed={onHeroFailed}
+          onShown={onHeroShown}
         />
         <div className="ad-hero-text">
           <div className="ad-eyebrow ad-eyebrow--hero ad-rise ad-d1">{heroEyebrow(profile?.origin)}</div>

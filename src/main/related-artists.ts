@@ -13,7 +13,14 @@
  * Cache: the one this handler always had (a day, per artist, in main), now
  * holding only homemini's answers. A local fallback answer is not kept, so
  * the next look asks homemini again and the two devices converge as soon as
- * it is back. (homemini caches a day itself; no second cache is added here.)
+ * it is back. (homemini caches a day itself.)
+ *
+ * On disk too (2026-12-04, Desktop Artist Experience): homemini's answer per
+ * artist in `dir`, so the first visit after a relaunch shows the list at once
+ * instead of asking again, and offline it shows instead of waiting out the
+ * 15 s timeout and then asking Claude (which fails too offline). A copy older
+ * than a day is shown at once and asked for again behind it; the next visit
+ * gets the new list.
  *
  * ⚠️ TWIN: JakeTunesMobile backend/src/util/relatedArtists.ts (the prompt, the
  * parse, the self filter, the 16 cap — change them in both or neither) and
@@ -24,6 +31,9 @@
  */
 import { parseRelatedArtists, type RelatedArtist } from './artist-groups-core.ts'
 import { nameKey } from '../common/fold-text.ts'
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { withCompanionInit } from './hub-companion.ts'
 import type { ProfileFetchLike } from './artist-profile-client.ts'
 
@@ -80,6 +90,8 @@ export interface RelatedArtistsOptions {
   warn?: (key: string, msg: string) => void
   /** How a thrown error reads in the reply (main passes safeIpcError). */
   errorText?: (err: unknown) => string
+  /** Where homemini's answers are kept (userData/related-artists); none = memory only. */
+  dir?: string
 }
 
 export interface RelatedArtistsClient {
@@ -94,6 +106,48 @@ export function createRelatedArtistsClient(opts: RelatedArtistsOptions): Related
   const errorText = opts.errorText ?? ((err: unknown) => (err instanceof Error ? err.message : String(err)))
   const base = opts.baseUrl.replace(/\/+$/, '')
   const cache = new Map<string, { related: RelatedArtist[]; at: number }>()
+  const fileOf = (key: string): string | null => (opts.dir ? join(opts.dir, `${createHash('md5').update(key).digest('hex')}.json`) : null)
+
+  async function fromDisk(key: string): Promise<{ related: RelatedArtist[]; at: number } | null> {
+    const file = fileOf(key)
+    if (!file) return null
+    try {
+      const j = JSON.parse(await readFile(file, 'utf-8')) as { key?: unknown; related?: unknown; at?: unknown }
+      if (j.key !== key || !Array.isArray(j.related) || typeof j.at !== 'number' || j.at > now()) return null
+      return { related: parseRelatedArtists(JSON.stringify(j.related)), at: j.at }
+    } catch { return null /* none, or torn */ }
+  }
+
+  async function toDisk(key: string, hit: { related: RelatedArtist[]; at: number }): Promise<void> {
+    const file = fileOf(key)
+    if (!file || !opts.dir) return
+    try {
+      await mkdir(opts.dir, { recursive: true })
+      const tmp = `${file}.${process.pid}.${now()}.tmp`
+      await writeFile(tmp, JSON.stringify({ key, ...hit }))
+      await rename(tmp, file)
+    } catch (err) {
+      warn('related:disk', `[related] could not keep the list for ${key}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  /** homemini's list into memory and disk; null when homemini could not give one. */
+  async function askHub(name: string, key: string): Promise<RelatedArtist[] | null> {
+    const hub = await fromHomemini(name)
+    if (!hub) return null
+    const related = dropSelf(hub, name).slice(0, RELATED_MAX)
+    const hit = { related, at: now() }
+    cache.set(key, hit)
+    await toDisk(key, hit)
+    return related
+  }
+
+  const behind = new Map<string, Promise<unknown>>()
+  function refreshBehind(name: string, key: string): void {
+    if (behind.has(key)) return
+    const run = askHub(name, key).catch(() => null).finally(() => { behind.delete(key) })
+    behind.set(key, run)
+  }
 
   /** homemini's list, or null for any reason it could not give one. */
   async function fromHomemini(name: string): Promise<RelatedArtist[] | null> {
@@ -122,15 +176,16 @@ export function createRelatedArtistsClient(opts: RelatedArtistsOptions): Related
       const name = String(artist || '').trim()
       if (!name) return { ok: true, related: [], source: 'local' }
       const key = name.toLowerCase()
-      const hit = cache.get(key)
-      if (hit && now() - hit.at < RELATED_TTL_MS) return { ok: true, related: hit.related, source: 'homemini' }
-
-      const hub = await fromHomemini(name)
-      if (hub) {
-        const related = dropSelf(hub, name).slice(0, RELATED_MAX)
-        cache.set(key, { related, at: now() })
-        return { ok: true, related, source: 'homemini' }
+      let hit = cache.get(key)
+      if (!hit) { const kept = await fromDisk(key); if (kept) { hit = kept; cache.set(key, kept) } }
+      if (hit) {
+        // A day old or more: shown now, asked for again behind it.
+        if (now() - hit.at >= RELATED_TTL_MS) refreshBehind(name, key)
+        return { ok: true, related: dropSelf(hit.related, name).slice(0, RELATED_MAX), source: 'homemini' }
       }
+
+      const hub = await askHub(name, key)
+      if (hub) return { ok: true, related: hub, source: 'homemini' }
       try {
         const text = await opts.askLocal(RELATED_SYSTEM, relatedUserPrompt(name))
         return { ok: true, related: dropSelf(parseRelatedArtists(text), name).slice(0, RELATED_MAX), source: 'local' }

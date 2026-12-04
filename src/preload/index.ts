@@ -1247,6 +1247,16 @@ const electronAPI = {
     ipcRenderer.on('artist-profile:updated', handler)
     return () => { ipcRenderer.removeListener('artist-profile:updated', handler) }
   },
+  // 2026-12-04 — the Mac's copy of every artist's profile: the page's names go to main
+  // once, main syncs with homemini and pushes 'artist-profile:synced' (changed states);
+  // prefetch = the credited header photos of artists a page links to.
+  artistProfileSync: (names: string[]): Promise<unknown> => ipcRenderer.invoke('artist-profile:sync', names),
+  artistProfilePrefetch: (names: string[]): Promise<unknown> => ipcRenderer.invoke('artist-profile:prefetch', names),
+  onArtistProfileSynced: (cb: (states: unknown) => void): (() => void) => {
+    const handler = (_e: unknown, states: unknown): void => cb(states)
+    ipcRenderer.on('artist-profile:synced', handler)
+    return () => { ipcRenderer.removeListener('artist-profile:synced', handler) }
+  },
   /** Jake's own photo of a band member: a dropped image File, or null to open a picker. */
   artistMemberPhotoSet: (artist: string, member: string, file: File | null): Promise<unknown> => {
     let path: string | null = null

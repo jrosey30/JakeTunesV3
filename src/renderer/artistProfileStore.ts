@@ -17,6 +17,10 @@
  *              until it answers; the first frame never waits for it.
  *   apply()  — main's push when a photo of a profile lands, and Jake's own
  *              member photo.
+ *   merge()  — main's push after its sync with homemini (2026-12-04): the
+ *              profiles that changed, many at once, one notification. A page
+ *              that is open keeps the text it painted (artistPageModel.ts
+ *              shownProfileState); the next visit draws the new one.
  *
  * No React here: the hook (artistProfile.ts) is a thin subscription, and
  * node --test drives this against a stubbed slow main.
@@ -43,6 +47,7 @@ export interface ArtistProfileStore {
   peek(name: string): ProfileEntry
   open(name: string): Promise<void>
   apply(state: ArtistProfileState): void
+  merge(states: readonly ArtistProfileState[]): void
   subscribe(cb: () => void): () => void
 }
 
@@ -50,6 +55,18 @@ export const profileKey = (name: string): string => String(name ?? '').trim().to
 
 function usable(s: unknown, k: string): s is ArtistProfileState {
   return !!s && typeof s === 'object' && 'source' in s && profileKey((s as ArtistProfileState).name) === k
+}
+
+/**
+ * An answer saved on this Mac BEFORE the one already held (2026-12-04, review of #545). Main
+ * saves the newest-asked answer only, and `fetchedAt` is when it saved it; but its messages can
+ * reach the page late — a sync pushes what it changed when the whole run ends, after a page's own
+ * refresh (or Jake's member photo) may already have brought a newer copy. An older copy never
+ * replaces a newer one, whichever door it comes through.
+ */
+function older(incoming: ArtistProfileState, held: ArtistProfileState | undefined): boolean {
+  const a = incoming.fetchedAt, b = held?.fetchedAt
+  return typeof a === 'number' && typeof b === 'number' && a < b
 }
 
 export function createArtistProfileStore(
@@ -81,7 +98,7 @@ export function createArtistProfileStore(
   const put = (k: string, s: ArtistProfileState | undefined, patch: Partial<ProfileEntry>): void => {
     const e = entries.get(k)
     if (!e) return
-    set({ ...e, ...(usable(s, k) ? { state: s } : {}), ...patch })
+    set({ ...e, ...(usable(s, k) && !older(s, e.state) ? { state: s } : {}), ...patch })
   }
 
   const open = (name: string): Promise<void> => {
@@ -130,11 +147,25 @@ export function createArtistProfileStore(
     const k = profileKey(state?.name)
     if (!k || !usable(state, k)) return
     const e = entries.get(k)
+    if (older(state, e?.state)) return
     set({ key: k, state, cacheRead: true, settled: e?.settled ?? false })
   }
 
+  const merge = (states: readonly ArtistProfileState[]): void => {
+    let any = false
+    for (const s of states) {
+      const k = profileKey(s?.name)
+      if (!k || !usable(s, k)) continue
+      const e = entries.get(k)
+      if (older(s, e?.state)) continue
+      entries.set(k, { key: k, state: s, cacheRead: true, settled: e?.settled ?? false })
+      any = true
+    }
+    if (any) notify()
+  }
+
   return {
-    seed, peek, open, apply,
+    seed, peek, open, apply, merge,
     subscribe: (cb) => { listeners.add(cb); return () => { listeners.delete(cb) } },
   }
 }
