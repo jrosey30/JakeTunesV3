@@ -25,6 +25,8 @@ import type { IpodModel } from './ipod-covers.ts'
 // ── What kind of iPod ────────────────────────────────────────────────────────
 
 export type IpodHardware =
+  // The 2001 iPod (Jake's 10 GB M8541, 2026-12-04): monochrome, FireWire only.
+  | '1g'
   | 'mini-1g' | 'mini-2g' | 'mini' | '3g' | '4g' | 'classic'
   // The colour iPods the album-cover table knows (core/ipod_artwork_models.json), 2026-11-23.
   | 'photo' | 'video' | 'nano-1g' | 'nano-2g'
@@ -36,7 +38,7 @@ export interface IpodSysInfo {
   modelNumStr: string | null
   serial: string | null
   firewireGuid: string | null
-  /** "1.4.1", from visibleBuildID. */
+  /** "1.4.1", from visibleBuildID (a 1st-generation iPod's buildID). */
   firmware: string | null
   ipodFamily: number | null
 }
@@ -51,12 +53,21 @@ export function parseSysInfo(text: string | null | undefined): IpodSysInfo {
   const get = (k: string): string | null => kv.get(k.toLowerCase()) ?? null
   const fam = get('iPodFamily')
   const famN = fam === null ? NaN : Number(fam)
+  // A 1st-generation iPod (2001, firmware 1.5) spells two keys its own way. Its SysInfo,
+  // captured 2026-12-04, reads (among others):
+  //   pszBoardHwName: iPod P68 Prod
+  //   buildID: 0x01508000 (1.5)
+  // with no BoardHwName, ModelNumStr, visibleBuildID or iPodFamily line. Each is an alias,
+  // read only when the usual key is missing. Its "pu8FirewireGuid: 0x001839C4" line is
+  // deliberately NOT read as firewireGuid: it is 4 bytes, not a FireWire GUID's 8, and
+  // deviceSerial prefers firewireGuid over the serial number, so it would replace the
+  // iPod's real serial as its identity with a value other units may share.
   return {
-    boardHwName: get('BoardHwName'),
+    boardHwName: get('BoardHwName') ?? get('pszBoardHwName'),
     modelNumStr: get('ModelNumStr'),
     serial: get('pszSerialNumber'),
     firewireGuid: get('FirewireGuid'),
-    firmware: firmwareFromBuildId(get('visibleBuildID')),
+    firmware: firmwareFromBuildId(get('visibleBuildID') ?? get('buildID')),
     ipodFamily: Number.isInteger(famN) ? famN : null,
   }
 }
@@ -91,8 +102,10 @@ export function compareFirmware(a: string | null, b: string | null): number | nu
 
 // Board names: Jake's two minis read "iPod Q22" (the 2004 Original, P9160) and
 // "iPod Q22B" (the red 2nd-generation, M9803). Q14 is the 3rd generation's
-// board and Q21 the 4th's (the iPodLinux hardware tables).
+// board and Q21 the 4th's (the iPodLinux hardware tables). "iPod P68 Prod" is the board
+// name Jake's 2001 1st-generation iPod (M8541) wrote in its SysInfo on 2026-12-04.
 const BOARDS: ReadonlyArray<[RegExp, IpodHardware]> = [
+  [/^ipod p68 prod$/i, '1g'],
   [/^ipod q22b$/i, 'mini-2g'],
   [/^ipod q22$/i, 'mini-1g'],
   [/^ipod q14/i, '3g'],
@@ -142,6 +155,7 @@ export function detectHardware(sys: IpodSysInfo | null, usb: IpodUsbFacts | null
 
 export function hardwareName(hw: IpodHardware): string {
   switch (hw) {
+    case '1g': return 'iPod (1st generation)'
     case 'mini-1g': return 'iPod mini (1st generation)'
     case 'mini-2g': return 'iPod mini (2nd generation)'
     case 'mini': return 'iPod mini'
@@ -159,6 +173,7 @@ export function hardwareName(hw: IpodHardware): string {
 
 /** The drawing a list wears for this hardware (common/ipod-covers.ts); null = no matching drawing. */
 export function coverModelFor(hw: IpodHardware): IpodModel | null {
+  // '1g': no drawing of the 2001 iPod exists, so none.
   if (hw === 'mini' || hw === 'mini-1g' || hw === 'mini-2g') return 'mini'
   if (hw === '3g') return '3g'
   if (hw === 'classic') return 'classic'
@@ -174,7 +189,7 @@ export function coverModelFor(hw: IpodHardware): IpodModel | null {
 export function artworkFamilyFor(hw: IpodHardware): string | null {
   switch (hw) {
     case 'photo': case 'video': case 'nano-1g': case 'nano-2g': return hw
-    case 'mini': case 'mini-1g': case 'mini-2g': case '3g': case '4g': return 'none'
+    case '1g': case 'mini': case 'mini-1g': case 'mini-2g': case '3g': case '4g': return 'none'
     default: return null
   }
 }
@@ -302,7 +317,7 @@ export interface IpodOnboardingRecord {
 }
 
 const ID = /^[a-z0-9-]{6,64}$/
-const HARDWARE = new Set<IpodHardware>(['mini-1g', 'mini-2g', 'mini', '3g', '4g', 'classic', 'photo', 'video', 'nano-1g', 'nano-2g', 'other', 'unknown'])
+const HARDWARE = new Set<IpodHardware>(['1g', 'mini-1g', 'mini-2g', 'mini', '3g', '4g', 'classic', 'photo', 'video', 'nano-1g', 'nano-2g', 'other', 'unknown'])
 const EVENTS = new Set<OnboardingEvent>(['set-up', 'set-up-again', 'moved-to-another-list', 'released', 'checked', 'new-card-or-body'])
 const str = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
@@ -431,7 +446,7 @@ export function onboardingChecks(facts: IpodDeviceFacts, target: OnboardingTarge
   // Model
   if (hw === 'classic') add('model', 'stop', 'JakeTunes can’t sync an iPod Classic yet.')
   else if (hw === 'unknown') add('model', 'unknown', 'Couldn’t tell which iPod model this is.')
-  else if (hw === 'other' || hw === '4g') add('model', 'warn', `This is ${hardwareName(hw)}. JakeTunes has only synced minis so far.`)
+  else if (hw === 'other' || hw === '4g' || hw === '1g') add('model', 'warn', `This is ${hardwareName(hw)}. JakeTunes has only synced minis so far.`)
   else add('model', 'ok', `${hardwareName(hw)}${facts.sysInfo?.modelNumStr ? `, model ${facts.sysInfo.modelNumStr}` : ''}.`)
 
   // Album covers: an iPod nothing names could have a colour screen, and its first sync would

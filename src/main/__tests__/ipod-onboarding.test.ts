@@ -6,7 +6,7 @@ import {
   confirmationPhrase, coverMismatch, detectHardware, deviceSerial, firmwareFromBuildId, firstSyncEstimate, ipodHealthCheck,
   isModdedStorage, onboardedLine, onboardingChecks, onboardingStep, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo,
   proofChecklist, recordForWipedIpod, suggestedIpodName,
-  ARTWORK_FAMILIES_BY_HARDWARE, artworkFamilyFor, hardwareForUsb, hardwareName, needsArtworkAnswer,
+  ARTWORK_FAMILIES_BY_HARDWARE, artworkFamilyFor, coverModelFor, hardwareForUsb, hardwareName, isIdentifiable, needsArtworkAnswer,
   type IpodDeviceFacts, type IpodOnboardingRecord, type OnboardingInput, type OnboardingProgress, type OnboardingTarget,
 } from '../../common/ipod-onboarding.ts'
 import type { IpodDeviceMarker } from '../../common/ipod-identity.ts'
@@ -16,6 +16,10 @@ import { resolve as resolvePath } from 'node:path'
 // SysInfo as Jake's own two minis report it (the board, model and software lines), and a 3rd generation.
 const SYS_MINI_2G = 'BoardHwName: iPod Q22B\npszSerialNumber: JQ5123ABCDE\nModelNumStr: M9803\nFirewireGuid: 0x000A27001234ABCD\nvisibleBuildID: 0x01418000 (1.4.1)\niPodFamily: 3\nupdaterFamily: 7\n'
 const SYS_MINI_1G = 'BoardHwName: iPod Q22\nModelNumStr: P9160\nvisibleBuildID: 0x01418000 (1.4.1)\niPodFamily: 3\n'
+// Jake's 2001 1st-generation iPod (10 GB, M8541), its SysInfo as captured on 2026-12-04, line for
+// line (the serial is a stand-in). Its keys are spelled its own way, and it has no ModelNumStr,
+// visibleBuildID or iPodFamily line.
+const SYS_1G = 'pszBoardHwName: iPod P68 Prod\npszSerialNumber: GQ00000TEST\npu8FirewireGuid: 0x001839C4\nbuildID: 0x01508000 (1.5)\nboardHwRev: 0x00000000 (0.0 0)\nboardHwSwInterfaceRev: 0x00010000 (0.0.1 0)\nbootLoaderImageRev: 0x00010000 (0.0.1 0)\ndiskModeImageRev: 0x00000000 (0.0 0)\ndiagImageRev: 0x00000000 (0.0 0)\nosImageRev: 0x00000000 (0.0 0)\noemv: 0x00000001\n\n\n\n'
 const SYS_3G = 'BoardHwName: iPod Q14\npszSerialNumber: JQ3456ZZZZZ\nModelNumStr: M9245\nFirewireGuid: 0x000A270000001111\nvisibleBuildID: 0x02308000 (2.3)\niPodFamily: 2\n'
 
 const GB = 1e9
@@ -85,6 +89,60 @@ describe('which iPod is this', () => {
     assert.deepEqual(deviceSerial(facts()), { serial: '000A27001234ABCD', source: 'usb' })
     assert.deepEqual(deviceSerial(facts({ usb: null })), { serial: '000A27001234ABCD', source: 'card' })
     assert.equal(deviceSerial(facts({ usb: null, sysInfo: null })), null)
+  })
+})
+
+// 2026-12-04: the 2001 iPod mounted over FireWire and was refused as "doesn't look like an iPod":
+// the parser read only its serial (its keys are pszBoardHwName and buildID), there is no USB id
+// over FireWire, and its drive had no song database or iTunes files yet.
+describe('the 1st-generation iPod (2001)', () => {
+  const gen1 = (over: Partial<IpodDeviceFacts> = {}) => facts({
+    volumeLabel: 'iPod', fs: 'hfs', totalBytes: 9_966_411_776, freeBytes: 9_927_892_992,
+    sysInfo: parseSysInfo(SYS_1G), usb: null, firmwareFiles: false, ...over,
+  })
+  test('its own key spellings are read; the short FireWire line is not taken as an id', () => {
+    const sys = parseSysInfo(SYS_1G)
+    assert.equal(sys.boardHwName, 'iPod P68 Prod')
+    assert.equal(sys.firmware, '1.5')
+    assert.equal(sys.serial, 'GQ00000TEST')
+    assert.equal(sys.modelNumStr, null)
+    assert.equal(sys.ipodFamily, null)
+    assert.equal(sys.firewireGuid, null, '"pu8FirewireGuid: 0x001839C4" is 4 bytes: it must not become the identity')
+    assert.deepEqual(deviceSerial(gen1()), { serial: 'GQ00000TEST', source: 'card' })
+  })
+  test('the usual spellings still win where both are there', () => {
+    const both = parseSysInfo('BoardHwName: iPod Q22B\npszBoardHwName: iPod P68 Prod\nvisibleBuildID: 0x01418000 (1.4.1)\nbuildID: 0x01508000 (1.5)\n')
+    assert.equal(both.boardHwName, 'iPod Q22B')
+    assert.equal(both.firmware, '1.4.1')
+  })
+  test('it is a 1st-generation iPod, named so, with no colour screen and no drawing', () => {
+    assert.equal(detectHardware(parseSysInfo(SYS_1G), null), '1g')
+    assert.equal(hardwareName('1g'), 'iPod (1st generation)')
+    assert.equal(artworkFamilyFor('1g'), 'none')
+    assert.equal(coverModelFor('1g'), null)
+    assert.equal(needsArtworkAnswer(gen1()), false, 'no "Which iPod is this?" question: it has no colour screen')
+  })
+  test('it is identifiable, so set-up is not refused', () => {
+    assert.equal(isIdentifiable(gen1()), true)
+    const s = onboardingStep(input({ facts: gen1() }))
+    assert.notEqual(s.step === 'refused' && s.why, 'cannot-identify')
+    assert.equal(s.step, 'choose-list')
+    // Before the parser read its spellings: hardware unknown, and the refusal Jake saw.
+    const before = gen1({ sysInfo: parseSysInfo('pszSerialNumber: GQ00000TEST\n') })
+    assert.equal(isIdentifiable(before), false)
+  })
+  test('the model check names it and says it is new to JakeTunes', () => {
+    const model = onboardingChecks(gen1(), null).find((c) => c.id === 'model')
+    assert.deepEqual(model, { id: 'model', status: 'warn', line: 'This is iPod (1st generation). JakeTunes has only synced minis so far.' })
+    const fw = onboardingChecks(gen1(), null).find((c) => c.id === 'firmware')
+    assert.deepEqual(fw, { id: 'firmware', status: 'ok', line: 'Software 1.5.' })
+  })
+  test('a record of it keeps its hardware through the disk and the wire', () => {
+    const rec = buildOnboardingRecord({ listId: EIGHTIES, name: 'iPod', facts: gen1(), now: '2026-12-04T15:00:00.000Z' })
+    assert.equal(rec.hardware, '1g')
+    const back = parseOnboardingDoc(JSON.parse(JSON.stringify({ version: 1, devices: [rec] })))
+    assert.equal(back[0]?.hardware, '1g')
+    assert.equal(back[0]?.firmware, '1.5')
   })
 })
 
