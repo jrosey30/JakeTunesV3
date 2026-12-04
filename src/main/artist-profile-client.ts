@@ -16,6 +16,16 @@
  *      (2026-11-10: the text homemini returned in 14 ms used to wait for
  *      every photo, up to 15 s each when away).
  *   2b. readAll() — every cached profile, for the page's first frame.
+ *   2c. syncAll(names) — the Mac's own copy of EVERY artist's profile
+ *      (Desktop Artist Experience, 2026-12-04): homemini's batch route, 200
+ *      artists a request, only the changed ones come back. Before this the
+ *      Mac held only artists whose page had been opened (124 of 2,348 on the
+ *      MacBook), so a first visit drew its header from the app's own photo
+ *      and swapped to the credited one (or to the cover) when homemini
+ *      answered, and the bio and members arrived after the first paint.
+ *   2d. prefetchHeroes(names) — the credited header photos of the artists a
+ *      page links to (its related artists), fetched ahead so the next click
+ *      opens on the right picture.
  *   3. 404 → 'missing': the page falls back to its Wikipedia summary with no
  *      members. Homemini away / 5xx / junk → the cache stands untouched.
  *
@@ -61,18 +71,39 @@ export interface ArtistProfileClientOptions {
   timeoutMs?: number
   photoTimeoutMs?: number
   putTimeoutMs?: number
+  /** One sync request's limit, and the pause between two (sync is background work). */
+  syncTimeoutMs?: number
+  syncGapMs?: number
   /** A photo of this artist's profile just landed on disk (or the last one was given up on). */
   onUpdate?: (state: ArtistProfileState) => void
 }
 
 /** Photos of one profile fetched at the same time. */
 export const PHOTO_FETCH_CONCURRENCY = 4
-/** The most cached profiles readAll hands over (newest first). */
-export const READ_ALL_LIMIT = 600
+/** The most cached profiles readAll hands over (newest first). Every artist since the
+ *  bulk sync: homemini's 2,249 read in ~290 ms off the page, 3.6 MB, ~6 MB in the page's memory. */
+export const READ_ALL_LIMIT = 20_000
+/** Artists one sync request asks about (homemini's batch takes up to 250). */
+export const SYNC_BATCH = 200
+/** homemini's batch route (⚠️ CONTRACT: JakeTunesMobile backend/src/routes/artistProfile.ts createArtistProfileBatchRouter). */
+export const SYNC_PATH = '/api/artist-profiles/batch'
+/** Header photos one prefetch asks for (a page's owned related artists). */
+export const PREFETCH_MAX = 8
 
 interface CacheFile { name: string; doc: unknown; etag: string | null; confirmedAt: number; missing?: boolean }
 
 export type MemberPhotoResult = { ok: true; state: ArtistProfileState } | { ok: false; error: string }
+
+export interface SyncResult {
+  ok: boolean
+  /** homemini has no batch route yet (older backend): nothing was asked. */
+  unsupported?: boolean
+  /** Profiles whose text changed on this Mac (new, edited, or now missing), as the page reads them. */
+  changed: ArtistProfileState[]
+  same: number
+  missing: number
+  requests: number
+}
 
 export interface ArtistProfileClient {
   read(name: string): Promise<ArtistProfileState>
@@ -86,6 +117,10 @@ export interface ArtistProfileClient {
   idle(): Promise<void>
   /** Jake's own photo of one member → homemini. `jpeg` is already normalized. */
   putMemberPhoto(artist: string, member: string, jpeg: Uint8Array): Promise<MemberPhotoResult>
+  /** Every named artist's profile onto this Mac, changed ones only (homemini's batch route). */
+  syncAll(names: readonly string[]): Promise<SyncResult>
+  /** The credited header photos of these artists (cached profiles only), at most PREFETCH_MAX. Resolves when started. */
+  prefetchHeroes(names: readonly string[]): Promise<{ started: number }>
 }
 
 export function createArtistProfileClient(opts: ArtistProfileClientOptions): ArtistProfileClient {
@@ -95,6 +130,8 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
   const timeoutMs = opts.timeoutMs ?? 6000
   const photoTimeoutMs = opts.photoTimeoutMs ?? 15_000
   const putTimeoutMs = opts.putTimeoutMs ?? 30_000
+  const syncTimeoutMs = opts.syncTimeoutMs ?? 20_000
+  const syncGapMs = opts.syncGapMs ?? 250
   const base = opts.baseUrl.replace(/\/+$/, '')
 
   const liveThisSession = new Set<string>()
@@ -271,7 +308,8 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
     return run
   }
   const photosSettled = (name: string): Promise<void> => photoRuns.get(key(name).toLowerCase()) ?? Promise.resolve()
-  const idle = async (): Promise<void> => { while (photoRuns.size) await Promise.all([...photoRuns.values()]) }
+  const prefetchRuns = new Set<Promise<void>>()
+  const idle = async (): Promise<void> => { while (photoRuns.size || prefetchRuns.size) await Promise.all([...photoRuns.values(), ...prefetchRuns]) }
 
   function refresh(name: string, o?: { force?: boolean; waitPhotos?: boolean }): Promise<ArtistProfileState> {
     const n = key(name)
@@ -290,13 +328,20 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
     if (!o?.force && !lastWasMissing.has(k) && now() - (lastAsk.get(k) ?? 0) < PROFILE_MIN_GAP_MS) return after(read(n))
     lastAsk.set(k, now())
     const p = (async () => {
+      // The cached profile already names its photos: fetch them NOW, beside the revalidation,
+      // not after it (2026-12-04: the credited header waited ~75 ms for a 304 first, and the
+      // page showed the app's photo in the meantime).
+      if ((await readCache(n))?.profile) void startPhotos(n)
       try {
         await fetchProfile(n)
       } catch (err) {
         warn('refresh', `[artist-profile] ${n}: refresh failed: ${err instanceof Error ? err.message : String(err)}`)
       }
-      // The text is saved: answer now. The photos follow behind, each announced as it lands.
-      void startPhotos(n)
+      // The text is saved: answer now. The photos follow behind, each announced as it lands;
+      // a run already going is followed by one more pass, for photos a changed profile added.
+      const going = photoRuns.get(k)
+      if (going) void going.then(() => startPhotos(n))
+      else void startPhotos(n)
       return read(n)
     })().finally(() => { inFlight.delete(k) })
     inFlight.set(k, p)
@@ -348,5 +393,100 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
     return { ok: true, state: await refresh(n, { force: true, waitPhotos: true }) }
   }
 
-  return { read, refresh, readAll, photosSettled, idle, putMemberPhoto }
+  async function syncAll(names: readonly string[]): Promise<SyncResult> {
+    const seen = new Set<string>()
+    const list: string[] = []
+    for (const raw of names) {
+      const n = key(raw)
+      if (!n || n.length > 300 || seen.has(n.toLowerCase())) continue
+      seen.add(n.toLowerCase()); list.push(n)
+    }
+    const out: SyncResult = { ok: true, changed: [], same: 0, missing: 0, requests: 0 }
+    for (let i = 0; i < list.length; i += SYNC_BATCH) {
+      if (i > 0 && syncGapMs > 0) await new Promise((r) => setTimeout(r, syncGapMs))
+      const chunk = list.slice(i, i + SYNC_BATCH)
+      const cached = new Map<string, Awaited<ReturnType<typeof readCache>>>()
+      const have: Record<string, string> = {}
+      for (const n of chunk) {
+        const c = await readCache(n)
+        cached.set(n, c)
+        if (c && !c.missing && c.etag) have[n] = c.etag
+      }
+      let res: ProfileFetchReply
+      try {
+        res = await fetchImpl(`${base}${SYNC_PATH}`, withCompanionInit({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ names: chunk, have }),
+          signal: AbortSignal.timeout(syncTimeoutMs),
+        }) as Record<string, unknown>)
+      } catch (err) {
+        noteReachable(false, err instanceof Error ? err.message : String(err))
+        return { ...out, ok: false }
+      }
+      out.requests++
+      if (res.status === 404) return { ...out, ok: false, unsupported: true }
+      if (!res.ok) { noteReachable(false, `batch ${res.status}`); return { ...out, ok: false } }
+      const body = await res.json().catch(() => null) as { profiles?: Record<string, unknown> } | null
+      if (!body || !body.profiles || typeof body.profiles !== 'object') {
+        warn('sync-shape', '[artist-profile] sync: the batch reply is not a list of profiles — nothing changed')
+        return { ...out, ok: false }
+      }
+      noteReachable(true)
+      for (const n of chunk) {
+        const a = body.profiles[n] as { etag?: unknown; profile?: unknown; same?: unknown; missing?: unknown } | undefined
+        if (!a || typeof a !== 'object') continue
+        const k = n.toLowerCase()
+        const c = cached.get(n) ?? null
+        if (a.same === true) { out.same++; liveThisSession.add(k); continue }
+        if (a.missing === true) {
+          out.missing++
+          liveThisSession.delete(k)
+          // Better empty than wrong (as a 404 on a visit): drop a copy homemini withdrew; note "none" once.
+          if (!c || !c.missing) { await writeCache(n, { doc: null, etag: null, missing: true }); out.changed.push(await read(n)) }
+          continue
+        }
+        const profile = parseArtistProfile(a.profile)
+        if (!profile || typeof a.etag !== 'string') { warn(`sync-doc:${n}`, `[artist-profile] sync: ${n} is not a profile document — keeping what is cached`); continue }
+        await writeCache(n, { doc: a.profile, etag: a.etag })
+        liveThisSession.add(k)
+        lastWasMissing.delete(k)
+        out.changed.push(await read(n))
+      }
+    }
+    return out
+  }
+
+  async function prefetchHeroes(names: readonly string[]): Promise<{ started: number }> {
+    const urls: Array<{ n: string; url: string }> = []
+    for (const raw of names) {
+      if (urls.length >= PREFETCH_MAX) break
+      const n = key(raw)
+      if (!n) continue
+      const url = (await readCache(n))?.profile?.hero?.url
+      const file = url ? artistPhotoFileOf(url) : null
+      if (!url || !file) continue
+      const st = await stat(photoPath(photoCacheSlug(file))).catch(() => null)
+      if (st && st.isFile() && st.size > 0) continue
+      urls.push({ n, url })
+    }
+    // Two at a time, behind everything the open page asked for (its own photos run 4 at a time).
+    let next = 0
+    const worker = async (): Promise<void> => {
+      while (next < urls.length) {
+        const { n, url } = urls[next++]
+        if (await fetchPhoto(n, url) && opts.onUpdate) {
+          try { opts.onUpdate(await read(n)) } catch (err) { warn('on-update', `[artist-profile] ${n}: update not delivered: ${err instanceof Error ? err.message : String(err)}`) }
+        }
+      }
+    }
+    const run: Promise<void> = Promise.all(Array.from({ length: Math.min(2, urls.length) }, worker))
+      .then(() => undefined)
+      .catch((err: unknown) => warn('prefetch', `[artist-profile] prefetch failed: ${err instanceof Error ? err.message : String(err)}`))
+      .finally(() => { prefetchRuns.delete(run) })
+    prefetchRuns.add(run)
+    return { started: urls.length }
+  }
+
+  return { read, refresh, readAll, photosSettled, idle, putMemberPhoto, syncAll, prefetchHeroes }
 }

@@ -27,6 +27,16 @@ export function primeArtistPage(index: ArtistLibraryIndex): void {
     } catch (err) {
       console.warn('[artist-page] profile seed failed:', err instanceof Error ? err.message : err)
     }
+    // Every artist's profile on this Mac (2026-12-04), by the names the page asks with
+    // (canonical): main syncs them with homemini behind the app and pushes what changed.
+    try {
+      api.onArtistProfileSynced?.((states) => { if (Array.isArray(states)) artistProfileStore.merge(states) })
+      const asked = new Set<string>()
+      for (const n of index.names) { const c = canonicalArtist(n).trim(); if (c) asked.add(c) }
+      await api.artistProfileSync?.([...asked])
+    } catch (err) {
+      console.warn('[artist-page] profile sync not started:', err instanceof Error ? err.message : err)
+    }
   })()
   void (async () => {
     try {

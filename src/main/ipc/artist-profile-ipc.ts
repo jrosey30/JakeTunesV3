@@ -10,6 +10,12 @@
  *   'artist-profile:all'      ()      → { ok, states, complete }   every cached profile, for the
  *                                                       page's first frame (renderer/artistPageSeed.ts)
  *   push 'artist-profile:updated' (state)               a photo of that profile just landed on disk
+ *   'artist-profile:sync'     (names) → { ok }          the page's artist names: main keeps a copy
+ *                                                       of EVERY artist's profile (artist-profile-sync.ts;
+ *                                                       first run 30 s later, then every 6 h)
+ *   push 'artist-profile:synced' (states)               profiles the sync changed, for the page's memory
+ *   'artist-profile:prefetch' (names) → { ok, started } the credited header photos of artists a page
+ *                                                       links to (its owned related artists), ahead of a click
  *   'artist-profile:set-member-photo' (artist, member, path | null)
  *                                     → { ok, state } | { ok: false, canceled? , error? }
  *       Jake's own photo of a member. path = a dropped file; null = open a
@@ -34,6 +40,7 @@ import { REFUSED_SENDER } from '../ipc-register.ts'
 import { quietWarn } from '../flight-recorder'
 import { MOBILE_BACKEND_URL } from './recommendations-ipc.ts'
 import { createArtistProfileClient } from '../artist-profile-client.ts'
+import { createProfileSync } from '../artist-profile-sync.ts'
 
 const execP = promisify(execFile)
 
@@ -101,7 +108,19 @@ export function registerArtistProfileIpc(ipc: IpcRegistrar): void {
     },
   })
 
+  const sync = createProfileSync({
+    sync: (names) => client.syncAll(names),
+    onChanged: (states) => {
+      for (const w of BrowserWindow.getAllWindows()) {
+        if (!w.isDestroyed()) w.webContents.send('artist-profile:synced', states)
+      }
+    },
+  })
+  app.on('before-quit', () => sync.stop())
+
   const nameOf = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, 300) : '')
+  const namesOf = (v: unknown, max: number): string[] =>
+    Array.isArray(v) ? v.slice(0, max).map(nameOf).filter(Boolean) : []
 
   ipc.handle('artist-profile:get', async (_e, name: unknown) =>
     ({ ok: true, state: await client.read(nameOf(name)) }), { refuse: REFUSED_SENDER })
@@ -109,6 +128,8 @@ export function registerArtistProfileIpc(ipc: IpcRegistrar): void {
     ({ ok: true, state: await client.refresh(nameOf(name)) }), { refuse: REFUSED_SENDER })
 
   ipc.handle('artist-profile:all', async () => ({ ok: true, ...(await client.readAll()) }), { refuse: REFUSED_SENDER })
+  ipc.handle('artist-profile:sync', async (_e, names: unknown) => { sync.want(namesOf(names, 20_000)); return { ok: true } }, { refuse: REFUSED_SENDER })
+  ipc.handle('artist-profile:prefetch', async (_e, names: unknown) => ({ ok: true, ...(await client.prefetchHeroes(namesOf(names, 20))) }), { refuse: REFUSED_SENDER })
 
   ipc.handle('artist-profile:set-member-photo', async (event, artist: unknown, member: unknown, path: unknown) => {
     const a = nameOf(artist)

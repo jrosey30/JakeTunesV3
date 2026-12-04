@@ -77,6 +77,25 @@ export function heldDiscography(cached: unknown, now: number): { result: Discogr
   if (age < 0 || age >= ttl) return null
   return { result: c.unavailable ? null : (c as DiscographyResult) }
 }
+/// The oldest answer still worth showing while a fresh one is looked up behind it.
+export const DISCO_STALE_MAX_MS = 180 * 24 * 60 * 60 * 1000
+
+/**
+ * A result past its time that the page may still show at once while the lookup
+ * runs behind it (2026-12-04, Desktop Artist Experience: 29 of the MacBook's 46
+ * saved discographies were past 7 days, and each made "More from" wait up to
+ * 4.6 s on MusicBrainz, on a Back as well). Same schema, a real result
+ * (finished or unfinished, never "no answer"), not older than 180 days.
+ * Offline the lookup fails and this answer simply stays.
+ */
+export function staleDiscography(cached: unknown, now: number): DiscographyResult | null {
+  const c = cached as Partial<DiscographyResult> | null
+  if (!c || typeof c !== 'object' || c.schemaVersion !== DISCO_SCHEMA_VERSION || typeof c.fetchedAt !== 'number' || !c.fetchedAt) return null
+  if (c.unavailable || !Array.isArray(c.albums)) return null
+  const age = now - c.fetchedAt
+  if (age < 0 || age > DISCO_STALE_MAX_MS) return null
+  return c as DiscographyResult
+}
 /// The desktop shows albums and EPs (live records have their own shelf).
 const SECTIONS: ReleaseSection[] = ['album', 'ep']
 
@@ -168,17 +187,37 @@ export function fetchArtistDiscography(artist: string): Promise<DiscographyResul
   return run
 }
 
-async function fetchArtistDiscographyOnce(artist: string): Promise<DiscographyResult | null> {
+/// Lookups running behind a stale answer (one per artist).
+const refreshing = new Map<string, Promise<unknown>>()
+function refreshBehind(artist: string): void {
+  const key = nameKey(artist, '_') || artist
+  if (refreshing.has(key) || inFlight.has(key)) return
+  const run = fetchArtistDiscographyOnce(artist, true)
+    .catch((err: unknown) => console.warn(`[discography] ${artist}: refresh behind failed:`, err instanceof Error ? err.message : err))
+    .finally(() => refreshing.delete(key))
+  refreshing.set(key, run)
+}
+
+/**
+ * `behind`: the page already has the stale answer, so this lookup only ever
+ * IMPROVES the file — "no answer" (MusicBrainz away, offline) never replaces
+ * what is there, and neither does an unfinished result over a finished one.
+ */
+async function fetchArtistDiscographyOnce(artist: string, behind = false): Promise<DiscographyResult | null> {
   const w = need()
   const cachePath = discoCachePath(artist)
   // Cache hit (a finished result, or an unfinished / absent one still inside its short hold)
-  try {
-    const held = heldDiscography(JSON.parse(await readFile(cachePath, 'utf-8')), Date.now())
-    if (held) return held.result
-  } catch { /* miss */ }
+  let cached: unknown = null
+  try { cached = JSON.parse(await readFile(cachePath, 'utf-8')) } catch { /* miss */ }
+  const held = heldDiscography(cached, Date.now())
+  if (held) return held.result
+  // Past its time: shown at once, looked up again behind it (staleDiscography).
+  const stale = staleDiscography(cached, Date.now())
+  if (stale && !behind) { refreshBehind(artist); return stale }
   // No answer: nothing to show, and nothing learned about the artist. Held for
   // an hour so the next visits don't each run the lookup again.
   const unavailable = async (why: string): Promise<null> => {
+    if (stale) { console.warn(`[discography] ${artist}: ${why} — keeping the older answer`); return null }
     console.warn(`[discography] ${artist}: ${why} — no answer, asked again in an hour`)
     await writeCache(cachePath, { artist, albums: [], fetchedAt: Date.now(), schemaVersion: DISCO_SCHEMA_VERSION, unavailable: true })
     return null
@@ -305,6 +344,8 @@ async function fetchArtistDiscographyOnce(artist: string): Promise<DiscographyRe
       rejected: gate.verdicts.filter((v) => !v.admitted).map((v) => ({ title: v.title, reasons: v.reasons, notes: v.notes })),
     }
     if (incomplete) console.warn(`[discography] ${artist}: incomplete (a source was down) — held ${DISCO_INCOMPLETE_TTL_MS / 3_600_000} h, then asked again`)
+    // An unfinished lookup never replaces a finished answer the page is already showing.
+    if (incomplete && stale && !stale.incomplete) return stale
     await writeCache(cachePath, result)
     return result
   } catch (err) {

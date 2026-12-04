@@ -5,7 +5,8 @@
 // A fake homemini and a fake Claude: no network, no Electron.
 import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, mkdtempSync, rmSync, writeFileSync, readdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -167,7 +168,7 @@ describe('related artists — homemini away, the section never goes blank', () =
 })
 
 describe('related artists — the cache is the one it had: a day, and homemini\'s answers only', () => {
-  it('serves homemini\'s answer from memory for a day, then asks again', async () => {
+  it('serves homemini\'s answer from memory for a day, then asks again (behind the kept list, 2026-12-04)', async () => {
     let clock = 1_000_000
     const hub = fakeHub(() => reply({ ok: true, related: [{ name: 'Hole', relation: 'similar' }] }))
     const c = createRelatedArtistsClient({ baseUrl: 'http://h', ...hub, ...localAsk('[]'), now: () => clock, ...quiet })
@@ -259,4 +260,57 @@ describe('related artists — wiring', () => {
     assert.match(relatedUserPrompt('Nirvana'), /"band","member","sideProject","similar"/)
     assert.match(relatedUserPrompt('Nirvana'), /^List the recording artists most directly related to "Nirvana"/)
   })
+})
+
+// 2026-12-04 (Desktop Artist Experience): homemini's answers kept on disk, so a relaunch and
+// an offline visit show the list at once; one older than a day is shown and asked for behind it.
+describe('related artists — kept on disk', () => {
+  const withDir = async (fn: (dir: string) => Promise<void>): Promise<void> => {
+    const dir = mkdtempSync(join(tmpdir(), 'jt-related-'))
+    try { await fn(dir) } finally { rmSync(dir, { recursive: true, force: true }) }
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 20))
+
+  it('a relaunch (a new client) shows the kept list without asking anyone', async () => withDir(async (dir) => {
+    const hub = fakeHub(() => reply({ ok: true, related: [{ name: 'Hole', relation: 'similar' }] }))
+    await createRelatedArtistsClient({ baseUrl: 'http://h', ...hub, ...localAsk('[]'), dir, ...quiet }).get('Nirvana')
+    assert.equal(readdirSync(dir).filter((f) => f.endsWith('.json')).length, 1)
+    const away = fakeHub(() => { throw new Error('away') })
+    const local = localAsk('[{"name":"Sebadoh","relation":"similar"}]')
+    const out = await createRelatedArtistsClient({ baseUrl: 'http://h', ...away, ...local, dir, ...quiet }).get('nirvana')
+    assert.deepEqual(out.ok && [out.source, out.related.map((r) => r.name)], ['homemini', ['Hole']])
+    assert.equal(away.seen.length, 0, 'a fresh kept list asks nobody')
+    assert.equal(local.asked.length, 0, 'offline: no 15 s wait and no Claude ask')
+  }))
+
+  it('older than a day: shown at once, asked for behind it, and the new list is kept for the next visit', async () => withDir(async (dir) => {
+    let clock = 5_000_000
+    let list = [{ name: 'Hole', relation: 'similar' }]
+    const hub = fakeHub(() => reply({ ok: true, related: list }))
+    await createRelatedArtistsClient({ baseUrl: 'http://h', ...hub, ...localAsk('[]'), dir, now: () => clock, ...quiet }).get('Nirvana')
+    clock += RELATED_TTL_MS + 1
+    list = [{ name: 'Mudhoney', relation: 'similar' }]
+    const c = createRelatedArtistsClient({ baseUrl: 'http://h', ...hub, ...localAsk('[]'), dir, now: () => clock, ...quiet })
+    const shown = await c.get('Nirvana')
+    assert.deepEqual(shown.ok && shown.related.map((r) => r.name), ['Hole'], 'the kept list, at once')
+    await settle()
+    assert.equal(hub.seen.length, 2, 'asked once more, behind it')
+    const next = await c.get('Nirvana')
+    assert.deepEqual(next.ok && next.related.map((r) => r.name), ['Mudhoney'])
+    const relaunched = await createRelatedArtistsClient({ baseUrl: 'http://h', ...hub, ...localAsk('[]'), dir, now: () => clock, ...quiet }).get('Nirvana')
+    assert.deepEqual(relaunched.ok && relaunched.related.map((r) => r.name), ['Mudhoney'], 'the new list was kept on disk')
+  }))
+
+  it('a local fallback is never kept, and a torn or foreign file is not a list', async () => withDir(async (dir) => {
+    const away = fakeHub(() => { throw new Error('away') })
+    await createRelatedArtistsClient({ baseUrl: 'http://h', ...away, ...localAsk('[{"name":"Sebadoh","relation":"similar"}]'), dir, ...quiet }).get('Nirvana')
+    assert.equal(readdirSync(dir).length, 0)
+    const hub = fakeHub(() => reply({ ok: true, related: [{ name: 'Hole', relation: 'similar' }] }))
+    await createRelatedArtistsClient({ baseUrl: 'http://h', ...hub, ...localAsk('[]'), dir, ...quiet }).get('Nirvana')
+    const file = readdirSync(dir)[0]!
+    writeFileSync(join(dir, file), '{"key":"someone else","related":[{"name":"X","relation":"similar"}],"at":1}')
+    const again = fakeHub(() => reply({ ok: true, related: [{ name: 'Hole', relation: 'similar' }] }))
+    await createRelatedArtistsClient({ baseUrl: 'http://h', ...again, ...localAsk('[]'), dir, ...quiet }).get('Nirvana')
+    assert.equal(again.seen.length, 1, 'not its file: homemini is asked')
+  }))
 })

@@ -17,6 +17,10 @@
  *              until it answers; the first frame never waits for it.
  *   apply()  — main's push when a photo of a profile lands, and Jake's own
  *              member photo.
+ *   merge()  — main's push after its sync with homemini (2026-12-04): the
+ *              profiles that changed, many at once, one notification. A page
+ *              that is open keeps the text it painted (artistPageModel.ts
+ *              shownProfileState); the next visit draws the new one.
  *
  * No React here: the hook (artistProfile.ts) is a thin subscription, and
  * node --test drives this against a stubbed slow main.
@@ -43,6 +47,7 @@ export interface ArtistProfileStore {
   peek(name: string): ProfileEntry
   open(name: string): Promise<void>
   apply(state: ArtistProfileState): void
+  merge(states: readonly ArtistProfileState[]): void
   subscribe(cb: () => void): () => void
 }
 
@@ -133,8 +138,20 @@ export function createArtistProfileStore(
     set({ key: k, state, cacheRead: true, settled: e?.settled ?? false })
   }
 
+  const merge = (states: readonly ArtistProfileState[]): void => {
+    let any = false
+    for (const s of states) {
+      const k = profileKey(s?.name)
+      if (!k || !usable(s, k)) continue
+      const e = entries.get(k)
+      entries.set(k, { key: k, state: s, cacheRead: true, settled: e?.settled ?? false })
+      any = true
+    }
+    if (any) notify()
+  }
+
   return {
-    seed, peek, open, apply,
+    seed, peek, open, apply, merge,
     subscribe: (cb) => { listeners.add(cb); return () => { listeners.delete(cb) } },
   }
 }

@@ -6,7 +6,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { heldDiscography, DISCO_SCHEMA_VERSION, DISCO_CACHE_TTL_MS, DISCO_INCOMPLETE_TTL_MS, DISCO_UNAVAILABLE_TTL_MS } from '../artist-discography.ts'
+import { heldDiscography, staleDiscography, DISCO_STALE_MAX_MS, DISCO_SCHEMA_VERSION, DISCO_CACHE_TTL_MS, DISCO_INCOMPLETE_TTL_MS, DISCO_UNAVAILABLE_TTL_MS } from '../artist-discography.ts'
 import { pickStandardRelease } from '../../common/discography-pick.ts'
 import { isHiddenRelease } from '../../common/release-gate.ts'
 
@@ -73,7 +73,7 @@ describe('wiring', () => {
   it('a result the gate could not finish is never kept as a fact (an outage is not a fact): it is held a few hours, then asked again', () => {
     assert.match(body, /let incomplete = !browse\.complete \|\| !gate\.complete/)
     assert.match(body, /\.\.\.\(incomplete \? \{ incomplete: true \} : \{\}\)/, 'the unfinished result says so in the file')
-    assert.match(body, /const held = heldDiscography\(JSON\.parse\(await readFile\(cachePath, 'utf-8'\)\), Date\.now\(\)\)/, 'and only heldDiscography decides whether the file still answers')
+    assert.match(body, /const held = heldDiscography\(cached, Date\.now\(\)\)\n\s+if \(held\) return held\.result/, 'and only heldDiscography decides whether the file still answers as fresh')
     assert.match(body, /if \(!gate\.complete\) return unavailable\(/, 'an identity refusal made during an outage is "no answer", never the refusal')
     assert.doesNotMatch(body, /if \(!gate\.complete\) return refuse/)
   })
@@ -125,5 +125,35 @@ describe('an unfinished or absent discography answer is held for a while, not re
     const view = readFileSync(join(import.meta.dirname, '../../renderer/views/ArtistDetailView.tsx'), 'utf-8')
     assert.match(view, /\(\) => new Map\(personas\.map\(p => \[p\.name, kept\(discoMemo, p\.name, Date\.now\(\)\) \?\? \('loading' as const\)\]\)\)\)/)
     assert.match(view, /if \(r\?\.ok\) keep\(discoMemo, p\.name, got,/, '"unavailable" is not remembered: the next visit asks main, which holds it')
+  })
+})
+
+// 2026-12-04 (Desktop Artist Experience): an answer past its time is shown at once and
+// looked up again behind it; the lookup behind only ever improves the file.
+describe('a discography past its time is shown while a fresh one is looked up behind it', () => {
+  const NOW = Date.UTC(2026, 11, 4, 12)
+  const D = 24 * 3_600_000
+  const file = (extra: Record<string, unknown> = {}, ageMs = 0): Record<string, unknown> =>
+    ({ artist: 'Geese', albums: [{ title: 'Getting Killed', year: '2025', tracks: [{ title: 'Taxes', position: 1 }] }], fetchedAt: NOW - ageMs, schemaVersion: DISCO_SCHEMA_VERSION, ...extra })
+  it('a finished or unfinished answer past its time is stale, not gone', () => {
+    assert.equal(heldDiscography(file({}, 24 * D), NOW), null)
+    assert.equal(staleDiscography(file({}, 24 * D), NOW)?.albums.length, 1)
+    assert.equal(staleDiscography(file({ incomplete: true }, 2 * D), NOW)?.incomplete, true)
+    assert.deepEqual(staleDiscography(file({ albums: [] }, 30 * D), NOW)?.albums, [], 'a confirmed empty stays an answer')
+  })
+  it('"no answer", another schema, a future date or a very old file is nothing to show', () => {
+    assert.equal(staleDiscography(file({ albums: [], unavailable: true }, 2 * D), NOW), null)
+    assert.equal(staleDiscography(file({ schemaVersion: -1 }, 20 * D), NOW), null)
+    assert.equal(staleDiscography(file({}, -D), NOW), null)
+    assert.equal(staleDiscography(file({}, DISCO_STALE_MAX_MS + 1), NOW), null)
+    assert.equal(staleDiscography(null, NOW), null)
+  })
+  it('wiring: the stale answer returns at once and the lookup runs behind it, never overwriting it with "no answer"', () => {
+    const src = readFileSync(join(import.meta.dirname, '..', 'artist-discography.ts'), 'utf-8')
+    const once = src.slice(src.indexOf('async function fetchArtistDiscographyOnce('))
+    assert.match(once, /if \(stale && !behind\) \{ refreshBehind\(artist\); return stale \}/)
+    assert.match(once, /const unavailable = async \(why: string\): Promise<null> => \{\n\s+if \(stale\) \{/, 'an outage keeps the older answer')
+    assert.match(once, /if \(incomplete && stale && !stale\.incomplete\) return stale/, 'an unfinished lookup never replaces a finished answer')
+    assert.match(src, /if \(refreshing\.has\(key\) \|\| inFlight\.has\(key\)\) return/, 'one lookup behind per artist')
   })
 })
