@@ -55,6 +55,16 @@ would have pushed every unbuilt one to the front of the paid queue.
   changes nothing.
 - `artist-profile-sync.ts` runs it 30 s after the page's names arrive, then every 6 h, one run at
   a time, and pushes what changed.
+- Review fixes:
+  - **Unavailable is not missing.** homemini's `unavailable` keeps the Mac's copy.
+  - **Deletion limit.** A sync drops at most 25 saved profiles at once; one whose answers would
+    drop more drops none and says so.
+  - **The newest-asked answer wins.** Every question to homemini is numbered when sent (a sync
+    batch, a page's GET, the GET after Jake's member photo). An answer is saved only if no answer
+    to a later question is already saved for that artist, one write per artist at a time. The
+    page keeps the copy with the latest save time, so a sync's late push never replaces a newer
+    refresh or a correction (`artist-profile-sync.test.ts`: four races, each failing without the
+    guard).
 - `refresh` starts a cached profile's photos at once, beside the revalidation.
 - `prefetchHeroes` fetches the credited header photos of a page's owned related artists, at most
   8, two at a time.

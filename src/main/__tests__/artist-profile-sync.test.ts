@@ -141,6 +141,25 @@ describe('syncAll: every artist\'s profile on this Mac, changed ones only', () =
     assert.equal((await c.read('Geese')).profile?.name, 'Geese')
   })
 
+  it(`the limit is exactly ${SYNC_DROP_BRAKE}: ${SYNC_DROP_BRAKE} withdrawn at once are dropped, ${SYNC_DROP_BRAKE + 1} are all kept`, async () => {
+    for (const total of [SYNC_DROP_BRAKE, SYNC_DROP_BRAKE + 1]) {
+      const names = Array.from({ length: 2000 }, (_, i) => `Act ${total} ${i}`)
+      for (const n of names) w.profiles.set(n.toLowerCase(), { etag: `"${n}"`, doc: profile(n) })
+      const c = client()
+      await c.syncAll(names)
+      for (const n of names.slice(0, total)) w.profiles.delete(n.toLowerCase())
+      const r = await c.syncAll(names)
+      if (total === SYNC_DROP_BRAKE) {
+        assert.equal(r.heldDrops, 0, `${total} of 2,000 is within the limit`)
+        assert.equal(r.changed.filter((s) => s.source === 'missing').length, total)
+      } else {
+        assert.equal(r.heldDrops, total, `${total} of 2,000 (1.3%) is over the limit: no share of the library lets it through`)
+        assert.deepEqual(r.changed, [])
+        assert.equal((await c.read(names[0]!)).profile?.name, names[0])
+      }
+    }
+  })
+
   it(`a run that would drop more than ${SYNC_DROP_BRAKE} saved profiles at once drops none (a store that went away), and says so`, async () => {
     const names = Array.from({ length: 60 }, (_, i) => `Band ${i}`)
     for (const n of names) w.profiles.set(n.toLowerCase(), { etag: `"${n}"`, doc: profile(n) })
@@ -173,7 +192,7 @@ describe('syncAll: every artist\'s profile on this Mac, changed ones only', () =
     await c.syncAll(['Geese'])
     const before = await readdir(join(dir, 'profiles'))
     w.batchRoute = 'absent'
-    assert.deepEqual(await c.syncAll(['Geese', 'Sublime']), { ok: false, unsupported: true, changed: [], same: 0, missing: 0, unavailable: 0, heldDrops: 0, requests: 1 })
+    assert.deepEqual(await c.syncAll(['Geese', 'Sublime']), { ok: false, unsupported: true, changed: [], same: 0, missing: 0, unavailable: 0, heldDrops: 0, superseded: 0, requests: 1 })
     w.batchRoute = 'down'
     const down = await c.syncAll(['Geese', 'Sublime'])
     assert.equal(down.ok, false)
@@ -275,7 +294,7 @@ describe('createProfileSync: when the copy is refreshed', () => {
       pending: () => timers.length,
     }
   }
-  const ok = (changed = 0): SyncResult => ({ ok: true, changed: Array.from({ length: changed }, (_, i) => ({ name: `A${i}`, profile: null, source: 'missing', photos: {}, fetchedAt: 1 })), same: 0, missing: changed, unavailable: 0, heldDrops: 0, requests: 1 })
+  const ok = (changed = 0): SyncResult => ({ ok: true, changed: Array.from({ length: changed }, (_, i) => ({ name: `A${i}`, profile: null, source: 'missing', photos: {}, fetchedAt: 1 })), same: 0, missing: changed, unavailable: 0, heldDrops: 0, superseded: 0, requests: 1 })
 
   it(`first run ${SYNC_FIRST_DELAY_MS / 1000} s after the names arrive, then every ${SYNC_EVERY_MS / 3600_000} h, with the newest names`, async () => {
     const c = clock()
@@ -315,7 +334,7 @@ describe('createProfileSync: when the copy is refreshed', () => {
     const c = clock()
     let n = 0
     const logs: string[] = []
-    const s = createProfileSync({ sync: async () => { n++; if (n === 1) throw new Error('boom'); return { ok: false, unsupported: true, changed: [], same: 0, missing: 0, unavailable: 0, heldDrops: 0, requests: 1 } }, onChanged: () => { throw new Error('nothing to push') }, log: (m) => logs.push(m), ...c })
+    const s = createProfileSync({ sync: async () => { n++; if (n === 1) throw new Error('boom'); return { ok: false, unsupported: true, changed: [], same: 0, missing: 0, unavailable: 0, heldDrops: 0, superseded: 0, requests: 1 } }, onChanged: () => { throw new Error('nothing to push') }, log: (m) => logs.push(m), ...c })
     s.want(['a'])
     await c.advance(SYNC_FIRST_DELAY_MS)
     await c.advance(SYNC_EVERY_MS)
@@ -349,3 +368,103 @@ describe('WIRING — the page sends its names once, main pushes what changed', (
   })
 })
 
+
+// Review of #545: an older batch answer must never overwrite a newer one — a page's own refresh,
+// or the GET after Jake's member-photo correction. homemini here answers each question with what
+// was true WHEN IT WAS ASKED, and holds every answer until the test releases it.
+describe('the newest-asked answer wins: a slow batch never overwrites a newer refresh or a correction', () => {
+  let dir: string
+  beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'jt-profile-race-')) })
+  afterEach(async () => { await rm(dir, { recursive: true, force: true, maxRetries: 5 }) })
+
+  const NAME = 'Geese'
+  const doc = (v: string, extra: Record<string, unknown> = {}) => ({ etag: `"${v}"`, body: profile(NAME, { oneLiner: v, members: { mode: 'current', people: [{ name: 'Cameron Winter', roles: [] }] }, ...extra }) })
+  function heldHub() {
+    let now = doc('v1')
+    const held: Array<{ kind: 'batch' | 'get' | 'put'; release: () => void }> = []
+    const fetchImpl: ProfileFetchLike = async (url, init) => {
+      if (url.includes('/api/artist-photo/')) return { ok: true, status: 200, json: async () => null, arrayBuffer: async () => new Uint8Array([255, 216, 255, 224]).buffer, headers: { get: () => 'image/jpeg' } }
+      const kind = url.endsWith(SYNC_PATH) ? 'batch' : String(init?.method ?? 'GET') === 'PUT' ? 'put' : 'get'
+      if (kind === 'put') {   // Jake's member photo: homemini's profile now carries it
+        now = doc('v-jake', { members: { mode: 'current', people: [{ name: 'Cameron Winter', roles: [], photo: { url: '/api/artist-photo/aaaa0000aaaa0000.jpg', source: 'jake' } }] } })
+        return { ok: true, status: 200, json: async () => ({ ok: true }) }
+      }
+      const snap = now                                   // what homemini says at the moment it is asked
+      await new Promise<void>((r) => held.push({ kind, release: r }))
+      if (kind === 'batch') {
+        const b = JSON.parse(String(init?.body)) as { names: string[]; have: Record<string, string> }
+        return { ok: true, status: 200, json: async () => ({ ok: true, profiles: Object.fromEntries(b.names.map((n) => [n, b.have[n] === snap.etag ? { same: true } : { etag: snap.etag, profile: snap.body }])) }) }
+      }
+      const inm = (init?.headers as Record<string, string> | undefined)?.['If-None-Match']
+      if (inm === snap.etag) return { ok: false, status: 304, json: async () => null }
+      return { ok: true, status: 200, json: async () => snap.body, headers: { get: (h: string) => (h.toLowerCase() === 'etag' ? snap.etag : null) } }
+    }
+    const asked = (kind: string) => waitFor(() => held.find((h) => h.kind === kind), `homemini asked (${kind})`, 3000)
+    const answer = async (kind: string) => { const h = await asked(kind); held.splice(held.indexOf(h), 1); h.release() }
+    return { fetchImpl, set: (v: string) => { now = doc(v) }, answer, asked }
+  }
+  const make = (hub: ReturnType<typeof heldHub>) => createArtistProfileClient({ baseUrl: 'http://h', profileDir: join(dir, 'p'), photoDir: join(dir, 'ph'), fetchImpl: hub.fetchImpl, warn: () => {}, syncGapMs: 0 })
+  const onDisk = async (c: ReturnType<typeof make>) => (await c.read(NAME)).profile?.oneLiner
+
+  async function seeded() {
+    const hub = heldHub()
+    const c = make(hub)
+    const first = c.syncAll([NAME]); await hub.answer('batch'); await first
+    assert.equal(await onDisk(c), 'v1')
+    return { hub, c }
+  }
+
+  it('batch asked first, a page refresh asked later answers first: the batch\'s older answer is not written', async () => {
+    const { hub, c } = await seeded()
+    hub.set('v2'); const sync = c.syncAll([NAME]); await hub.asked('batch')
+    hub.set('v3'); const page = c.refresh(NAME, { force: true }); await hub.asked('get')
+    await hub.answer('get'); await page
+    assert.equal(await onDisk(c), 'v3')
+    await hub.answer('batch')
+    const r = await sync
+    assert.equal(await onDisk(c), 'v3', 'the page\'s newer answer stands')
+    assert.equal(r.superseded, 1)
+    assert.deepEqual(r.changed, [], 'and the older copy is not pushed to the page')
+    await c.idle()
+  })
+
+  it("Jake's member-photo correction during a sync stands when the older batch answer lands", async () => {
+    const { hub, c } = await seeded()
+    hub.set('v2'); const sync = c.syncAll([NAME]); await hub.asked('batch')
+    // Jake drops a photo on a member tile: PUT, then the profile is asked for again (force) with its photos.
+    const put = c.putMemberPhoto(NAME, 'Cameron Winter', new Uint8Array([255, 216, 255, 224]))
+    await hub.answer('get')
+    const done = await put
+    assert.equal(done.ok, true)
+    assert.equal(await onDisk(c), 'v-jake')
+    await hub.answer('batch')
+    const r = await sync
+    assert.equal(await onDisk(c), 'v-jake', "Jake's correction stands")
+    assert.equal((await c.read(NAME)).profile?.members?.people[0]?.photo?.source, 'jake')
+    assert.equal(r.superseded, 1)
+    assert.deepEqual(r.changed, [])
+    await c.idle()
+  })
+
+  it('the other way round: a page refresh asked first, a batch asked later answers first — the refresh\'s older answer is not written', async () => {
+    const { hub, c } = await seeded()
+    hub.set('v2'); const page = c.refresh(NAME, { force: true }); await hub.asked('get')
+    hub.set('v3'); const sync = c.syncAll([NAME]); await hub.asked('batch')
+    await hub.answer('batch'); await sync
+    assert.equal(await onDisk(c), 'v3')
+    await hub.answer('get'); await page
+    assert.equal(await onDisk(c), 'v3', 'newest asked wins, whichever path asked')
+    await c.idle()
+  })
+
+  it('a 304 to an earlier question never re-saves the copy it read before asking', async () => {
+    const { hub, c } = await seeded()
+    const page = c.refresh(NAME, { force: true }); await hub.asked('get')   // asked while homemini still has v1 → will be a 304
+    hub.set('v2'); const sync = c.syncAll([NAME]); await hub.asked('batch')
+    await hub.answer('batch'); await sync
+    assert.equal(await onDisk(c), 'v2')
+    await hub.answer('get'); await page
+    assert.equal(await onDisk(c), 'v2', 'the 304 did not put v1 back')
+    await c.idle()
+  })
+})

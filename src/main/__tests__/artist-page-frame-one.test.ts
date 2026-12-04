@@ -709,3 +709,36 @@ describe('a corrected photograph wins: on the page, and on Back / Forward', () =
     assert.match(view, /const shown = \{ pick, signature \}/)
   })
 })
+
+// Review of #545: a sync pushes what it changed when its whole run ends, after a page's own
+// refresh (or Jake's member photo) may already have brought a newer copy. Main stamps each copy
+// with when it saved it (fetchedAt); the store never lets an older copy replace a newer one.
+describe('the store keeps the newest copy, whichever door an older one comes through', () => {
+  const at = (t: number, lede: string): ArtistProfileState => ({ name: 'Geese', profile: { ...GEESE, bio: { ...GEESE.bio!, lede } }, source: 'homemini', photos: {}, fetchedAt: t })
+  it('a late sync push (older) does not replace a page refresh or a correction (newer)', () => {
+    const store = createArtistProfileStore(() => undefined, () => {})
+    store.seed([], true)
+    store.apply(at(200, "Jake's correction"))
+    store.merge([at(100, 'what the batch was told')])
+    assert.equal(store.peek('geese').state.profile?.bio?.lede, "Jake's correction")
+    store.merge([at(300, 'newer still')])
+    assert.equal(store.peek('geese').state.profile?.bio?.lede, 'newer still', 'a newer push is taken')
+    store.apply(at(250, 'an older photo push'))
+    assert.equal(store.peek('geese').state.profile?.bio?.lede, 'newer still')
+  })
+  it('a refresh answer older than a push that already landed is not taken either', async () => {
+    let answer: (v: unknown) => void = () => {}
+    const api: ProfileApi = {
+      artistProfileGet: async () => ({ ok: true, state: at(100, 'cached') }),
+      artistProfileRefresh: () => new Promise((r) => { answer = r }) as Promise<{ ok: boolean; state?: ArtistProfileState }>,
+    }
+    const store = createArtistProfileStore(() => api, () => {})
+    const open = store.open('Geese')
+    await new Promise((r) => setTimeout(r, 5))
+    store.merge([at(300, 'pushed meanwhile')])
+    answer({ ok: true, state: at(200, 'the refresh, asked earlier') })
+    await open
+    assert.equal(store.peek('geese').state.profile?.bio?.lede, 'pushed meanwhile')
+    assert.equal(store.peek('geese').settled, true, 'the refresh still counts as settled')
+  })
+})

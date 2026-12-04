@@ -89,9 +89,8 @@ export const SYNC_BATCH = 200
 export const SYNC_PATH = '/api/artist-profiles/batch'
 /** Header photos one prefetch asks for (a page's owned related artists). */
 export const PREFETCH_MAX = 8
-/** A sync never drops more saved profiles than this at once (and more than SYNC_DROP_BRAKE_SHARE of them): see syncAll. */
+/** The most saved profiles one sync may drop. A run whose answers would drop more drops none (see syncAll). */
 export const SYNC_DROP_BRAKE = 25
-export const SYNC_DROP_BRAKE_SHARE = 0.1
 
 interface CacheFile { name: string; doc: unknown; etag: string | null; confirmedAt: number; missing?: boolean }
 
@@ -109,6 +108,8 @@ export interface SyncResult {
   unavailable: number
   /** Drops refused by the brake (a run that would drop too many saved profiles at once). */
   heldDrops: number
+  /** Answers not written: homemini was asked about that artist again after this batch, and that answer is on disk. */
+  superseded: number
   requests: number
 }
 
@@ -167,6 +168,30 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
     await writeJsonAtomic(cachePath(name), { name: key(name), ...file, confirmedAt: now() }, false)
   }
 
+  /**
+   * The newest-ASKED answer wins (2026-12-04, review of #545). Every question to homemini
+   * takes a number when it is sent (a sync batch, a page's GET, the GET after Jake's member
+   * photo); an answer is written only if no answer to a later question is already on disk for
+   * that artist. A batch asked before a page's refresh, answering after it, can no longer write
+   * its older profile over the newer one; nor can a 304 re-save the copy it read before asking.
+   * One write per artist at a time, so the check and the write cannot interleave.
+   */
+  let questions = 0
+  const askNumber = (): number => ++questions
+  const answeredUpTo = new Map<string, number>()
+  const writes = new Map<string, Promise<unknown>>()
+  function writeIfNewest(name: string, asked: number, file: Omit<CacheFile, 'name' | 'confirmedAt'>): Promise<boolean> {
+    const k = key(name).toLowerCase()
+    const run = (writes.get(k) ?? Promise.resolve()).then(async () => {
+      if ((answeredUpTo.get(k) ?? 0) > asked) return false
+      await writeCache(name, file)
+      answeredUpTo.set(k, asked)
+      return true
+    })
+    writes.set(k, run.catch(() => false))
+    return run
+  }
+
   async function savedPhotos(profile: ArtistProfile | null): Promise<Record<string, string>> {
     const out: Record<string, string> = {}
     for (const url of profilePhotoUrls(profile)) {
@@ -206,6 +231,7 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
     const cache = await readCache(n)
     const url = `${base}${artistProfilePath(n)}`
     let res: ProfileFetchReply
+    const asked = askNumber()
     try {
       const conditional = cache?.etag ? { headers: { 'If-None-Match': cache.etag } } : {}
       res = await fetchImpl(url, withCompanionInit({ ...conditional, signal: AbortSignal.timeout(timeoutMs) }) as Record<string, unknown>)
@@ -217,7 +243,7 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
     if (res.status === 304 && cache && !cache.missing) {
       noteReachable(true)
       liveThisSession.add(n.toLowerCase())
-      await writeCache(n, { doc: cache.raw, etag: cache.etag })   // confirmed fresh: restart its age
+      await writeIfNewest(n, asked, { doc: cache.raw, etag: cache.etag })   // confirmed fresh: restart its age
       return
     }
     if (res.status === 404) {
@@ -226,7 +252,7 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
       noteReachable(true)
       liveThisSession.delete(n.toLowerCase())
       lastWasMissing.add(n.toLowerCase())
-      await writeCache(n, { doc: null, etag: null, missing: true })
+      await writeIfNewest(n, asked, { doc: null, etag: null, missing: true })
       return
     }
     if (!res.ok) {
@@ -246,7 +272,7 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
     noteReachable(true)
     liveThisSession.add(n.toLowerCase())
     lastWasMissing.delete(n.toLowerCase())
-    await writeCache(n, { doc: body, etag: res.headers?.get('etag') ?? null })
+    await writeIfNewest(n, asked, { doc: body, etag: res.headers?.get('etag') ?? null })
   }
 
   /** One photo → the artist-image folder. True when it is on disk afterwards. */
@@ -408,10 +434,10 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
       if (!n || n.length > 300 || seen.has(n.toLowerCase())) continue
       seen.add(n.toLowerCase()); list.push(n)
     }
-    const out: SyncResult = { ok: true, changed: [], same: 0, missing: 0, unavailable: 0, heldDrops: 0, requests: 0 }
+    const out: SyncResult = { ok: true, changed: [], same: 0, missing: 0, unavailable: 0, heldDrops: 0, superseded: 0, requests: 0 }
     // 1. Ask. Nothing is written until every answer is in, so the drop brake below sees the whole run.
     type Answer = { etag?: unknown; profile?: unknown; same?: unknown; missing?: unknown; unavailable?: unknown }
-    const answers: Array<{ n: string; a: Answer; c: Awaited<ReturnType<typeof readCache>> }> = []
+    const answers: Array<{ n: string; a: Answer; c: Awaited<ReturnType<typeof readCache>>; asked: number }> = []
     let cachedProfiles = 0
     for (let i = 0; i < list.length; i += SYNC_BATCH) {
       if (i > 0 && syncGapMs > 0) await new Promise((r) => setTimeout(r, syncGapMs))
@@ -425,6 +451,7 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
         if (c && !c.missing && c.etag) have[n] = c.etag
       }
       let res: ProfileFetchReply
+      const asked = askNumber()
       try {
         res = await fetchImpl(`${base}${SYNC_PATH}`, withCompanionInit({
           method: 'POST',
@@ -449,22 +476,24 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
       noteReachable(true)
       for (const n of chunk) {
         const a = body.profiles[n] as Answer | undefined
-        if (a && typeof a === 'object') answers.push({ n, a, c: cached.get(n) ?? null })
+        if (a && typeof a === 'object') answers.push({ n, a, c: cached.get(n) ?? null, asked })
       }
     }
 
     // 2. The drop brake. `missing` drops a copy homemini withdrew (better empty than wrong), but a
-    //    run that would drop many at once is a store that went away (moved, not mounted, a bad
-    //    deploy), not that many withdrawn pages: nothing is dropped and it is said once.
+    //    run that would drop more than SYNC_DROP_BRAKE (25) at once is a store that went away
+    //    (moved, not mounted, a bad deploy), not that many withdrawn pages: none is dropped and it
+    //    is said once. 25 or fewer are dropped. A real mass withdrawal is dropped page by page as
+    //    each one is opened (its GET still answers 404).
     const drops = answers.filter(({ a, c }) => a.missing === true && c && !c.missing).length
-    const brake = drops > SYNC_DROP_BRAKE && drops > cachedProfiles * SYNC_DROP_BRAKE_SHARE
+    const brake = drops > SYNC_DROP_BRAKE
     if (brake) {
       out.heldDrops = drops
       warn('sync-brake', `[artist-profile] sync: homemini says ${drops} of ${cachedProfiles} saved profiles are gone — keeping them all (a store that went away, not that many withdrawn pages)`)
     }
 
     // 3. Write.
-    for (const { n, a, c } of answers) {
+    for (const { n, a, c, asked } of answers) {
       const k = n.toLowerCase()
       if (a.same === true) { out.same++; liveThisSession.add(k); continue }
       // homemini has (or may have) a profile but could not read it now: keep ours, change nothing.
@@ -473,12 +502,16 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
         out.missing++
         liveThisSession.delete(k)
         if (c && !c.missing && brake) continue
-        if (!c || !c.missing) { await writeCache(n, { doc: null, etag: null, missing: true }); out.changed.push(await read(n)) }
+        if (!c || !c.missing) {
+          if (await writeIfNewest(n, asked, { doc: null, etag: null, missing: true })) out.changed.push(await read(n))
+          else out.superseded++
+        }
         continue
       }
       const profile = parseArtistProfile(a.profile)
       if (!profile || typeof a.etag !== 'string') { warn(`sync-doc:${n}`, `[artist-profile] sync: ${n} is not a profile document — keeping what is cached`); continue }
-      await writeCache(n, { doc: a.profile, etag: a.etag })
+      // A page refresh or Jake's photo asked homemini after this batch did: its answer stands.
+      if (!(await writeIfNewest(n, asked, { doc: a.profile, etag: a.etag }))) { out.superseded++; continue }
       liveThisSession.add(k)
       lastWasMissing.delete(k)
       out.changed.push(await read(n))
