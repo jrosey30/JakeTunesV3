@@ -290,7 +290,7 @@ describe('every sync goes through the rule, and a failure stops it', () => {
     const stop = engine.indexOf('if (!own.ok) {', call)
     const refuse = engine.indexOf('return { ok: false, copied: 0, error: own.error }', stop)
     const noMount = engine.indexOf("const error = 'No verified iPod mount detected'", refuse)
-    const activity = engine.indexOf('return runActivitySync({', call)
+    const activity = engine.indexOf('const result = await runActivitySync({', call)
     const full = engine.indexOf('if (syncOpts?.wipeFirst) {', call)
     const gate = engine.indexOf('securePlaysBeforeSync(gateMount')
     assert.ok(gate > 0 && gate < call && call < stop && stop < refuse && refuse < noMount && noMount < activity && activity < full,
@@ -302,7 +302,7 @@ describe('every sync goes through the rule, and a failure stops it', () => {
   test('the engine USES the set it asked for: it is what both syncs are handed, and nothing swaps it back', () => {
     const engine = readFileSync(join(ROOT, 'src/main/sync-engine/index.ts'), 'utf-8')
     const refuse = engine.indexOf('return { ok: false, copied: 0, error: own.error }')
-    const run = engine.indexOf('return runActivitySync({', refuse)
+    const run = engine.indexOf('const result = await runActivitySync({', refuse)
     const between = engine.slice(refuse, run)
     assert.match(between, /\n {6}playlists = own\.playlists\n/, 'the set replaces what was handed in')
     assert.equal([...between.matchAll(/\bplaylists\s*=[^=]/g)].length, 1, 'and is assigned exactly once before the sync runs')

@@ -773,7 +773,7 @@ describe('the drop rules', () => {
   })
 
   it('pauses only the old hard-drive iPods', () => {
-    for (const hw of ['3g', '4g', 'mini', 'mini-1g', 'mini-2g'] as const) assert.equal(pacesWrites(hw), true, hw)
+    for (const hw of ['1g', '3g', '4g', 'mini', 'mini-1g', 'mini-2g'] as const) assert.equal(pacesWrites(hw), true, hw)
     for (const hw of ['classic', 'other', 'unknown'] as const) assert.equal(pacesWrites(hw), false, hw)
     // SysInfo couldn't say: homemini's list for the iPod can.
     assert.equal(pacesWrites('unknown', '3g'), true)

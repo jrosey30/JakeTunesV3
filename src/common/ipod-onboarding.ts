@@ -619,6 +619,13 @@ export interface OnboardingProgress {
   playlists: 'on-the-ipod' | 'not-built-yet' | 'unknown'
   /** The nightly BPM and key check for this list (homemini). */
   bpm: { checked: number; total: number } | null
+  /**
+   * The five-song test (common/ipod-listen-test.ts), for an iPod whose songs are converted:
+   * 'before' the next Sync puts the test songs on; 'listen' they're on, waiting for Jake's ears;
+   * 'off' Jake said they sounded wrong; 'clean' he said they sound right and the rest can go on.
+   * Absent or null = no test (and a sealed test sync is never counted as the first sync).
+   */
+  listen?: { kind: 'before' | 'listen' | 'off' | 'clean'; songs: number; format: string } | null
 }
 
 export type OnboardingStep =
@@ -630,6 +637,8 @@ export type OnboardingStep =
   | { step: 'confirm'; phrase: string; why: string[]; onIt: string[] }
   | { step: 'prepare'; actions: string[]; name: string }
   | { step: 'first-sync'; line: string; estimate: string | null }
+  /** The test songs are on the iPod: Jake listens, then says how they sound. `off`: he said wrong. */
+  | { step: 'listen'; line: string; off: boolean }
   | { step: 'proof'; checklist: string[]; line: string }
   | { step: 'done'; lines: string[] }
 
@@ -725,9 +734,23 @@ export function onboardingStep(input: OnboardingInput): OnboardingStep {
   // Already carrying a list, and not being moved to another one: only the tail of the protocol is left.
   if (facts.marker && (!target || (target.kind === 'list' && target.listId === facts.marker.id))) {
     const name = facts.marker.name
+    const listen = progress.listen ?? null
+    if (listen?.kind === 'listen') {
+      const these = listen.songs === 1 ? 'The test song' : `The ${listen.songs} test songs`
+      return { step: 'listen', off: false, line: `${these} (${listen.format}) are on ${name}. Eject it and play ${listen.songs === 1 ? 'it' : 'all of them'} start to finish. How do they sound?` }
+    }
+    if (listen?.kind === 'off') {
+      return { step: 'listen', off: true, line: `You said the test songs on ${name} didn’t sound right. Nothing more goes on it until that’s fixed.` }
+    }
     if (!progress.firstSync) {
       const bytes = target?.kind === 'list' ? target.bytes : null
       const songs = target?.kind === 'list' ? target.songs : progress.listSongs ?? 0
+      if (listen?.kind === 'before') {
+        return { step: 'first-sync', line: `${name} is set up. Press Sync ${name}: ${listen.songs} test songs go on first, so you can hear the ${listen.format} files before the rest.`, estimate: null }
+      }
+      if (listen?.kind === 'clean') {
+        return { step: 'first-sync', line: `The test songs sound right. Press Sync ${name} to put the rest on.`, estimate: firstSyncEstimate(songs, bytes) }
+      }
       return { step: 'first-sync', line: `${name} is set up. Press Sync ${name}.`, estimate: firstSyncEstimate(songs, bytes) }
     }
     if (!boundHere?.sealedAt) {
@@ -919,7 +942,7 @@ export function ipodHealthCheck(input: HealthInput): HealthReport {
 
 // ── One gate for every handler that writes ───────────────────────────────────
 
-export type OnboardingAction = 'test' | 'prepare' | 'seal'
+export type OnboardingAction = 'test' | 'prepare' | 'seal' | 'listened'
 
 /**
  * May this handler act now? Asked with the step the rules give for the device
@@ -941,8 +964,9 @@ export function onboardingActionRefusal(action: OnboardingAction, step: Onboardi
     if (step.step === 'confirm') return `Type “${step.phrase}” to go on.`
     return 'This iPod isn’t ready to set up.'
   }
+  if (action === 'listened') return step.step === 'listen' ? null : 'There’s no test on this iPod to answer.'
   if (step.step === 'proof') return null
-  return step.step === 'first-sync' ? step.line : 'Nothing to check on this iPod right now.'
+  return step.step === 'first-sync' || step.step === 'listen' ? step.line : 'Nothing to check on this iPod right now.'
 }
 
 /** The health check's reason for refusing a sync, or null. A "stop" stops the sync. */
