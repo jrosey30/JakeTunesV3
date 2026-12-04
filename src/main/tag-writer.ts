@@ -23,6 +23,7 @@ import { join } from 'path'
 import { stat, readFile, writeFile, access } from 'fs/promises'
 import { spawn } from 'child_process'
 import { PYTHON_CMD, IS_WINDOWS } from './platform.ts'
+import { pythonEnv } from './python-env.ts'
 import { safeIpcError } from './safe-ipc-error.ts'
 import { withFileWriteLock, writeVerified } from './audio-write-guard.ts'
 import { noteAudioEditOwed } from './audio-edits-owed.ts'
@@ -148,7 +149,7 @@ async function defaultTagWriterScript(): Promise<string> {
 export const TAG_WRITER_TIMEOUT_MS = 120_000   // the decode check's own limit (audio-write-guard.ts)
 function runPythonTagWriter(script: string, audioFilePath: string, payload: Record<string, string | number>, timeoutMs: number = TAG_WRITER_TIMEOUT_MS): Promise<{ ok: boolean; error?: string; timedOut?: boolean }> {
   return new Promise((done) => {
-    const py = spawn(PYTHON_CMD ?? 'python3', [script, audioFilePath])
+    const py = spawn(PYTHON_CMD ?? 'python3', [script, audioFilePath], { env: pythonEnv() })
     let settled = false
     const clock = setTimeout(() => {
       if (settled) return

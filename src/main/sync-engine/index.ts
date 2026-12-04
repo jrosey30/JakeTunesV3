@@ -19,6 +19,7 @@ import { readListenTest, writeListenTest } from '../ipod-listen-test-store.ts'
 import { LISTEN_TEST_PENDING, listenTestState, listenTestSyncRefusal, pickListenTestSongs } from '../../common/ipod-listen-test.ts'
 import { app } from 'electron'
 import { spawn } from 'child_process'
+import { pythonEnv } from '../python-env.ts'
 import { createHash } from 'crypto'
 import { copyFile, lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'fs/promises'
 import { join } from 'path'
@@ -992,7 +993,7 @@ export function createSyncEngine(host: SyncEngineHost) {
       try {
         const tagReaderScript = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/tag_reader.py')
         const read = await new Promise<string>((resolve, reject) => {
-          const py = spawn(PYTHON_CMD ?? 'python3', [tagReaderScript])
+          const py = spawn(PYTHON_CMD ?? 'python3', [tagReaderScript], { env: pythonEnv() })
           let stdout = ''
           let stderr = ''
           py.stdout.on('data', (d: Buffer) => { stdout += d.toString() })
@@ -1932,7 +1933,7 @@ export function createSyncEngine(host: SyncEngineHost) {
       const py = spawn(PYTHON_CMD ?? 'python3', [
         scriptPath, '--write', localDb, '--template', ipodDb, '--ipod-root', IPOD_MOUNT,
         ...artArgs,
-      ])
+      ], { env: pythonEnv() })
       py.on('error', (err: Error) => {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
           resolve({ ok: false, error: PYTHON_INSTALL_HINT, copied, copyErrors })
@@ -2271,7 +2272,7 @@ export function createSyncEngine(host: SyncEngineHost) {
                 ipodDb,
                 '--root', IPOD_MOUNT,
                 '--expect', String(syncTarget),
-              ])
+              ], { env: pythonEnv() })
               let output = ''
               check.stdout.on('data', (d: Buffer) => { output += d.toString() })
               check.stderr.on('data', (d: Buffer) => { output += d.toString() })

@@ -30,6 +30,7 @@
  */
 
 import { spawn } from 'child_process'
+import { pythonEnv } from './python-env.ts'
 
 export interface ContiguityResult {
   ok: boolean
@@ -112,7 +113,7 @@ export function ensureContiguousDb(dbPath: string, pythonCmd: string): Promise<C
     })
     let out = ''
     let err = ''
-    const py = spawn(pythonCmd, ['-c', PY_WORKER, dbPath])
+    const py = spawn(pythonCmd, ['-c', PY_WORKER, dbPath], { env: pythonEnv() })
     py.stdout.on('data', (d: Buffer) => { out += d.toString() })
     py.stderr.on('data', (d: Buffer) => { err += d.toString() })
     py.on('error', (e: Error) => fail(e.message))

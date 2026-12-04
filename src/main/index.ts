@@ -259,6 +259,7 @@ import { decideStagedRecovery, snapshotLibraryFile } from './staged-recovery.ts'
 import { fsyncFile, fsyncParentDir } from './fs-durability.ts'
 import { initFlightRecorder, sanitizeCrashPayload, quietWarn } from './flight-recorder'
 import { spawn } from 'child_process'
+import { pythonEnv } from './python-env.ts'
 import { stat, statfs, lstat, open, readFile, writeFile, mkdir, copyFile, unlink, readlink, symlink, rename, appendFile, readdir, utimes } from 'fs/promises'
 import { createHash, randomUUID } from 'crypto'
 import Anthropic from '@anthropic-ai/sdk'
@@ -792,6 +793,7 @@ function runAudioAnalysisScript(absPath: string): Promise<AudioAnalysisResult> {
     // stall in main can't backpressure librosa.
     const py = spawn(PYTHON_CMD ?? 'python3', [scriptPath, absPath], {
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: pythonEnv(),
     })
     let stdout = ''
     let stderr = ''
@@ -847,6 +849,7 @@ function runAudioAnalysisBatch(paths: string[]): Promise<Map<string, AudioAnalys
     // Background priority: it runs behind imports and the nightly check, never ahead of the music.
     const py = spawn(...atBackgroundPriority(PYTHON_CMD ?? 'python3', [scriptPath, ...paths]), {
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: pythonEnv(),
     })
     let stdout = ''
     let stderr = ''
@@ -3533,7 +3536,7 @@ async function readIpodDatabase(): Promise<{ tracks: Array<Record<string, unknow
   const ipodDbPath = join(detectedIpodMount, 'iPod_Control', 'iTunes', 'iTunesDB')
   const scriptPath = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/db_reader.py')
   return new Promise((resolve, reject) => {
-    const py = spawn(PYTHON_CMD ?? 'python3', [scriptPath, '--json', ipodDbPath])
+    const py = spawn(PYTHON_CMD ?? 'python3', [scriptPath, '--json', ipodDbPath], { env: pythonEnv() })
     py.on('error', (err: Error) => {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         reject(new Error(PYTHON_INSTALL_HINT))
@@ -4855,7 +4858,7 @@ function scheduleDbRebuild(deletedPaths: string[]) {
       try { await copyFile(ipodDb, ipodDb + '.bak') } catch { /* non-fatal */ }
       const scriptPath = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/db_reader.py')
       await new Promise<void>((resolve, reject) => {
-        const py = spawn(PYTHON_CMD ?? 'python3', [scriptPath, '--write', ipodDb])
+        const py = spawn(PYTHON_CMD ?? 'python3', [scriptPath, '--write', ipodDb], { env: pythonEnv() })
         py.on('error', reject)
         py.on('close', (code) => code === 0 ? resolve() : reject(new Error(`db_reader exit ${code}`)))
         // EPIPE-safe stdin write. If the Python child dies before we
@@ -6793,7 +6796,7 @@ async function readEmbeddedTagsForCynthia(trackIds: number[]): Promise<string> {
     if (wanted.size === 0) return JSON.stringify({ error: 'no file paths resolved for those ids' })
     const tagReaderScript = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/tag_reader.py')
     const read = await new Promise<string>((resolve, reject) => {
-      const py = spawn(PYTHON_CMD ?? 'python3', [tagReaderScript])
+      const py = spawn(PYTHON_CMD ?? 'python3', [tagReaderScript], { env: pythonEnv() })
       let stdout = ''
       let stderr = ''
       py.stdout.on('data', (d: Buffer) => { stdout += d.toString() })
@@ -8388,7 +8391,7 @@ Rules:
 async function runPythonRestore(args: string[], stdinData?: string): Promise<{ ok: boolean; data?: unknown; error?: string }> {
   const scriptPath = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/restore_from_xml.py')
   return new Promise((resolve) => {
-    const py = spawn('python3', [scriptPath, ...args])
+    const py = spawn('python3', [scriptPath, ...args], { env: pythonEnv() })
     let stdout = ''
     let stderr = ''
     py.on('error', (err: Error) => {

@@ -8,6 +8,7 @@
  * fall back to the mood route; a broken venv can never break retrieval.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
+import { pythonEnv } from '../python-env.ts'
 import { join } from 'path'
 import { existsSync } from 'fs'
 import { homedir } from 'os'
@@ -70,7 +71,7 @@ function ensureServer(): Promise<boolean> {
   const py = join(root, '.venv-clap', 'bin', 'python')
   const script = join(root, 'scripts', 'audio-embed.py')
   try {
-    proc = spawn(py, [script, '--server'], { stdio: ['pipe', 'pipe', 'pipe'] })
+    proc = spawn(py, [script, '--server'], { stdio: ['pipe', 'pipe', 'pipe'], env: pythonEnv() })
   } catch {
     proc = null
     return Promise.resolve(false)
