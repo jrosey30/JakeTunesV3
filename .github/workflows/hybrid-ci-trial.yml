@@ -1,0 +1,85 @@
+# Hybrid Linux/macOS CI TRIAL (Private Alpha Phase 2, approved by Jake 2026-12-04).
+# Runs only on the throwaway branch ci/hybrid-trial; check.yml (main and PRs) is untouched.
+# Purpose: measure what the full suite does on Linux, and how long each half takes, before any
+# change to the real CI. Never homemini. Delete this branch after the trial.
+name: hybrid-ci-trial
+
+on:
+  push:
+    branches: [ci/hybrid-trial]
+  workflow_dispatch:
+
+concurrency:
+  group: hybrid-ci-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: 'npm' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.14' }
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/check-no-root-bundle.mjs
+      - name: Type-check
+        run: npx tsc -p tsconfig.web.json --noEmit && npx tsc -p tsconfig.node.json --noEmit
+      - name: Python syntax
+        run: python -m py_compile core/*.py
+      - name: Build (electron-vite)
+        run: npm run build
+      - name: Full test suite (results collected, not gating)
+        id: tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          npm test 2>&1 | tee test.log
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Linux full suite"
+            echo "Duration: ${{ steps.tests.outputs.seconds }} s"
+            grep -E '^# (tests|pass|fail|cancelled|skipped)' test.log || true
+            echo '### Failing files'
+            grep -E '^not ok [0-9]+ - .*\.test\.ts$' test.log | sed 's/^not ok [0-9]* - /- /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: linux-test-log, path: test.log, retention-days: 14 }
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: 'npm' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.14' }
+      - run: npm ci --no-audit --no-fund
+      - name: macOS-only test files (tools/ci/macos-tests.txt)
+        id: tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          node --test --test-timeout=300000 --experimental-strip-types $(sed 's#^#src/main/__tests__/#' tools/ci/macos-tests.txt) 2>&1 | tee test.log
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## macOS subset ($(wc -l < tools/ci/macos-tests.txt) files)"
+            echo "Duration: ${{ steps.tests.outputs.seconds }} s"
+            grep -E '^# (tests|pass|fail|cancelled|skipped)' test.log || true
+            grep -E '^not ok [0-9]+ - .*\.test\.ts$' test.log | sed 's/^not ok [0-9]* - /- /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: macos-test-log, path: test.log, retention-days: 14 }
