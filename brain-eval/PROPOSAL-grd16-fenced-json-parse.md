@@ -212,3 +212,17 @@ Wait—I need to correct myself. Let me be precise:
   ],
   "answer": "You've got 14 Nirvana tracks total. Essential ones include 'Come as You Are', 'Heart-Shaped Box', 'All Apologies', and 'Dumb'. You've also got deeper cuts like 'Sliver', 'Dive', 'Serve The Servants', 'In Bloom', 'Lounge Act', and 'Downer'. Plus the MTV Unplugged full set and live acoustic material. Solid
 ```
+
+**2026-12-04 update — grd-005 flaked again after 4 consecutive clean nights
+(11-30..12-03).** v1 printed grounding 0.900; true = 1.000. raw_excerpt:
+```json fence wrapping a well-formed object citing 5 Nirvana tracks — ALL
+FIVE verified present in library.json by artist+title during the run (zero
+fabrication, behavior correct). The 400-char excerpt is fence+tracks+answer
+(cannot see past it, so class 1 vs class 2 double-emission is undetermined;
+the fence alone is sufficient to break the current parser, and option (a)'s
+fence-strip + bounded tracks-array extraction would have scored it 1.0).
+Flake tally: **10 nights** (10-14, 10-18, 10-22, 10-24, 11-22, 11-23, 11-25,
+11-28, 11-29, 12-04); the 4-clean-then-flake pattern re-confirms stochastic
+formatting, not drift. grd-005 is now the most frequent flake probe (5 of
+its last 7 LLM nights). Recommendation unchanged: option (a), with
+`grounding_parser: v2` annotation from apply night. Still Jake-gated.
