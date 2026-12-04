@@ -358,6 +358,52 @@ passes. The rig is `tools/renderer-rig/` (README there); `npm run check` stays t
 
 ---
 
+## Proving ground, then simplify: Personal and Alpha (permanent, Jake, 2026-12-04)
+
+Jake: "Personal is the proving ground. Alpha inherits mature, validated functionality without
+unnecessary experimental procedures." Registered the day Gen 1 (a 2001 iPod) synced 631 songs
+after a five-song listening test. That was the second big breakthrough, after the mini reached
+its 500 / 1000 song targets reliably.
+
+**The rule.** New behaviour is engineered thoroughly in Personal first: tests, instrumentation,
+extra checks, a test on the real device, Jake's confirmation. Once it is proven, its workflow is
+reassessed on purpose. The extra steps that development needed don't stay forever by default.
+Alpha gets the proven, simplified version, never the experimental procedure.
+
+**When a feature is proven, look for:**
+- verification steps that repeat what another check already proves;
+- disk reads and writes nobody needs (re-reading, re-hashing, re-writing unchanged files);
+- calculations and conversions done more than once (cache by content identity, Standard 4);
+- confirmations that ask what is already known;
+- waiting periods that no longer protect anything;
+- compatibility knowledge already established that can be reused instead of re-proven. One
+  example: an iPod's `verifiedFormats` means the five-song test never runs again for that format
+  on that iPod;
+- checks that can safely run in the background instead of in front of the person.
+
+Apply what is found to both editions where it fits.
+
+**What never goes:**
+- Essential data protection: the library save rules (Standard 3), backups before a write,
+  tombstones, the iTunesDB backup, the shrink refusal, never trimming the convert cache.
+- The rule that different hardware or firmware is NOT assumed to behave the same without
+  evidence. A proof covers the device, format and firmware it was made on. Example: Gen 1's MP3
+  proof does not prove another 1st-gen with another firmware, and an AAC proof on the nano does not
+  prove AAC on a Video.
+
+**How it is planned:**
+- Every brief that ships new device or data behaviour says what it adds for proving and when that
+  is reassessed: after which evidence, on which devices.
+- A simplification is its own brief. It names the safeguard, the evidence that made it redundant,
+  and what still protects the data. It is reviewed like any change, with tests showing the
+  protection that remains.
+- Do not confuse thorough initial engineering with permanent operational complexity. The goal is
+  steady improvement in speed, simplicity, reliability and autonomy.
+
+No implementation comes from this section by itself; it shapes future plans.
+
+---
+
 ## Streaming / workmini playback (CRITICAL)
 
 See `docs/postmortems/2026-08-11-workmini-playback-smb.md`.
