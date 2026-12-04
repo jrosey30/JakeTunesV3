@@ -81,8 +81,11 @@ describe('the header photo (twin of the phone, Mobile #501)', () => {
   })
   it('the page never draws the artist image when the choice is the cover', () => {
     const view = readFileSync(join(import.meta.dirname, '../../renderer/views/ArtistDetailView.tsx'), 'utf-8')
-    // The choice is made in one pure place since 2026-11-10 (artistPageModel.ts headerPick).
-    assert.match(view, /const pick = headerPick\(\{/)
+    // The choice is made in one pure place since 2026-11-10 (artistPageModel.ts headerPick);
+    // since 2026-12-04 the picture already shown is held for the visit (holdHeader), which
+    // lets a shown artist image go the moment the profile says heroNeedsPhoto.
+    assert.match(view, /const wanted = headerPick\(\{/)
+    assert.match(view, /const pick = holdHeader\(shownHero, wanted, \{ failed: failedHero, needsCover: !!profile\?\.heroNeedsPhoto \}\)/)
     const model = readFileSync(join(import.meta.dirname, '../../renderer/artistPageModel.ts'), 'utf-8')
     assert.match(model, /const choice = headerPhotoChoice\(i\.profile\)/)
     assert.match(model, /if \(choice === 'cover'\) return cover/)

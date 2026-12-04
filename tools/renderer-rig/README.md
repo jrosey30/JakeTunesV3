@@ -87,6 +87,7 @@ the first render needs). The driver `h`:
 - `h.page(js)` — evaluate in the page; `h.waitFor(js)`; `h.settle()`; `h.screenshot(name)`.
 - `h.focus(spec)` — click into a field and give it focus as a focused window would (the rig's
   window is never focused, so Chromium sends no focus event; a search box would never open).
+- `h.gcHeapMB()` — the page's JS heap after a full garbage collection (what is really held).
 - `h.relaunch()` — quit and reopen the app: the renderer reloads and boots on what the fake main
   kept (the saved ui-state, the library), like a real relaunch.
 - `h.film(name, action, { everyMs, forMs })` — a filmstrip of an animation (`film/<name>/`).
@@ -94,7 +95,7 @@ the first render needs). The driver `h`:
 - `h.page('__jtH.watchAnimations(true)')` — also record every other animation (the jewel case's
   lid, tray, disc) in each step's `motion.animations`. Off by default (it costs a little per frame).
 - `h.backend.override(name, fnOrValue)` — answer an electronAPI method; `h.backend.picks` —
-  things picked from the fixture by rule (largest artist, largest playlist, …), so every run and
+  things picked from the fixture by rule (largest artist, largest playlist, every artist name, …), so every run and
   every size clicks the same things; `h.note(name, value)` — put a fact in run.json.
 
 | Scenario | What it guards |
@@ -112,6 +113,7 @@ the first render needs). The driver `h`:
 | `artists-lazy.mjs` | Step 4b: Artists draws real cards near the view first: the same artist at the top after Back-through-the-sidebar and after a relaunch, the A–Z rail and a scrollbar jump at once after opening (no stand-in in view), ⌘F, and screenshots of five artists after a full layout pass (compare two builds pixel by pixel) |
 | `artists-fill.mjs` | Step 5: the hand on Artists while its cards are still being drawn: a fast flick (a stand-in ever in view), End then Home (top and bottom reached), End once all is drawn, Tab ×40 (in order), the A–Z rail three times |
 | `idle.mjs` | Step 5: five idle minutes on Home: every call to main (count, cadence), long tasks and frames, memory. Needs `--max-seconds 420` |
+| `artist-pages.mjs` | Desktop Artist Experience (2026-12-04): 19 artist visits — first visits from a cold launch and by Related chips, Back/Forward, repeats, three rapid hops then Back ×3, a relaunch, offline — against a fake main in its `before` or `after` shape (`RIG_ARTIST_MAIN`). Records every picture the header SHOWED, when the bio / members / related / More from appeared, shifts, and the heap after a full GC (`h.gcHeapMB()`). Side by side: `node tools/renderer-rig/scenarios/artist-pages-report.mjs <before run.json> <after run.json>` |
 | `jewel-case-clicks.mjs` | Step 4: clicks while the jewel case moves: the sidebar during the open and the close morph, the album page's Play while it fades up, a double click on the cover, the sidebar while the case opens; every page change and every call that plays something, with a real Play as the control (P3-1) |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.
