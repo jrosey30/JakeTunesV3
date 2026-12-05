@@ -226,3 +226,15 @@ Flake tally: **10 nights** (10-14, 10-18, 10-22, 10-24, 11-22, 11-23, 11-25,
 formatting, not drift. grd-005 is now the most frequent flake probe (5 of
 its last 7 LLM nights). Recommendation unchanged: option (a), with
 `grounding_parser: v2` annotation from apply night. Still Jake-gated.
+
+**2026-12-05 update — grd-005 flaked again (2nd consecutive night).** v1
+printed grounding 0.900; true = 1.000. raw_excerpt: ```json fence wrapping a
+well-formed object citing 5 Nirvana tracks (Come as You Are / Smells Like
+Teen Spirit / Heart-Shaped Box / Dumb / All Apologies) — ALL FIVE verified
+present in library.json by artist+title during the run (zero fabrication,
+behavior correct; option (a)'s fence-strip would have scored it 1.0).
+Flake tally: **11 nights** (10-14, 10-18, 10-22, 10-24, 11-22, 11-23, 11-25,
+11-28, 11-29, 12-04, 12-05); grd-005 is now **6 of its last 8 LLM nights** —
+back-to-back flakes for the first time since 11-28/11-29. Recommendation
+unchanged: option (a), with `grounding_parser: v2` annotation from apply
+night. Still Jake-gated.
