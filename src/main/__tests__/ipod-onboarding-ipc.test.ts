@@ -779,6 +779,14 @@ describe('Gen 1 (2026-12-04): sized in its own format, and five test songs befor
     assert.match(src.slice(pending, src.indexOf('const result = await runActivitySync({')), /return \{ ok: false, copied: 0, error: msg \}/)
   })
 
+  test('after any sealed sync of a list iPod the set-up strip looks again (it stayed on "put the rest on")', async () => {
+    const src = await readFile(resolve(import.meta.dirname, '../sync-engine/index.ts'), 'utf-8')
+    const run = src.indexOf('const result = await runActivitySync({')
+    const back = src.indexOf('return result', run)
+    assert.ok(run > 0 && back > run)
+    assert.match(src.slice(run, back), /if \(result\.ok && listOnlyIpod\) sendToRenderer\('ipod-device-changed', null\)\n\s+$/)
+  })
+
   test('an iPod that keeps its songs as they are (ALAC) gets no test', async () => {
     const t = await rig()
     await t.pick(EIGHTIES)

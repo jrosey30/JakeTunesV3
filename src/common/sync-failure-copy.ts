@@ -54,6 +54,10 @@ const RULES: Rule[] = [
   // line says what to do; the sync never started. sync-front-end-models.test.ts runs each one.
   { test: /is in a different ipod|has a different card now|needs erasing|^unplug the ipod, plug it back in|^the ipod changed|won’t fit on/i, stage: 'build', happened: '', next: '' },
   { test: /^plug in the ipod/i, stage: 'device', happened: '', next: '' },
+  // The five-song test (common/ipod-listen-test.ts, 2026-12-04): Sync waits for Jake's ears. The
+  // refusal says what to do; it used to fall through to "The sync stopped." on Gen 1.
+  { test: /^listen to the (\d+ )?test songs? on .+ first|^you said the test songs on .+ didn’t sound right/i, stage: 'build', happened: '', next: '' },
+  { test: /^couldn’t note the test songs on this mac/i, stage: 'build', happened: 'Couldn’t save the test songs on this Mac.', next: 'Nothing on the iPod was changed. Sync again.' },
   { test: /no verified ipod mount|ipod is not mounted|no ipod detected/i, stage: 'device', happened: 'No iPod found.', next: 'Plug it straight into the Mac and try again.' },
   { test: /library is empty|nothing to commit|could not build an activity set|api-failed|io-failed|build failed/i, stage: 'build', happened: 'Couldn’t get the songs ready.', next: AGAIN },
   // One button per iPod (2026-11-07, main/ipod-one-sync.ts): refused before anything is written.
