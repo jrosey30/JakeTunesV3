@@ -10,6 +10,7 @@ import { IDLE_TIMELINE, applySyncResult, finishedSyncResult, reduceSyncEvent, re
 import { syncFailureCopy, syncOutcome, stoppedLabel, outcomeLine } from '../../common/sync-failure-copy.ts'
 import { ipodCountLabel } from '../../common/sync-progress-model.ts'
 import { leftOffLine, withLastSyncLeftOff, type OneSyncPlan } from '../../common/ipod-one-sync-plan.ts'
+import { listenTestSyncRefusal } from '../../common/ipod-listen-test.ts'
 
 const T0 = 1_000_000
 const ev = (phase: SyncEvent['phase'], current: number, total: number, title = ''): SyncEvent => ({ phase, current, total, title })
@@ -111,6 +112,24 @@ describe('sync failure copy', () => {
     assert.equal(c.stage, 'verify'); assert.match(c.next, /Sync again/); assert.match(c.raw, /N means N/)
     assert.equal(syncFailureCopy('Activity TSA boarded 3 for a 500-song set. Nothing was wiped.').stage, 'prepare')
     assert.equal(syncFailureCopy('something the engine never said').stage, null)
+  })
+  it('the five-song test’s refusals are shown in their own words, never "The sync stopped." (Gen 1, 2026-12-04)', () => {
+    for (const state of [{ kind: 'listen', songs: 5, format: '320k MP3' }, { kind: 'listen', songs: 1, format: '256k AAC' }, { kind: 'off', format: '320k MP3' }] as const) {
+      const raw = listenTestSyncRefusal(state, 'Gen 1')!
+      const c = syncFailureCopy(raw)
+      assert.equal(c.stage, 'build', raw)
+      assert.equal(c.happened, raw)
+      assert.equal(c.next, '')
+      const o = syncOutcome({ ...IDLE_TIMELINE, status: 'failed', error: raw })
+      assert.equal(o?.changedLine, 'Nothing on the iPod changed.', raw)
+    }
+    // The sync engine's own: the test couldn't be noted on this Mac before the card was touched.
+    const engine = readFileSync(new URL('../../../src/main/sync-engine/index.ts', import.meta.url), 'utf8')
+    const noted = engine.match(/const msg = `(Couldn’t note the test songs on this Mac[^`]*)`/)
+    assert.ok(noted, 'the engine still says it this way')
+    const c = syncFailureCopy(noted![1].replace(/\$\{[^}]*\}/g, 'disk full'))
+    assert.equal(c.happened, 'Couldn’t save the test songs on this Mac.')
+    assert.match(c.next, /^Nothing on the iPod was changed\. Sync again\.$/)
   })
   it('never diagnoses a failing card from a short count alone', () => {
     for (const raw of ['Only 998 of 1000 songs held across two remounts. Not writing a catalog (N means N). Sync again.', 'Only 993 of 1000 songs actually stuck on the iPod after 3 tries — the card keeps dropping writes', 'Only 990 of 1000 songs confirmed on the card after copy. Not writing a catalog']) {

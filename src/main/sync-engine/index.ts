@@ -544,6 +544,9 @@ export function createSyncEngine(host: SyncEngineHost) {
           return { ...result, listenTest: { songs: last.songs } }
         }
       }
+      // Any other sealed sync of a list iPod: the set-up strip looks again too, so it moves on
+      // from "Press Sync" to the checklist (Gen 1, 2026-12-04: it stayed on "put the rest on").
+      if (result.ok && listOnlyIpod) sendToRenderer('ipod-device-changed', null)
       return result
     }
     if (syncOpts?.wipeFirst) {
