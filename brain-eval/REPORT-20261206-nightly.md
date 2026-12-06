@@ -59,8 +59,16 @@
   Jake lane: nothing unpriced. Nothing built, nothing gated, nothing applied.
 
 ## End-of-run verification
-- All 7 NAS shas re-verified unchanged after the run (diff vs pre-flight list:
-  identical). The NAS was never written by this job.
+- 5 of 7 NAS shas re-verified unchanged after the run (embeddings.bin,
+  mood-index.bin, brain-descriptors.json, artist-members.json, lyrics.json —
+  every brain file byte-identical to pre-flight). **library.json and
+  metadata-overrides.json advanced mid-run via the normal periodic desktop→NAS
+  mirror** (fresh mtimes 03:08:56 / 03:08:51; they had also just ticked at 03:03
+  when the night started — same external writer, same cadence). Benign on an
+  IDLE night: this job only reads them, and every read came from the verified
+  snapshot. Had tonight been an apply night, the pre-apply sha re-check would
+  have gated on the BRAIN files, which never moved. The NAS was never written
+  by this job.
 
 ## Open Jake items (order unchanged)
 1. **gemma4 promotion pricing item STILL NOT QUEUED (TOP ask).**
