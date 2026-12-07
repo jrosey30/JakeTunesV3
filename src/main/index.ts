@@ -136,6 +136,7 @@ import {
 import { registerIpodIpc } from './ipc/ipod-ipc.ts'
 import { startVolumesWatch, type VolumesWatch } from './volumes-watch.ts'
 import { registerSyncIpc, type SyncConvertOptions } from './ipc/sync-ipc.ts'
+import { createSyncClockKeeper } from './sync-clock.ts'
 import { createSyncEngine, type VerifyTrackInput, type VerifyTrackUpdate } from './sync-engine/index.ts'
 import { createDevicePlaylists } from './ipod-device-playlists-run.ts'
 import { readLastSyncPlaylists } from './ipod-playlist-rule.ts'
@@ -1279,6 +1280,8 @@ registerIpodIpc(ipc, {
   onDeviceChanged: () => sendToRenderer('ipod-device-changed', null),
   setup: { stateDir: STATE_DIR, baseUrl: () => MOBILE_BACKEND_URL.replace(/\/audio$/, ''), libraryTracks: async () => (await libraryCache.get()).tracks, isReplica: isHomeminiPlaybackClientCached, artworkModelsFile: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_artwork_models.json') },
 })
+// The per-iPod sync's time left (Brief 269): wired around the engine, never inside it.
+const syncClock = createSyncClockKeeper({ stateDir: STATE_DIR })
 registerSyncIpc(ipc, {
   requestSyncCancel: () => syncEngine.requestSyncCancel(),
   syncToIpod: (tracks, playlists, convertOptions, syncOpts) =>
@@ -1291,6 +1294,7 @@ registerSyncIpc(ipc, {
   getLocalLibraryRoot: () => MUSIC_DIR.replace(/[/\\]iPod_Control[/\\]Music$/, ''),
   getPathSep: () => (IS_WINDOWS ? '\\' : '/'),
   getCodecHint: (absPath) => codecByAbsPath.get(absPath) || '',
+  syncClock,
 })
 registerAiIpc(ipc, {
   setClaudeDailyCeiling: async (ceiling) => {
@@ -5153,7 +5157,11 @@ const syncEngine = createSyncEngine({
   buildAacMirror, buildIpodSafeAlacMirror, candidateMusicMounts, cleanOrphansOnMusicRoot,
   computeAudioFingerprint, getConcertOwnedTrackIds, getLibraryTracks: () => libraryCache.get() as Promise<{ tracks?: Array<Record<string, unknown>> }>, isStreamedTrackFile,
   probeHomeminiTrack, stageLibraryTrack, freeBytes: laptopFreeBytes, readIpodDatabase, resolveTrackAbsPath, scheduleDbRebuild,
-  sendToRenderer, verifyAndHealTracks, walkAudioFilesUnder,
+  // The engine's progress events pass through the time-left clock (Brief 269): same event, plus `left`.
+  sendToRenderer: (channel, ...args) => sendToRenderer(channel, ...(channel === 'sync-progress' && args[0] && typeof args[0] === 'object'
+    ? [syncClock.stamp(args[0] as { phase: string; current: number; total: number; title: string })]
+    : args)),
+  verifyAndHealTracks, walkAudioFilesUnder,
   roundTripHost: roundTripHostFor,
   devicePlaylists: (input) => createDevicePlaylists({ baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''), warn: (m) => console.warn(m) }).forSync(input),
 })

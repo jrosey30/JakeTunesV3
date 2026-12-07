@@ -515,6 +515,7 @@ export default function NowPlaying() {
                 <div className="activity-bar-fill activity-bar-fill--indeterminate" />
               )}
             </div>
+            {syn.left && <span className="scrubber-time">{syn.left}</span>}
           </div>
         </>
       ) : effectiveMode === 'rip' && rip ? (
