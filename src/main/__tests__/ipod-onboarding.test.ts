@@ -289,7 +289,7 @@ describe('the steps, in order', () => {
     const first = onboardingStep(input({ facts: mine, target: list({ listName: 'Eighties' }) }))
     assert.equal(first.step, 'first-sync')
     assert.match(first.step === 'first-sync' ? first.line : '', /Press Sync Eighties/)
-    assert.match(first.step === 'first-sync' ? first.estimate ?? '' : '', /^It takes about \d+ minutes to \d+ minutes\. Keep the Mac awake\.$/)
+    assert.match(first.step === 'first-sync' ? first.estimate ?? '' : '', /^It takes about [\d½–]+ (min|hours)\. Keep the Mac awake\.$/)
 
     const synced = { ...noProgress, firstSync: { songs: 193, at: '2026-11-20T16:00:00.000Z' } }
     const proof = onboardingStep(input({ facts: mine, records: [record({ name: 'Eighties' })], progress: synced }))
@@ -523,7 +523,10 @@ describe('the record and the words', () => {
     assert.deepEqual(c, ['Settings › About should say 1,193.'], 'one check: the count the iPod shows')
     assert.equal(firstSyncEstimate(0, 5), null)
     assert.equal(firstSyncEstimate(10, null), null)
-    assert.equal(firstSyncEstimate(829, 28 * GB), 'It takes about 39 minutes to 2 hours. Keep the Mac awake.')
+    // Copy only (nothing to convert): 28 GB at 12 to 4 MB/s, plus the finish.
+    assert.equal(firstSyncEstimate(829, 28 * GB), 'It takes about 35 min–2½ hours. Keep the Mac awake.')
+    // Converting counts too (Brief 269): 600 four-minute songs to MP3 add over an hour.
+    assert.equal(firstSyncEstimate(600, 6 * GB, 600 * 240, 'mp3'), 'It takes about 1–2½ hours. Keep the Mac awake.')
     // Only while some songs aren't checked is there anything to say.
     assert.equal(bpmLine('Y2K', null), '')
     assert.equal(bpmLine('Y2K', { checked: 352, total: 352 }), '')

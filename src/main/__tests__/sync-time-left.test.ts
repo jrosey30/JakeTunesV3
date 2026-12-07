@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import {
-  leftLabel, needsConversion, observe, parseSyncTimes, planSync, ratesFrom, startClock, timeLeft, timingOf,
+  SYNC_STALL_MS, firstSyncWords, leftLabel, liveLeftLabel, needsConversion, observe, parseSyncTimes, planSync, ratesFrom, startClock, timeLeft, timingOf,
   type SyncClock, type SyncTiming,
 } from '../../common/sync-time-left.ts'
 import { GEN1_IPOD_ID, type IpodAudioProfile } from '../../common/ipod-audio-format.ts'
@@ -84,6 +84,15 @@ describe('before the sync shows its pace', () => {
     assert.deepEqual(ratesFrom([cached], 'mp3').convert, ratesFrom([], 'mp3').convert)
   })
 
+  test('the rates are the median of recent runs, not the extremes', () => {
+    const slow = { ...GEN1_DEC4, prepareMs: 120 * MIN }
+    const fast = { ...GEN1_DEC4, prepareMs: 60 * MIN }
+    const mid = ratesFrom([GEN1_DEC4], 'mp3').convert
+    assert.deepEqual(ratesFrom([slow, GEN1_DEC4, fast], 'mp3').convert, mid)
+    const r = ratesFrom([{ ...GEN1_DEC4, tailMs: 1 * MIN }, { ...GEN1_DEC4, tailMs: 3 * MIN }], 'mp3').tailSec
+    assert.deepEqual(r.map((x) => Math.round(x)), [96, 156], 'median of 60 s and 180 s is 120 s')
+  })
+
   test('another format’s history is not used for conversion', () => {
     assert.deepEqual(ratesFrom([GEN1_DEC4], 'aac').convert, ratesFrom([], 'aac').convert)
   })
@@ -160,6 +169,27 @@ describe('what the bar says', () => {
   })
 })
 
+describe('between events', () => {
+  test('the range counts down, and goes when the sync falls quiet or runs past it', () => {
+    const ends: [number, number] = [20 * MIN, 30 * MIN]
+    assert.equal(liveLeftLabel(ends, 0, 0), '20–30 min left')
+    assert.equal(liveLeftLabel(ends, 4 * MIN, 5 * MIN), '15–25 min left')
+    assert.equal(liveLeftLabel(ends, 0, SYNC_STALL_MS + 1), null, 'two minutes with no word from the sync: no time')
+    assert.equal(liveLeftLabel(ends, 29 * MIN, 30 * MIN), null, 'past the far end: no time')
+    assert.equal(liveLeftLabel(undefined, 0, 0), null)
+  })
+})
+
+describe('the set-up sheet says the same as the bar', () => {
+  test('Gen 1’s first sync, before it starts: conversion counted, the bar’s own words', () => {
+    const plan = planSync(gen1Tracks(), MP3_320)
+    const words = firstSyncWords(plan)
+    assert.equal(words, `It takes about ${leftLabel(timeLeft(startClock(plan, ratesFrom([], 'mp3'), 0), 0))!.replace(/^about /, '').replace(/ left$/, '')}. Keep the Mac awake.`)
+    assert.equal(words, 'It takes about 1–2½ hours. Keep the Mac awake.')
+    assert.equal(firstSyncWords({ ...plan, bytes: 0 }), null)
+  })
+})
+
 describe('what is remembered', () => {
   test('a finished run becomes a timing, and timings that do not parse are dropped', () => {
     const plan = planSync(gen1Tracks(), MP3_320)
@@ -190,37 +220,59 @@ describe('the keeper: wiring outside the engine', () => {
     await writeFile(join(mount, ...IPOD_MARKER_REL), JSON.stringify(marker), 'utf-8')
     return { stateDir, mount }
   }
+  const timesFile = (stateDir: string): string => join(stateDir, 'ipod-pools', GEN1_IPOD_ID, 'ipod-sync-times.json')
 
-  test('Gen 1’s seeded MP3 format is used, events get a range, a clean sync is remembered', async () => {
+  test('begin returns at once: events before the plan is ready pass untouched and are counted once it is', async () => {
     const { stateDir, mount } = await fakeGen1()
     let t = 0
     const k = createSyncClockKeeper({ stateDir, now: () => t, warn: () => {} })
-    const token = await k.begin(mount, gen1Tracks(), { enabled: false, targetKbps: 256 })
-    assert.ok(token)
-    assert.equal(await k.begin(mount, gen1Tracks()), null, 'a second click never resets the running clock')
-    const first = k.stamp({ phase: 'preflight', current: 0, total: 631, title: 'Preparing: a' })
-    assert.match(first.left ?? '', /hours left|min left/)
+    const token = k.begin(mount, gen1Tracks(), { enabled: false, targetKbps: 256 })
+    assert.ok(token, 'a token, synchronously, before anything is read')
+    assert.equal(k.begin(mount, gen1Tracks()), null, 'a second click never resets the running clock')
+    const early = k.stamp({ phase: 'preflight', current: 0, total: 631, title: 'Preparing: a' })
+    assert.equal(early.leftEnds, undefined, 'no range yet, and the event is the engine’s own')
+    await k.settled()
+    t = 1000
+    const next = k.stamp({ phase: 'preflight', current: 1, total: 631, title: 'Preparing: b' })
+    assert.ok(next.leftEnds && next.leftEnds[1] > next.leftEnds[0], 'Gen 1’s MP3 format, a range')
+    assert.ok(next.leftEnds[0] - t > 60 * MIN, 'conversion counted: over an hour')
     t = 87 * MIN; k.stamp({ phase: 'copy', current: 0, total: 631, title: '' })
     t = 97 * MIN; const db = k.stamp({ phase: 'db', current: 0, total: 1, title: 'Writing' })
-    assert.equal(db.left, undefined, 'the bar is not shown a range in the last steps')
-    t = 98 * MIN; await k.finish(token, true)
-    const kept = parseSyncTimes(JSON.parse(await readFile(join(stateDir, 'ipod-pools', GEN1_IPOD_ID, 'ipod-sync-times.json'), 'utf-8')))
+    assert.equal(db.leftEnds, undefined, 'the bar is not given a range in the last steps')
+    t = 98 * MIN
+    assert.equal(k.finish(token, true), undefined, 'finish returns at once')
+    await k.settled()
+    const kept = parseSyncTimes(JSON.parse(await readFile(timesFile(stateDir), 'utf-8')))
     assert.equal(kept.length, 1)
     assert.equal(kept[0].codec, 'mp3')
-    assert.equal(kept[0].prepareMs, 87 * MIN)
-    // After it ends, events pass through untouched.
-    assert.equal(k.stamp({ phase: 'copy', current: 1, total: 2, title: '' }).left, undefined)
+    assert.equal(kept[0].prepareMs, 87 * MIN, 'the prepare step timed from the first event, buffered or not')
+    assert.equal(k.stamp({ phase: 'copy', current: 1, total: 2, title: '' }).leftEnds, undefined)
   })
 
-  test('a failed or cancelled sync is not remembered; an unknown card gets no estimate', async () => {
+  test('a failed or cancelled sync is not remembered; an unknown card or a broken read gets no estimate and no error', async () => {
     const { stateDir, mount } = await fakeGen1()
     const k = createSyncClockKeeper({ stateDir, now: () => 0, warn: () => {} })
-    const token = await k.begin(mount, gen1Tracks())
+    const token = k.begin(mount, gen1Tracks())
+    await k.settled()
     k.stamp({ phase: 'preflight', current: 0, total: 631, title: 'Preparing: a' })
-    await k.finish(token, false)
-    await assert.rejects(readFile(join(stateDir, 'ipod-pools', GEN1_IPOD_ID, 'ipod-sync-times.json'), 'utf-8'))
+    k.finish(token, false)
+    await k.settled()
+    await assert.rejects(readFile(timesFile(stateDir), 'utf-8'))
     const blank = await mkdtemp(join(tmpdir(), 'jt-sync-clock-blank-'))
-    assert.equal(await k.begin(blank, gen1Tracks()), null)
-    assert.equal(await k.begin(null, gen1Tracks()), null)
+    const t2 = k.begin(blank, gen1Tracks())
+    await k.settled()
+    assert.equal(k.stamp({ phase: 'preflight', current: 1, total: 2, title: 'Preparing: a' }).leftEnds, undefined)
+    k.finish(t2, true)
+    assert.equal(k.begin(null, gen1Tracks()), null)
+    // A history file that isn't JSON: the sync goes on, the estimate just has no history.
+    await mkdir(join(stateDir, 'ipod-pools', GEN1_IPOD_ID), { recursive: true })
+    await writeFile(timesFile(stateDir), 'not json', 'utf-8')
+    const warned: string[] = []
+    const k2 = createSyncClockKeeper({ stateDir, now: () => 0, warn: (m) => warned.push(m) })
+    const t3 = k2.begin(mount, gen1Tracks())
+    await k2.settled()
+    assert.ok(t3)
+    assert.equal(warned.length, 1)
+    assert.equal(k2.stamp({ phase: 'preflight', current: 1, total: 2, title: 'Preparing: a' }).leftEnds, undefined)
   })
 })

@@ -118,11 +118,12 @@ const DEFAULT_TAIL: Span = [60, 240]
 /** A prepare step faster than this per second of audio was mostly cache hits: no evidence of conversion speed. */
 const CACHED_BELOW = 0.01
 
-const spread = (vals: number[], lo: number, hi: number): Span | null => {
+/** The median of this iPod's recent runs, with a fixed band around it. */
+const band = (vals: number[], lo: number, hi: number): Span | null => {
   if (vals.length === 0) return null
-  const a = Math.min(...vals)
-  const b = Math.max(...vals)
-  return [a * lo, b * hi]
+  const v = [...vals].sort((a, b) => a - b)
+  const m = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2
+  return [m * lo, m * hi]
 }
 
 export function ratesFrom(history: readonly SyncTiming[], codec: SyncCodec): SyncRates {
@@ -135,13 +136,10 @@ export function ratesFrom(history: readonly SyncTiming[], codec: SyncCodec): Syn
     .filter((h) => h.copied >= 10 && h.copyMs >= 30_000 && h.copyBytes > 0)
     .map((h) => h.copyBytes / (h.copyMs / 1000))
   const tail = recent.filter((h) => h.tailMs > 0).map((h) => h.tailMs / 1000)
-  const c = spread(conv, 0.85, 1.2)
-  const b = spread(copy, 0.8, 1.15)   // bps: the fast end is the larger
-  const t = spread(tail, 0.8, 1.3)
   return {
-    convert: c ?? DEFAULT_CONVERT[codec],
-    copyBps: b ? [b[1], b[0]] : DEFAULT_COPY,
-    tailSec: t ?? DEFAULT_TAIL,
+    convert: band(conv, 0.85, 1.2) ?? DEFAULT_CONVERT[codec],
+    copyBps: band(copy, 1.15, 0.8) ?? DEFAULT_COPY,   // bytes per second: the fast end is the larger
+    tailSec: band(tail, 0.8, 1.3) ?? DEFAULT_TAIL,
   }
 }
 
@@ -234,27 +232,58 @@ export function timeLeft(c: SyncClock, now: number): Span | null {
   return add(add(prepRest, copySpan(songs)), rates.tailSec)
 }
 
-/** "12–18 min left", "about 1½–2 hours left"; null when there is nothing to say. */
-export function leftLabel(span: Span | null): string | null {
-  if (!span) return null
+/** A span in words: "4–9 min", "6 min", "1–2½ hours", "a minute". `one`: a single figure, not a range. */
+export function rangeWords(span: Span): { words: string; one: boolean } {
   const [lo, hi] = [Math.max(0, span[0]), Math.max(0, span[1])]
-  if (hi < 90) return 'about a minute left'
+  if (hi < 90) return { words: 'a minute', one: true }
   const loM = lo / 60
   const hiM = hi / 60
   if (hiM <= 90) {
     const step = hiM <= 15 ? 1 : 5
     const a = Math.max(1, Math.floor(loM / step) * step)
     const b = Math.max(a, Math.ceil(hiM / step) * step)
-    return a === b ? `about ${b} min left` : `${a}–${b} min left`
+    return a === b ? { words: `${b} min`, one: true } : { words: `${a}–${b} min`, one: false }
   }
   const half = (m: number, up: boolean): number => (up ? Math.ceil(m / 30) : Math.floor(m / 30)) / 2
   const hours = (h: number): string => {
     const whole = Math.floor(h)
     return h % 1 ? `${whole === 0 ? '' : whole}½` : String(whole)
   }
-  const a = Math.max(0.5, half(loM, false))
-  const b = Math.max(a, half(hiM, true))
-  return a === b ? `about ${hours(b)} hours left` : `${hours(a)}–${hours(b)} hours left`
+  const b = half(hiM, true)
+  // Under an hour at the near end: minutes there ("40 min–2½ hours"), never "½–2½ hours".
+  if (loM < 60) return { words: `${Math.max(1, Math.floor(loM / 5) * 5)} min–${hours(b)} hours`, one: false }
+  const a = Math.min(b, half(loM, false))
+  return a === b ? { words: `${hours(b)} hours`, one: true } : { words: `${hours(a)}–${hours(b)} hours`, one: false }
+}
+
+/** "12–18 min left", "about 6 min left"; null when there is nothing to say. */
+export function leftLabel(span: Span | null): string | null {
+  if (!span) return null
+  const { words, one } = rangeWords(span)
+  return `${one ? 'about ' : ''}${words} left`
+}
+
+/** No word from the sync for this long: the range is not shown (it would only be a guess). */
+export const SYNC_STALL_MS = 120_000
+
+/**
+ * The bar's words at `now`, from the ends the last event worked out (epoch ms): the range
+ * counts down between events, and goes away when the sync has said nothing for two
+ * minutes or has run past the range's far end.
+ */
+export function liveLeftLabel(ends: readonly [number, number] | undefined, lastEventAt: number | undefined, now: number): string | null {
+  if (!ends || lastEventAt === undefined) return null
+  if (now - lastEventAt > SYNC_STALL_MS) return null
+  if (ends[1] <= now) return null
+  return leftLabel([(ends[0] - now) / 1000, (ends[1] - now) / 1000])
+}
+
+/** The set-up sheet's line for a first sync: the same rules as the bar, with no history yet. */
+export function firstSyncWords(plan: SyncPlan): string | null {
+  if (plan.songs <= 0 || plan.bytes <= 0) return null
+  const span = timeLeft(startClock(plan, ratesFrom([], plan.codec), 0), 0)
+  if (!span) return null
+  return `It takes about ${rangeWords(span).words}. Keep the Mac awake.`
 }
 
 /** The finished run as a history entry; null when it never reached the copy (nothing to learn). */

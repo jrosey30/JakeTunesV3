@@ -273,8 +273,10 @@ export function registerSyncIpc(ipc: IpcRegistrar, host: SyncIpcHost): void {
     // sync-keep-awake.ts) — keep the display awake for the whole sync.
     // The per-iPod Sync only (Brief 269): a time-left range from these songs, this iPod's
     // format and its last syncs. The engine is called exactly as before.
+    // Nothing here is awaited: the estimate can't hold up or fail the sync.
     const clock = syncOpts?.origin === 'activity-click' ? host.syncClock : undefined
-    const token = clock ? await clock.begin(host.getIpodMount(), tracks, convertOptions).catch(() => null) : null
+    let token: symbol | null = null
+    try { token = clock ? clock.begin(host.getIpodMount(), tracks, convertOptions) : null } catch { token = null }
     let clean = false
     try {
       const result = await withDisplayAwake(powerSaveBlocker, () => host.syncToIpod(tracks, playlists, convertOptions, syncOpts))
@@ -282,7 +284,7 @@ export function registerSyncIpc(ipc: IpcRegistrar, host: SyncIpcHost): void {
       clean = !!r?.ok && !r.cancelled && !r.alreadyRunning
       return result
     } finally {
-      if (clock) await clock.finish(token, clean).catch(() => {})
+      try { clock?.finish(token, clean) } catch { /* the estimate never fails a sync */ }
     }
   }, { refuse: { ok: false, copied: 0, error: 'refused-sender' } as const })
 

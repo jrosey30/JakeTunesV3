@@ -52,7 +52,8 @@ import { normalizeIpodColor } from '../../common/ipod-covers.ts'
 import { artworkFamilies, rememberArtworkFamily, rememberedArtworkFamily } from '../ipod-artwork.ts'
 import { carryProfileForMovedCard, profileStorePath, readProfileStore } from '../ipod-audio-profiles.ts'
 import { resolveIpodAudioProfile } from '../../common/ipod-audio-format.ts'
-import { LISTEN_TEST_SONGS, isTestSync, listBytesOnIpod, listenTestState, lossyFormatName } from '../../common/ipod-listen-test.ts'
+import { LISTEN_TEST_SONGS, isTestSync, listenTestState, lossyFormatName } from '../../common/ipod-listen-test.ts'
+import { planSync, type SyncPlan } from '../../common/sync-time-left.ts'
 import { answerListenTest, readListenTest } from '../ipod-listen-test-store.ts'
 import {
   STABLE_READS_NEEDED, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck,
@@ -141,7 +142,7 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
    * its MP3s are ~6.6 GB). The profile is the one a sync of this list would use (stored, else
    * Jake's seed); a profile file that can't be read sizes the originals, the larger answer.
    */
-  async function listBytes(list: IpodList): Promise<number | null> {
+  async function listPlan(list: IpodList): Promise<SyncPlan | null> {
     try {
       const want = new Set(list.ids)
       const read = await readProfileStore(profileStorePath(host.stateDir))
@@ -151,7 +152,7 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
         const r = t as Record<string, unknown> | null
         if (r && want.has(Number(r.id))) rows.push(r)
       }
-      return listBytesOnIpod(rows, profile)
+      return planSync(rows, profile)
     } catch (err) {
       console.warn('[ipod-setup] sizing the list:', message(err))
       return null
@@ -162,7 +163,11 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
     if (listId === 'new') return { kind: 'new' }
     const list = typeof listId === 'string' ? lists.find((l) => l.id === listId) : undefined
     if (!list) return null
-    return { kind: 'list', listId: list.id, listName: list.name, songs: list.ids.length, bytes: await listBytes(list), model: list.model ?? null, color: list.color ?? null }
+    // One look at the list: its size on the iPod (the bytes the fit check uses, as before) and what
+    // a first sync converts, for the set-up sheet's time (common/sync-time-left.ts).
+    const plan = await listPlan(list)
+    const bytes = plan && plan.bytes > 0 ? plan.bytes : null
+    return { kind: 'list', listId: list.id, listName: list.name, songs: list.ids.length, bytes, convertSec: plan?.convertSec ?? null, codec: plan?.codec, model: list.model ?? null, color: list.color ?? null }
   }
 
   async function bpmFor(listId: string): Promise<OnboardingProgress['bpm']> {

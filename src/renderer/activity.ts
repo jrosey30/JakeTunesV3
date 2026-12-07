@@ -22,7 +22,8 @@ export interface SyncActivity {
   step: string             // human-readable current step, e.g. "Copying 12 new tracks to iPod..."
   current?: number         // determinate progress when the engine reports counts
   total?: number           // (copy/preflight phases); omitted = indeterminate pulse
-  left?: string            // per-iPod sync's time left, e.g. "12–18 min left" (Brief 269); omitted = none shown
+  leftEnds?: [number, number] // per-iPod sync: when it should end, soonest and latest (epoch ms; Brief 269)
+  at?: number              // when the engine last said anything (epoch ms): a quiet sync shows no time
 }
 
 /** Drag-drop / Bandcamp imports going through the renderer importQueue.
