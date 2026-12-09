@@ -15,7 +15,7 @@ import { mkdtempSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gatherIpodLists, ipodListsCachePath, readListsCache, type GatherIpodListsDeps } from '../ipod-lists-gather.ts'
-import type { IpodList } from '../../common/ipod-list-doc.ts'
+import { IPOD_LIST_MAX, type IpodList } from '../../common/ipod-list-doc.ts'
 import { buildDeviceMarker } from '../../common/ipod-identity.ts'
 import type { IpodPoolRefresh } from '../ipod-list-pool.ts'
 
@@ -86,7 +86,7 @@ describe('ipod-lists:get on a replica (workmini, homemini\'s app)', () => {
   })
   it('a cache entry that fails the parser is dropped, never guessed at', async () => {
     const stateDir = tmp()
-    await gatherIpodLists(deps({ stateDir, all: async () => [...HOMEMINI, { ...list('bad-list-01', 'Bad', []), cap: 10001 } as IpodList] }))
+    await gatherIpodLists(deps({ stateDir, all: async () => [...HOMEMINI, { ...list('bad-list-01', 'Bad', []), cap: IPOD_LIST_MAX + 1 } as IpodList] }))
     const kept = await readListsCache(ipodListsCachePath(stateDir))
     assert.deepEqual(kept?.map((l) => l.id), [PUNK_ID, 'y2k-revival-01', 'best-of-bandcamp'])
   })
