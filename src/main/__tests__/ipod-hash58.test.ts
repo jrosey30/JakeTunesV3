@@ -404,7 +404,7 @@ test('which key signs: the table', () => {
     ['SysInfo as parsed from its file', parseSysInfo('ModelNumStr: xB029\nFirewireGuid: 0x0123456789ABCDEF\n'), null, ok(G)],
     ['USB alone, SysInfo empty (the shape of a Classic with a 0-byte SysInfo)', NO_SYSINFO, usbWith(G), ok(G)],
     ['USB alone, lower case, no SysInfo at all', null, usbWith('0123456789abcdef'), ok(G)],
-    ['sixteen zeros are 16 hex digits', sysWith('0000000000000000'), null, ok('0000000000000000')],
+    ['sixteen zeros are a failed read, not a GUID', sysWith('0000000000000000'), null, no('bad-key')],
 
     // Two sources.
     ['both, the same', sysWith(G), usbWith(G), ok(G)],

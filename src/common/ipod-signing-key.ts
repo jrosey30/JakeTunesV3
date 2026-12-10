@@ -45,7 +45,8 @@ function readSource(raw: unknown): Source {
   if (typeof raw !== 'string') return { state: 'malformed' }
   if (!raw.trim()) return { state: 'absent' }
   const guid = firewireGuid16(raw)
-  return guid ? { state: 'guid', guid } : { state: 'malformed' }
+  // Sixteen zeros is what a failed read looks like, not an iPod's GUID.
+  return guid && !/^0+$/.test(guid) ? { state: 'guid', guid } : { state: 'malformed' }
 }
 
 /**
