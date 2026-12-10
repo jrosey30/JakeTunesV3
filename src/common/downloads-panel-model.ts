@@ -257,8 +257,10 @@ export function downloadsPanelRows(queue: readonly PanelQueueItem[], now: number
       r.status = 'done'
       r.primary = null
       r.detail = null
-      r.actions = r.actions.filter((a) => a !== 'chooseEdition' && a !== 'chooseVersion' && a !== 'retry' && a !== 'offer')
+      r.actions = r.actions.filter((a) => a !== 'chooseEdition' && a !== 'chooseVersion' && a !== 'nearEdition' && a !== 'retry' && a !== 'offer')
       r.offers = []
+      r.nearEdition = null
+      r.alternatives = []
       r.offerTaken = r.offerTaken === TAKEN_WORDS.songs ? 'Saved the songs that exist' : r.offerTaken === TAKEN_WORDS['songs-each'] ? 'Saved the songs one by one' : r.offerTaken
     }
     for (const k of kids) claimed.add(k.row.key)
