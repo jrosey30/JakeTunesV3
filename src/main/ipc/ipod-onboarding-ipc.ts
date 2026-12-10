@@ -65,7 +65,7 @@ import {
 } from '../../common/ipod-onboarding.ts'
 import { IPOD_UNSURE_LINE } from '../ipod-sync-binding.ts'
 import {
-  adoptExistingIpod, currentDriveId, gatherIpodFacts, guard, noteLastSync, prepareIpod, readLastSync, readOnboardingRecords,
+  adoptExistingIpod, cardProofWanted, currentDriveId, gatherIpodFacts, guard, noteLastSync, prepareIpod, readLastSync, readOnboardingRecords,
   runCardTest, sealOnboarding, stableReads, updateOnboardingRecord, type WriteGuard,
 } from '../ipod-onboarding.ts'
 
@@ -565,7 +565,9 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
     if (blind) return blind
     // This iPod's body serial is on record and the Mac can't read one now (asked twice). The ID
     // file alone can be copied onto another iPod, so a failed lookup is never taken as a yes.
-    if (record?.usbSerial && !record.released && !deviceSerials(facts).usb
+    // Not the Original: it is stopped by a different body the Mac READS, never by a lookup that
+    // says nothing, or a silent USB lookup would leave Jake's everyday iPod with no way to sync.
+    if (record?.usbSerial && !record.released && !facts.marker.primary && !deviceSerials(facts).usb
       && !deviceSerials({ sysInfo: null, usb: await host.system.usb(mount).catch(() => null) }).usb) return IPOD_UNSURE_LINE
     const last = await readLastSync(ipodStateDirFor(host.stateDir, device))
     const report = ipodHealthCheck({ facts, record, list: null, lastSync: last })
@@ -575,8 +577,5 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
   })
 
   // The card check samples the copy of any iPod whose set-up isn't sealed yet.
-  startCardProof(host.stateDir, async (markerId) => {
-    const rec = (await readOnboardingRecords(host.stateDir)).find((r) => r.listId === markerId)
-    return !!rec && !rec.released && rec.sealedAt === null
-  })
+  startCardProof(host.stateDir, (markerId) => cardProofWanted(host.stateDir, markerId))
 }

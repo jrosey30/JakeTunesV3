@@ -540,11 +540,33 @@ describe('finding 5: a health stop stops the sync', () => {
       assert.equal((await forSync(t)).refusal, STOP)
     })
 
-    test('its body is on record and the Mac can’t read one today: asked to plug it in again, never taken for a yes', async () => {
+    // The reviewer's finding: a USB lookup that stays silent left Jake's everyday iPod with no way
+    // to sync and nothing to confirm. It is stopped by a different body the Mac reads, only.
+    test('its body is on record and the Mac can’t read one today: it syncs as it always did, and the record keeps the body it knew', async () => {
       const t = await original()
       assert.equal((await forSync(t)).refusal, null)
+      const recordBefore = await readFile(join(t.stateDir, 'ipod-onboarding.json'), 'utf-8')
       t.drive.usb = null
-      assert.equal((await forSync(t)).refusal, 'Couldn’t confirm which iPod this is. Unplug it, plug it back in, and sync again.')
+      assert.equal((await forSync(t)).refusal, null)
+      assert.equal((await forSync(t)).refusal, null)
+      assert.equal(await readFile(join(t.stateDir, 'ipod-onboarding.json'), 'utf-8'), recordBefore)
+      // The day USB answers again with another body, it is stopped.
+      t.drive.usb = OTHER_BODY
+      assert.equal((await forSync(t)).refusal, STOP)
+    })
+
+    test('a read that names no kind JakeTunes syncs makes no record, so a bad day is never held against it', async () => {
+      const t = await original('silent')
+      await writeFile(join(t.mount, 'iPod_Control', 'Device', 'SysInfo'), 'made-up text that names nothing\n')
+      const r = await forSync(t)
+      assert.deepEqual(await readOnboardingRecords(t.stateDir), [], `no record from this read (${r.refusal})`)
+    })
+
+    test('a record that can’t be written never refuses its sync', async () => {
+      const t = await original()
+      // A folder where the records file goes: every write of it fails.
+      await mkdir(join(t.stateDir, 'ipod-onboarding.json'))
+      assert.equal((await forSync(t)).refusal, null)
     })
 
     test('a Mac that has never read its body over USB holds it to nothing: it syncs as before', async () => {
@@ -568,6 +590,8 @@ describe('finding 5: a health stop stops the sync', () => {
       assert.match(sheet, /if \(!look\) return error && !quiet \? /)
       assert.match(sheet, /if \(\(original \|\| quiet\) && !look\.sameIpod\) return null/)
       assert.match(sheet, /step\.step === 'refused' && !original && <span/)
+      // The words to type are drawn for the Original: its strip is not cut short as a list iPod's tail is.
+      assert.match(sheet, /if \(mode === 'tail' && !original\) \{/)
       assert.ok(sheet.indexOf('if ((original || quiet) && !look.sameIpod) return null') < sheet.indexOf('<div className="ipod-setup"'), 'decided before anything is drawn')
     })
 
