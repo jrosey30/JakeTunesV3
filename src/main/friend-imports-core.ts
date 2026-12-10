@@ -86,9 +86,10 @@ export function pairKeys(r: CreditableReco): string[] {
 
 /** Library index: normalized title|artist → newest arrival time of any
  *  matching copy (artist AND albumArtist both index the track). */
-function arrivalIndex(tracks: LibTrackLite[]): Map<string, number> {
+function arrivalIndex(tracks: LibTrackLite[], keep: (t: LibTrackLite) => boolean = () => true): Map<string, number> {
   const arrival = new Map<string, number>()
   for (const t of tracks) {
+    if (!keep(t)) continue
     const title = recoIdNorm(t.title || '')
     if (!title) continue
     const when = Date.parse(t.dateAdded || '') || 0
@@ -110,10 +111,15 @@ function arrivalIndex(tracks: LibTrackLite[]): Map<string, number> {
  * title|artist (or Apple's match) and an arrival on or after the row.
  */
 export function landedRecoIds(recos: ReadonlyArray<CreditableReco & { kind?: string }>, tracks: LibTrackLite[]): Set<string> {
-  const arrival = arrivalIndex(tracks)
+  // A live album often names its songs without "(Live)": its copy is not the studio song a
+  // friend sent, so it never takes that row off (review, 2026-12-09).
+  const LIVE = /\b(live|unplugged|in concert)\b/i
+  const studio = arrivalIndex(tracks, (t) => !LIVE.test(t.album || ''))
+  const any = arrivalIndex(tracks)
   const out = new Set<string>()
   for (const r of recos) {
     if (!r.id || !r.song || (r.kind && r.kind !== 'track')) continue
+    const arrival = LIVE.test(r.song) ? any : studio
     const recoAt = Date.parse(r.createdAt || '')
     if (!Number.isFinite(recoAt) || recoAt <= 0) continue
     if (pairKeys(r).some((k) => (arrival.get(k) ?? -1) >= recoAt)) out.add(String(r.id))
