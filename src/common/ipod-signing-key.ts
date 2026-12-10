@@ -22,7 +22,7 @@
  *
  * Nothing in this file touches a disk or signs anything. Pure: node --test loads it.
  */
-import { APPLE_USB_VENDOR, type IpodDeviceFacts } from './ipod-onboarding.ts'
+import { APPLE_USB_VENDOR, detectHardware, type IpodDeviceFacts } from './ipod-onboarding.ts'
 
 export type SigningKey =
   | { ok: true; guid: string }
@@ -64,4 +64,16 @@ export function signingKeyFor(facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb'>): 
   if (guids.length === 0) return { ok: false, why: 'no-key' }
   if (guids.length === 2 && guids[0] !== guids[1]) return { ok: false, why: 'sources-disagree' }
   return { ok: true, guid: guids[0] }
+}
+
+/**
+ * Is this the one Classic being tried (Brief 270 F)? Only when the iPod itself says it is a
+ * Classic now, its ID number reads cleanly (signingKeyFor), and that number is the one named.
+ * `trial` is what main/ipod-classic-trial.ts read from this Mac's file; null = no trial.
+ */
+export function classicOnTrial(facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb'>, trial: string | null | undefined): boolean {
+  const named = firewireGuid16(trial)
+  if (!named || detectHardware(facts.sysInfo, facts.usb) !== 'classic') return false
+  const key = signingKeyFor(facts)
+  return key.ok && key.guid === named
 }

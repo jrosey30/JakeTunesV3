@@ -147,6 +147,7 @@ import { importFormatFromSettings } from '../common/import-format.ts'
 import { SHOP_CHECK_EVERY_MS, SHOP_STUCK_MS, SHOP_UNSEEN_TTL_MS, shopRefreshCall } from '../common/shop-refresh.ts'
 import { ingestIpodRoundTrip, type RoundTripHost } from './sync-engine/roundtrip.ts'
 import { identifyIpod, resolveIpodState } from './ipod-identity.ts'
+import { readClassicTrial } from './ipod-classic-trial.ts'
 import { manifestForCatalog } from './ipod-plays-archive.ts'
 import { registerAiIpc } from './ipc/ai-ipc.ts'
 import { registerMusicManAskIpc } from './ipc/music-man-ask-ipc.ts'
@@ -1279,7 +1280,7 @@ registerIpodIpc(ipc, {
   onMountDetected: (mount) => void roundTripOnMount(mount).catch((err) => console.warn('[roundtrip] plug-in failed:', err instanceof Error ? err.message : err)),
   renameOnHomemini: (id, name) => ipodLists.rename(id, name),   // ipodLists is set up below; called only on a click
   onDeviceChanged: () => sendToRenderer('ipod-device-changed', null),
-  setup: { stateDir: STATE_DIR, baseUrl: () => MOBILE_BACKEND_URL.replace(/\/audio$/, ''), libraryTracks: async () => (await libraryCache.get()).tracks, isReplica: isHomeminiPlaybackClientCached, artworkModelsFile: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_artwork_models.json'), songListSigning: { python: PYTHON_CMD ?? 'python3', signerScript: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_hash58.py') } },
+  setup: { stateDir: STATE_DIR, baseUrl: () => MOBILE_BACKEND_URL.replace(/\/audio$/, ''), libraryTracks: async () => (await libraryCache.get()).tracks, isReplica: isHomeminiPlaybackClientCached, artworkModelsFile: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_artwork_models.json'), songListSigning: { python: PYTHON_CMD ?? 'python3', signerScript: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_hash58.py') }, classicTrial: () => readClassicTrial() },
 })
 // The per-iPod sync's time left (Brief 269): wired around the engine, never inside it.
 const syncClock = createSyncClockKeeper({ stateDir: STATE_DIR })
@@ -5109,6 +5110,7 @@ ipc.handle('brain-status', async () => {
 // ── Sync library TO iPod ── (pipeline extracted to sync-engine/ —
 // 6.0 Phase 1 / roadmap P1C2. Behavior lives there; this is the host.)
 const syncEngine = createSyncEngine({
+  classicTrial: () => readClassicTrial(),
   LOSSLESS_EXTS, LOSSLESS_CODECS, codecByAbsPath,
   getMusicDir: () => MUSIC_DIR,
   getMount: () => detectedIpodMount,

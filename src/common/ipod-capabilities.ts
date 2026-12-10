@@ -357,3 +357,14 @@ export function drawingPacesWrites(drawing: IpodModel | null | undefined): boole
   const kinds = IPOD_HARDWARE_KINDS.filter((hw) => IPOD_CAPABILITIES[hw].coverDrawing === drawing)
   return kinds.length > 0 && kinds.every((hw) => IPOD_CAPABILITIES[hw].pacesWrites)
 }
+
+/**
+ * The Classic's row for the one Classic being tried on hardware (Brief 270 F,
+ * main/ipod-classic-trial.ts): its song-list signature is written. Everything else is the
+ * shipped row: the everyday Sync only, its limits, no covers. The shipped table is unchanged,
+ * so every other Classic is still refused.
+ */
+export const CLASSIC_ON_TRIAL: IpodCapabilities = {
+  ...IPOD_CAPABILITIES.classic,
+  database: { songListSignature: { scheme: 'hash58', implemented: true } },
+}

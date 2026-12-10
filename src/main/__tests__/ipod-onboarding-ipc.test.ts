@@ -23,6 +23,7 @@ import { cardPlugged, flushCardProof, resetCardProof } from '../ipod-card-proof.
 import { confirmWriteOnCard } from '../ipod-sync-card.ts'
 import type { IpodSetupLook, IpodUsbFacts } from '../../common/ipod-onboarding.ts'
 import { readListenTest, writeListenTest } from '../ipod-listen-test-store.ts'
+import { checkSongListSignature } from '../ipod-hash58.ts'
 import { profileStorePath, readProfileStore } from '../ipod-audio-profiles.ts'
 import { LAST_SYNC_MANIFEST_FILE } from '../ipod-swap-sync.ts'
 
@@ -61,7 +62,7 @@ async function snapshot(dir: string): Promise<Record<string, number>> {
 }
 
 /** The handlers, registered for real, with the Mac's answers supplied here. */
-async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?: string; lists?: unknown[]; tracks?: () => Promise<unknown[]> } = {}) {
+async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?: string; lists?: unknown[]; tracks?: () => Promise<unknown[]>; classicTrial?: () => Promise<string | null>; songListSigning?: IpodOnboardingHost['songListSigning'] } = {}) {
   const root = await tempDir('jt-ipod-ipc-')
   const mount = join(root, 'IPOD')
   const stateDir = join(root, 'state')
@@ -82,6 +83,8 @@ async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?:
     isReplica: over.replica ?? (async () => false),
     sleep: async () => undefined,
     ...(over.artworkModelsFile ? { artworkModelsFile: over.artworkModelsFile } : {}),
+    ...(over.classicTrial ? { classicTrial: over.classicTrial } : {}),
+    ...(over.songListSigning ? { songListSigning: over.songListSigning } : {}),
     system: {
       mountTable: async () => (state.noTable ? '' : `/dev/disk9s2 on ${mount} (${drive.fs}, local, nodev)\n`),
       driveId: async () => {
@@ -915,5 +918,68 @@ describe('the Original’s ID file is never written unasked to an iPod that hasn
     Date.now = () => realNow() + 31_000
     const id = await identifyIpod(t.mount, t.stateDir)
     assert.equal(id.status === 'known' && id.device.primary, true)
+  })
+})
+
+describe('the one iPod Classic being tried (Brief 270 F): set-up', () => {
+  // Made-up ids.
+  const GUID = '00A1B2C3D4E5F607'
+  const OTHER = '00A1B2C3D4E5F608'
+  const SIGNING = { python: 'python3', signerScript: join(CORE, 'ipod_hash58.py') }
+  const list = (mount: string) => join(mount, 'iPod_Control', 'iTunes', 'iTunesDB')
+  /** A freshly restored Classic: empty SysInfo, named over USB, a Mac-formatted disk. */
+  async function classic(trial: string | null | 'no-reader', usbSerial = GUID) {
+    const t = await rig({ songListSigning: SIGNING, ...(trial === 'no-reader' ? {} : { classicTrial: async () => trial }) })
+    await writeFile(join(t.mount, 'iPod_Control', 'Device', 'SysInfo'), '')
+    t.drive.usb = { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1261, serial: usbSerial }
+    t.drive.fs = 'hfs'
+    return t
+  }
+  const prepare = (t: Awaited<ReturnType<typeof rig>>) => t.call<{ ok: boolean; error?: string }>('ipod-setup:prepare', { listId: EIGHTIES, name: null, color: null, typed: null, matchCover: false })
+
+  for (const [name, trial, serial] of [
+    ['no file on this Mac', null, GUID],
+    ['a build that reads no file', 'no-reader', GUID],
+    ['the file names another Classic', OTHER, GUID],
+    ['the file names this one in words that are not an ID number', 'my classic', GUID],
+  ] as const) {
+    test(`${name}: refused as a Classic, and nothing is written to it`, async () => {
+      const t = await classic(trial, serial)
+      const before = await snapshot(t.mount)
+      const l = await t.pick(EIGHTIES)
+      assert.equal(l.step.step, 'checks')
+      assert.ok(l.step.step === 'checks' && l.step.blocked && l.step.checks.some((c) => c.id === 'model' && c.status === 'stop' && /iPod Classic/.test(c.line)), JSON.stringify(l.step))
+      assert.equal((await prepare(t)).ok, false)
+      assert.deepEqual(await snapshot(t.mount), before)
+    })
+  }
+
+  test('the file names this Classic: set-up goes through, and its blank song list is signed under its ID number', async () => {
+    const t = await classic(GUID)
+    const l = await t.pick(EIGHTIES)
+    assert.equal(l.step.step, 'prepare', JSON.stringify(l.step))
+    const done = await prepare(t)
+    assert.equal(done.ok, true, String(done.error))
+    const db = await readFile(list(t.mount))
+    assert.deepEqual(checkSongListSignature(db, GUID), { ok: true })
+    assert.equal(db.readUInt16LE(0x30), 1)
+    const id = await identifyIpod(t.mount, t.stateDir)
+    assert.equal(id.status, 'known')
+    const rec = (await readOnboardingRecords(t.stateDir)).find((r) => r.listId === EIGHTIES)
+    assert.equal(rec?.hardware, 'classic')
+  })
+
+  test('the checks say what it is, in one line', async () => {
+    const t = await classic(GUID)
+    const first = await t.look({ listId: EIGHTIES })
+    assert.equal(first.step.step, 'checks', JSON.stringify(first.step))
+    assert.ok(first.step.step === 'checks' && !first.step.blocked && first.step.checks.some((c) => c.id === 'model' && c.status === 'warn' && c.line === 'This is an iPod Classic. JakeTunes is trying one for the first time.'), JSON.stringify(first.step))
+  })
+
+  test('the Classic can never be taken for the Original, trial or not', async () => {
+    const t = await classic(GUID)
+    const r = await t.call('register-ipod-device', { asOriginal: true })
+    assert.equal(r.ok, false)
+    assert.match(String(r.error), /iPod Classic/)
   })
 })

@@ -38,6 +38,8 @@
  * is refused before anything is read or written.
  */
 import type { IpcRegistrar } from '../ipc-register.ts'
+import { CLASSIC_ON_TRIAL } from '../../common/ipod-capabilities.ts'
+import { classicOnTrial } from '../../common/ipod-signing-key.ts'
 import { REFUSED_SENDER } from '../ipc-register.ts'
 import { createIpodListClient } from '../ipod-list-client.ts'
 import { ipodStateDirFor, registerIpod, restoreOriginalMarker, setIpodAdoptionCheck, setIpodSyncHealthGate } from '../ipod-identity.ts'
@@ -87,6 +89,8 @@ export interface IpodOnboardingHost {
   artworkModelsFile?: string
   /** The Python and core/ipod_hash58.py, for an iPod whose blank song list must be signed. */
   songListSigning?: { python: string; signerScript: string }
+  /** The ID number of the one Classic being tried (ipod-classic-trial.ts), or null. Absent = no trial. */
+  classicTrial?: () => Promise<string | null>
 }
 
 const NOT_THE_HUB = 'Sync iPods on the MacBook.'
@@ -133,7 +137,8 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
     // Which iPod for covers: Jake's answer on this drive, else what this Mac remembers for the
     // list the iPod already carries.
     const remembered = first.marker ? await rememberedArtworkFamily(ipodStateDirFor(host.stateDir, first.marker)) : null
-    return { ...first, stable: seen?.stable ?? null, writeTest: seen?.writeTest ?? null, artworkFamily: seen?.artworkFamily ?? remembered }
+    const onTrial = classicOnTrial(first, (await Promise.resolve().then(() => host.classicTrial?.()).catch(() => null)) ?? null)
+    return { ...first, stable: seen?.stable ?? null, writeTest: seen?.writeTest ?? null, artworkFamily: seen?.artworkFamily ?? remembered, ...(onTrial ? { classicOnTrial: true } : {}) }
   }
 
   /** The families "Which iPod is this?" may name ('none' is always one). */
@@ -333,7 +338,7 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
         name: checked.name, color, purpose: list?.purpose ?? null, facts: f, now: new Date().toISOString(),
         // Only the typed words move an iPod that already carries a list.
         confirmedMove: f.marker !== null && confirmationMatches(replacedLabel(f), arg.typed),
-        songListSigning: host.songListSigning,
+        songListSigning: f.classicOnTrial ? { ...host.songListSigning, capabilities: CLASSIC_ON_TRIAL } : host.songListSigning,
       })
       if (!done.ok) return done
       // A card moved to another list keeps its audio format (Brief 265 Part 2).
