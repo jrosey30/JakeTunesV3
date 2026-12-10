@@ -17,9 +17,10 @@ import { lstat, mkdir, open, readFile, readdir, realpath, rename, rmdir, stat, s
 import { join, sep } from 'path'
 import { IPOD_MARKER_REL, parseDeviceMarker, type IpodDeviceMarker } from '../common/ipod-identity.ts'
 import {
-  ONBOARDING_FILE, buildOnboardingRecord, cardTestPlan, deviceSerials, ipodModelDecision, looksLikeOriginal, recordSerials, sameBodyAsNoted, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo,
+  ONBOARDING_FILE, UNNAMED_IPOD_LINE, buildOnboardingRecord, recordForWipedIpod, syncedBeforeByRecord, cardTestPlan, detectHardware, deviceSerials, ipodModelDecision, looksLikeOriginal, recordSerials, sameBodyAsNoted, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo,
   type IpodDeviceFacts, type IpodFs, type IpodHardware, type IpodOnboardingRecord, type IpodSysInfo, type IpodUsbFacts, type OnboardingEvent,
 } from '../common/ipod-onboarding.ts'
+import { ipodCapabilities } from '../common/ipod-capabilities.ts'
 import { forgetIpod, ipodStateDirFor, loadIpodRegistry, registerIpod } from './ipod-identity.ts'
 import { catalogArtists, readCatalogSummary } from './ipod-blank-catalog.ts'
 import { blankSongListFor, type BlankSongListSigning } from './ipod-blank-song-list.ts'
@@ -506,11 +507,13 @@ const event = (rec: IpodOnboardingRecord, at: string, e: OnboardingEvent, note: 
   ({ ...rec, history: [...rec.history, { at, event: e, note }].slice(-50) })
 
 /** The last sync of the iPod whose state lives in `ipodStateDir`, as this Mac recorded it. */
-export async function readLastSync(ipodStateDir: string): Promise<{ sealed: boolean; songs: number; at: string } | null> {
+export async function readLastSync(ipodStateDir: string): Promise<{ sealed: boolean; finished: boolean; songs: number; at: string } | null> {
   try {
     const m = JSON.parse(await readFile(join(ipodStateDir, LAST_SYNC_MANIFEST_FILE), 'utf-8')) as Record<string, unknown>
     const songs = Array.isArray(m.tracks) ? m.tracks.length : Number(m.count) || 0
-    return { sealed: m.sealed === true, songs, at: typeof m.syncedAt === 'string' ? m.syncedAt : '' }
+    // `finished`: the sync ran to its end. The everyday Sync seals its record; a Full Sync that
+    // completed marks it 'shipped' (sync-engine/index.ts). One cut short is 'in-flight'.
+    return { sealed: m.sealed === true, finished: m.sealed === true || m.status === 'shipped', songs, at: typeof m.syncedAt === 'string' ? m.syncedAt : '' }
   } catch {
     return null
   }
@@ -580,13 +583,14 @@ export async function ipodModelRefusal(
 export async function ipodModelLook(
   mount: string, record: Pick<IpodOnboardingRecord, 'hardware' | 'lastSyncedAt' | 'serial' | 'serialSource' | 'usbSerial'> | null, name: string,
   usb: ((mount: string) => Promise<IpodUsbFacts | null>) | null = null,
-): Promise<{ refusal: string | null; hardware: IpodHardware; sysInfo: IpodSysInfo | null; usb: IpodUsbFacts | null }> {
+): Promise<{ refusal: string | null; hardware: IpodHardware; sysInfo: IpodSysInfo | null; usb: IpodUsbFacts | null; syncedBefore: boolean }> {
   const [sysInfo, usbFacts] = await Promise.all([
     readFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), 'utf-8').then(parseSysInfo, () => null),
     usb ? usb(mount).catch(() => null) : Promise.resolve(null),
   ])
-  const decision = ipodModelDecision({ sysInfo, usb: usbFacts, recorded: record?.hardware, name, provenBySync: !!record?.lastSyncedAt && sameBodyAsNoted({ usb: usbFacts, sysInfo }, record) })
-  return { refusal: decision.refusal, hardware: decision.hardware, sysInfo, usb: usbFacts }
+  const syncedBefore = syncedBeforeByRecord({ usb: usbFacts, sysInfo }, record)
+  const decision = ipodModelDecision({ sysInfo, usb: usbFacts, recorded: record?.hardware, name, provenBySync: syncedBefore })
+  return { refusal: decision.refusal, hardware: decision.hardware, sysInfo, usb: usbFacts, syncedBefore }
 }
 
 /**
@@ -616,10 +620,30 @@ export async function prepareIpod(
   const dbPath = join(itunes, 'iTunesDB')
   // The blank song list, when the iPod has none, is made first and on this Mac: one that can't
   // be made (ipod-blank-song-list.ts) stops set-up before anything is made on the iPod.
-  const blank = (await exists(dbPath)) ? null : await blankSongListFor(input.name, input.facts, input.songListSigning)
+  const hasList = await exists(dbPath)
+  // An iPod nothing names, with no song list (freshly restored): it is not taken for a kind that
+  // reads an unsigned list. Its blank is made only when JakeTunes has finished a sync on it.
+  if (!hasList && (input.songListSigning?.capabilities ?? ipodCapabilities(detectHardware(input.facts.sysInfo, input.facts.usb))).database.songListSignature === 'unknown') {
+    const marker = input.facts.marker
+    // The record that ties it to JakeTunes, found as the set-up steps find it: by its ID file, or by its body when it was wiped.
+    const records = await readOnboardingRecords(stateDir)
+    const record = marker ? records.find((r) => r.listId === marker.id && !r.released) ?? null : recordForWipedIpod(input.facts, records)
+    const synced = syncedBeforeByRecord(input.facts, record)
+      || (!!marker && (await readLastSync(ipodStateDirFor(stateDir, marker)))?.finished === true)
+    if (!synced) {
+      console.warn('[ipod-setup] no blank song list: nothing names this iPod’s kind and no finished sync is on record for it')
+      return stopped(UNNAMED_IPOD_LINE)
+    }
+  }
+  const blank = hasList ? null : await blankSongListFor(input.name, input.facts, input.songListSigning)
   if (blank && !blank.ok) {
     console.warn(`[ipod-setup] no blank song list: ${blank.detail}`)
     return stopped(blank.error)
+  }
+  // Signing takes time (a Python is started). The iPod is asked about again before anything is made on it.
+  if (blank?.signed) {
+    const afterSigning = await guard(mount, g)
+    if (afterSigning) return stopped(afterSigning)
   }
   try {
     await mkdir(itunes, { recursive: true })
@@ -643,7 +667,12 @@ export async function prepareIpod(
       const back = readCatalogSummary(landed)
       if (!back || back.songs !== 0 || back.name !== input.name) throw new Error('the blank song database didn’t read back')
       // A signed list is only signed if every byte landed.
-      if (blank.signed && !landed.equals(blank.bytes)) throw new Error('the signed blank song database didn’t read back as written')
+      if (blank.signed && !landed.equals(blank.bytes)) {
+        // Set-up made this file a moment ago and it is not the signed list. Left there, the next
+        // try would find a song list, skip this step and finish with a list the iPod won't read.
+        await unlink(dbPath).catch(() => undefined)
+        throw new Error('the signed blank song database didn’t read back as written')
+      }
       did.push('a blank song database was written')
     } catch (err) {
       await unlink(tmp).catch(() => undefined)
@@ -664,6 +693,15 @@ export async function prepareIpod(
   did.push('the ID file was written')
 
   try {
+    // Moved to another list: the proof that JakeTunes has finished a sync on this iPod comes
+    // along (its old record, else its old list's last sync), or the new list's first sync of an
+    // iPod nothing names would be refused for having no history (Brief 270).
+    let provenAt: string | null = null
+    if (moving && moving.id !== reg.device.id) {
+      const old = (await readOnboardingRecords(stateDir)).find((r) => r.listId === moving.id) ?? null
+      const oldSync = await readLastSync(ipodStateDirFor(stateDir, moving))
+      provenAt = (old && syncedBeforeByRecord(input.facts, old) ? old.lastSyncedAt ?? old.provenAt ?? null : null) ?? (oldSync?.finished ? oldSync.at || input.now : null)
+    }
     if (moving && moving.id !== reg.device.id) {
       await forgetIpod(stateDir, moving.id)
       await updateOnboardingRecord(stateDir, moving.id, (cur) =>
@@ -671,7 +709,7 @@ export async function prepareIpod(
     }
     const record = await updateOnboardingRecord(stateDir, reg.device.id, (cur) => {
       const built = buildOnboardingRecord({ listId: reg.device.id, name: input.name, facts: input.facts, now: input.now, previous: cur })
-      return moving && moving.id !== reg.device.id ? event(built, input.now, 'moved-to-another-list', `was ${moving.name}`) : built
+      return moving && moving.id !== reg.device.id ? event({ ...built, ...(provenAt ? { provenAt } : {}) }, input.now, 'moved-to-another-list', `was ${moving.name}`) : built
     })
     if (!record) throw new Error('the record came back empty')
     did.push('the iPod was recorded')

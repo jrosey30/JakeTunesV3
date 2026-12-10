@@ -32,10 +32,10 @@
  * functions and say the same lines; the step stays as the last check.
  */
 import { spawn } from 'node:child_process'
-import { access, readFile, readdir, rename, unlink } from 'node:fs/promises'
+import { access, open, readFile, readdir, rename, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { fileSizeUnknownFor, fileTooBigFor, fullSyncKeptFrom, ipodCapabilities, tooManySongsFor, type IpodCapabilities, type IpodHardware } from '../common/ipod-capabilities.ts'
-import { UNSUPPORTED_IPOD_LINE, type IpodDeviceFacts } from '../common/ipod-onboarding.ts'
+import { UNNAMED_IPOD_LINE, UNSUPPORTED_IPOD_LINE, type IpodDeviceFacts } from '../common/ipod-onboarding.ts'
 import { firewireGuid16, signingKeyFor } from '../common/ipod-signing-key.ts'
 import { HASH58_LAYOUT, checkSongListSignature } from './ipod-hash58.ts'
 import { pythonEnv } from './python-env.ts'
@@ -107,6 +107,10 @@ export type SongListPreflightRefusal =
   | 'size-unknown'
   /** The sizes of the files couldn't be worked out, so nothing can be said about them. */
   | 'not-checked'
+  /** Nothing names this iPod's kind, and JakeTunes has never finished a sync on it. */
+  | 'kind-not-known'
+  /** Nothing names this iPod's kind, and the song list on it now is a signed one. */
+  | 'signed-list-on-ipod'
 
 export type SongListPreflightResult =
   | { ok: true }
@@ -180,7 +184,8 @@ function keyFor(facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb'>, boundUsbSerial:
 
 /** Full Sync, for a kind that takes songs from the everyday Sync only. */
 function fullSyncKept(kind: IpodHardware, caps: IpodCapabilities, fullSync: boolean | undefined): Refused<'full-sync-kept-from'> | null {
-  if (fullSync !== true || !fullSyncKeptFrom(caps)) return null
+  // Only a sync that says it is the everyday Sync passes: one that doesn't say is not taken for it.
+  if (fullSync === false || !fullSyncKeptFrom(caps)) return null
   return refused('full-sync-kept-from', kind === 'classic' ? 'Full Sync isn’t ready for an iPod Classic yet. Use the Sync button instead.' : 'Full Sync isn’t ready for this iPod yet. Use the Sync button instead.',
     `${caps.name}: Full Sync cannot size a converted copy before it writes, and this kind holds files to a size`)
 }
@@ -239,15 +244,52 @@ export function songListPreflight(input: SongListPreflightInput): SongListPrefli
   return { ok: true }
 }
 
+/** Does this song list's header say it is signed: a scheme at 0x30, or anything at 0x58–0x6B? A header with no room for a signature says no. */
+export function songListLooksSigned(head: Uint8Array): boolean {
+  const b = Buffer.from(head.buffer, head.byteOffset, head.byteLength)
+  if (b.length < HASH58_LAYOUT.minLength || b.toString('latin1', 0, 4) !== 'mhbd' || b.readUInt32LE(4) < HASH58_LAYOUT.minLength) return false
+  const { scheme, signature } = HASH58_LAYOUT
+  return b.readUInt16LE(scheme.at) !== 0 || b.subarray(signature.at, signature.at + signature.length).some((x) => x !== 0)
+}
+
+/** What a sync knows about an iPod nothing names, before it writes an unsigned song list to it. */
+export interface UnnamedIpodEvidence {
+  /** JakeTunes has finished a sync on this iPod: its set-up record says so, or its last sync is sealed. */
+  syncedBefore: boolean
+  /** The start of the song list on the iPod now (readSongListHead): null when it has none. One that is there and can't be read throws. */
+  listOnIpod: () => Promise<Uint8Array | null>
+}
+
+/**
+ * An iPod nothing names (no SysInfo model, no USB answer, no kind on its record) is not taken
+ * for one that reads an unsigned song list. It is written to only when JakeTunes has already
+ * finished a sync on it, and never when the list on it now is a signed one: a freshly restored
+ * iPod has neither, so it gets nothing. Asked only of the kind 'unknown'; a kind that is named
+ * is never asked.
+ */
+export async function unnamedIpodRefusal(evidence: UnnamedIpodEvidence | undefined): Promise<Refused<'kind-not-known' | 'signed-list-on-ipod' | 'not-checked'> | null> {
+  if (!evidence?.syncedBefore) return refused('kind-not-known', UNNAMED_IPOD_LINE, 'nothing names this iPod’s kind and no finished sync is on record for it')
+  let head: Uint8Array | null
+  try { head = await evidence.listOnIpod() } catch (err) {
+    // A list that is there and can't be read is not "unsigned".
+    return refused('not-checked', NOT_CHECKED_LINE, `the song list on the iPod could not be read (${err instanceof Error ? err.message : String(err)})`)
+  }
+  if (head && songListLooksSigned(head)) return refused('signed-list-on-ipod', UNSUPPORTED_IPOD_LINE, 'nothing names this iPod’s kind and the song list on it is signed')
+  return null
+}
+
 /**
  * The preflight with one sync's iPod bound in. The answer never throws: a `files` that fails is
  * a refusal, because for a kind that holds files to a size an unknown size is not a pass.
  */
-export function songListPreflightForSync(ipod: Pick<SongListPreflightInput, 'kind' | 'facts' | 'boundUsbSerial' | 'capabilities' | 'fullSync'>): PreflightSongListForSync {
+export function songListPreflightForSync(ipod: Pick<SongListPreflightInput, 'kind' | 'facts' | 'boundUsbSerial' | 'capabilities' | 'fullSync'> & { unnamed?: UnnamedIpodEvidence }): PreflightSongListForSync {
   const caps = ipod.capabilities ?? ipodCapabilities(ipod.kind)
   const nothing = whatTheListAsks(ipod.kind, caps) === 'nothing'
+  const kindNotKnown = caps.database.songListSignature === 'unknown'
   return async (ask = {}) => {
-    // Every iPod that syncs today: nothing is asked of the sync, and `files` is never called.
+    // An iPod nothing names: its unsigned list is written only on evidence (unnamedIpodRefusal).
+    if (nothing && kindNotKnown) return (await unnamedIpodRefusal(ipod.unnamed)) ?? { ok: true }
+    // Every other iPod that syncs today: nothing is asked of the sync, and `files` is never called.
     if (nothing) return { ok: true }
     try {
       // Without a signature this build writes, without a key: said before any file is looked at.
@@ -423,4 +465,20 @@ async function finish(input: FinishSongListInput): Promise<FinishSongListResult>
   }
   await removeCopies(outPath)
   return { ok: true, did: 'signed', summary: `song list signed for this iPod (${songs} songs, ${signed.length} bytes)` }
+}
+
+/** The start of a song list, enough to read whether it is signed. Null when there is no list or it can't be read. Opens for reading only. */
+export async function readSongListHead(path: string): Promise<Uint8Array | null> {
+  try {
+    const fh = await open(path, 'r')
+    try {
+      const buf = Buffer.alloc(HASH58_LAYOUT.minLength)
+      const { bytesRead } = await fh.read(buf, 0, buf.length, 0)
+      return buf.subarray(0, bytesRead)
+    } finally { await fh.close() }
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null
+    throw err
+  }
 }

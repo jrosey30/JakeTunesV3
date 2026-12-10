@@ -47,7 +47,11 @@ async function withScratchTmp<T>(fn: () => Promise<T>): Promise<T> {
 
 describe('the blank song list, on its own', () => {
   test('a kind that sets up today: the list set-up always wrote, unsigned, and nothing made on this Mac', async () => {
-    const r = await withScratchTmp(() => blankSongListFor('Sim Mini', MINI, { ...SIGNER, sign: () => { throw new Error('the signer was started') } }))
+    // With no temp folder to work in at all, it still answers: it never asks for one.
+    const before = process.env.TMPDIR
+    process.env.TMPDIR = join(scratch, 'there-is-no-such-folder')
+    const r = await blankSongListFor('Sim Mini', MINI, { ...SIGNER, sign: () => { throw new Error('the signer was started') } })
+      .finally(() => { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before })
     assert.equal(r.ok && r.signed, false)
     assert.deepEqual(readCatalogSummary(r.ok ? r.bytes : Buffer.alloc(0)), { songs: 0, name: 'Sim Mini' })
     assert.deepEqual(checkSongListSignature(r.ok ? r.bytes : Buffer.alloc(0), GUID), { ok: false, why: 'not-signed' })
@@ -144,6 +148,33 @@ describe('set-up with it (prepareIpod), on a simulated card', () => {
     const r = await prepareIpod(mount, stateDir, guardOf(facts), input(facts, { songListSigning: { ...SIGNER, capabilities: SIGNING } }), { readBack: flipped })
     assert.deepEqual([r.ok, !r.ok && r.error], [false, 'Couldn’t set up the iPod. Try again.'])
     assert.deepEqual(await readdir(stateDir), [], 'no ID file, no record')
+  })
+  test('…and it is taken off again, so the next try writes a good one instead of finding it and going on', async () => {
+    const { mount, stateDir, facts } = await classicCard()
+    const flipped = async (p: string): Promise<Buffer> => { const b = await readFile(p); b[0x60] ^= 0xff; return b }
+    const signing = { ...SIGNER, capabilities: SIGNING }
+    assert.equal((await prepareIpod(mount, stateDir, guardOf(facts), input(facts, { songListSigning: signing }), { readBack: flipped })).ok, false)
+    await assert.rejects(readFile(list(mount)), 'the list that read back wrong is still on the card')
+    const again = await prepareIpod(mount, stateDir, guardOf(facts), input(facts, { songListSigning: signing }))
+    assert.equal(again.ok, true, again.ok ? '' : again.error)
+    assert.ok(again.did.includes('a blank song database was written'))
+    assert.deepEqual(checkSongListSignature(await readFile(list(mount)), GUID), { ok: true })
+  })
+  test('the iPod changes while the list is being signed: set-up stops before it makes anything on it', async () => {
+    const { mount, stateDir, facts } = await classicCard()
+    let same = true
+    const g: WriteGuard = { ...guardOf(facts), sameDrive: async () => same }
+    const before = await treeSnapshot(mount)
+    // The stand-in signer signs as the real one does, and the drive is swapped while it runs.
+    const { execFileSync } = await import('node:child_process')
+    const sign = async (j: { guid: string; inPath: string; outPath: string }) => {
+      execFileSync(SIGNER.python, ['-B', SIGNER.signerScript, 'sign', '--guid', j.guid, '--in', j.inPath, '--out', j.outPath])
+      same = false
+      return { ok: true as const }
+    }
+    const r = await prepareIpod(mount, stateDir, g, input(facts, { songListSigning: { capabilities: SIGNING, sign } }))
+    assert.deepEqual([r.ok, r.did], [false, []])
+    assert.deepEqual(treeChanges(before, await treeSnapshot(mount)), [])
   })
   test('the control: for a mini the same changed byte is not looked at, as before this slice', async () => {
     const root = await mkdtemp(join(scratch, 'card-'))

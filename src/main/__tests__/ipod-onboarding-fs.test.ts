@@ -19,9 +19,9 @@ import {
   CARD_TEST_DIR, adoptExistingIpod, cleanLeftoverTest, fsFromMountTable, gatherIpodFacts, guard, ipodModelRefusal, noteLastSync, prepareIpod, readOnboardingRecords,
   runCardTest, sealOnboarding, stableReads, testBlock, usbFactsFromProfile, type FactsDeps, type WriteGuard,
 } from '../ipod-onboarding.ts'
-import { identifyIpod, loadIpodRegistry, registerIpod, resolveIpodState } from '../ipod-identity.ts'
+import { identifyIpod, ipodStateDirFor, loadIpodRegistry, registerIpod, resolveIpodState } from '../ipod-identity.ts'
 import { parseCatalogPaths } from '../sync-engine/roundtrip.ts'
-import { CARD_HEADROOM_BYTES, detectHardware, onboardingStep, type IpodDeviceFacts } from '../../common/ipod-onboarding.ts'
+import { CARD_HEADROOM_BYTES, detectHardware, onboardingStep, parseOnboardingRecord, syncedBeforeByRecord, type IpodDeviceFacts } from '../../common/ipod-onboarding.ts'
 
 const CORE = resolve(import.meta.dirname, '../../../core')
 
@@ -292,6 +292,80 @@ describe('preparing the iPod', () => {
     assert.equal(old.history.at(-1)?.event, 'released')
     assert.deepEqual(now.history.map((h) => h.event), ['set-up', 'moved-to-another-list'])
   })
+  describe('moving an iPod to another list: the proof that it has synced comes along (Brief 270)', () => {
+    /** Set up on Y2K, then moved to EIGHTIES. `between` runs in the middle, with the old record's file and state folder. */
+    async function moved(between: (stateDir: string, oldStateDir: string) => Promise<void>) {
+      const { mount, stateDir } = await freshCard()
+      const f1 = await gatherIpodFacts(mount, deps(mount), passed)
+      assert.equal((await prepareIpod(mount, stateDir, guardOf(f1), { listId: Y2K, name: 'Y2K', color: 'blue', purpose: null, facts: f1, now: '2026-11-20T15:00:00.000Z' })).ok, true)
+      const f2 = await gatherIpodFacts(mount, deps(mount), passed)
+      await between(stateDir, ipodStateDirFor(stateDir, f2.marker!))
+      const r = await prepareIpod(mount, stateDir, guardOf(f2), { listId: EIGHTIES, name: 'Eighties', color: 'purple', purpose: null, facts: f2, now: '2026-12-01T15:00:00.000Z', confirmedMove: true })
+      assert.equal(r.ok, true, r.ok ? '' : r.error)
+      const now = (await readOnboardingRecords(stateDir)).find((x) => x.listId === EIGHTIES)!
+      return { now, facts: f2 }
+    }
+    const rewrite = async (stateDir: string, change: (r: Record<string, unknown>) => void) => {
+      const file = join(stateDir, 'ipod-onboarding.json')
+      const doc = JSON.parse(await readFile(file, 'utf-8')) as { devices: Array<Record<string, unknown>> }
+      for (const d of doc.devices) change(d)
+      await writeFile(file, JSON.stringify(doc))
+    }
+    const manifest = async (dir: string, m: Record<string, unknown>) => {
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'last-sync-manifest.json'), JSON.stringify({ syncedAt: '2026-11-25T15:00:00.000Z', tracks: [{ id: 1 }], ...m }))
+    }
+
+    test('a finished sync on its old record: the new record carries when, and it counts as synced before', async () => {
+      const { now, facts } = await moved((stateDir) => rewrite(stateDir, (r) => { r.lastSyncedAt = '2026-11-22T15:00:00.000Z' }))
+      assert.equal(now.provenAt, '2026-11-22T15:00:00.000Z')
+      assert.equal(now.lastSyncedAt, null, 'the new list itself has not synced')
+      assert.equal(syncedBeforeByRecord(facts, now), true)
+      // Read back from the file, as the next sync will.
+      assert.equal(parseOnboardingRecord(JSON.parse(JSON.stringify(now)))?.provenAt, '2026-11-22T15:00:00.000Z')
+    })
+    test('no date on the old record, but the old list’s last sync finished (sealed, or a Full Sync that completed): carried from there', async () => {
+      for (const m of [{ sealed: true, status: 'sealed' }, { sealed: false, status: 'shipped' }]) {
+        const { now, facts } = await moved((_s, old) => manifest(old, m))
+        assert.equal(now.provenAt, '2026-11-25T15:00:00.000Z', JSON.stringify(m))
+        assert.equal(syncedBeforeByRecord(facts, now), true)
+      }
+    })
+    test('nothing finished under the old list (never synced, or a sync cut short): nothing is carried', async () => {
+      for (const between of [async () => {}, (_s: string, old: string) => manifest(old, { sealed: false, status: 'in-flight' })]) {
+        const { now, facts } = await moved(between)
+        assert.equal(now.provenAt, undefined)
+        assert.equal(syncedBeforeByRecord(facts, now), false)
+      }
+    })
+    test('the old record’s sync was on another body (its USB number is not this iPod’s): not carried', async () => {
+      const { now } = await moved((stateDir) => rewrite(stateDir, (r) => { r.lastSyncedAt = '2026-11-22T15:00:00.000Z'; r.usbSerial = '000A2700FFFF0001' }))
+      assert.equal(now.provenAt, undefined)
+    })
+  })
+
+  describe('has JakeTunes finished a sync on this very iPod, by its record?', () => {
+    const NOTED = '000A2700AAAA0001'
+    const usb = (serial: string | null) => ({ sysInfo: null, usb: { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: null, serial } })
+    const rec = (over: Record<string, unknown>) => ({ lastSyncedAt: null, serial: null, serialSource: null, usbSerial: null, ...over }) as never
+    test('a finished sync, under this list or the one before a move: yes', () => {
+      assert.equal(syncedBeforeByRecord(usb(null), rec({ lastSyncedAt: '2026-11-22T15:00:00.000Z' })), true)
+      assert.equal(syncedBeforeByRecord(usb(null), rec({ provenAt: '2026-11-22T15:00:00.000Z' })), true)
+    })
+    test('no record, or one with no finished sync: no', () => {
+      assert.equal(syncedBeforeByRecord(usb(null), null), false)
+      assert.equal(syncedBeforeByRecord(usb(null), undefined), false)
+      assert.equal(syncedBeforeByRecord(usb(null), rec({})), false)
+    })
+    test('the record noted a body, and this is not it (or it can’t be read today): no', () => {
+      const r = rec({ lastSyncedAt: '2026-11-22T15:00:00.000Z', usbSerial: NOTED })
+      assert.equal(syncedBeforeByRecord(usb(NOTED), r), true)
+      assert.equal(syncedBeforeByRecord(usb('000A2700AAAA0002'), r), false)
+      assert.equal(syncedBeforeByRecord(usb(null), r), false)
+      assert.equal(syncedBeforeByRecord({ sysInfo: null, usb: null }, r), false)
+    })
+  })
+
   test('a card that doesn’t give the blank database back stops the set-up before the ID file is written', async () => {
     const { mount, stateDir } = await freshCard()
     const f = await gatherIpodFacts(mount, deps(mount), passed)

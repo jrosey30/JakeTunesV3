@@ -329,6 +329,12 @@ export interface IpodOnboardingRecord {
   sealedAt: string | null
   lastSyncedAt: string | null
   lastSyncSongs: number | null
+  /**
+   * When JakeTunes last finished a sync on this iPod under the list it carried before this one
+   * (set when the iPod is moved to another list). The proof that it has synced belongs to the
+   * iPod, so it comes along. Absent on a record that was never moved onto.
+   */
+  provenAt?: string | null
   /** No iPod carries this list any more (it was moved to another list). */
   released: boolean
   history: Array<{ at: string; event: OnboardingEvent; note: string }>
@@ -371,9 +377,18 @@ export function parseOnboardingRecord(raw: unknown): IpodOnboardingRecord | null
     sealedAt: str(r.sealedAt, 40),
     lastSyncedAt: str(r.lastSyncedAt, 40),
     lastSyncSongs: num(r.lastSyncSongs),
+    ...(str(r.provenAt, 40) ? { provenAt: str(r.provenAt, 40) } : {}),
     released: r.released === true,
     history,
   }
+}
+
+/**
+ * Has JakeTunes finished a sync on this very iPod, by its record? Under this list, or under the
+ * one it carried before it was moved here; and only while the body is the one the record noted.
+ */
+export function syncedBeforeByRecord(facts: Pick<IpodDeviceFacts, 'usb' | 'sysInfo'>, record: Pick<IpodOnboardingRecord, 'lastSyncedAt' | 'provenAt' | 'serial' | 'serialSource' | 'usbSerial'> | null | undefined): boolean {
+  return !!record && !!(record.lastSyncedAt || record.provenAt) && sameBodyAsNoted(facts, record)
 }
 
 export function parseOnboardingDoc(raw: unknown): IpodOnboardingRecord[] {
@@ -868,7 +883,7 @@ export function onboardingStep(input: OnboardingInput): OnboardingStep {
   // What ties this iPod to JakeTunes: an ID file that names one of this Mac's set-up records,
   // or its body's serial on a record. An ID file this Mac has no record of ties it to nothing.
   const ownRecord = facts.marker ? records.find((rec) => rec.listId === facts.marker!.id && !rec.released) ?? null : wiped
-  const checks = onboardingChecks(facts, target, { tied: !!ownRecord, recorded: ownRecord?.hardware ?? null, provenBySync: !!ownRecord?.lastSyncedAt && sameBodyAsNoted(facts, ownRecord) })
+  const checks = onboardingChecks(facts, target, { tied: !!ownRecord, recorded: ownRecord?.hardware ?? null, provenBySync: syncedBeforeByRecord(facts, ownRecord) })
   const stops = checks.filter((c) => c.status === 'stop')
   const notRun = checks.some((c) => (c.id === 'connection' || c.id === 'write-test') && c.status === 'unknown')
   if (stops.length || notRun) {

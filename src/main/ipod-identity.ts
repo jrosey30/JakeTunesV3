@@ -84,6 +84,19 @@ export type IpodSyncHealthGate = (mount: string, device: IpodDeviceMarker) => Pr
 let syncHealthGate: IpodSyncHealthGate | null = null
 export function setIpodSyncHealthGate(gate: IpodSyncHealthGate | null): void { syncHealthGate = gate }
 
+/**
+ * May this unmarked iPod be given the Original's ID file unasked (Brief 270)? The reason not to,
+ * or null. Set by ipc/ipod-onboarding-ipc.ts on the hub: the same model decision "This is my
+ * original iPod" makes, from the iPod's SysInfo and the Mac's USB answer. Absent (tests,
+ * replicas) = never: with nobody to check the iPod, nothing is written to it unasked.
+ */
+export type IpodAdoptionCheck = (mount: string) => Promise<string | null>
+let adoptionCheck: IpodAdoptionCheck | null = null
+export function setIpodAdoptionCheck(check: IpodAdoptionCheck | null): void { adoptionCheck = check; unknownCache.clear() }
+
+/** How long a "not this time" from the check stands before the iPod is looked at again. */
+const ADOPTION_RETRY_MS = 30_000
+
 export interface IpodState {
   /** Why the card must not be touched, or null when it may be (any known iPod). */
   refusal: string | null
@@ -153,7 +166,7 @@ async function cardMatchesLastSync(mount: string, stateDir: string): Promise<boo
 
 // An unmarked card is re-checked only when its catalog changes; the red
 // Mini's whole-library iTunesDB is several MB and the mount poll is 2.5 s.
-const unknownCache = new Map<string, { key: string; identity: IpodIdentity }>()
+const unknownCache = new Map<string, { key: string; identity: IpodIdentity; until?: number }>()
 
 async function catalogKey(mount: string): Promise<string> {
   try {
@@ -193,9 +206,20 @@ async function identifyIpodNow(mount: string, stateDir: string): Promise<IpodIde
   const registryHasPrimary = reg.devices.some((d) => d.primary)
   const key = `${await catalogKey(mount)}:${registryHasPrimary}`
   const cached = unknownCache.get(mount)
-  if (cached && cached.key === key) return cached.identity
+  if (cached && cached.key === key && (cached.until === undefined || Date.now() < cached.until)) return cached.identity
 
-  if (shouldAutoAdoptOriginal({ registryHasPrimary, catalogMatch: await cardMatchesLastSync(mount, stateDir) })) {
+  // The ID file is a write to the iPod. Its song list matching the last sync says what is ON
+  // it, not what it IS, so the iPod itself must pass the model check first (Brief 270): a kind
+  // JakeTunes syncs, named by the iPod. A check that fails, or no check at all, writes nothing.
+  const looksLikeIt = shouldAutoAdoptOriginal({ registryHasPrimary, catalogMatch: await cardMatchesLastSync(mount, stateDir) })
+  let notChecked: string | null = null
+  if (looksLikeIt) {
+    notChecked = adoptionCheck
+      ? await adoptionCheck(mount).catch((err) => `the check failed (${err instanceof Error ? err.message : String(err)})`)
+      : 'nothing on this Mac checks iPods'
+    if (notChecked) console.warn(`[ipod-identity] ${mount} matches the last sync but was not given the Original's ID: ${notChecked}`)
+  }
+  if (looksLikeIt && notChecked === null) {
     const adopted = buildDeviceMarker({
       id: `original-${randomUUID().slice(0, 8)}`,
       name: ORIGINAL_DEFAULTS.name,
@@ -215,7 +239,8 @@ async function identifyIpodNow(mount: string, stateDir: string): Promise<IpodIde
     }
   }
   const identity: IpodIdentity = { status: 'unknown', canBeOriginal: !registryHasPrimary }
-  unknownCache.set(mount, { key, identity })
+  // A check that said no may say yes once the Mac reads the iPod again: asked again after a while.
+  unknownCache.set(mount, { key, identity, ...(notChecked && adoptionCheck ? { until: Date.now() + ADOPTION_RETRY_MS } : {}) })
   return identity
 }
 

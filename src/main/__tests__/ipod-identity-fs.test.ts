@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, readFile, stat } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { identifyIpod, registerIpod, refuseUnlessOriginalIpod, resolveIpodState } from '../ipod-identity.ts'
+import { identifyIpod, registerIpod, refuseUnlessOriginalIpod, resolveIpodState, setIpodAdoptionCheck } from '../ipod-identity.ts'
 
 // Same synthetic iTunesDB as ipod-roundtrip.test.ts (catalog paths only).
 function db(paths: string[]): Buffer {
@@ -37,7 +37,10 @@ async function card(root: string, name: string, paths: string[]): Promise<string
 }
 
 describe('identifying iPods', () => {
-  test('original is recognised from the last sync; red Mini is not; red gets its own ID', async () => {
+  test('original is recognised from the last sync; red Mini is not; red gets its own ID', async (t) => {
+    // The iPod itself has passed the model check (Brief 270): without one, nothing is written unasked.
+    setIpodAdoptionCheck(async () => null)
+    t.after(() => setIpodAdoptionCheck(null))
     const root = await mkdtemp(join(tmpdir(), 'ipod-id-'))
     const state = join(root, 'state'); await mkdir(state)
     await writeFile(join(state, 'last-sync-manifest.json'), JSON.stringify({ tracks: synced.map((destPath, id) => ({ id, destPath })) }))
@@ -80,6 +83,27 @@ describe('identifying iPods', () => {
     assert.equal(reg.devices.length, 2)
     // Registering twice is refused.
     assert.equal((await registerIpod(red, state, { asOriginal: false, name: 'Red again' })).ok, false)
+  })
+
+  test('matches the last sync, but nothing has checked the iPod itself: no ID file is written (Brief 270)', async (t) => {
+    t.after(() => setIpodAdoptionCheck(null))
+    const refusals: Array<[string, (() => Promise<string | null>) | null]> = [
+      ['no check on this Mac', null],
+      ['the check says no', async () => 'JakeTunes can’t sync an iPod Classic yet.'],
+      ['the check fails', async () => { throw new Error('made-up failure') }],
+    ]
+    for (const [name, check] of refusals) {
+      const root = await mkdtemp(join(tmpdir(), 'ipod-id-'))
+      const state = join(root, 'state'); await mkdir(state)
+      await writeFile(join(state, 'last-sync-manifest.json'), JSON.stringify({ tracks: synced.map((destPath, id) => ({ id, destPath })) }))
+      const original = await card(root, 'JAKETUNES', synced)
+      setIpodAdoptionCheck(check)
+      assert.deepEqual(await identifyIpod(original, state), { status: 'unknown', canBeOriginal: true }, name)
+      await assert.rejects(stat(join(original, 'iPod_Control', 'jaketunes-device.json')), name)
+      await assert.rejects(stat(join(state, 'ipod-devices.json')), `${name}: nothing recorded on this Mac either`)
+      // Asked: "This is my original iPod" is still there, with its own checks (ipc/ipod-onboarding-ipc.ts).
+      assert.match(await refuseUnlessOriginalIpod(original, state) ?? '', /./)
+    }
   })
 
   test('a Mac with no sync history asks instead of guessing', async () => {

@@ -638,9 +638,11 @@ describe('album covers: which iPod, before the first sync', () => {
   // Brief 270: the question is only for an iPod JakeTunes set up itself (here: its set-up
   // record, after a wipe). Any other iPod that names no model is stopped, answer or not.
   const NO_MODEL = (serial: string) => ({ vendor: 'Apple Inc.', productId: null, serial })
-  const onRecord = (stateDir: string, ...serials: string[]) => writeFile(join(stateDir, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: serials.map((serial, i) => ({
+  // On record with a finished sync, as Jake's two iPods that name no model are: one that never synced gets nothing (below).
+  const onRecord = (stateDir: string, ...serials: string[]) => onRecordSynced(stateDir, '2026-11-20T15:00:00.000Z', ...serials)
+  const onRecordSynced = (stateDir: string, lastSyncedAt: string | null, ...serials: string[]) => writeFile(join(stateDir, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: serials.map((serial, i) => ({
     listId: i === 0 ? EIGHTIES : `another-list-${i}`, name: i === 0 ? 'Eighties' : `Other ${i}`, hardware: 'unknown', firmware: null, serial, serialSource: 'usb', capacityBytes: null,
-    onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt: null, lastSyncSongs: null, released: false, history: [],
+    onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt, lastSyncSongs: null, released: false, history: [],
   })) }))
 
   test('an iPod on record that names no model: set-up stops on "Which iPod is this?"; the answer lets it go on and is kept with the iPod', async () => {
@@ -663,6 +665,21 @@ describe('album covers: which iPod, before the first sync', () => {
     const id = await identifyIpod(t.mount, t.stateDir)
     assert.ok(id.status === 'known')
     assert.equal(await rememberedArtworkFamily(ipodStateDirFor(t.stateDir, id.status === 'known' ? id.device : null)), 'nano-2g')
+  })
+
+  test('the same iPod with no finished sync on record and no song list (freshly restored): set-up writes nothing to it', async () => {
+    const t = await rig({ artworkModelsFile: MODELS })
+    await blankSysInfo(t.mount)
+    t.drive.usb = NO_MODEL('000A2700AAAA0009')
+    await onRecordSynced(t.stateDir, null, '000A2700AAAA0009')
+    await t.pick(EIGHTIES)
+    assert.equal((await t.call('ipod-setup:covers', { family: 'nano-2g' })).ok, true)
+    assert.equal((await t.pick(EIGHTIES)).step.step, 'prepare')
+    const before = await snapshot(t.mount)
+    const r = await t.call('ipod-setup:prepare', { listId: EIGHTIES, name: null, color: null, typed: null, matchCover: false })
+    assert.deepEqual([r.ok, r.error], [false, 'JakeTunes can’t tell which iPod this is, so it won’t put anything on it.'])
+    assert.deepEqual(await snapshot(t.mount), before)
+    assert.equal((await identifyIpod(t.mount, t.stateDir)).status, 'unknown')
   })
 
   test('"No colour screen" is an answer', async () => {
@@ -834,5 +851,69 @@ describe('Gen 1 (2026-12-04): sized in its own format, and five test songs befor
     assert.ok(gate < src.indexOf('applyDevicePlaylists({'), 'before the playlists are worked out (they follow the test songs)')
     assert.ok(gate < src.indexOf('runActivitySync({'))
     assert.match(src, /listOnlyIpod && syncOpts\?\.origin === 'activity-click'\) \{\n\s+const test = listenTestState/)
+  })
+})
+
+describe('the Original’s ID file is never written unasked to an iPod that hasn’t passed the checks (Brief 270)', () => {
+  // Made-up id.
+  const GUID = '00A1B2C3D4E5F607'
+  const ID_FILE = join('iPod_Control', 'jaketunes-device.json')
+  /** No Original on record, and a card whose song list is the last sync's: the one case that writes unasked. */
+  async function matchesLastSync(over: Parameters<typeof rig>[0] = {}) {
+    const t = await rig(over)
+    const lastSync = paths(40, 'S')
+    await writeFile(join(t.stateDir, 'last-sync-manifest.json'), JSON.stringify({ sealed: true, tracks: lastSync.map((destPath, id) => ({ id, destPath })) }))
+    await writeSongs(t.mount, 'JakeTunes', lastSync.map((path) => ({ artist: 'Sim Band', path })))
+    return t
+  }
+  const asClassic = async (t: Awaited<ReturnType<typeof rig>>) => {
+    await writeFile(join(t.mount, 'iPod_Control', 'Device', 'SysInfo'), '')
+    t.drive.usb = { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1261, serial: GUID }
+  }
+  async function assertNothingWritten(t: Awaited<ReturnType<typeof rig>>, before: Record<string, number>): Promise<void> {
+    assert.deepEqual(await identifyIpod(t.mount, t.stateDir), { status: 'unknown', canBeOriginal: true })
+    assert.deepEqual(await snapshot(t.mount), before, 'the iPod was written to')
+    assert.equal((await readdir(t.stateDir)).includes('ipod-devices.json'), false, 'recorded on this Mac')
+  }
+
+  test('the control: a mini that names itself is recognised, as before', async () => {
+    const t = await matchesLastSync()
+    const id = await identifyIpod(t.mount, t.stateDir)
+    assert.equal(id.status === 'known' && id.device.primary, true)
+    assert.equal(JSON.parse(await readFile(join(t.mount, ID_FILE), 'utf-8')).primary, true)
+  })
+  test('an iPod Classic with the same song list: nothing is written', async () => {
+    const t = await matchesLastSync()
+    await asClassic(t)
+    await assertNothingWritten(t, await snapshot(t.mount))
+  })
+  test('an iPod nothing names (empty SysInfo, the Mac reads no USB answer): nothing is written', async () => {
+    const t = await matchesLastSync()
+    await writeFile(join(t.mount, 'iPod_Control', 'Device', 'SysInfo'), '')
+    t.drive.usb = null
+    await assertNothingWritten(t, await snapshot(t.mount))
+  })
+  test('a Mac that isn’t the one that syncs iPods: nothing is written', async () => {
+    const t = await matchesLastSync({ replica: async () => true })
+    await assertNothingWritten(t, await snapshot(t.mount))
+  })
+  test('two iPods plugged in: nothing is written', async () => {
+    const t = await matchesLastSync()
+    t.state.others = 1
+    await assertNothingWritten(t, await snapshot(t.mount))
+  })
+  test('a sync is running: nothing is written, and the iPod is looked at again after a while', async (ctx) => {
+    const t = await matchesLastSync()
+    t.state.sync = true
+    const before = await snapshot(t.mount)
+    await assertNothingWritten(t, before)
+    t.state.sync = false
+    // Straight away the earlier answer stands (the mount poll asks every few seconds).
+    await assertNothingWritten(t, before)
+    const realNow = Date.now
+    ctx.after(() => { Date.now = realNow })
+    Date.now = () => realNow() + 31_000
+    const id = await identifyIpod(t.mount, t.stateDir)
+    assert.equal(id.status === 'known' && id.device.primary, true)
   })
 })

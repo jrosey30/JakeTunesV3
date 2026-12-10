@@ -335,7 +335,7 @@ export function fullSyncKeptFrom(caps: Pick<IpodCapabilities, 'fullSync'>): bool
 
 /**
  * Can nothing be said about this file's size on this kind of iPod? True when the kind holds
- * files to a size and this size is not a whole count of bytes above zero. An unknown size is
+ * files to a size and this size is not a number of bytes above zero. An unknown size is
  * never read as a small one.
  */
 export function fileSizeUnknownFor(caps: Pick<IpodCapabilities, 'limits'>, bytes: unknown): boolean {

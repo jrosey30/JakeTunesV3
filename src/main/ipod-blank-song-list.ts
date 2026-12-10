@@ -41,13 +41,21 @@ export type BlankSongListResult =
   /** `error` is the one line Jake reads. `detail` is for the log. */
   | { ok: false; error: string; detail: string }
 
-const NOT_MADE_LINE = 'Couldn’t make this iPod’s first song list. Try again.'
+/** Set-up's own line for a write that didn't happen (ipod-onboarding.ts prepareIpod). */
+const NOT_MADE_LINE = 'Couldn’t set up the iPod. Try again.'
 
 /** The blank song list for the iPod these facts describe, signed when its kind asks for that. */
 export async function blankSongListFor(name: string, facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb'>, signing: BlankSongListSigning = {}): Promise<BlankSongListResult> {
-  const kind = detectHardware(facts.sysInfo, facts.usb)
-  const caps = signing.capabilities ?? ipodCapabilities(kind)
-  const blank = buildBlankCatalog(name)
+  let kind: ReturnType<typeof detectHardware>
+  let caps: IpodCapabilities
+  let blank: Buffer
+  try {
+    kind = detectHardware(facts.sysInfo, facts.usb)
+    caps = signing.capabilities ?? ipodCapabilities(kind)
+    blank = buildBlankCatalog(name)
+  } catch (err) {
+    return { ok: false, error: NOT_MADE_LINE, detail: `the blank list could not be built (${err instanceof Error ? err.message : String(err)})` }
+  }
   // Every kind that sets up today: the bytes set-up always wrote, and no work beyond them.
   if (typeof caps.database.songListSignature === 'string') return { ok: true, bytes: blank, signed: false }
 

@@ -46,7 +46,9 @@ const records: unknown[] = []
 let n = 0
 let originalSeed: string | null = null
 /** A simulated iPod carrying an ID file (as if it had been set up), with its set-up record. */
-async function marked(name: string, ipod: SimIpodOpts, usb: IpodUsbFacts | null, recorded: IpodHardware | 'original', serial: string | null = null): Promise<Sim> {
+async function marked(name: string, ipod: SimIpodOpts, usb: IpodUsbFacts | null, recorded: IpodHardware | 'original', serial: string | null = null,
+  /** Its record says a sync has finished on it. Jake's two iPods that name no model have one (Brief 270: without it they'd get nothing). */
+  syncedBefore = false): Promise<Sim> {
   const mount = join(userData, 'vol', `SIM${++n}`)
   const id = `sim-list-${n}`
   if (recorded === 'original') {
@@ -63,7 +65,7 @@ async function marked(name: string, ipod: SimIpodOpts, usb: IpodUsbFacts | null,
   assert.equal(reg.ok, true, JSON.stringify(reg))
   {
     records.push({ listId: id, name, hardware: recorded, firmware: null, serial, serialSource: serial ? 'card' : null, capacityBytes: null,
-      onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt: null, lastSyncSongs: null, released: false, history: [] })
+      onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt: syncedBefore ? '2026-11-20T15:00:00.000Z' : null, lastSyncSongs: null, released: false, history: [] })
     await writeFile(join(userData, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: records }))
   }
   return { name, mount, usb }
@@ -153,7 +155,7 @@ describe('sync (handleSyncToIpod, simulated iPods): the six working iPods’ sha
   for (const d of SIX) {
     for (const usb of [null, ...(d.usbLater === null ? [] : [USB(d.usbLater)])]) {
       test(`${d.name} (${usb ? 'USB lookup working' : 'USB lookup answering nothing, as today'}): Sync is not refused and copies its songs`, async () => {
-        const sim = await marked(`Sim ${d.name}`, d.ipod, usb, d.recorded, d.serial)
+        const sim = await marked(`Sim ${d.name}`, d.ipod, usb, d.recorded, d.serial, d.recorded === 'unknown')
         const before = await treeSnapshot(sim.mount)
         const r = await sync(sim, 'activity')
         const changes = treeChanges(before, await treeSnapshot(sim.mount))
@@ -162,6 +164,80 @@ describe('sync (handleSyncToIpod, simulated iPods): the six working iPods’ sha
       })
     }
   }
+})
+
+describe('sync: an iPod nothing names gets an unsigned song list only on evidence (Brief 270)', () => {
+  // Blank SysInfo, no USB answer, no kind on its record: IndieSleaze's shape, with an ID file.
+  const UNNAMED: SimIpodOpts = { sysInfo: null, fixture: 'indiesleaze' }
+  const listOn = (sim: Sim) => join(sim.mount, 'iPod_Control', 'iTunes', 'iTunesDB')
+  const stateOf = async (sim: Sim) => join(userData, 'ipod-pools', (JSON.parse(await readFile(join(sim.mount, 'iPod_Control', 'jaketunes-device.json'), 'utf-8')) as { id: string }).id)
+
+  for (const mode of ['activity', 'full'] as const) {
+    test(`no finished sync on record (${mode}): refused, and nothing on the iPod is touched`, async () => {
+      const sim = await marked('Sim Never Synced', UNNAMED, null, 'unknown', null, false)
+      const before = await treeSnapshot(sim.mount)
+      const r = await sync(sim, mode)
+      assert.deepEqual([r.ok, r.error], [false, 'JakeTunes can’t tell which iPod this is, so it won’t put anything on it.'])
+      assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+    })
+
+    test(`synced before, but the song list on it now is a signed one (${mode}): refused, nothing touched`, async () => {
+      const sim = await marked('Sim Signed List', UNNAMED, null, 'unknown', null, true)
+      const db = await readFile(listOn(sim))
+      db.writeUInt16LE(1, 0x30)
+      await writeFile(listOn(sim), db)
+      const before = await treeSnapshot(sim.mount)
+      const r = await sync(sim, mode)
+      assert.deepEqual([r.ok, r.error], [false, 'JakeTunes can’t sync this kind of iPod yet.'])
+      assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+    })
+  }
+
+  test('nothing on its record, but its last sync on this Mac is sealed (the Original has no set-up record): not stopped by this rule', async () => {
+    const sim = await marked('Sim Sealed', UNNAMED, null, 'unknown', null, false)
+    const dir = await stateOf(sim)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'last-sync-manifest.json'), JSON.stringify({ sealed: true, status: 'sealed', syncedAt: '2026-11-20T15:00:00.000Z', tracks: [{ id: 1 }] }))
+    const r = await sync(sim, 'activity')
+    assert.doesNotMatch(r.error ?? '', /can’t tell which iPod|can’t sync this kind/)
+  })
+  test('a Full Sync that ran to its end is evidence too (it marks its record "shipped", never sealed)', async () => {
+    const sim = await marked('Sim Shipped', UNNAMED, null, 'unknown', null, false)
+    const dir = await stateOf(sim)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'last-sync-manifest.json'), JSON.stringify({ sealed: false, status: 'shipped', syncedAt: '2026-11-20T15:00:00.000Z', tracks: [{ id: 1 }] }))
+    const r = await sync(sim, 'activity')
+    assert.doesNotMatch(r.error ?? '', /can’t tell which iPod|can’t sync this kind/)
+  })
+  test('moved here from another list, where it had finished a sync: not stopped by this rule', async () => {
+    const sim = await marked('Sim Moved', UNNAMED, null, 'unknown', null, false)
+    Object.assign(records.at(-1) as object, { provenAt: '2026-11-20T15:00:00.000Z' })
+    await writeFile(join(userData, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: records }))
+    const r = await sync(sim, 'activity')
+    assert.doesNotMatch(r.error ?? '', /can’t tell which iPod|can’t sync this kind/)
+  })
+  for (const mode of ['activity', 'full'] as const) {
+    test(`its record’s finished sync was on another body (${mode}): refused, nothing touched`, async () => {
+      // The record noted one body's USB number; the iPod plugged in answers with another, and names no model.
+      const sim = await marked('Sim Other Body', UNNAMED, { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: null, serial: '000A2700AAAA0002' }, 'unknown', null, true)
+      Object.assign(records.at(-1) as object, { usbSerial: '000A2700AAAA0001' })
+      await writeFile(join(userData, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: records }))
+      const before = await treeSnapshot(sim.mount)
+      const r = await sync(sim, mode)
+      assert.equal(r.ok, false)
+      assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+    })
+  }
+  test('…and one that was never sealed is not evidence', async () => {
+    const sim = await marked('Sim Unsealed', UNNAMED, null, 'unknown', null, false)
+    const dir = await stateOf(sim)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'last-sync-manifest.json'), JSON.stringify({ sealed: false, status: 'in-flight', tracks: [{ id: 1 }] }))
+    const before = await treeSnapshot(sim.mount)
+    const r = await sync(sim, 'activity')
+    assert.match(r.error ?? '', /can’t tell which iPod/)
+    assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+  })
 })
 
 describe('the six shapes through the real health gate and the real sync gate, with the Mac reading USB (Brief 270 B)', () => {
