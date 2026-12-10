@@ -22,16 +22,18 @@ import type { IpodDeviceMarker } from './ipod-identity.ts'
 import { FAT_LABEL_MAX, checkIpodName } from './ipod-name.ts'
 import type { IpodModel } from './ipod-covers.ts'
 import { firstSyncWords, type SyncCodec } from './sync-time-left.ts'
+import {
+  COLOUR_COVER_FAMILIES, IPOD_HARDWARE_KINDS, MINI_KNOWN_FIRMWARE, THIRD_GEN_LOSSLESS_FIRMWARE,
+  hardwareForBoard, hardwareForModelNumber, hardwareForSysInfoFamily, hardwareForUsb, ipodCapabilities, songListRequirementUnmet,
+  type IpodHardware, type ModelSupport,
+} from './ipod-capabilities.ts'
 
 // ── What kind of iPod ────────────────────────────────────────────────────────
 
-export type IpodHardware =
-  // The 2001 iPod (Jake's 10 GB M8541, 2026-12-04): monochrome, FireWire only.
-  | '1g'
-  | 'mini-1g' | 'mini-2g' | 'mini' | '3g' | '4g' | 'classic'
-  // The colour iPods the album-cover table knows (core/ipod_artwork_models.json), 2026-11-23.
-  | 'photo' | 'video' | 'nano-1g' | 'nano-2g'
-  | 'other' | 'unknown'
+// Which kinds there are, and what is true of each: common/ipod-capabilities.ts. The names this
+// file always exported are kept here.
+export type { IpodHardware, ModelSupport }
+export { MINI_KNOWN_FIRMWARE, THIRD_GEN_LOSSLESS_FIRMWARE, hardwareForUsb }
 
 /** iPod_Control/Device/SysInfo, the fields this needs. Every one may be missing. */
 export interface IpodSysInfo {
@@ -101,51 +103,6 @@ export function compareFirmware(a: string | null, b: string | null): number | nu
   return 0
 }
 
-// Board names: Jake's two minis read "iPod Q22" (the 2004 Original, P9160) and
-// "iPod Q22B" (the red 2nd-generation, M9803). Q14 is the 3rd generation's
-// board and Q21 the 4th's (the iPodLinux hardware tables). "iPod P68 Prod" is the board
-// name Jake's 2001 1st-generation iPod (M8541) wrote in its SysInfo on 2026-12-04.
-const BOARDS: ReadonlyArray<[RegExp, IpodHardware]> = [
-  [/^ipod p68 prod$/i, '1g'],
-  [/^ipod q22b$/i, 'mini-2g'],
-  [/^ipod q22$/i, 'mini-1g'],
-  [/^ipod q14/i, '3g'],
-  [/^ipod q21/i, '4g'],
-]
-// Apple's order numbers, without the leading M or P (P = engraved).
-const MODEL_NUMBERS: ReadonlyArray<[RegExp, IpodHardware]> = [
-  [/^(9160|943[4-7])/, 'mini-1g'],
-  [/^980[0-7]/, 'mini-2g'],
-  [/^(8946|8948|8976|9244|9245|9460)/, '3g'],
-  [/^(9268|9282|9787)/, '4g'],
-  [/^(B029|B147|B145|B150|B562|B565|C293|C297)/i, 'classic'],
-  // From core/ipod_artwork_models.json (libgpod's itdb_device.c), so an iPod whose SysInfo
-  // names its model is known with no USB lookup (Brief 270: a nano that says MA477).
-  [/^(8513|8541)/, '1g'],
-  [/^(A477|A426|A428|A487|A489|A725|A726|A497)/i, 'nano-2g'],
-  [/^(A002|A146|A003|A147|A452|A444|A446|A664|A448|A450)/i, 'video'],
-  [/^(A350|A352|A004|A099|A005|A107)/i, 'nano-1g'],
-  [/^(A079|A127|9829|9585|9830|9586|S492)/i, 'photo'],
-]
-// USB product ids (Apple, vendor 0x05ac) for the disk-mode device. Each id is in the
-// linux-usb.org usb.ids database (version 2026.06.26, vendor 05ac): 1201 "3G iPod",
-// 1203 "iPod 4.Gen Grayscale 40G", 1204 "iPod [Photo]", 1205 "iPod Mini 1.Gen/2.Gen",
-// 1209 "iPod Video", 120a "iPod Nano", 1260 "iPod Nano 2.Gen", 1261 "iPod Classic".
-// The colour ones are also each model's USB_PRODUCT_ID in Rockbox's
-// firmware/export/config/ipod{color,video,nano1g,nano2g}.h. 0x1260 was measured on
-// Jake's "Indie Sleaze" nano (ioreg idProduct 4704, 2026-11-23), whose SysInfo was empty:
-// before this the app couldn't tell it was a nano and its first sync wrote no covers.
-// 0x1204 is the iPod photo and the iPod with colour display (one family in the cover table).
-const USB_PRODUCTS: ReadonlyMap<number, IpodHardware> = new Map([
-  [0x1201, '3g'], [0x1203, '4g'], [0x1204, 'photo'], [0x1205, 'mini'],
-  [0x1209, 'video'], [0x120a, 'nano-1g'], [0x1260, 'nano-2g'], [0x1261, 'classic'],
-])
-
-/** The hardware a USB product id names, or null for an id this file doesn't know. */
-export function hardwareForUsb(productId: number | null | undefined): IpodHardware | null {
-  return productId != null ? USB_PRODUCTS.get(productId) ?? null : null
-}
-
 export interface IpodUsbFacts {
   vendor: string | null
   productId: number | null
@@ -170,41 +127,23 @@ export function ipodUsb(usb: IpodUsbFacts | null | undefined): IpodUsbFacts | nu
 export function detectHardware(sys: IpodSysInfo | null, anyUsb: IpodUsbFacts | null): IpodHardware {
   const usb = ipodUsb(anyUsb)
   const board = sys?.boardHwName?.trim()
-  if (board) for (const [re, hw] of BOARDS) if (re.test(board)) return hw
   const num = sys?.modelNumStr?.trim().replace(/^[MP]/i, '')
-  if (num) for (const [re, hw] of MODEL_NUMBERS) if (re.test(num)) return hw
-  const byUsb = usb?.productId != null ? USB_PRODUCTS.get(usb.productId) : undefined
-  if (byUsb) return byUsb
-  if (sys?.ipodFamily === 3) return 'mini'
+  const named = (board ? hardwareForBoard(board) : null)
+    ?? (num ? hardwareForModelNumber(num) : null)
+    ?? hardwareForUsb(usb?.productId)
+    ?? hardwareForSysInfoFamily(sys?.ipodFamily)
+  if (named) return named
   if (board || num || usb?.productId != null) return 'other'
   return 'unknown'
 }
 
 export function hardwareName(hw: IpodHardware): string {
-  switch (hw) {
-    case '1g': return 'iPod (1st generation)'
-    case 'mini-1g': return 'iPod mini (1st generation)'
-    case 'mini-2g': return 'iPod mini (2nd generation)'
-    case 'mini': return 'iPod mini'
-    case '3g': return 'iPod (3rd generation)'
-    case '4g': return 'iPod (4th generation)'
-    case 'classic': return 'iPod Classic'
-    case 'photo': return 'iPod photo'
-    case 'video': return 'iPod Video'
-    case 'nano-1g': return 'iPod nano (1st generation)'
-    case 'nano-2g': return 'iPod nano (2nd generation)'
-    case 'other': return 'a kind of iPod JakeTunes hasn’t synced before'
-    case 'unknown': return 'an unknown iPod'
-  }
+  return ipodCapabilities(hw).name
 }
 
 /** The drawing a list wears for this hardware (common/ipod-covers.ts); null = no matching drawing. */
 export function coverModelFor(hw: IpodHardware): IpodModel | null {
-  // '1g': no drawing of the 2001 iPod exists, so none.
-  if (hw === 'mini' || hw === 'mini-1g' || hw === 'mini-2g') return 'mini'
-  if (hw === '3g') return '3g'
-  if (hw === 'classic') return 'classic'
-  return null
+  return ipodCapabilities(hw).coverDrawing
 }
 
 /**
@@ -214,14 +153,10 @@ export function coverModelFor(hw: IpodHardware): IpodModel | null {
  * reads SysInfo first; this answers only when the iPod itself names nothing.
  */
 export function artworkFamilyFor(hw: IpodHardware): string | null {
-  switch (hw) {
-    case 'photo': case 'video': case 'nano-1g': case 'nano-2g': return hw
-    case '1g': case 'mini': case 'mini-1g': case 'mini-2g': case '3g': case '4g': return 'none'
-    default: return null
-  }
+  return ipodCapabilities(hw).coverFamily
 }
 /** Every colour family artworkFamilyFor can answer (the test holds them to the cover table). */
-export const ARTWORK_FAMILIES_BY_HARDWARE: readonly string[] = ['photo', 'video', 'nano-1g', 'nano-2g']
+export const ARTWORK_FAMILIES_BY_HARDWARE: readonly string[] = COLOUR_COVER_FAMILIES
 
 /**
  * Must Jake say which iPod this is before its first sync? Only when nothing else will: the
@@ -234,17 +169,15 @@ export function needsArtworkAnswer(facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb
   if (facts.artworkFamily) return false
   if (facts.sysInfo?.modelNumStr?.trim()) return false
   const hw = detectHardware(facts.sysInfo, facts.usb)
-  if (hw === 'classic') return false
+  // A kind whose song list JakeTunes can't write yet (the Classic) is stopped by the model check.
+  if (songListRequirementUnmet(hw)) return false
   return artworkFamilyFor(hw) === null
 }
 
-/** The biggest disk Apple shipped in it. Anything well past that is a modded card. */
-const STOCK_MAX_GB: Partial<Record<IpodHardware, number>> = {
-  'mini-1g': 4, 'mini-2g': 6, mini: 6, '3g': 40, '4g': 60, photo: 60, video: 80, 'nano-1g': 4, 'nano-2g': 8,
-}
+/** Past the biggest disk Apple shipped in it (the table's stockMaxGb), a card is a replacement. */
 export function isModdedStorage(hw: IpodHardware, totalBytes: number | null): boolean | null {
-  const stock = STOCK_MAX_GB[hw]
-  if (stock === undefined || totalBytes === null) return null
+  const stock = ipodCapabilities(hw).stockMaxGb
+  if (stock === null || totalBytes === null) return null
   return totalBytes > stock * 1.15 * 1e9
 }
 
@@ -402,7 +335,7 @@ export interface IpodOnboardingRecord {
 }
 
 const ID = /^[a-z0-9-]{6,64}$/
-const HARDWARE = new Set<IpodHardware>(['1g', 'mini-1g', 'mini-2g', 'mini', '3g', '4g', 'classic', 'photo', 'video', 'nano-1g', 'nano-2g', 'other', 'unknown'])
+const HARDWARE = new Set<IpodHardware>(IPOD_HARDWARE_KINDS)
 const EVENTS = new Set<OnboardingEvent>(['set-up', 'set-up-again', 'moved-to-another-list', 'released', 'checked', 'new-card-or-body'])
 const str = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
@@ -518,30 +451,11 @@ export const STABLE_READS_NEEDED = 8
 export const QUICK_TEST_BYTES = 64 * 1024 * 1024
 /** Room kept free on the card on top of the songs (the song database, the firmware's own files). */
 export const CARD_HEADROOM_BYTES = 300 * 1024 * 1024
-/** The firmware Jake's two minis run and every catalog rule here was measured on. */
-export const MINI_KNOWN_FIRMWARE = '1.4.1'
-/** The 3rd generation plays Apple Lossless from 2.2; 2.3 is its last. */
-export const THIRD_GEN_LOSSLESS_FIRMWARE = '2.2'
-
 export const UNNAMED_IPOD_LINE = 'JakeTunes can’t tell which iPod this is, so it won’t put anything on it.'
 export const UNSUPPORTED_IPOD_LINE = 'JakeTunes can’t sync this kind of iPod yet.'
 
-/**
- * Which iPods JakeTunes writes to (Brief 270). One list, asked by set-up and by every sync.
- * `supported`: a kind that has synced and played on Jake's own iPod. `unverified`: a kind the
- * tables know and nobody has synced. `unsupported`: the Classic (its song list must be signed)
- * and any Apple device the tables don't know (a nano 3g and later land here).
- * `unidentified`: nothing names it.
- */
-export type ModelSupport = 'supported' | 'unverified' | 'unsupported' | 'unidentified'
-const SUPPORT: Record<IpodHardware, ModelSupport> = {
-  '1g': 'supported', 'mini-1g': 'supported', 'mini-2g': 'supported', mini: 'supported', '3g': 'supported',
-  'nano-2g': 'supported', video: 'supported',
-  '4g': 'unverified', photo: 'unverified', 'nano-1g': 'unverified',
-  classic: 'unsupported', other: 'unsupported',
-  unknown: 'unidentified',
-}
-export const modelSupport = (hw: IpodHardware): ModelSupport => SUPPORT[hw]
+/** Which iPods JakeTunes writes to: the table's `support` (common/ipod-capabilities.ts). */
+export const modelSupport = (hw: IpodHardware): ModelSupport => ipodCapabilities(hw).support
 const SUPPORT_RANK: Record<ModelSupport, number> = { unsupported: 3, unverified: 2, unidentified: 1, supported: 0 }
 
 export interface ModelDecision {
@@ -574,17 +488,17 @@ export function ipodModelDecision(input: {
   // 'other' counts only for a product id in the iPod range: never a hub or another Apple device.
   const usbId = ipodUsb(input.usb)?.productId ?? null
   const anIpodId = usbId != null && usbId >= 0x1200 && usbId <= 0x12ff
-  if (input.provenBySync && onlyUsbNamesIt && seen !== 'classic' && SUPPORT[seen] !== 'supported' && seen !== 'unknown' && (seen !== 'other' || anIpodId)) {
+  if (input.provenBySync && onlyUsbNamesIt && !songListRequirementUnmet(seen) && modelSupport(seen) !== 'supported' && seen !== 'unknown' && (seen !== 'other' || anIpodId)) {
     return { hardware: seen, support: 'supported', refusal: null }
   }
   // The record speaks when the iPod says nothing, or when it holds a refusal the iPod's own
   // answer would soften. A record that names nothing never outranks what the iPod says.
-  const recordIsStricter = SUPPORT_RANK[SUPPORT[recorded]] >= SUPPORT_RANK.unverified && SUPPORT_RANK[SUPPORT[recorded]] > SUPPORT_RANK[SUPPORT[seen]]
+  const recordIsStricter = SUPPORT_RANK[modelSupport(recorded)] >= SUPPORT_RANK.unverified && SUPPORT_RANK[modelSupport(recorded)] > SUPPORT_RANK[modelSupport(seen)]
   // One unreadable SysInfo never stops a working iPod: text nothing recognises ('other' from
   // SysInfo alone, USB not saying so) gives way to a record that names a supported kind.
-  const garbledRead = seen === 'other' && detectHardware(null, input.usb) !== 'other' && SUPPORT[recorded] === 'supported'
+  const garbledRead = seen === 'other' && detectHardware(null, input.usb) !== 'other' && modelSupport(recorded) === 'supported'
   const hardware = seen === 'unknown' || recordIsStricter || garbledRead ? recorded : seen
-  const support = SUPPORT[hardware]
+  const support = modelSupport(hardware)
   const named = input.name?.trim()
   const refusal = hardware === 'classic' ? (named ? `${named} is an iPod Classic. JakeTunes can’t sync one yet.` : 'JakeTunes can’t sync an iPod Classic yet.')
     : support === 'unsupported' ? (named ? `JakeTunes can’t sync ${named}’s kind of iPod yet.` : UNSUPPORTED_IPOD_LINE)
@@ -627,10 +541,11 @@ export function onboardingChecks(facts: IpodDeviceFacts, target: OnboardingTarge
 
   // Firmware
   const fw = facts.sysInfo?.firmware ?? null
+  const { firmware } = ipodCapabilities(hw)
   if (facts.rockbox) add('firmware', 'stop', 'This iPod runs Rockbox. Remove Rockbox first.')
   else if (!fw) add('firmware', 'unknown', 'Couldn’t tell which software the iPod runs.')
-  else if (hw === '3g' && compareFirmware(fw, THIRD_GEN_LOSSLESS_FIRMWARE) === -1) add('firmware', 'warn', `Software ${fw} won’t play lossless songs. Update the iPod to ${THIRD_GEN_LOSSLESS_FIRMWARE} or later.`)
-  else if ((hw === 'mini-1g' || hw === 'mini-2g' || hw === 'mini') && fw !== MINI_KNOWN_FIRMWARE) add('firmware', 'warn', `Software ${fw}. Your other minis run ${MINI_KNOWN_FIRMWARE}.`)
+  else if (firmware.losslessFrom && compareFirmware(fw, firmware.losslessFrom) === -1) add('firmware', 'warn', `Software ${fw} won’t play lossless songs. Update the iPod to ${firmware.losslessFrom} or later.`)
+  else if (firmware.known && fw !== firmware.known) add('firmware', 'warn', `Software ${fw}. Your other minis run ${firmware.known}.`)
   else add('firmware', 'ok', `Software ${fw}.`)
 
   // The drive itself
