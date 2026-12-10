@@ -77,6 +77,11 @@ export const PREFLIGHT_BUDGET_MS = 20_000
 
 const songs = (n: number): string => `${n} song${n === 1 ? '' : 's'}`
 
+/** "an 18-song edition", "an 8-song", "an 11-song", "a 12-song". */
+function aOrAn(n: number): string {
+  return /^(8|11|18)$|^8\d|^8\d\d$|^11\d\d$|^18\d\d$/.test(String(n)) ? 'an' : 'a'
+}
+
 /** The one plain line the Downloads panel (and the card) shows for a "no". */
 export function preflightLine(p: AlbumPreflight): string | null {
   if (p.answer !== 'no') return null
@@ -87,7 +92,7 @@ export function preflightLine(p: AlbumPreflight): string | null {
     case 'edition-differs':
       if (p.near) return 'Qobuz’s copy differs from this edition'
       if (p.other) return `Only the ${p.other} is on Qobuz`
-      if (p.otherCount) return `Qobuz has a ${p.otherCount}-song edition, not this one`
+      if (p.otherCount) return `Qobuz has ${aOrAn(p.otherCount)} ${p.otherCount}-song edition, not this one`
       return 'Qobuz has a different edition'
   }
 }
@@ -111,7 +116,7 @@ function preflightDetailQobuz(p: Extract<AlbumPreflight, { answer: 'no' }>): str
     case 'edition-differs': {
       const theirs = p.near ? 'Qobuz has this record, but its songs don’t line up with this edition'
         : p.other ? `Qobuz has the ${p.other}${p.otherCount ? ` (${songs(p.otherCount)})` : ''}, not this edition`
-        : p.otherCount ? `Qobuz has a ${p.otherCount}-song edition, not this one`
+        : p.otherCount ? `Qobuz has ${aOrAn(p.otherCount)} ${p.otherCount}-song edition, not this one`
         : 'Qobuz has another edition of this record, not this one'
       return `${theirs}. ${nothing}`
     }

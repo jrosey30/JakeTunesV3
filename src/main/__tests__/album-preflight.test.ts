@@ -112,6 +112,9 @@ describe('does Qobuz have this edition?', () => {
   it('a single of the title track is not part of the album', () => {
     const v = judgeQobuzAlbum(reqOf(), { listings: [listing('s', 'Manning Fireworks', nine.slice(0, 2))] })
     assert.equal(preflightLine(v), 'Qobuz has a 2-song edition, not this one')
+    assert.equal(preflightLine({ ...v, otherCount: 18 } as typeof v), 'Qobuz has an 18-song edition, not this one')
+    assert.equal(preflightLine({ ...v, otherCount: 8 } as typeof v), 'Qobuz has an 8-song edition, not this one')
+    assert.equal(preflightLine({ ...v, otherCount: 11 } as typeof v), 'Qobuz has an 11-song edition, not this one')
   })
 
   it('edition differs: only the Deluxe', () => {

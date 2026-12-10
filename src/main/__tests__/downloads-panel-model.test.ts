@@ -18,6 +18,22 @@ const song = (over: Partial<QueueItemLike> = {}): QueueItemLike => ({
 })
 
 describe('the Downloads panel rows', () => {
+  it('an album whose offered songs all landed is done: no Needs a choice, no Choose another, not counted as needing you (2026-12-09)', () => {
+    const parent = album({ status: 'failed', outcome: 'exact-not-found', primary: 'Qobuz has an 18-song edition, not this one', detail: 'x', offerTaken: 'songs', imported: 0, dupes: 0, completion: undefined,
+      alternatives: [{ provider: 'qobuz', desc: 'Little Creatures (Deluxe) (13 tracks)', reason: 'track count 13 vs 12', trackCount: 13 }] as never })
+    const kid = (n: number, status: QueueItemLike['status']) => song({ key: `kid${n}`, status, outcome: undefined, primary: undefined, detail: undefined,
+      result: { ...song().result, id: `k${n}`, title: `Song ${n}`, origin: { recommendationIds: [], group: { parentKey: parent.key, position: n, of: 2, skippedOwned: 0, notAcquired: [] } } as never } })
+    const [row] = downloadsPanelRows([parent, kid(1, 'done'), kid(2, 'done')], NOW)
+    assert.equal(row.status, 'done')
+    assert.equal(row.primary, null)
+    assert.ok(!row.actions.includes('chooseEdition'))
+    assert.ok(!row.actions.includes('nearEdition')); assert.equal(row.nearEdition, null); assert.equal(row.alternatives.length, 0)
+    assert.equal(row.offerTaken, 'Saved the songs that exist')
+    assert.equal(panelSummary([row]).failed, 0)
+    // Still landing, or one failed: not done yet.
+    assert.equal(downloadsPanelRows([parent, kid(1, 'done'), kid(2, 'downloading')], NOW)[0].status, 'refused')
+    assert.equal(downloadsPanelRows([parent, kid(1, 'done'), kid(2, 'failed')], NOW)[0].status, 'refused')
+  })
   it('a finished album keeps its edition identity, provenance, counts and completion line', () => {
     const r = panelRowFor(album(), NOW)
     assert.equal(r.status, 'done'); assert.equal(r.kind, 'album')

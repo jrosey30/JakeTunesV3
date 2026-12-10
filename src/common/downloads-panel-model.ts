@@ -249,6 +249,20 @@ export function downloadsPanelRows(queue: readonly PanelQueueItem[], now: number
     for (const na of meta.notAcquired) bits.push(`track ${na.position} not acquired (${na.reason})`)
     x.row.group = { of: meta.of, selected, done, inFlight, failed, canceled, skippedOwned: meta.skippedOwned, notAcquired: meta.notAcquired, children, line: bits.join(' · ') }
     if (failed + canceled > 0 && inFlight === 0) x.row.actions.push('retryGroup')
+    // 2026-12-09, Jake ("this is very annoying"): an album whose offered songs have all landed
+    // is finished. It read "Needs a choice" in red with Choose another… under Done today, and
+    // counted as needing attention. Nothing is left to choose: it shows as done.
+    const r = x.row
+    if (r.offerTaken && !r.needsYou && (r.status === 'refused' || r.status === 'failed') && inFlight === 0 && failed + canceled === 0 && done > 0) {
+      r.status = 'done'
+      r.primary = null
+      r.detail = null
+      r.actions = r.actions.filter((a) => a !== 'chooseEdition' && a !== 'chooseVersion' && a !== 'nearEdition' && a !== 'retry' && a !== 'offer')
+      r.offers = []
+      r.nearEdition = null
+      r.alternatives = []
+      r.offerTaken = r.offerTaken === TAKEN_WORDS.songs ? 'Saved the songs that exist' : r.offerTaken === TAKEN_WORDS['songs-each'] ? 'Saved the songs one by one' : r.offerTaken
+    }
     for (const k of kids) claimed.add(k.row.key)
   }
   const top = rows.filter((x) => !claimed.has(x.row.key))
