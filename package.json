@@ -109,6 +109,10 @@
       {
         "from": "src/renderer/assets/fonts/pixChicago.ttf",
         "to": "fonts/pixChicago.ttf"
+      },
+      {
+        "from": "THIRD-PARTY-NOTICES.txt",
+        "to": "THIRD-PARTY-NOTICES.txt"
       }
     ],
     "asar": true
