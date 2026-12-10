@@ -315,7 +315,7 @@ export type OnboardingTarget =
 
 /** The best identity for the BODY: the USB serial. SysInfo lives on the card and moves with it. */
 export function deviceSerial(f: Pick<IpodDeviceFacts, 'usb' | 'sysInfo'>): { serial: string; source: 'usb' | 'card' } | null {
-  const usb = f.usb?.serial?.trim()
+  const usb = ipodUsb(f.usb)?.serial?.trim()
   if (usb) return { serial: usb.toUpperCase(), source: 'usb' }
   const card = (f.sysInfo?.firewireGuid || f.sysInfo?.serial || '').trim().replace(/^0x/i, '')
   return card ? { serial: card.toUpperCase(), source: 'card' } : null
@@ -326,6 +326,12 @@ export function deviceSerials(f: Pick<IpodDeviceFacts, 'usb' | 'sysInfo'>): { us
   const usb = ipodUsb(f.usb)?.serial?.trim().toUpperCase() || null
   const card = (f.sysInfo?.firewireGuid || f.sysInfo?.serial || '').trim().replace(/^0x/i, '').toUpperCase() || null
   return { usb, card }
+}
+
+/** No USB serial noted on the record yet, or the connected iPod shows that very one. */
+export function sameBodyAsNoted(f: Pick<IpodDeviceFacts, 'usb' | 'sysInfo'>, r: Pick<IpodOnboardingRecord, 'serial' | 'serialSource' | 'usbSerial'>): boolean {
+  const had = recordSerials(r).usb
+  return !had || had === deviceSerials(f).usb
 }
 
 /** The same two, as a set-up record holds them. */
@@ -565,7 +571,10 @@ export function ipodModelDecision(input: {
   const seen = detectHardware(input.sysInfo, input.usb)
   const recorded = input.recorded ?? 'unknown'
   const onlyUsbNamesIt = detectHardware(input.sysInfo, null) === 'unknown' && recorded === 'unknown'
-  if (input.provenBySync && onlyUsbNamesIt && seen !== 'classic' && SUPPORT[seen] !== 'supported' && seen !== 'unknown') {
+  // 'other' counts only for a product id in the iPod range: never a hub or another Apple device.
+  const usbId = ipodUsb(input.usb)?.productId ?? null
+  const anIpodId = usbId != null && usbId >= 0x1200 && usbId <= 0x12ff
+  if (input.provenBySync && onlyUsbNamesIt && seen !== 'classic' && SUPPORT[seen] !== 'supported' && seen !== 'unknown' && (seen !== 'other' || anIpodId)) {
     return { hardware: seen, support: 'supported', refusal: null }
   }
   // The record speaks when the iPod says nothing, or when it holds a refusal the iPod's own
@@ -944,7 +953,7 @@ export function onboardingStep(input: OnboardingInput): OnboardingStep {
   // What ties this iPod to JakeTunes: an ID file that names one of this Mac's set-up records,
   // or its body's serial on a record. An ID file this Mac has no record of ties it to nothing.
   const ownRecord = facts.marker ? records.find((rec) => rec.listId === facts.marker!.id && !rec.released) ?? null : wiped
-  const checks = onboardingChecks(facts, target, { tied: !!ownRecord, recorded: ownRecord?.hardware ?? null, provenBySync: !!ownRecord?.lastSyncedAt })
+  const checks = onboardingChecks(facts, target, { tied: !!ownRecord, recorded: ownRecord?.hardware ?? null, provenBySync: !!ownRecord?.lastSyncedAt && sameBodyAsNoted(facts, ownRecord) })
   const stops = checks.filter((c) => c.status === 'stop')
   const notRun = checks.some((c) => (c.id === 'connection' || c.id === 'write-test') && c.status === 'unknown')
   if (stops.length || notRun) {

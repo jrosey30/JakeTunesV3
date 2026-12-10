@@ -7,7 +7,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { usbFactsFromHostProfile, usbFactsFromIoreg, usbFactsFromProfile } from '../ipod-onboarding.ts'
 import {
-  detectHardware, deviceSerials, identityChange, ipodModelDecision, ipodUsb, noteUsbIdentity, parseOnboardingDoc, recordForWipedIpod,
+  detectHardware, deviceSerial, deviceSerials, sameBodyAsNoted, identityChange, ipodModelDecision, ipodUsb, noteUsbIdentity, parseOnboardingDoc, recordForWipedIpod,
   serialOnRecord, type IpodDeviceFacts, type IpodOnboardingRecord,
 } from '../../common/ipod-onboarding.ts'
 
@@ -74,6 +74,15 @@ describe('the USB side of a disk on macOS 26 (made-up reports in the real shape)
     assert.equal(usbFactsFromHostProfile(HOST_PROFILE, null), null)
     assert.equal(usbFactsFromProfile(HOST_PROFILE, 'disk9'), null, 'the old reader finds nothing in the new shape: that was the gap')
   })
+  test('an iPod behind a hub: the hub is never taken for it, and neither is a device that isn’t an Apple iPod', () => {
+    const viaHub = { SPUSBHostDataType: [{ _items: [
+      { _name: 'Hub', USBDeviceKeyProductID: '0x8007', USBDeviceKeyVendorID: '0x05ac', USBDeviceKeySerialNumber: 'HUB1', USBKeyLocationID: '0x01100000' },
+      { _name: 'iPod', USBDeviceKeyProductID: '0x1209', USBDeviceKeyVendorID: '0x05ac', USBDeviceKeySerialNumber: 'IPOD1', USBKeyLocationID: '0x01130000' },
+    ] }] }
+    assert.equal(usbFactsFromHostProfile(viaHub, 'IODeviceTree:/arm-io/usb@01100000')?.serial ?? null, null, 'a path that stops at the hub names nothing')
+    assert.equal(usbFactsFromHostProfile(viaHub, 'IODeviceTree:/arm-io/usb@01100000/port@01130000')?.serial, 'IPOD1')
+    assert.equal(usbFactsFromHostProfile(HOST_PROFILE, 'x@03200000'), null, 'the card reader')
+  })
   test('two devices at the same place is no answer', () => {
     const twice = { SPUSBHostDataType: [{ _items: [HOST_PROFILE.SPUSBHostDataType[0]._items[0], HOST_PROFILE.SPUSBHostDataType[0]._items[0]] }] }
     assert.equal(usbFactsFromHostProfile(twice, 'x@03100000'), null)
@@ -88,6 +97,7 @@ describe('a USB device that isn’t Apple’s never names an iPod', () => {
     assert.equal(detectHardware(null, { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1261, serial: 'X' }), 'classic')
     assert.equal(detectHardware(null, { vendor: 'Apple Inc.', productId: 0x1261, serial: 'X' }), 'classic', 'a report with no vendor id is read as before')
     assert.deepEqual(deviceSerials({ sysInfo: null, usb: reader }), { usb: null, card: null })
+    assert.equal(deviceSerial({ sysInfo: null, usb: reader }), null, 'its serial is not the iPod’s')
   })
 })
 
@@ -163,6 +173,7 @@ describe('after a complete wipe: known again by its body', () => {
 describe('the first USB answer must not stop an iPod that has been syncing', () => {
   const usbOnly = (productId: number) => ({ sysInfo: null, usb: APPLE(productId, 'S'), recorded: 'unknown' as const })
   test('named only by USB, as a kind the tables call untested or don’t list: refused when new, let through when JakeTunes has synced it', () => {
+    assert.notEqual(ipodModelDecision({ ...usbOnly(0x8007), provenBySync: true }).refusal, null, 'an Apple device outside the iPod range is never let through')
     for (const id of [0x1204 /* photo */, 0x120a /* nano 1g */, 0x1203 /* 4th gen */, 0x1262 /* not in the table */]) {
       assert.notEqual(ipodModelDecision(usbOnly(id)).refusal, null, `new: 0x${id.toString(16)}`)
       assert.equal(ipodModelDecision({ ...usbOnly(id), provenBySync: true }).refusal, null, `synced before: 0x${id.toString(16)}`)
@@ -172,9 +183,18 @@ describe('the first USB answer must not stop an iPod that has been syncing', () 
     assert.match(ipodModelDecision({ ...usbOnly(0x1261), provenBySync: true }).refusal ?? '', /Classic/)
   })
   test('the exception is only for an iPod nothing else names: SysInfo or a record naming an untested kind still stops it', () => {
-    const photoBySysInfo = { modelNumStr: null, boardHwName: 'Q21', firmware: null, serial: null, firewireGuid: null, ipodFamily: null } as never
+    const photoBySysInfo = { modelNumStr: null, boardHwName: 'iPod Q21', firmware: null, serial: null, firewireGuid: null, ipodFamily: null } as never
     assert.notEqual(ipodModelDecision({ sysInfo: photoBySysInfo, usb: APPLE(0x1203, 'S'), recorded: 'unknown', provenBySync: true }).refusal, null)
     assert.notEqual(ipodModelDecision({ sysInfo: null, usb: APPLE(0x1204, 'S'), recorded: 'photo', provenBySync: true }).refusal, null)
     assert.notEqual(ipodModelDecision({ sysInfo: null, usb: APPLE(0x1204, 'S'), recorded: 'classic', provenBySync: true }).refusal, null)
+  })
+})
+
+describe('"already synced" holds only for the body on record', () => {
+  test('no USB serial noted yet, or the same one: yes; another body: no', () => {
+    assert.equal(sameBodyAsNoted({ sysInfo: null, usb: APPLE(0x1204, 'B1') }, rec({})), true)
+    assert.equal(sameBodyAsNoted({ sysInfo: null, usb: APPLE(0x1204, 'b1') }, rec({ usbSerial: 'B1' })), true)
+    assert.equal(sameBodyAsNoted({ sysInfo: null, usb: APPLE(0x1204, 'B2') }, rec({ usbSerial: 'B1' })), false)
+    assert.equal(sameBodyAsNoted({ sysInfo: null, usb: null }, rec({ usbSerial: 'B1' })), false)
   })
 })
