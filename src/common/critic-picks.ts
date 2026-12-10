@@ -34,7 +34,9 @@ export const CRITIC_PICKS_SOURCE: CriticSource = {
   credit: '@jkennmafia',
   sheetId: '1_fKn2tWhfpfPhiTV-o1GKPkSRCxyjnHpW_SKFiwi_-g',
   gid: '107245838',
-  minScore: 9,
+  // 8 from 2026-12-09: every 9 and 10 he doesn't own had been shown (122 of 196; the rest he
+  // owns), and the wall stood empty from Nov 24. The 10s and 9s still come first.
+  minScore: 8,
   perDay: 5,
 }
 
@@ -274,7 +276,16 @@ export async function planCriticDay(input: PlanInput): Promise<{ ledger: CriticL
     servedRows.add(key); servedAlbums.add(albumKey)
     fresh.push({ key, albumKey, score: r.score, sheet: { artist: r.artist, title: r.title, genre: r.genre, subGenre: r.subGenre, year: r.year }, album })
   }
-  if (!fresh.length) return { ledger: input.ledger, picks: existing, changed: false }
+  if (!fresh.length) {
+    // 2026-12-09: a day with nothing new still keeps what the catalogue proved he owns. Dropping
+    // those meant every rebuild spent its lookups on the same owned records ("Elephant" under
+    // "White Stripes") and the wall stayed empty from Nov 24. A miss is still kept only beside a
+    // pick: when every lookup fails it may be an outage, and that records nothing.
+    const owned = Object.entries(skips).filter(([, v]) => v.why === 'owned')
+    if (!owned.length) return { ledger: input.ledger, picks: existing, changed: false }
+    for (const [k, v] of owned) ledger.skipped[k] = v
+    return { ledger, picks: existing, changed: true }
+  }
   ledger.days[today] = [...existing, ...fresh]
   for (const [k, v] of Object.entries(skips)) ledger.skipped[k] = v
   return { ledger, picks: ledger.days[today], changed: true }

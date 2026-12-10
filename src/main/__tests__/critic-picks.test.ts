@@ -53,10 +53,10 @@ const SHEET = [
 const source = (over: Partial<CriticSource> = {}): CriticSource => ({ ...CRITIC_PICKS_SOURCE, ...over })
 
 describe('config', () => {
-  test('the wall is credited to @jkennmafia, 9s and up, 5 a day', () => {
+  test('the wall is credited to @jkennmafia, 8s and up (10s and 9s first), 5 a day', () => {
     assert.equal(CRITIC_PICKS_SOURCE.id, 'tiktok-album-sheet')
     assert.equal(CRITIC_PICKS_SOURCE.credit, '@jkennmafia')
-    assert.equal(CRITIC_PICKS_SOURCE.minScore, 9)
+    assert.equal(CRITIC_PICKS_SOURCE.minScore, 8)
     assert.equal(CRITIC_PICKS_SOURCE.perDay, 5)
     assert.equal(criticNote(CRITIC_PICKS_SOURCE.credit, 10), '@jkennmafia · 10/10')
     assert.equal(criticNote('  ', 10), '', 'no credit, no note — never a made-up name')
@@ -315,6 +315,17 @@ describe('planCriticDay — 5 a day, 10s first, never repeats', () => {
     const later = new Date(Date.UTC(2026, 9, 1 + CRITIC_RETRY_DAYS.unverified)).toISOString().slice(0, 10)
     const retry = await plan(soon.ledger, later)
     assert.equal(retry.picks[0].sheet.title, 'Record 1')
+  })
+  test('a day with nothing new still rests what he owns, so the next run reaches further (2026-12-09)', async () => {
+    const day = '2026-12-09'
+    const p = await plan(undefined, day, { excludedAlbum: () => 'owned', maxLookups: 3 })
+    assert.equal(p.changed, true)
+    assert.deepEqual(p.picks, [])
+    assert.equal(p.ledger.days[day], undefined, 'no empty day is written')
+    assert.deepEqual(Object.values(p.ledger.skipped).map((v) => v.why), ['owned', 'owned', 'owned'])
+    const next = await plan(p.ledger, day, { maxLookups: 3 })
+    assert.equal(next.picks.length, 3, 'the next run passes the owned three and seats new ones')
+    assert.ok(next.picks.every((x) => !p.ledger.skipped[x.key]))
   })
   test('an outage (every lookup fails) records NOTHING', async () => {
     const p = await plan(undefined, '2026-10-18', { resolve: async () => null })

@@ -42,7 +42,7 @@ import {
   initListenerProfile, loadListenerProfile, saveListenerProfile, appendListeningEvent,
   addObservation, getListenerProfile, buildTasteProfile, type ListenerProfile,
 } from './listener-profile.ts'
-import { app, BrowserWindow, Menu, ipcMain, protocol, dialog, powerSaveBlocker, shell, globalShortcut, nativeImage, systemPreferences, session } from 'electron'
+import { app, BrowserWindow, Menu, ipcMain, protocol, dialog, powerSaveBlocker, powerMonitor, shell, globalShortcut, nativeImage, systemPreferences, session } from 'electron'
 import { writeJsonAtomic } from './atomic-write'
 import { resolveContainedPath, isPathInside } from './path-safety'
 import { isHomeminiPlaybackClient, mayFollowPlaybackSymlink } from './stream-playback'
@@ -144,6 +144,7 @@ import { saveOtgLists } from './ipod-otg-playlists.ts'
 import { deviceKeyOf, stillAnIpodPlaylist } from '../common/ipod-device-playlists.ts'
 import type { IpodDeviceMarker } from '../common/ipod-identity.ts'
 import { importFormatFromSettings } from '../common/import-format.ts'
+import { SHOP_CHECK_EVERY_MS, SHOP_STUCK_MS, SHOP_UNSEEN_TTL_MS, shopRefreshCall } from '../common/shop-refresh.ts'
 import { ingestIpodRoundTrip, type RoundTripHost } from './sync-engine/roundtrip.ts'
 import { identifyIpod, resolveIpodState } from './ipod-identity.ts'
 import { manifestForCatalog, securePlaysBeforeSync } from './ipod-plays-archive.ts'
@@ -1716,10 +1717,19 @@ const discoverFeedDisk = new JsonFileCache<FeedCacheShape>(
   'discover-feed',
 )
 let discoverGenInFlight = false
+let discoverGenStartedAt: number | null = null
+let discoverGenRun = 0
 
 async function generateDiscoverFeed(): Promise<{ ok: boolean; lanes?: Array<{ id: string; title: string; cards: unknown[] }>; generatedAt?: number; error?: string }> {
-  if (discoverGenInFlight) return { ok: false, error: 'already generating' }
+  if (discoverGenInFlight) {
+    // A rebuild that has run past SHOP_STUCK_MS is taken as stuck (2026-12-09: one started on
+    // Dec 6 never finished, and the shop showed Dec 5's list for four days); the next goes ahead.
+    if (discoverGenStartedAt === null || Date.now() - discoverGenStartedAt < SHOP_STUCK_MS) return { ok: false, error: 'already generating' }
+    console.warn(`[discover] a rebuild started ${Math.round((Date.now() - discoverGenStartedAt) / 60_000)} min ago never finished — starting another`)
+  }
   discoverGenInFlight = true
+  discoverGenStartedAt = Date.now()
+  const myRun = ++discoverGenRun
   try {
     const df = await import('./discover-feed.ts')
     const lib = (await libraryCache.get()) as { tracks?: TrackLike[] }
@@ -1941,7 +1951,7 @@ async function generateDiscoverFeed(): Promise<{ ok: boolean; lanes?: Array<{ id
     const supplyFb = await sharedDiscoveryFeedback(), supplyNow = Date.now()   // the harvest skips what filterFeed would rest (2026-11-09)
     const supplyPromise = df.supplyLanes([...anchors.map((a) => a.artist), ...spotifyAnchors, ...focus.anchors(dayN), ...df.crateSeeds(focus.dropExceptions(getTasteAnchors(tracks, 400)))], dayN, { artists: ownedArtists, albumKeys: ownedAlbumKeys, baseKeys: ownedBaseKeys, titlesBy: df.knownTitleIndex(tracks as Array<{ artist?: string; albumArtist?: string; album?: string; title?: string }>, await loadSpotifyTasteTracks(join(STATE_DIR, 'spotify-taste.json'))) }, fetch, 120, (artist, title) => df.isResting({ lane: 'fresh-albums', artist, title }, supplyFb, supplyNow)).then((cs) => { cards.push(...cs) }).catch((err) => console.warn('[discover] supply lanes failed:', err))
 
-    // L5 · Critic wall — a public ratings sheet's 9s/10s he doesn't own, 5 a day, credited; IN ADDITION to the 25/25 and never a taste signal (critic-picks-feed.ts). Unshifted so it wins cross-lane dedupe.
+    // L5 · Critic wall — a public ratings sheet's 8s and up he doesn't own (10s and 9s first), 5 a day, credited; IN ADDITION to the 25/25 and never a taste signal (critic-picks-feed.ts). Unshifted so it wins cross-lane dedupe.
     const criticPromise = import('./critic-picks-feed.ts').then((m) => m.criticPickCards({ stateDir: STATE_DIR, tracks: tracks as Array<{ artist?: string; albumArtist?: string; album?: string }>, owned: { artists: ownedArtists, albumKeys: ownedAlbumKeys, baseKeys: ownedBaseKeys }, blocks: focus.blocks, feedback: sharedDiscoveryFeedback, isOnList: async () => listenListPredicate(await readRecommendationsFile()) })).then((cs) => { cards.unshift(...cs) }).catch((err) => console.warn('[discover] critic picks failed:', err))
     await Promise.all([radarPromise, missingPromise, scenePromise, llmLanes, supplyPromise, criticPromise])
 
@@ -2010,6 +2020,11 @@ async function generateDiscoverFeed(): Promise<{ ok: boolean; lanes?: Array<{ id
 
     // Never cache an empty feed — a transient failure (Apple 403, Exa down)
     // must not stick; the next open retries.
+    // A run taken over as stuck that finishes late must not replace the newer run's list.
+    if (discoverGenRun !== myRun) {
+      console.warn('[discover] a rebuild taken over as stuck finished late — its list is dropped')
+      return { ok: false, error: 'superseded by a newer rebuild' }
+    }
     if (lanes.length > 0) {
       discoverFeedMem = { at: nowMs, ver: FEED_GEN_VERSION, lanes }
       await discoverFeedDisk.update(() => ({ at: nowMs, ver: FEED_GEN_VERSION, lanes }))
@@ -2022,7 +2037,34 @@ async function generateDiscoverFeed(): Promise<{ ok: boolean; lanes?: Array<{ id
   } catch (err) {
     return { ok: false, error: safeIpcError(err, 'unknown') }
   } finally {
-    discoverGenInFlight = false
+    // Only the newest run clears the flag: a stuck one that ends late must not free a live one's.
+    if (discoverGenRun === myRun) { discoverGenInFlight = false; discoverGenStartedAt = null }
+  }
+}
+
+/** Rebuild the shop's list in the background when it is due, and say how that ended.
+ *  Called at launch, every hour, when the Mac wakes, and when the shop opens on a stale list. */
+async function refreshShopIfDue(reason: string, ttlMs: number = DISCOVER_TTL_MS): Promise<void> {
+  try {
+    const disk = discoverFeedMem ?? await discoverFeedDisk.get()
+    const call = shopRefreshCall({
+      now: Date.now(), builtAt: disk.at, ver: disk.ver ?? 0, currentVer: FEED_GEN_VERSION,
+      hasLanes: disk.lanes.length > 0, ttlMs, startedAt: discoverGenInFlight ? discoverGenStartedAt : null,
+    })
+    if (call === 'fresh') {
+      // Fresh — but if it carries artless cards (built during an Apple 403 window), dress them.
+      if (!discoverFeedMem && disk.lanes.length && (disk.ver ?? 0) === FEED_GEN_VERSION) discoverFeedMem = disk
+      void backfillDiscoverArt()
+      return
+    }
+    if (call === 'busy') return
+    const started = Date.now()
+    const r = await generateDiscoverFeed()
+    const took = Math.round((Date.now() - started) / 1000)
+    if (r.ok) console.log(`[discover] shop list rebuilt (${reason}, ${took}s)`)
+    else console.warn(`[discover] shop rebuild failed (${reason}, ${took}s): ${r.error}`)
+  } catch (err) {
+    console.warn(`[discover] shop rebuild failed (${reason}):`, err)
   }
 }
 
@@ -2131,7 +2173,7 @@ ipc.handle('get-discover-feed', async (_e, force?: boolean) => {
     // Serve what we have INSTANTLY; refresh behind the scenes if stale, and
     // re-dress any artless cards (see backfillDiscoverArt above).
     const mem = discoverFeedMem
-    if (!isFresh(mem.at)) void generateDiscoverFeed()
+    if (!isFresh(mem.at)) void refreshShopIfDue('opened on a stale list')
     void backfillDiscoverArt()
     const lanes = await withoutListed(mem.lanes)
     void countFeedServed(lanes)
@@ -2145,21 +2187,15 @@ ipc.handle('get-discover-feed', async (_e, force?: boolean) => {
 }, { refuse: REFUSED_SENDER })
 
 // Boot warmer: if the persisted feed is stale/empty, regenerate quietly ~25s
-// after launch so the tab is ready before Jake ever opens it.
+// after launch so the tab is ready before Jake ever opens it. 2026-12-09: and
+// every hour, and when the Mac wakes — the app runs for days without a relaunch.
 app.whenReady().then(() => {
-  setTimeout(() => {
-    void (async () => {
-      const disk = await discoverFeedDisk.get()
-      if (!disk.lanes.length || (disk.ver ?? 0) !== FEED_GEN_VERSION || Date.now() - disk.at >= DISCOVER_TTL_MS) {
-        void generateDiscoverFeed()
-      } else {
-        // Feed is fresh — but if it carries artless cards (built during an
-        // Apple 403 window), dress them before Jake ever opens the tab.
-        if (!discoverFeedMem) discoverFeedMem = disk
-        void backfillDiscoverArt()
-      }
-    })()
-  }, 25000)
+  setTimeout(() => { void refreshShopIfDue('launch') }, 25000)
+  // The timers rebuild only a list a day old (SHOP_UNSEEN_TTL_MS): a rebuild costs model calls and
+  // Apple lookups, and Apple blocks the home connection after ~330 searches. Opening the shop still
+  // rebuilds at 3 h.
+  setInterval(() => { void refreshShopIfDue('hourly', SHOP_UNSEEN_TTL_MS) }, SHOP_CHECK_EVERY_MS).unref?.()
+  powerMonitor.on('resume', () => { setTimeout(() => { void refreshShopIfDue('wake', SHOP_UNSEEN_TTL_MS) }, 60_000) })
 })
 
 ipc.handle('get-new-music-radar', async (_e, force?: boolean) => {
