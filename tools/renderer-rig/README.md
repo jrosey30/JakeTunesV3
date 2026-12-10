@@ -115,6 +115,7 @@ the first render needs). The driver `h`:
 | `idle.mjs` | Step 5: five idle minutes on Home: every call to main (count, cadence), long tasks and frames, memory. Needs `--max-seconds 420` |
 | `artist-pages.mjs` | Desktop Artist Experience (2026-12-04): 19 artist visits — first visits from a cold launch and by Related chips, Back/Forward, repeats, three rapid hops then Back ×3, a relaunch, offline — against a fake main in its `before` or `after` shape (`RIG_ARTIST_MAIN`). Records every picture the header SHOWED, when the bio / members / related / More from appeared, shifts, and the heap after a full GC (`h.gcHeapMB()`). Side by side: `node tools/renderer-rig/scenarios/artist-pages-report.mjs <before run.json> <after run.json>` |
 | `jewel-case-clicks.mjs` | Step 4: clicks while the jewel case moves: the sidebar during the open and the close morph, the album page's Play while it fades up, a double click on the cover, the sidebar while the case opens; every page change and every call that plays something, with a real Play as the control (P3-1) |
+| `ranked-playing-row.mjs` | The Top 1000 and Top 25 row that is playing keeps its rank and movement, with the speaker before them |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.
 `src/main/__tests__/stream-alac-cache-identity.test.ts` (P0-3, wrong song after an id is reused),

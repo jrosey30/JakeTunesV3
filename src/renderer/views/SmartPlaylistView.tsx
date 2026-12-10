@@ -1,5 +1,5 @@
 import { LARRY_VOICE_ID } from '../../common/cohost'
-import { useMemo, useState, useEffect, useRef, useCallback } from 'react'
+import { useMemo, useState, useEffect, useRef, useCallback, type ReactNode } from 'react'
 import { audioFromBase64Mpeg } from '../audio/base64-audio'
 import { useLibrary } from '../context/LibraryContext'
 import { useAudio } from '../hooks/useAudio'
@@ -41,6 +41,9 @@ import '../styles/songs.css'
 import SongTable, { type SongTableLead } from '../components/SongTable'
 import { useListSort } from '../hooks/useListSort'
 import { filterSongs, sortSongs } from '../utils/songTableRules'
+
+/** The speaker's place before the rank (songs.css .rank-horn, and the gap after it). */
+const RANK_HORN_WIDTH = 17
 
 // Titles: SMART_PLAYLIST_TITLES (utils/smartPlaylists.ts) — one map for this
 // page's heading and the back pill's name for it.
@@ -497,37 +500,41 @@ export default function SmartPlaylistView() {
   const rankLead = useMemo((): SongTableLead | undefined => {
     // Top 1000 (2026-12-02, Jake: "we had it a week ago looked the best"): the rank, then
     // homemini's weekly movement after it (green ▲3, red ▼12, blue NEW), left-aligned, as on
-    // 11-24. Kept from 11-25: the speaker on the playing row in the rank's place, so the table
-    // has no empty speaker column.
+    // 11-24. The speaker stands before the rank on the playing row, never in its place and never
+    // between it and the name (2026-12-09); the table has no speaker column of its own.
+    const horn = (playing: boolean): ReactNode => <span className="rank-horn">{playing && <SpeakerPlayingIcon />}</span>
     if (playlistId === 'top-1000') return {
       label: '#',
-      width: TOP_1000_RANK_COLUMN_WIDTH,
+      width: TOP_1000_RANK_COLUMN_WIDTH + RANK_HORN_WIDTH,
       className: 'songs-cell--rank',
       showsPlaying: true,
       render: (track, _idx, playing) => {
         const rank = top1000Ranks?.[String(track.id)] ?? ownRank.get(track.id) ?? 0
         const mv = top1000Movement(rank, top1000Moves.movement?.[String(track.id)], top1000Moves.comparedTo)
-        return playing
-          ? <span className="rank-playing" role="img" aria-label={`Now playing, number ${rank}`} title={`Number ${rank}`}><SpeakerPlayingIcon /></span>
-          : <>
-              <span className="rank-num">{rank}</span>
-              {mv && <span className={mv.arrowClass} title={mv.lwLabel ? `Last week: ${mv.lwLabel.slice(1, -1)}` : 'New this week'}>{mv.arrow}</span>}
-            </>
+        return (
+          <>
+            {horn(playing)}
+            <span className="rank-num">{rank}</span>
+            {mv && <span className={mv.arrowClass} title={mv.lwLabel ? `Last week: ${mv.lwLabel.slice(1, -1)}` : 'New this week'}>{mv.arrow}</span>}
+          </>
+        )
       },
     }
     if (!isRankedPlaylist(playlistId)) return undefined
     return {
       label: '#',
-      width: 80,
+      width: 80 + RANK_HORN_WIDTH,
       className: 'songs-cell--rank',
-      render: (track) => {
+      showsPlaying: true,
+      render: (track, _idx, playing) => {
         // Top 25: its position.
         const rank = ownRank.get(track.id) ?? 0
         // LW arrow only on All Time, and only once there is a snapshot (no flash of NEW).
-        if (topWindow !== 'all' || !rankSnap) return <span className="rank-num">{rank}</span>
+        if (topWindow !== 'all' || !rankSnap) return <>{horn(playing)}<span className="rank-num">{rank}</span></>
         const { arrow, arrowClass, lwLabel } = rankMovement(rank, rankSnap.prev?.[String(track.id)])
         return (
           <>
+            {horn(playing)}
             <span className="rank-num">{rank}</span>
             {lwLabel && <span className="rank-lw">{lwLabel}</span>}
             <span className={arrowClass}>{arrow}</span>

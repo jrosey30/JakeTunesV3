@@ -516,5 +516,6 @@
   min-width: 0;
 }
 
-/* The Top 1000's playing row: the speaker in the rank's place (no speaker column of its own). */
-.rank-playing { display: inline-flex; align-items: center; justify-content: flex-start; width: 100%; }
+/* The Top 1000 and Top 25: the speaker's place, before the rank. Empty on every row but the one
+   playing, so the ranks line up. 13 px and the cell's 4 px gap: RANK_HORN_WIDTH (SmartPlaylistView). */
+.rank-horn { display: inline-flex; align-items: center; flex: 0 0 13px; height: 13px; }

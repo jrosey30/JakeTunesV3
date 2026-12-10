@@ -65,6 +65,21 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'playlist-cover', privileges: { bypassCSP: true, supportFetchAPI: true } },
 ])
 
+// Ten minutes of silent 8-bit mono WAV, with byte ranges.
+function silence(req) {
+  const wav = Buffer.alloc(44 + 8000 * 600, 128)
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8)
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34)
+  wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40)
+  const range = /bytes=(\d+)-(\d*)/.exec(req.headers.get('range') ?? '')
+  const from = range ? Number(range[1]) : 0
+  const to = range && range[2] ? Math.min(Number(range[2]), wav.length - 1) : wav.length - 1
+  const headers = { 'content-type': 'audio/wav', 'accept-ranges': 'bytes', 'content-length': String(to - from + 1) }
+  if (range) headers['content-range'] = `bytes ${from}-${to}/${wav.length}`
+  return new Response(wav.subarray(from, to + 1), { status: range ? 206 : 200, headers })
+}
+
 const lines = []
 const log = (msg) => { lines.push(msg); console.log(msg) }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -143,6 +158,8 @@ app.whenReady().then(async () => {
     // A scenario may install fake backend answers BEFORE the app boots (export function setup(backend)).
     const scenarioMod = scenarioPath ? await import(pathToFileURL(scenarioPath).href) : null
     if (scenarioMod && typeof scenarioMod.setup === 'function') await scenarioMod.setup(backend)
+    // A scenario that needs a song to keep playing sets backend.playSilence in setup(): every song is silence.
+    if (backend.playSilence) { protocol.unhandle('ipod-audio'); protocol.handle('ipod-audio', silence) }
     const tLoad = Date.now()
     await win.loadFile(join(buildDir, 'index.harness.html'))
     const loadMs = Date.now() - tLoad

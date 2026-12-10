@@ -1,7 +1,7 @@
 // The Top 1000's '#' column. 2026-11-25 it went narrow (a mark beside a right-aligned rank);
 // 2026-12-02 Jake: "we had it a week ago looked the best", so it is the 11-24 look again: the
-// rank, then the weekly movement after it (green ▲3, red ▼12, blue NEW), left-aligned. Kept
-// from 11-25: the speaker on the playing row in the rank's place, no speaker column.
+// rank, then the weekly movement after it (green ▲3, red ▼12, blue NEW), left-aligned.
+// 2026-12-09: the playing row keeps both; the speaker stands before the rank, no speaker column.
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ const read = (...p: string[]): string => readFileSync(join(R, ...p), 'utf8')
 describe('the Top 1000 # column is the 11-24 look', () => {
   test('84 px: "1000 ▼999" fits', () => {
     assert.equal(TOP_1000_RANK_COLUMN_WIDTH, 84)
-    assert.match(read('views', 'SmartPlaylistView.tsx'), /width: TOP_1000_RANK_COLUMN_WIDTH,/)
+    assert.match(read('views', 'SmartPlaylistView.tsx'), /width: TOP_1000_RANK_COLUMN_WIDTH \+ RANK_HORN_WIDTH,/)
   })
   test('the rank first, then the movement, from homemini', () => {
     const v = read('views', 'SmartPlaylistView.tsx')
@@ -31,10 +31,12 @@ describe('the Top 1000 # column is the 11-24 look', () => {
     assert.equal(top1000Movement(5, { lastWeekRank: 5 }, at), null)
     assert.equal(top1000Movement(5, { lastWeekRank: 9 }, null), null)
   })
-  test('the playing row shows the speaker in the rank\'s place, named for screen readers', () => {
+  test('the playing row keeps its rank and movement; the speaker stands before them, in both ranked lists', () => {
     const v = read('views', 'SmartPlaylistView.tsx')
-    assert.match(v, /className="rank-playing" role="img" aria-label=\{`Now playing, number \$\{rank\}`\}[^>]*><SpeakerPlayingIcon \/><\/span>/)
-    assert.match(read('styles', 'songs.css'), /\.rank-playing \{[^}]*justify-content: flex-start;/)
+    assert.equal(v.match(/\{horn\(playing\)\}\s*<span className="rank-num">\{rank\}<\/span>/g)?.length, 3)
+    assert.equal(v.match(/<span className="rank-num">/g)?.length, 3, 'no rank drawn any other way')
+    assert.doesNotMatch(v, /playing\s*\?/, 'nothing takes the rank\'s place')
+    assert.equal(v.match(/showsPlaying: true,/g)?.length, 2, 'no speaker column between the rank and the name')
   })
 })
 
