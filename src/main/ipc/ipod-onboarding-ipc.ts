@@ -545,6 +545,14 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       role: 'hub',
     })
     if (!facts.marker || facts.marker.id !== device.id) return 'The iPod changed. Press Sync again.'
+    // The Original has no set-up, so this is where its record is made and its body's USB serial
+    // noted (this Mac's file only). Without them a copy of its card in another iPod, which
+    // carries its ID file too, could not be told from it. Never over a serial already noted.
+    if (facts.marker.primary) {
+      await adoptExistingIpod(host.stateDir, facts, new Date().toISOString(), true)
+        .then(() => updateOnboardingRecord(host.stateDir, device.id, (cur) => (cur ? noteUsbIdentity(cur, facts) : null)))
+        .catch((err) => console.warn('[ipod-health] the Original’s record:', message(err)))
+    }
     const record = (await readOnboardingRecords(host.stateDir)).find((r) => r.listId === device.id) ?? null
     const blind = healthBlindRefusal(facts, record)
     if (blind) return blind

@@ -7,7 +7,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { usbFactsFromHostProfile, usbFactsFromIoreg, usbFactsFromProfile } from '../ipod-onboarding.ts'
 import {
-  detectHardware, deviceSerial, deviceSerials, sameBodyAsNoted, identityChange, ipodModelDecision, ipodUsb, noteUsbIdentity, parseOnboardingDoc, recordForWipedIpod,
+  detectHardware, deviceSerial, deviceSerials, sameBodyAsNoted, identityChange, ipodHealthCheck, sameIpodOffer, ipodModelDecision, ipodUsb, noteUsbIdentity, parseOnboardingDoc, recordForWipedIpod,
   serialOnRecord, type IpodDeviceFacts, type IpodOnboardingRecord,
 } from '../../common/ipod-onboarding.ts'
 
@@ -167,6 +167,33 @@ describe('after a complete wipe: known again by its body', () => {
     assert.equal(identityChange(f, r)?.kind, 'body')
     assert.equal(identityChange(facts({ marker: marker('list-a', 'Sim A'), usb: APPLE(0x1205, 'BODY1') }), r), null)
     assert.equal(identityChange(facts({ marker: marker('list-a', 'Sim A'), usb: null }), r), null, 'USB silent: not called a change')
+  })
+})
+
+describe('the Original is held to its body, and to nothing else (Brief 270)', () => {
+  const original = { ...marker('original-1a2b3c4d', 'Original'), primary: true }
+  const r = () => rec({ listId: 'original-1a2b3c4d', name: 'Original', serial: 'BODY1', serialSource: 'usb', usbSerial: 'BODY1', capacityBytes: 4e9 })
+  test('the body on record, read again: nothing changed', () => {
+    assert.equal(identityChange(facts({ marker: original, usb: APPLE(0x1205, 'BODY1'), totalBytes: 4e9 }), r()), null)
+    assert.equal(identityChange(facts({ marker: original, usb: APPLE(0x1205, 'body1'), totalBytes: 4e9 }), r()), null, 'case is not a difference')
+  })
+  test('another body carrying its ID file (a copy of its card): a body change, with the words to confirm it', () => {
+    const f = facts({ marker: original, usb: APPLE(0x1205, 'BODY2'), totalBytes: 4e9 })
+    assert.equal(identityChange(f, r())?.kind, 'body')
+    assert.deepEqual(sameIpodOffer(f, r()), { phrase: 'this is Original', lines: ['Is this still Original, with a new body?'] })
+    const check = ipodHealthCheck({ facts: f, record: r(), list: null, lastSync: null }).checks.find((c) => c.id === 'identity')
+    assert.deepEqual([check?.status, check?.line], ['stop', 'The card for Original is in a different iPod. Confirm below if that’s right.'])
+  })
+  test('USB silent, no body on its record, or no record at all: not called a change', () => {
+    assert.equal(identityChange(facts({ marker: original, usb: null }), r()), null)
+    assert.equal(identityChange(facts({ marker: original, usb: APPLE(0x1205, 'BODY2') }), rec({ listId: 'original-1a2b3c4d', serial: 'CARD0001', serialSource: 'card' })), null)
+    assert.equal(identityChange(facts({ marker: original, usb: APPLE(0x1205, 'BODY2') }), null), null)
+    const check = ipodHealthCheck({ facts: facts({ marker: original, usb: APPLE(0x1205, 'BODY2') }), record: null, list: null, lastSync: null }).checks.find((c) => c.id === 'identity')
+    assert.deepEqual([check?.status, check?.line], ['ok', 'Original, your Original.'])
+  })
+  test('its card size is never held against it, unlike every other iPod', () => {
+    assert.equal(identityChange(facts({ marker: original, usb: APPLE(0x1205, 'BODY1'), totalBytes: 128e9 }), r()), null)
+    assert.equal(identityChange(facts({ marker: marker('list-a', 'Sim A'), usb: APPLE(0x1205, 'BODY1'), totalBytes: 128e9 }), rec({ usbSerial: 'BODY1', capacityBytes: 4e9 }))?.kind, 'card')
   })
 })
 

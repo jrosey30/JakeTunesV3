@@ -436,7 +436,7 @@ describe('finding 5: a health stop stops the sync', () => {
     await writeFile(join(original.mount, 'iPod_Control', 'iTunes', 'iTunesDB'), Buffer.from('torn'))
     assert.equal((await forSync(original)).refusal, null)
   })
-  test('the Original is never stopped by a serial or size on record that no longer matches', async () => {
+  test('the Original is never stopped by a card size on record that no longer matches', async () => {
     const t = await rig()
     await writeFile(join(t.mount, 'iPod_Control', 'iTunes', 'iTunesDB'), buildBlankCatalog('Original'))
     assert.equal((await t.call('register-ipod-device', { asOriginal: true })).ok, true)
@@ -444,9 +444,123 @@ describe('finding 5: a health stop stops the sync', () => {
     const [rec] = await readOnboardingRecords(t.stateDir)
     assert.equal(rec.serial, '000A27001234ABCD')
     await writeFile(join(t.stateDir, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: [{ ...rec, capacityBytes: 1000 }] }))
-    t.drive.usb = { vendor: 'Apple Inc.', productId: 0x1205, serial: 'FFFF0000EEEE1111' }
     assert.equal((await forSync(t)).refusal, null)
     assert.equal((await t.look()).sameIpod ?? null, null)
+  })
+
+  describe('the Original’s card in a different iPod (Brief 270): a copy of its card carries its ID file too', () => {
+    const OTHER_BODY = { vendor: 'Apple Inc.', productId: 0x1205, serial: 'FFFF0000EEEE1111' }
+    const STOP = 'The card for Original is in a different iPod. Confirm below if that’s right.'
+    /** The Original as it is in real life: its ID file, and no set-up (nothing has looked at it). */
+    async function original(usb: 'read' | 'silent' = 'read') {
+      const t = await rig()
+      if (usb === 'silent') t.drive.usb = null
+      await writeFile(join(t.mount, 'iPod_Control', 'iTunes', 'iTunesDB'), buildBlankCatalog('Original'))
+      assert.equal((await t.call('register-ipod-device', { asOriginal: true })).ok, true)
+      assert.deepEqual(await readOnboardingRecords(t.stateDir), [], 'no record yet: the Original has no set-up')
+      return t
+    }
+
+    test('its body is noted the first time it syncs, on this Mac only', async () => {
+      const t = await original()
+      const before = await snapshot(t.mount)
+      assert.equal((await forSync(t)).refusal, null)
+      const [rec, ...rest] = await readOnboardingRecords(t.stateDir)
+      assert.deepEqual(rest, [])
+      assert.match(rec.listId, /^original-/)
+      assert.equal(rec.usbSerial, '000A27001234ABCD')
+      assert.deepEqual(await snapshot(t.mount), before, 'nothing on the iPod is written')
+      // And again: the same body is the same body.
+      assert.equal((await forSync(t)).refusal, null)
+      assert.equal((await t.look()).sameIpod ?? null, null)
+    })
+
+    test('a copy of its card in another iPod: the sync is refused, the record keeps the body it knew, and the iPod is not written', async () => {
+      const t = await original()
+      assert.equal((await forSync(t)).refusal, null)
+      t.drive.usb = OTHER_BODY
+      const before = await snapshot(t.mount)
+      const recordBefore = await readFile(join(t.stateDir, 'ipod-onboarding.json'), 'utf-8')
+      const r = await forSync(t)
+      assert.equal(r.refusal, STOP)
+      assert.equal(r.device?.primary, true)
+      assert.equal(await readFile(join(t.stateDir, 'ipod-onboarding.json'), 'utf-8'), recordBefore, 'another body is never noted over the one on record')
+      assert.deepEqual(await snapshot(t.mount), before)
+      // Asking where its state lives (not a sync) is not refused.
+      assert.equal((await resolveIpodState(t.mount, t.stateDir)).refusal, null)
+      // Back in its own body: synced as ever.
+      t.drive.usb = { vendor: 'Apple Inc.', productId: 0x1205, serial: '000A27001234ABCD' }
+      assert.equal((await forSync(t)).refusal, null)
+    })
+
+    test('never a dead end: the look shows the stop and the words to type, and only those words move the record', async () => {
+      const t = await original()
+      assert.equal((await forSync(t)).refusal, null)
+      t.drive.usb = OTHER_BODY
+      const l = await t.look()
+      assert.equal(l.step.step === 'refused' && l.step.why, 'the-original')
+      assert.ok(l.health?.checks.some((c) => c.id === 'identity' && c.status === 'stop' && c.line === STOP), JSON.stringify(l.health?.checks))
+      assert.deepEqual([l.sameIpod?.phrase, l.sameIpod?.lines], ['this is Original', ['Is this still Original, with a new body?']])
+      const recordBefore = await readFile(join(t.stateDir, 'ipod-onboarding.json'), 'utf-8')
+      for (const typed of [undefined, '', 'yes', 'this is 80sPod']) {
+        const r = await t.call('ipod-setup:same-ipod', { typed })
+        assert.equal(r.ok, false)
+        assert.match(String(r.error), /Type “this is Original” to confirm/)
+      }
+      assert.equal(await readFile(join(t.stateDir, 'ipod-onboarding.json'), 'utf-8'), recordBefore)
+      assert.equal((await forSync(t)).refusal, STOP, 'still stopped: nothing re-binds by itself')
+      const cardBefore = await snapshot(t.mount)
+      assert.equal((await t.call('ipod-setup:same-ipod', { typed: 'this is Original' })).ok, true)
+      assert.deepEqual(await snapshot(t.mount), cardBefore, 'the iPod itself is not written')
+      assert.equal((await forSync(t)).refusal, null)
+      const [rec] = await readOnboardingRecords(t.stateDir)
+      assert.equal(rec.usbSerial, 'FFFF0000EEEE1111')
+      assert.equal(rec.history.at(-1)?.event, 'new-card-or-body')
+      assert.equal((await t.look()).sameIpod ?? null, null)
+      // The body it used to be in is now the different one.
+      t.drive.usb = { vendor: 'Apple Inc.', productId: 0x1205, serial: '000A27001234ABCD' }
+      assert.equal((await forSync(t)).refusal, STOP)
+    })
+
+    test('its body is on record and the Mac can’t read one today: asked to plug it in again, never taken for a yes', async () => {
+      const t = await original()
+      assert.equal((await forSync(t)).refusal, null)
+      t.drive.usb = null
+      assert.equal((await forSync(t)).refusal, 'Couldn’t confirm which iPod this is. Unplug it, plug it back in, and sync again.')
+    })
+
+    test('a Mac that has never read its body over USB holds it to nothing: it syncs as before', async () => {
+      const t = await original('silent')
+      assert.equal((await forSync(t)).refusal, null)
+      assert.equal((await readOnboardingRecords(t.stateDir))[0]?.usbSerial ?? null, null)
+      assert.equal((await forSync(t)).refusal, null)
+      // The first time USB answers, that body is the one noted.
+      t.drive.usb = OTHER_BODY
+      assert.equal((await forSync(t)).refusal, null)
+      assert.equal((await readOnboardingRecords(t.stateDir))[0]?.usbSerial, 'FFFF0000EEEE1111')
+    })
+
+    test('the Device page shows the Original that question, and nothing else of set-up', async () => {
+      const bar = await readFile(resolve(import.meta.dirname, '../../renderer/components/IpodIdentityBar.tsx'), 'utf-8')
+      const sheet = await readFile(resolve(import.meta.dirname, '../../renderer/components/IpodSetupSheet.tsx'), 'utf-8')
+      // The Original's strip is mounted (it used to return null, so the words to type had nowhere to show)…
+      assert.doesNotMatch(bar, /if \(identity\.device\.primary\) return null/)
+      assert.match(bar, /<IpodSetupSheet key=\{identity\.device\.id\} mode="tail" quiet=\{identity\.device\.primary === true\} \/>/)
+      // …and says nothing unless there is a body to confirm: no errors, no checks, no "your Original" line.
+      assert.match(sheet, /if \(!look\) return error && !quiet \? /)
+      assert.match(sheet, /if \(\(original \|\| quiet\) && !look\.sameIpod\) return null/)
+      assert.match(sheet, /step\.step === 'refused' && !original && <span/)
+      assert.ok(sheet.indexOf('if ((original || quiet) && !look.sameIpod) return null') < sheet.indexOf('<div className="ipod-setup"'), 'decided before anything is drawn')
+    })
+
+    test('the Original lost to a wipe keeps its own way back: the body rule adds no step there', async () => {
+      // Its ID file gone, nothing ties the iPod to the record: the look is what it was.
+      const t = await original()
+      assert.equal((await forSync(t)).refusal, null)
+      const { unlink } = await import('node:fs/promises')
+      await unlink(join(t.mount, 'iPod_Control', 'jaketunes-device.json'))
+      assert.equal((await t.look()).sameIpod ?? null, null)
+    })
   })
   test('a health check that couldn’t see what it checks does not let the sync go', async () => {
     const usb = await setUp()
