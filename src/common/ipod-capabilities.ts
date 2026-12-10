@@ -76,7 +76,7 @@ export interface IpodCapabilities {
   }
   database: {
     /** 'none': the firmware reads an unsigned song list. 'unknown': nothing on record. */
-    songListSignature: 'unknown' | 'unknown' | SongListSignature
+    songListSignature: 'none' | 'unknown' | SongListSignature
   }
 }
 
