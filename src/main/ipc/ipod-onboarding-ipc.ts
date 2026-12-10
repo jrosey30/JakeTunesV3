@@ -40,7 +40,7 @@
 import type { IpcRegistrar } from '../ipc-register.ts'
 import { REFUSED_SENDER } from '../ipc-register.ts'
 import { createIpodListClient } from '../ipod-list-client.ts'
-import { ipodStateDirFor, registerIpod, restoreOriginalMarker, setIpodSyncHealthGate } from '../ipod-identity.ts'
+import { ipodStateDirFor, registerIpod, restoreOriginalMarker, setIpodAdoptionCheck, setIpodSyncHealthGate } from '../ipod-identity.ts'
 import { withCompanionInit } from '../hub-companion.ts'
 import { flushCardProof, startCardProof, verifyCardProof } from '../ipod-card-proof.ts'
 import type { FetchLike } from '../top1000-client.ts'
@@ -519,6 +519,19 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       return { ok: false, error: 'Couldn’t save that. Try again.' }
     }
   }, { refuse: REFUSED_SENDER })
+
+  // An unmarked iPod whose song list matches the last sync is given the Original's ID file
+  // unasked (ipod-identity.ts). That is a write, so it waits for the checks "This is my original
+  // iPod" makes above: the hub, one iPod, no sync running, and an iPod that itself names a kind
+  // JakeTunes syncs. A lookup that fails is an iPod that names nothing.
+  setIpodAdoptionCheck(async (mount) => {
+    if (!(await isHub())) return NOT_THE_HUB
+    const f = await readFacts(mount, false)
+    const model = ipodModelDecision({ sysInfo: f.sysInfo, usb: f.usb })
+    if (model.support !== 'supported') return model.refusal ?? UNNAMED_IPOD_LINE
+    // One iPod, no sync running, still the same drive: the guard every set-up write passes.
+    return await guard(mount, guardFor(f, mount))
+  })
 
   // A health "stop" stops a sync (ipod-identity.ts resolveIpodState, forSync). The check is the
   // plug-in check, on fresh facts. On a Mac that isn't the hub nothing syncs an iPod anyway.

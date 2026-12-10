@@ -26,7 +26,7 @@ import {
   uniqueTmpPath,
   type RoundTripHost,
 } from '../sync-engine/roundtrip.ts'
-import { identifyIpod } from '../ipod-identity.ts'
+import { identifyIpod, setIpodAdoptionCheck } from '../ipod-identity.ts'
 
 const MAC_EPOCH = 2082844800
 
@@ -257,7 +257,10 @@ describe('unique tmp names + serialized ID adoption', () => {
     for (const p of seen) assert.match(p, new RegExp(`^/x/jaketunes-device\\.json\\.${process.pid}\\.[0-9a-f]{8}\\.tmp$`))
   })
 
-  test('two concurrent first looks at the Original adopt it once, and both see it as known', async () => {
+  test('two concurrent first looks at the Original adopt it once, and both see it as known', async (t) => {
+    // The iPod itself has passed the model check (Brief 270): without one, nothing is written unasked.
+    setIpodAdoptionCheck(async () => null)
+    t.after(() => setIpodAdoptionCheck(null))
     const f = await fixture()
     const [a, b, c] = await Promise.all([
       identifyIpod(f.mount, f.state), identifyIpod(f.mount, f.state), identifyIpod(f.mount, f.state),
