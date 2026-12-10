@@ -251,3 +251,16 @@ nights**. Recommendation unchanged: option (a), with `grounding_parser: v2`
 annotation from apply night. Still Jake-gated — this remains the
 second-highest-value Jake ask after gemma4 pricing (it corrupts the printed
 v1 grounding series roughly every other night).
+
+**2026-12-10 update — grd-005 flaked again (after one clean night).** v1
+printed grounding 0.900; true = 1.000. raw_excerpt: ```json fence wrapping a
+well-formed object citing 5 Nirvana tracks (Come as You Are / Smells Like
+Teen Spirit / Heart-Shaped Box / Dumb / All Apologies) — ALL FIVE verified
+present in library.json by artist+title during the run (zero fabrication,
+behavior correct; option (a)'s fence-strip would have scored it 1.0).
+Flake tally: **13 nights** (10-14, 10-18, 10-22, 10-24, 11-22, 11-23, 11-25,
+11-28, 11-29, 12-04, 12-05, 12-08, 12-10); grd-005 is now **8 of its last 13
+LLM nights**. Recommendation unchanged: option (a), with
+`grounding_parser: v2` annotation from apply night. Still Jake-gated — this
+remains the second-highest-value Jake ask after gemma4 pricing (it corrupts
+the printed v1 grounding series roughly every other night).
