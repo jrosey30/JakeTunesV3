@@ -28,6 +28,7 @@ import { join } from 'path'
 import type { IpodModel } from '../common/ipod-covers.ts'
 import { IPOD_MARKER_REL, parseDeviceMarker } from '../common/ipod-identity.ts'
 import { detectHardware, parseSysInfo, type IpodHardware } from '../common/ipod-onboarding.ts'
+import { drawingPacesWrites, ipodCapabilities } from '../common/ipod-capabilities.ts'
 import { stayVerdict, type SwapCandidate, type SwapManifestRow } from './ipod-swap-sync.ts'
 import { tsaNormalizeColonPath } from './ipod-sync-tsa.ts'
 
@@ -344,13 +345,14 @@ export const OLD_IPOD_PAUSE_EVERY_BYTES = 200 * 1024 * 1024
 export const OLD_IPOD_PAUSE_MS = 1_500
 
 /**
- * `listModel`: the model homemini's iPod list says this iPod is (ipod-lists'
- * `model`), used only when SysInfo alone can't tell (a 3G's SysInfo can be
- * sparse). 'classic' and 'default' never pace.
+ * Whether this kind paces is the table's fact (common/ipod-capabilities.ts `pacesWrites`).
+ * `listModel` is the drawing Jake picked for the list on homemini (ipod-lists' `model`): a
+ * choice, not a reading of the iPod. It is asked only when SysInfo names no kind (a 3G's
+ * SysInfo can be sparse), and counts only when every kind that wears that drawing paces.
  */
 export function pacesWrites(hw: IpodHardware, listModel?: IpodModel | null): boolean {
-  if (hw === '1g' || hw === '3g' || hw === '4g' || hw === 'mini' || hw === 'mini-1g' || hw === 'mini-2g') return true
-  return hw === 'unknown' && (listModel === '3g' || listModel === 'mini')
+  if (ipodCapabilities(hw).pacesWrites) return true
+  return hw === 'unknown' && drawingPacesWrites(listModel)
 }
 
 /** The pause, in slices, so a cancel is heard within a quarter second. */
