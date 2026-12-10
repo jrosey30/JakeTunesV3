@@ -8,6 +8,7 @@
  * inits, and album-info lookups that were interleaved with this code
  * deliberately stay behind.
  */
+import { landedRecoIds } from '../friend-imports-core.ts'
 import { recoKindForInput, preserveAlbumIdentity, isHubNamedLink, type RecoKind } from '../reco-kind-core.ts'
 import { BrowserWindow, app } from 'electron'
 import { randomUUID } from 'crypto'
@@ -793,6 +794,15 @@ export function registerRecommendations(ipc: IpcRegistrar, host: Recommendations
   type ReadRecosResult = { ok: boolean; recommendations: RecommendationRecord[]; meta: RecoSyncMeta }
   let readRecoInflight: Promise<ReadRecosResult> | null = null
 
+  /** A song row already in the library is owned: the list takes it off (landedRecoIds). */
+  async function withLanded(list: RecommendationRecord[]): Promise<RecommendationRecord[]> {
+    try {
+      const lib = await host.libraryCache.get() as { tracks?: Array<{ title?: string; artist?: string; albumArtist?: string; dateAdded?: string }> } | null
+      const landed = landedRecoIds(list as never, (lib?.tracks ?? []) as never)
+      return landed.size ? list.map((r) => (landed.has(String(r.id)) && !r.owned ? { ...r, owned: true, ownedVia: 'library' } : r)) : list
+    } catch { return list }
+  }
+
   ipc.handle('read-recommendations', async (_event, opts?: { forceSync?: boolean }): Promise<ReadRecosResult> => {
     if (!opts?.forceSync && readRecoInflight) return readRecoInflight
     readRecoInflight = (async (): Promise<ReadRecosResult> => {
@@ -805,7 +815,7 @@ export function registerRecommendations(ipc: IpcRegistrar, host: Recommendations
         if (!stale && !forceSync && lastRecoSyncMeta.source === 'backend') {
           lastRecoSyncMeta = { ...lastRecoSyncMeta, source: 'cache' }
         }
-        return { ok: true, recommendations, meta: lastRecoSyncMeta }
+        return { ok: true, recommendations: await withLanded(recommendations), meta: lastRecoSyncMeta }
       } catch (err) {
         // Brief 126: an error NEVER masquerades as an empty list. Serve the
         // cached file with backendReachable:false — the UI shows a banner,
@@ -815,7 +825,7 @@ export function registerRecommendations(ipc: IpcRegistrar, host: Recommendations
         const outbox = await readRecoOutbox().catch(() => [] as RecoOutboxOp[])
         return {
           ok: cached.length > 0,
-          recommendations: cached,
+          recommendations: await withLanded(cached),
           meta: { source: 'cache', backendReachable: false, syncedAt: recommendationsSyncedAtMs || null, pendingOps: outbox.length },
         }
       } finally {

@@ -113,3 +113,21 @@ it('song without artist never text-match-credits', () => {
   const lib = [{ title: 'Something', artist: 'Anyone', dateAdded: '2026-08-02T00:00:00Z' }]
   assert.equal(computeAttributionCredits(attrs, lib, new Set(), new Set()).length, 0)
 })
+
+import { landedRecoIds } from '../friend-imports-core.ts'
+describe('landedRecoIds: a song row already in the library leaves the list (2026-12-09)', () => {
+  const row = { id: 'r1', song: 'milkweed butterfly', artist: 'smush', createdAt: '2026-12-08T04:26:27.064Z' }
+  const track = { title: 'Milkweed Butterfly', artist: 'Smush', dateAdded: '2026-12-08T17:54:54.043Z' }
+  it('came in another way, after the row: landed', () => {
+    assert.deepEqual([...landedRecoIds([row], [track])], ['r1'])
+  })
+  it('in the library before the row was added, an album or artist row, or no date: not landed', () => {
+    assert.equal(landedRecoIds([row], [{ ...track, dateAdded: '2026-12-01T00:00:00Z' }]).size, 0)
+    assert.equal(landedRecoIds([{ ...row, kind: 'album' }], [track]).size, 0)
+    assert.equal(landedRecoIds([{ ...row, createdAt: undefined }], [track]).size, 0)
+    assert.equal(landedRecoIds([{ ...row, song: undefined }], [track]).size, 0)
+  })
+  it('Apple\'s match counts too', () => {
+    assert.equal(landedRecoIds([{ ...row, song: 'milkweed', matchedTitle: 'Milkweed Butterfly', matchedArtist: 'Smush' }], [track]).size, 1)
+  })
+})
