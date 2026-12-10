@@ -297,6 +297,17 @@ describe('with a row that says the signature is written (tests only): signed thr
       assertUntouched(at, before)
     })
 
+    test('and it does not stand in the way of a run that signs properly', async () => {
+      const at = await staged(original)
+      writeFileSync(`${at.path}.signed-${process.pid}`, signedCopy(original, OTHER_GUID))
+      writeFileSync(`${at.path}.signed-${process.pid}.old1.tmp`, 'left by the signer')
+      const r = await finishSongList({ path: at.path, kind: 'classic', capabilities: SIGNING, facts: BY_USB,
+        sign: async ({ outPath }) => { assert.deepEqual(readdirSync(at.dir), ['jaketunes-itunesdb-4242'], 'the old copies were not cleared first'); writeFileSync(outPath, good); return { ok: true } } })
+      assert.equal(r.ok && r.did, 'signed', JSON.stringify(r))
+      assert.deepEqual(readFileSync(at.path), good)
+      assert.deepEqual(readdirSync(at.dir), ['jaketunes-itunesdb-4242'])
+    })
+
     test('the list changes while it is being signed: the copy is not put in its place', async () => {
       const at = await staged(original)
       const changed = Buffer.from(original); changed[changed.length - 3] ^= 1
