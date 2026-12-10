@@ -1610,6 +1610,8 @@ function AppInner() {
               : 'Copying to the iPod…',
             current: progress.current,
             total: progress.total,
+            leftEnds: progress.leftEnds,
+            at: Date.now(),
           })
         } else if (progress.phase === 'preflight') {
           a.setSync({
@@ -1617,6 +1619,8 @@ function AppInner() {
             step: 'Getting ready…',
             current: progress.current,
             total: progress.total,
+            leftEnds: progress.leftEnds,
+            at: Date.now(),
           })
         } else if (progress.phase === 'verify') {
           // Landing-proof + TSA are the longest stretch of an activity

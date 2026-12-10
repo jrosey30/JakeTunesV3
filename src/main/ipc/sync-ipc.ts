@@ -18,6 +18,7 @@ import { aacMirrorCacheName } from '../aac-mirror-recipe.ts'
 import { withDisplayAwake } from '../sync-keep-awake.ts'
 import { STATE_DIR, STATE_IS_NAS, NAS_STATE_DIR_PATH, isNasMounted } from '../state-dir.ts'
 import { resolveIpodState } from '../ipod-identity.ts'
+import type { SyncClockKeeper } from '../sync-clock.ts'
 import { parseTsaSeal, tsaInspectSeal, tsaRelFromColon, tsaNormalizeColonPath } from '../ipod-sync-tsa.ts'
 
 export interface StateConflict {
@@ -75,6 +76,8 @@ export interface SyncIpcHost {
   getPathSep: () => string
   /** Codec hint from the abs-path map (empty string if unknown). */
   getCodecHint: (absPath: string) => string
+  /** The per-iPod sync's time left (Brief 269). Absent: no estimate. */
+  syncClock?: SyncClockKeeper
 }
 
 /** The journal of THIS iPod's sync (step 2b: the root for the Original, its own folder for any other). */
@@ -268,7 +271,21 @@ export function registerSyncIpc(ipc: IpcRegistrar, host: SyncIpcHost): void {
   ipc.handle('sync-to-ipod', async (_e, tracks: Array<Record<string, unknown>>, playlists: Array<Record<string, unknown>>, convertOptions?: SyncConvertOptions, syncOpts?: { wipeFirst?: boolean; origin?: string }) => {
     // A locked screen makes macOS refuse the Verify remount (see
     // sync-keep-awake.ts) — keep the display awake for the whole sync.
-    return withDisplayAwake(powerSaveBlocker, () => host.syncToIpod(tracks, playlists, convertOptions, syncOpts))
+    // The per-iPod Sync only (Brief 269): a time-left range from these songs, this iPod's
+    // format and its last syncs. The engine is called exactly as before.
+    // Nothing here is awaited: the estimate can't hold up or fail the sync.
+    const clock = syncOpts?.origin === 'activity-click' ? host.syncClock : undefined
+    let token: symbol | null = null
+    try { token = clock ? clock.begin(host.getIpodMount(), tracks, convertOptions) : null } catch { token = null }
+    let clean = false
+    try {
+      const result = await withDisplayAwake(powerSaveBlocker, () => host.syncToIpod(tracks, playlists, convertOptions, syncOpts))
+      const r = result as { ok?: boolean; cancelled?: boolean; alreadyRunning?: boolean } | null
+      clean = !!r?.ok && !r.cancelled && !r.alreadyRunning
+      return result
+    } finally {
+      try { clock?.finish(token, clean) } catch { /* the estimate never fails a sync */ }
+    }
   }, { refuse: { ok: false, copied: 0, error: 'refused-sender' } as const })
 
   // Read-only preview of the keep/copy plan — same planner as the copy loop.

@@ -1053,7 +1053,7 @@ declare global {
       rememberIpodArtworkFamily?: (family: string) => Promise<{ ok: boolean; error?: string }>
   refreshDeezerPreview: (artist: string, title: string) => Promise<{ ok: boolean; previewUrl?: string }>
   onIpodRoundTrip: (callback: (payload: { updates: Array<{ id: number; field: string; value: number }>; summary: { plays: number; tracks: number; otgLists: number } }) => void) => () => void
-  onSyncProgress: (callback: (progress: { phase: 'copy' | 'preflight' | 'db' | 'verify' | 'cancelled' | 'error'; current: number; total: number; title: string; mode?: 'swap' | 'full'; summary?: string }) => void) => () => void
+  onSyncProgress: (callback: (progress: { phase: 'copy' | 'preflight' | 'db' | 'verify' | 'cancelled' | 'error'; current: number; total: number; title: string; mode?: 'swap' | 'full'; summary?: string; leftEnds?: [number, number] }) => void) => () => void
       onStateSaveLocked: (callback: (info: { reason: string }) => void) => () => void
       planIpodSync?: (tracks: Array<{
         id: number; title?: string; artist?: string; path?: string; codec?: string; audioMissing?: boolean

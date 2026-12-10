@@ -11,6 +11,7 @@ import { subscribeMixtapes, getTapeSession } from '../../mixtapes'
 import { useLibrary } from '../../context/LibraryContext'
 import { getVisualizerWaveform } from '../../audio/eq'
 import { formatScrubberClock } from '../../../common/scrubber-clock'
+import { liveLeftLabel } from '../../../common/sync-time-left'
 import { scrub, scrubIdle, knobPct, type ScrubState, type ScrubEvent } from '../../audio/scrubDrag'
 
 const HISTORY_LENGTH = 60   // pixels of scrolling loudness history
@@ -285,6 +286,16 @@ export default function NowPlaying() {
   }, [])
   const ripActive = !!rip?.active
   const syncActive = !!syn?.active
+  // The sync's time left counts down between its events and goes when it falls quiet (Brief 269).
+  const [syncNow, setSyncNow] = useState(() => Date.now())
+  const hasSyncEnds = !!syn?.leftEnds
+  useEffect(() => {
+    if (!hasSyncEnds) return
+    setSyncNow(Date.now())
+    const id = setInterval(() => setSyncNow(Date.now()), 5000)
+    return () => clearInterval(id)
+  }, [hasSyncEnds])
+  const syncLeft = liveLeftLabel(syn?.leftEnds, syn?.at, Math.max(syncNow, syn?.at ?? 0))
   const importActive = !!imp?.active
   const noticeActive = !!notice
   const broadcastActive = !!broadcast
@@ -515,6 +526,7 @@ export default function NowPlaying() {
                 <div className="activity-bar-fill activity-bar-fill--indeterminate" />
               )}
             </div>
+            {syncLeft && <span className="scrubber-time">{syncLeft}</span>}
           </div>
         </>
       ) : effectiveMode === 'rip' && rip ? (

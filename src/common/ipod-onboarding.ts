@@ -21,6 +21,7 @@
 import type { IpodDeviceMarker } from './ipod-identity.ts'
 import { FAT_LABEL_MAX, checkIpodName } from './ipod-name.ts'
 import type { IpodModel } from './ipod-covers.ts'
+import { firstSyncWords, type SyncCodec } from './sync-time-left.ts'
 
 // ── What kind of iPod ────────────────────────────────────────────────────────
 
@@ -277,6 +278,9 @@ export type OnboardingTarget =
       songs: number
       /** Bytes those songs take as they'd be copied; null = not known. */
       bytes: number | null
+      /** Seconds of audio a first sync converts, and the iPod's format (common/sync-time-left.ts). */
+      convertSec?: number | null
+      codec?: SyncCodec
       /** What homemini has saved for the cover. */
       model: IpodModel | null
       color: string | null
@@ -689,13 +693,13 @@ function destructiveReasons(facts: IpodDeviceFacts, target: OnboardingTarget, re
   return why
 }
 
-/** About how long the first copy takes. iPods of these years copy slowly; this is a range, not a promise. */
-export function firstSyncEstimate(songs: number, bytes: number | null): string | null {
+/**
+ * About how long the first sync takes: converting as well as copying, by the same rules as the
+ * activity bar's time left (Brief 269; it used to count the copy only). A range, not a promise.
+ */
+export function firstSyncEstimate(songs: number, bytes: number | null, convertSec: number | null = 0, codec: SyncCodec = 'alac'): string | null {
   if (!songs || bytes === null || bytes <= 0) return null
-  const fast = Math.max(1, Math.round(bytes / (12 * 1e6) / 60))
-  const slow = Math.max(fast + 1, Math.round(bytes / (4 * 1e6) / 60))
-  const span = (m: number) => (m >= 90 ? `${Math.round(m / 6) / 10} hours` : `${m} minutes`)
-  return `It takes about ${span(fast)} to ${span(slow)}. Keep the Mac awake.`
+  return firstSyncWords({ codec, songs, bytes, convertSec: convertSec ?? 0 })
 }
 
 /** The shortest honest proof (Jake, 2026-11-14: "less red tape the better, but ensure success"):
@@ -745,13 +749,15 @@ export function onboardingStep(input: OnboardingInput): OnboardingStep {
     if (!progress.firstSync) {
       const bytes = target?.kind === 'list' ? target.bytes : null
       const songs = target?.kind === 'list' ? target.songs : progress.listSongs ?? 0
+      const estimate = (): string | null => firstSyncEstimate(songs, bytes,
+        target?.kind === 'list' ? target.convertSec ?? 0 : 0, target?.kind === 'list' ? target.codec : undefined)
       if (listen?.kind === 'before') {
         return { step: 'first-sync', line: `${name} is set up. Press Sync ${name}: ${listen.songs} test songs go on first, so you can hear the ${listen.format} files before the rest.`, estimate: null }
       }
       if (listen?.kind === 'clean') {
-        return { step: 'first-sync', line: `The test songs sound right. Press Sync ${name} to put the rest on.`, estimate: firstSyncEstimate(songs, bytes) }
+        return { step: 'first-sync', line: `The test songs sound right. Press Sync ${name} to put the rest on.`, estimate: estimate() }
       }
-      return { step: 'first-sync', line: `${name} is set up. Press Sync ${name}.`, estimate: firstSyncEstimate(songs, bytes) }
+      return { step: 'first-sync', line: `${name} is set up. Press Sync ${name}.`, estimate: estimate() }
     }
     if (!boundHere?.sealedAt) {
       return {
