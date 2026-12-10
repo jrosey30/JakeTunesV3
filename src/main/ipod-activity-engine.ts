@@ -107,6 +107,7 @@ import {
 } from './ipod-replace-waves.ts'
 import { startRoundTripGeneration } from './sync-engine/roundtrip.ts'
 import { orderForIpodCatalog, conformCatalogIdOrder } from './ipod-catalog-order.ts'
+import type { FinishSongListForSync } from './ipod-song-list-finish.ts'
 import { REWIPED_NOTE, dropKeptNote, swapKeptNote } from '../common/sync-failure-copy.ts'
 import type { SyncConvertOptions } from './ipc/sync-ipc.ts'
 import type { IpodModel } from '../common/ipod-covers.ts'
@@ -226,6 +227,12 @@ export interface ActivitySyncHost {
   probeCard?: (mount: string) => Promise<boolean>
   /** Tests only: the new iTunesDB onto the card, under its temporary name. Production: copyFile. */
   copyCatalogToCard?: (src: string, dst: string) => Promise<void>
+  /**
+   * The step that makes the song list fit this kind of iPod (ipod-song-list-finish.ts), bound
+   * to the iPod the sync checked. It is handed the list as built on this Mac, before it goes
+   * on the iPod. Unset (tests, rigs): the list goes on as the writer made it.
+   */
+  finishSongList?: FinishSongListForSync
 }
 
 export interface ActivitySyncInput {
@@ -1732,6 +1739,19 @@ async function runActivitySyncHolding(
       })
     }
     console.log(`activity-sync: ${conform.summary}`)
+    // What this kind of iPod asks of its song list beyond the one layout (Brief 270 D): done to
+    // the file on this Mac, after the ids are final and before its md5 is taken. Nothing for
+    // every kind that syncs today.
+    if (host.finishSongList) {
+      const finished = await host.finishSongList(localDb, target)
+      if (!finished.ok) {
+        console.error(`activity-sync: song list not finished for this iPod (${finished.why}): ${finished.detail}`)
+        try { await unlink(localDb) } catch { /* temp */ }
+        if (!swap) await retireScratch(IPOD_MOUNT, 'song list finish refused')
+        return stop(false, { copied, copyErrors, target, error: finished.error })
+      }
+      if (finished.did !== 'nothing') console.log(`activity-sync: ${finished.summary}`)
+    }
     const contig = await ensureContiguousDb(localDb, python)
     console.log(`activity-sync: ${contig.summary}`)
     if (!contig.ok) {

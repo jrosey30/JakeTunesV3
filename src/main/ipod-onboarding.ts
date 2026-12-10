@@ -17,8 +17,8 @@ import { lstat, mkdir, open, readFile, readdir, realpath, rename, rmdir, stat, s
 import { join, sep } from 'path'
 import { IPOD_MARKER_REL, parseDeviceMarker, type IpodDeviceMarker } from '../common/ipod-identity.ts'
 import {
-  ONBOARDING_FILE, buildOnboardingRecord, cardTestPlan, deviceSerials, looksLikeOriginal, recordSerials, sameBodyAsNoted, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo, syncHardwareRefusal,
-  type IpodDeviceFacts, type IpodFs, type IpodOnboardingRecord, type IpodUsbFacts, type OnboardingEvent,
+  ONBOARDING_FILE, buildOnboardingRecord, cardTestPlan, deviceSerials, ipodModelDecision, looksLikeOriginal, recordSerials, sameBodyAsNoted, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo,
+  type IpodDeviceFacts, type IpodFs, type IpodHardware, type IpodOnboardingRecord, type IpodSysInfo, type IpodUsbFacts, type OnboardingEvent,
 } from '../common/ipod-onboarding.ts'
 import { forgetIpod, ipodStateDirFor, loadIpodRegistry, registerIpod } from './ipod-identity.ts'
 import { buildBlankCatalog, catalogArtists, readCatalogSummary } from './ipod-blank-catalog.ts'
@@ -565,11 +565,25 @@ export async function ipodModelRefusal(
   mount: string, record: Pick<IpodOnboardingRecord, 'hardware' | 'lastSyncedAt' | 'serial' | 'serialSource' | 'usbSerial'> | null, name: string,
   usb: ((mount: string) => Promise<IpodUsbFacts | null>) | null = null,
 ): Promise<string | null> {
+  return (await ipodModelLook(mount, record, name, usb)).refusal
+}
+
+/**
+ * The look ipodModelRefusal takes, with what it saw: the kind the decision rests on and the
+ * SysInfo and USB answers it was made from. A sync keeps these for the step that finishes the
+ * song list (ipod-song-list-finish.ts), so the kind that step acts on is the kind the sync was
+ * let through as, from one read of the iPod.
+ */
+export async function ipodModelLook(
+  mount: string, record: Pick<IpodOnboardingRecord, 'hardware' | 'lastSyncedAt' | 'serial' | 'serialSource' | 'usbSerial'> | null, name: string,
+  usb: ((mount: string) => Promise<IpodUsbFacts | null>) | null = null,
+): Promise<{ refusal: string | null; hardware: IpodHardware; sysInfo: IpodSysInfo | null; usb: IpodUsbFacts | null }> {
   const [sysInfo, usbFacts] = await Promise.all([
     readFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), 'utf-8').then(parseSysInfo, () => null),
     usb ? usb(mount).catch(() => null) : Promise.resolve(null),
   ])
-  return syncHardwareRefusal(sysInfo, usbFacts, record?.hardware, name, !!record?.lastSyncedAt && sameBodyAsNoted({ usb: usbFacts, sysInfo }, record))
+  const decision = ipodModelDecision({ sysInfo, usb: usbFacts, recorded: record?.hardware, name, provenBySync: !!record?.lastSyncedAt && sameBodyAsNoted({ usb: usbFacts, sysInfo }, record) })
+  return { refusal: decision.refusal, hardware: decision.hardware, sysInfo, usb: usbFacts }
 }
 
 /**

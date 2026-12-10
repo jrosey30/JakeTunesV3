@@ -14,7 +14,7 @@
 
 import { convertOptionsForProfile, describeProfile } from '../../common/ipod-audio-format.ts'
 import { profileForSync, profileStorePath, profileStoreRefusal } from '../ipod-audio-profiles.ts'
-import { ipodModelRefusal, readLastSync, readOnboardingRecords } from '../ipod-onboarding.ts'
+import { ipodModelLook, readLastSync, readOnboardingRecords } from '../ipod-onboarding.ts'
 import { readListenTest, writeListenTest } from '../ipod-listen-test-store.ts'
 import { LISTEN_TEST_PENDING, listenTestState, listenTestSyncRefusal, pickListenTestSongs } from '../../common/ipod-listen-test.ts'
 import { app } from 'electron'
@@ -39,6 +39,7 @@ import { artworkFamilyByUsb, clearLocalArtwork, installArtworkOnIpod, prepareArt
 import { realIpodSetupSystem } from '../ipod-onboarding-system.ts'
 import { resolveArtworkFile } from '../artwork-engine.ts'
 import { orderForIpodCatalog, conformCatalogIdOrder } from '../ipod-catalog-order.ts'
+import { finishSongList, type FinishSongListForSync } from '../ipod-song-list-finish.ts'
 import {
   ACTIVITY_WIPE_MAX_PASSES, activitySetProven, activityWipeEmptyStreak, activityWipeProvenEmpty,
   catalogBytesMatch, catalogOnCardProven, fileSizeForItunesDb, ipodFirmwareWillList,
@@ -133,7 +134,13 @@ export interface SyncEngineHost {
   deviceProbe?: { driveId: (mount: string) => Promise<string | null>; usb: (mount: string) => Promise<IpodUsbFacts | null> }
 }
 
-export function createSyncEngine(host: SyncEngineHost) {
+/** Tests only: stand-ins a simulated sync can't do without. Production passes nothing. */
+export interface SyncEngineTesting {
+  /** In place of the real finishing step (ipod-song-list-finish.ts). */
+  finishSongList?: typeof finishSongList
+}
+
+export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTesting = {}) {
   const {
     LOSSLESS_EXTS, LOSSLESS_CODECS, codecByAbsPath,
     buildAacMirror, buildIpodSafeAlacMirror, candidateMusicMounts, cleanOrphansOnMusicRoot,
@@ -391,6 +398,10 @@ export function createSyncEngine(host: SyncEngineHost) {
     // The physical iPod the checks below look at (ipod-sync-binding.ts). Everything that writes
     // asks `notTheCheckedIpod` first, and never looks for "the iPod" again.
     let bound: BoundIpod | null = null
+    // What this kind of iPod asks of its song list (Brief 270 D, ipod-song-list-finish.ts): set
+    // by the model check below, for the iPod it looked at. Both syncs call it on the list the
+    // writer built on this Mac, before that list goes on the iPod.
+    let finishThisSongList: FinishSongListForSync | null = null
     const notTheCheckedIpod = (mount: string | null, quick = false): Promise<string | null> =>
       bound ? boundIpodRefusal(bound, mount, deviceProbe, quick) : Promise.resolve(IPOD_GONE_LINE)
     // Once the sync is writing: is ANOTHER iPod at this path now? Asked before every song and
@@ -434,11 +445,19 @@ export function createSyncEngine(host: SyncEngineHost) {
         ? (await readOnboardingRecords(STATE_DIR)).find((r) => r.listId === ipod.device!.id && !r.released) ?? null
         : null
       // The model, looked at again now (Brief 270): never a Classic or a kind never synced.
-      const wrongModel = await ipodModelRefusal(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb)
+      const model = await ipodModelLook(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb)
+      const wrongModel = model.refusal
       if (wrongModel) {
         console.error(`sync-to-ipod: REFUSED — ${wrongModel}`)
         return { ok: false, copied: 0, error: wrongModel }
       }
+      // The kind this sync was let through as, and what the iPod said: kept for its song list.
+      finishThisSongList = (path, songCount) => (testing.finishSongList ?? finishSongList)({
+        path, songCount, kind: model.hardware, facts: { sysInfo: model.sysInfo, usb: model.usb },
+        boundUsbSerial: bound?.usbSerial ?? null,
+        python: PYTHON_CMD ?? 'python3',
+        signerScript: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_hash58.py'),
+      })
       const resolved = await profileForSync(profileStorePath(STATE_DIR),
         { serial: setupRecord?.serial ?? null, deviceId: ipod.device?.id, primary: !!ipod.device?.primary })
       if (!resolved.ok) {
@@ -577,6 +596,7 @@ export function createSyncEngine(host: SyncEngineHost) {
         loadReplacementTracks: listOnlyIpod ? undefined : bindActivityReplacements(getLibraryTracks, getConcertOwnedTrackIds),
         resolveArtworkFile,
         artworkFamilyByUsb: () => { const m = host.getMount(); return m ? artworkFamilyByUsb(m, realIpodSetupSystem.usb) : Promise.resolve(null) },
+        finishSongList: finishThisSongList ?? undefined,
       }, { tracks, playlists, convertOptions, listOnly: listOnlyIpod, ipodName, ipodModel })
       if (listenTest && result.ok) {
         // The test is the sync whose manifest is sealed now; its syncedAt ties the two together.
@@ -2078,6 +2098,21 @@ export function createSyncEngine(host: SyncEngineHost) {
             return
           }
           console.log(`sync-to-ipod: ${conform.summary}`)
+          // ── WHAT THIS KIND OF IPOD ASKS OF ITS SONG LIST (Brief 270 D) ──
+          // Done to the file on this Mac, after the ids are final and before its md5 is
+          // taken. Nothing for every kind that syncs today (ipod-song-list-finish.ts). A
+          // refusal stops here: the list on the iPod is the one it had.
+          if (finishThisSongList) {
+            const finished = await finishThisSongList(localDb, tracks.length)
+            if (!finished.ok) {
+              console.error(`sync-to-ipod: song list not finished for this iPod (${finished.why}): ${finished.detail}`)
+              await retireScratch(IPOD_MOUNT, 'song list finish refused')
+              try { await unlink(localDb) } catch { /* temp */ }
+              resolve({ ok: false, error: finished.error, copied, copyErrors })
+              return
+            }
+            if (finished.did !== 'nothing') console.log(`sync-to-ipod: ${finished.summary}`)
+          }
           // ── CATALOG LAYOUT PASS (2026-08-15, the 79-of-500 night) ─────────
           // Every existing gate below verifies the catalog's CONTENT; none of
           // them see its LAYOUT. The writer's output lands in whatever holes

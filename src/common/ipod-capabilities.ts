@@ -78,6 +78,16 @@ export interface IpodCapabilities {
     /** 'none': the firmware reads an unsigned song list. 'unknown': nothing on record. */
     songListSignature: 'none' | 'unknown' | SongListSignature
   }
+  /** What the iPod itself says it can hold. Absent: nothing on record for this kind. */
+  limits?: IpodLimits
+}
+
+/** Limits an iPod states in its own report (the answer it gives when asked what it supports). */
+export interface IpodLimits {
+  /** The most songs its song list may name (the report's MaxTracks). */
+  maxSongs: number
+  /** No file may be this many GB or more (the report's MaxFileSizeInGB). */
+  maxFileGb: number
 }
 
 /** The firmware Jake's two minis run and every catalog rule here was measured on. */
@@ -182,6 +192,10 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     pacesWrites: false,
     firmware: {},
     database: { songListSignature: { scheme: 'hash58', implemented: false } },
+    // Read off a late-2009 Classic on firmware 2.0.5 (2026-12-10): MaxTracks 65534,
+    // MaxFileSizeInGB 4. Recorded as the device states them; how many songs it holds in
+    // practice is not known.
+    limits: { maxSongs: 65534, maxFileGb: 4 },
   },
   photo: {
     name: 'iPod photo',
@@ -294,6 +308,21 @@ export const COLOUR_COVER_FAMILIES: readonly string[] = IPOD_HARDWARE_KINDS
 export function songListRequirementUnmet(hw: IpodHardware): boolean {
   const sig = IPOD_CAPABILITIES[hw].database.songListSignature
   return typeof sig === 'object' && !sig.implemented
+}
+
+/**
+ * Is this file too big for this kind of iPod to hold? False for a kind with no limit on record.
+ * The report says "4 GB" and not which gigabyte, so the smaller one is used (4,000,000,000
+ * bytes): a file between the two readings is refused, never sent to an iPod that might not
+ * take it. Nothing calls this yet; the sync's copy step is the place for it.
+ */
+export function fileTooBigFor(caps: Pick<IpodCapabilities, 'limits'>, bytes: number): boolean {
+  return caps.limits != null && bytes >= caps.limits.maxFileGb * 1e9
+}
+
+/** Is this many songs more than this kind's song list may name? False with no limit on record. */
+export function tooManySongsFor(caps: Pick<IpodCapabilities, 'limits'>, songs: number): boolean {
+  return caps.limits != null && songs > caps.limits.maxSongs
 }
 
 /**
