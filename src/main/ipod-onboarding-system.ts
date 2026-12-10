@@ -9,7 +9,7 @@ import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { IS_MAC, isIpodMount, listMountPoints } from './platform.ts'
 import { renameMacVolume } from './ipod-rename.ts'
-import { usbFactsFromProfile } from './ipod-onboarding.ts'
+import { usbFactsFromHostProfile, usbFactsFromIoreg, usbFactsFromProfile } from './ipod-onboarding.ts'
 import type { IpodUsbFacts } from '../common/ipod-onboarding.ts'
 
 const execP = promisify(execFile)
@@ -49,9 +49,18 @@ export const realIpodSetupSystem: IpodSetupSystem = {
     const info = await execP('diskutil', ['info', '-plist', mount], { timeout: 10_000 })
     const whole = plist(info.stdout, 'ParentWholeDisk', 'string')
     if (!whole) return null
+    // 1. The registry: it says which USB device carries this disk (works on macOS 26).
+    const reg = await execP('ioreg', ['-r', '-c', 'IOUSBHostDevice', '-l', '-w0'], { timeout: 15_000, maxBuffer: 64 * 1024 * 1024 }).catch(() => null)
+    const byReg = reg ? usbFactsFromIoreg(reg.stdout, whole) : null
+    if (byReg) return byReg
+    // 2. system_profiler, old shape (names the disk) and new shape (matched by where it is plugged in).
+    const tree = plist(info.stdout, 'DeviceTreePath', 'string')
     for (const type of ['SPUSBDataType', 'SPUSBHostDataType']) {
       const out = await execP('system_profiler', [type, '-json'], { timeout: 20_000, maxBuffer: 16 * 1024 * 1024 }).catch(() => null)
-      const hit = out ? usbFactsFromProfile(JSON.parse(out.stdout), whole) : null
+      if (!out) continue
+      let parsed: unknown = null
+      try { parsed = JSON.parse(out.stdout) } catch { continue }
+      const hit = usbFactsFromProfile(parsed, whole) ?? usbFactsFromHostProfile(parsed, tree)
       if (hit) return hit
     }
     return null

@@ -16,7 +16,7 @@ import { register } from 'node:module'
 import { join } from 'node:path'
 import { cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { mkdirSync, renameSync } from 'node:fs'
+import { lstatSync, mkdirSync, renameSync } from 'node:fs'
 import { tempDir } from './temp-dirs.ts'
 import { SYSINFO, makeSimIpod, treeChanges, treeSnapshot } from './sim-ipod.ts'
 
@@ -58,6 +58,8 @@ async function world(full: boolean) {
   // A drive's id belongs to the physical drive, not to its path: keyed by the folder's inode,
   // which a rename keeps.
   const drive = new Map<number, string>([[(await lstat(A)).ino, 'SIM-DRIVE-A|1000'], [(await lstat(B_PARKED)).ino, 'SIM-DRIVE-B|1000']])
+  // The body's USB serial, by the same key. Empty = the Mac reads no USB, as the other tests assume.
+  const body = new Map<number, string>()
   let mount: string | null = A
   const fired: string[] = []
   const hooks: { atPlaylists?: () => Promise<void>; whilePreparing?: true; beforeTheWipe?: true; late?: (p: { phase?: string; title?: string }) => boolean } = {}
@@ -117,11 +119,11 @@ async function world(full: boolean) {
     },
     roundTripHost: (stateDir: string) => ({ stateDir }),
     devicePlaylists: async () => { await once('atPlaylists'); return { playlists: [], notes: [], removed: [] } },
-    deviceProbe: { driveId: async (m: string) => drive.get(await lstat(m).then((s) => s.ino, () => -1)) ?? null, usb: async () => null },
+    deviceProbe: { driveId: async (m: string) => drive.get(await lstat(m).then((s) => s.ino, () => -1)) ?? null, usb: async (m: string) => { const sn = body.get(await lstat(m).then((x) => x.ino, () => -1)); return sn ? { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1205, serial: sn } : null } },
   } as Record<string, unknown>, {
     get: (t, k: string) => k in t ? t[k] : () => { throw new Error(`host.${k} was not expected`) },
   })
-  const self = { host, hooks, fired, seen, drive, plainDrive: false, cleanUps: [] as string[], setMount: (m: string | null) => { mount = m } }
+  const self = { host, hooks, fired, seen, drive, body, plainDrive: false, cleanUps: [] as string[], setMount: (m: string | null) => { mount = m } }
   return self
 }
 
@@ -258,6 +260,40 @@ describe('Full Sync’s clean-up of songs the list doesn’t name (simulated): n
   test('control: with no swap the same sync does run the clean-up', async () => {
     const r = await run('full', () => {})
     assert.equal(r.w.cleanUps.length, 1)
+  })
+})
+
+describe('a cloned card in another iPod body, on a card macOS gives no drive id (simulated): caught by the body’s USB serial', () => {
+  for (const mode of ['activity', 'full'] as const) {
+    test(`${mode === 'activity' ? 'Activity Sync' : 'Full Sync'}: neither one is touched`, async () => {
+      const CLONE = join(userData, 'parked', 'CLONE2')
+      await rm(CLONE, { recursive: true, force: true })
+      const r = await run(mode, (w) => {
+        w.drive.clear()                                   // no drive id for any card
+        w.body.set(lstatSync(A).ino, 'SIMBODY0001')
+        w.hooks.atPlaylists = async () => {
+          await cp(A, CLONE, { recursive: true, preserveTimestamps: true })
+          w.body.set((await lstat(CLONE)).ino, 'SIMBODY0002')
+          await rename(A, A_ASIDE)
+          await rename(CLONE, A)
+        }
+      })
+      assert.deepEqual(r.w.fired, ['atPlaylists'])
+      assert.equal(r.result.ok, false)
+      assert.equal(r.result.error, IPOD_SWAPPED_LINE)
+      assert.deepEqual(treeChanges(r.beforeA, await treeSnapshot(A_ASIDE)), [], 'the checked iPod')
+      const strip = (t: Record<string, string>) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.replace(/ mtime=\S+ ino=\S+/, '')]))
+      assert.deepEqual(strip(await treeSnapshot(A)), strip(r.beforeA), 'the clone holds exactly what was copied')
+    })
+  }
+  test('control: the same clone with no USB serial to read is not told apart (the limit this closes)', async () => {
+    const CLONE = join(userData, 'parked', 'CLONE3')
+    await rm(CLONE, { recursive: true, force: true })
+    const r = await run('full', (w) => {
+      w.drive.clear()
+      w.hooks.atPlaylists = async () => { await cp(A, CLONE, { recursive: true, preserveTimestamps: true }); await rename(A, A_ASIDE); await rename(CLONE, A) }
+    })
+    assert.notEqual(r.result.error, IPOD_SWAPPED_LINE)
   })
 })
 

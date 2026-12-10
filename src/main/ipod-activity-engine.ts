@@ -2094,6 +2094,8 @@ async function runActivitySyncHolding(
     const putBack = async (placed: Array<{ dst: string; orig: string | null }>): Promise<boolean> => {
       let all = true
       for (const pl of [...placed].reverse()) {
+        // Another iPod at the path: its files are not ours to rename. The journal stays open.
+        if (await differentIpod(IPOD_MOUNT)) return false
         if (pl.orig) {
           const moved = await rename(pl.orig, pl.dst).then(() => true, () => false)
           if (moved) continue
@@ -2148,6 +2150,7 @@ async function runActivitySyncHolding(
         for (const r of goneRows) {
           const abs = absOf(r.destPath)
           if (named.has(abs.toLowerCase()) || inUse.has(abs.toLowerCase())) continue
+          { const other = await differentIpod(IPOD_MOUNT); if (other) return fail({ copied: 0, target, error: other }) }
           try {
             await unlink(abs)
             leftEarly++
@@ -2201,6 +2204,7 @@ async function runActivitySyncHolding(
       const skipped = new Set<number>()
       for (const w of wave) {
         const tmp = sideName(w.e.dstToCopy, NEW_TAG)
+        { const other = await differentIpod(IPOD_MOUNT); if (other) return fail({ copied: 0, target, error: other }) }
         try {
           const src = await sourceFor(w.e)
           try {
@@ -2225,6 +2229,7 @@ async function runActivitySyncHolding(
       try {
         for (const w of wave) {
           const dst = w.e.dstToCopy
+          { const other = await differentIpod(IPOD_MOUNT); if (other) throw new Error(other) }
           if (dst === w.oldAbs) {
             const orig = sideName(dst, ORIG_TAG)
             await rename(dst, orig)
@@ -2236,7 +2241,7 @@ async function runActivitySyncHolding(
         }
       } catch (err) {
         const allBack = await putBack(placed)
-        for (const w of wave) await unlink(sideName(w.e.dstToCopy, NEW_TAG)).catch(() => undefined)
+        if (!(await differentIpod(IPOD_MOUNT))) for (const w of wave) await unlink(sideName(w.e.dstToCopy, NEW_TAG)).catch(() => undefined)
         if (allBack) await setOpen(null).catch(() => undefined)
         const msg = `Couldn't put the new copies on the iPod (${err instanceof Error ? err.message : String(err)}). ${allBack ? 'Every song is as it was.' : 'Some songs couldn\'t be put back yet; the next sync puts them back first.'}`
         console.error(`activity-sync: ${msg}`)
@@ -2276,6 +2281,7 @@ async function runActivitySyncHolding(
       // 5. Released: the wave's originals go now that the catalog names the replacements.
       for (const w of wave) {
         const gone = w.e.dstToCopy === w.oldAbs ? sideName(w.oldAbs, ORIG_TAG) : w.oldAbs
+        { const other = await differentIpod(IPOD_MOUNT); if (other) return fail({ copied: replaced, target, error: other }) }
         await unlink(gone).catch((err) => console.warn(`activity-sync: original ${gone} left behind (the next sync removes it):`, err instanceof Error ? err.message : err))
         keepIds.add(w.id)
         stayRows.set(w.id, next.get(w.id)!)

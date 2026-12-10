@@ -56,7 +56,7 @@ import { LISTEN_TEST_SONGS, isTestSync, listenTestState, lossyFormatName } from 
 import { planSync, type SyncPlan } from '../../common/sync-time-left.ts'
 import { answerListenTest, readListenTest } from '../ipod-listen-test-store.ts'
 import {
-  STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck, ipodModelDecision,
+  STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck, ipodModelDecision, noteUsbIdentity,
   onboardingActionRefusal, onboardingStep, rebindRecord, replacedLabel, sameIpodOffer,
   type IpodDeviceFacts, type OnboardingAction, type OnboardingProgress, type OnboardingStep, type OnboardingTarget,
 } from '../../common/ipod-onboarding.ts'
@@ -212,6 +212,10 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       await adoptExistingIpod(host.stateDir, facts, new Date().toISOString(), !!mine || !!last)
         .then(() => noteLastSync(host.stateDir, marker))
         .catch((err) => console.warn('[ipod-setup] record:', message(err)))
+      // The body's USB serial goes on its record the first time the Mac can read it: it is how
+      // this iPod is known again after a complete wipe. This Mac's file only; nothing on the iPod.
+      await updateOnboardingRecord(host.stateDir, marker.id, (cur) => (cur ? noteUsbIdentity(cur, facts) : null))
+        .catch((err) => console.warn('[ipod-setup] usb identity:', message(err)))
     }
     const records = await readOnboardingRecords(host.stateDir)
     const listen = marker && !marker.primary ? await listenProgress(marker, records, last) : null
