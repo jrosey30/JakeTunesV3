@@ -1,0 +1,235 @@
+/**
+ * What a sync refuses, and the two old write routes (Brief 270).
+ *
+ * The REAL sync engine (createSyncEngine → handleSyncToIpod, behind both Sync buttons), the real
+ * 'restore-xml-apply' handler and the real library save, against SIMULATED iPods: temp folders
+ * laid out like an iPod's disk (sim-ipod.ts). No real iPod is involved; the loader
+ * (sync-engine-test-hooks.mjs) makes finding, remounting or ejecting a real one impossible.
+ *
+ * Every refusal is proven by a before-and-after comparison of every file on the simulated iPod
+ * (size, sha256, mtime, inode). The "six working iPods" tests are the controls: the same entry
+ * point on a supported shape does copy songs, and the same comparison sees it.
+ */
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { register } from 'node:module'
+import { join } from 'node:path'
+import { cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { tempDir } from './temp-dirs.ts'
+import { SYSINFO, makeSimIpod, treeChanges, treeSnapshot, type SimIpodOpts } from './sim-ipod.ts'
+import type { IpodHardware, IpodUsbFacts } from '../../common/ipod-onboarding.ts'
+
+const userData = await tempDir('sync-refusals-')
+process.env.JT_USER_DATA = userData
+process.env.JT_APP_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
+register('./sync-engine-test-hooks.mjs', import.meta.url)
+const { createSyncEngine } = await import('../sync-engine/index.ts')
+const { registerIpod } = await import('../ipod-identity.ts')
+const { registerIpodIpc } = await import('../ipc/ipod-ipc.ts')
+const { createLibrarySaver } = await import('../library-save.ts')
+const { createInProcessSaveWorker } = await import('../library-save-worker-client.ts')
+const { createIpodDeleteMirror } = await import('../ipod-delete-mirror.ts')
+const { libraryFileText } = await import('../../common/library-file.ts')
+
+const lib = join(userData, 'lib')
+const track = (i: number) => ({ id: i, title: `Sim Song ${i}`, artist: 'Sim Band', album: 'Sim Album', genre: 'Rock', codec: 'alac', path: `:iPod_Control:Music:F00:t${i}.m4a`, duration: 200000, fileSize: 23, audioFingerprint: `fp${i}`, playCount: 0, rating: 0 })
+const TRACKS = [track(1), track(2), track(3)]
+await mkdir(join(lib, 'iPod_Control', 'Music', 'F00'), { recursive: true })
+await mkdir(join(userData, 'temp'), { recursive: true })
+for (const t of TRACKS) await writeFile(join(lib, 'iPod_Control', 'Music', 'F00', `t${t.id}.m4a`), `simulated audio ${t.id}....`)
+
+const USB = (productId: number | null): IpodUsbFacts => ({ vendor: 'Apple Inc.', productId, serial: null })
+interface Sim { name: string; mount: string; usb: IpodUsbFacts | null }
+const records: unknown[] = []
+let n = 0
+let originalSeed: string | null = null
+/** A simulated iPod carrying an ID file (as if it had been set up), with its set-up record. */
+async function marked(name: string, ipod: SimIpodOpts, usb: IpodUsbFacts | null, recorded: IpodHardware | 'original', serial: string | null = null): Promise<Sim> {
+  const mount = join(userData, 'vol', `SIM${++n}`)
+  const id = `sim-list-${n}`
+  if (recorded === 'original') {
+    // This Mac knows one Original: it is set up once, and each test gets a fresh copy of it.
+    if (!originalSeed) {
+      originalSeed = await makeSimIpod(join(userData, 'seed', 'original'), ipod)
+      assert.equal((await registerIpod(originalSeed, userData, { asOriginal: true })).ok, true)
+    }
+    await cp(originalSeed, mount, { recursive: true })
+    return { name, mount, usb }
+  }
+  await makeSimIpod(mount, ipod)
+  const reg = await registerIpod(mount, userData, { asOriginal: false, id, name })
+  assert.equal(reg.ok, true, JSON.stringify(reg))
+  {
+    records.push({ listId: id, name, hardware: recorded, firmware: null, serial, serialSource: serial ? 'card' : null, capacityBytes: null,
+      onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt: null, lastSyncSongs: null, released: false, history: [] })
+    await writeFile(join(userData, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: records }))
+  }
+  return { name, mount, usb }
+}
+
+function hostFor(sim: Sim) {
+  let mount: string | null = sim.mount
+  return new Proxy({
+    LOSSLESS_EXTS: new Set(['.m4a']), LOSSLESS_CODECS: new Set(['alac']), codecByAbsPath: new Map<string, string>(),
+    getMusicDir: () => join(lib, 'iPod_Control', 'Music'),
+    getMount: () => mount, setMount: (m: string | null) => { mount = m },
+    getConcertOwnedTrackIds: async () => new Set<number>(),
+    getLibraryTracks: async () => ({ tracks: TRACKS }),
+    isStreamedTrackFile: async () => false,
+    buildAacMirror: async () => null, buildIpodSafeAlacMirror: async () => null,
+    readIpodDatabase: async () => ({ tracks: [], playlists: [] }),
+    probeHomeminiTrack: async () => ({ ok: false, error: '404' }),
+    stageLibraryTrack: async () => ({ ok: false, error: 'not staged', reason: 'other' }),
+    freeBytes: async () => 500 * 1024 ** 3,
+    candidateMusicMounts: async () => [lib],
+    resolveTrackAbsPath: async (colon: string) => join(lib, colon.replace(/^:/, '').replace(/:/g, '/')),
+    verifyAndHealTracks: async () => [],
+    walkAudioFilesUnder: async () => [],
+    computeAudioFingerprint: async () => null,
+    cleanOrphansOnMusicRoot: async () => ({ deleted: 0, bytesFreed: 0, protected: 0 }),
+    scheduleDbRebuild: () => {},
+    sendToRenderer: () => {},
+    roundTripHost: (stateDir: string) => ({ stateDir }),
+    devicePlaylists: async () => ({ playlists: [], notes: [], removed: [] }),
+    deviceProbe: { driveId: async () => `SIM-DRIVE|${sim.mount}`, usb: async () => sim.usb },
+  } as Record<string, unknown>, {
+    get: (t, k: string) => k in t ? t[k] : () => { throw new Error(`host.${k} was not expected`) },
+  })
+}
+
+const OPTS = { activity: { origin: 'activity-click', wipeFirst: true }, full: { origin: 'full-library-click' } } as const
+const sync = (sim: Sim, mode: keyof typeof OPTS) =>
+  createSyncEngine(hostFor(sim) as never).handleSyncToIpod(TRACKS, [], undefined, OPTS[mode] as never) as Promise<{ ok: boolean; error?: string }>
+
+describe('sync (handleSyncToIpod, simulated iPods): a kind JakeTunes doesn’t sync is refused however it got its ID file', () => {
+  const KINDS: Array<[string, SimIpodOpts, IpodUsbFacts | null, IpodHardware, RegExp]> = [
+    ['an iPod Classic with blank SysInfo, named by USB', { sysInfo: null }, USB(0x1261), 'unknown', /iPod Classic/],
+    ['an iPod Classic by its SysInfo, USB lookup unavailable', { sysInfo: SYSINFO.classic }, null, 'unknown', /iPod Classic/],
+    ['recorded as a Classic, a later read naming nothing', { sysInfo: null }, null, 'classic', /iPod Classic/],
+    ['recorded as an unsupported kind, a later read naming nothing', { sysInfo: null }, null, 'other', /can’t sync/],
+    ['a nano 3g (USB 0x1262)', { sysInfo: null }, USB(0x1262), 'unknown', /can’t sync/],
+    ['a nano 3g (USB 0x1262) recorded as a mini', { sysInfo: null }, USB(0x1262), 'mini-2g', /can’t sync/],
+    ['a 4th-generation iPod (board Q21)', { sysInfo: SYSINFO.fourth }, null, 'unknown', /hasn’t been tested/],
+    ['an iPod photo (USB 0x1204)', { sysInfo: null }, USB(0x1204), 'unknown', /hasn’t been tested/],
+    ['a 1st-generation nano (USB 0x120a)', { sysInfo: null }, USB(0x120a), 'unknown', /hasn’t been tested/],
+    ['a 1st-generation nano by its SysInfo (MA350)', { sysInfo: SYSINFO.nano1g }, null, 'unknown', /hasn’t been tested/],
+  ]
+  for (const [what, ipod, usb, recorded, line] of KINDS) {
+    for (const mode of ['activity', 'full'] as const) {
+      test(`${what}: ${mode === 'activity' ? 'Activity Sync' : 'Full Sync'} refused, nothing written`, async () => {
+        const sim = await marked('Big One', ipod, usb, recorded)
+        const before = await treeSnapshot(sim.mount)
+        const r = await sync(sim, mode)
+        assert.equal(r.ok, false)
+        assert.match(r.error ?? '', line)
+        assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+      })
+    }
+  }
+
+  test('an iPod with no ID file: refused, nothing written (a sync never sets an iPod up)', async () => {
+    const mount = await makeSimIpod(join(userData, 'vol', 'UNMARKED'), { sysInfo: SYSINFO.mini2g })
+    for (const mode of ['activity', 'full'] as const) {
+      const before = await treeSnapshot(mount)
+      const r = await sync({ name: 'x', mount, usb: USB(0x1205) }, mode)
+      assert.equal(r.ok, false)
+      assert.deepEqual(treeChanges(before, await treeSnapshot(mount)), [])
+    }
+  })
+})
+
+describe('sync (handleSyncToIpod, simulated iPods): the six working iPods’ shapes are still synced', () => {
+  // What each one's SysInfo says, what its set-up record holds, and what USB says today (nothing).
+  const SIX: Array<{ name: string; ipod: SimIpodOpts; recorded: IpodHardware | 'original'; serial: string | null; usbLater: number | null }> = [
+    { name: 'Original', ipod: { sysInfo: SYSINFO.mini1g, fixture: 'original' }, recorded: 'original', serial: null, usbLater: 0x1205 },
+    { name: 'punkPod', ipod: { sysInfo: SYSINFO.mini2g, fixture: 'punkpod' }, recorded: 'mini-2g', serial: '000A27001A2B3C4E', usbLater: 0x1205 },
+    { name: 'Y2KPod', ipod: { sysInfo: SYSINFO.third, fixture: 'y2kpod' }, recorded: '3g', serial: '000A27001A2B3C4F', usbLater: 0x1201 },
+    { name: 'IndieSleaze', ipod: { sysInfo: null, fixture: 'indiesleaze' }, recorded: 'unknown', serial: null, usbLater: 0x1260 },
+    { name: 'iBANDCAMP', ipod: { sysInfo: null, fixture: 'ibandcamp' }, recorded: 'unknown', serial: null, usbLater: 0x1209 },
+    { name: 'Gen 1', ipod: { sysInfo: SYSINFO.first, fixture: 'gen1' }, recorded: '1g', serial: '000A27001A2B3C50', usbLater: null },
+  ]
+  for (const d of SIX) {
+    for (const usb of [null, ...(d.usbLater === null ? [] : [USB(d.usbLater)])]) {
+      test(`${d.name} (${usb ? 'USB lookup working' : 'USB lookup answering nothing, as today'}): Sync is not refused and copies its songs`, async () => {
+        const sim = await marked(`Sim ${d.name}`, d.ipod, usb, d.recorded, d.serial)
+        const before = await treeSnapshot(sim.mount)
+        const r = await sync(sim, 'activity')
+        const changes = treeChanges(before, await treeSnapshot(sim.mount))
+        for (const t of TRACKS) assert.ok(changes.includes(`created iPod_Control/Music/F00/t${t.id}.m4a`), `song ${t.id} copied (${r.error}): ${changes.join('; ')}`)
+        assert.doesNotMatch(r.error ?? '', /Classic|can’t sync|hasn’t been tested|can’t tell which iPod|isn’t the iPod JakeTunes checked|isn’t there any more/)
+      })
+    }
+  }
+})
+
+describe('the two old write routes are closed (simulated iPod)', () => {
+  test('"restore from XML, apply": refused, the restore tool is never run, nothing written', async () => {
+    const sim = await marked('Sim Restore', { sysInfo: SYSINFO.mini2g }, null, 'mini-2g')
+    const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>()
+    let ran = 0
+    registerIpodIpc({ handle: (ch: string, fn: (e: unknown, ...a: unknown[]) => unknown) => { handlers.set(ch, fn) } } as never, {
+      getMount: () => ({ mount: sim.mount, volume: 'SIM', missStreak: 0 }),
+      setMount: () => undefined,
+      // A stand-in for the restore tool that WOULD rewrite the song list if it were ever called.
+      runPythonRestore: async () => { ran++; await writeFile(join(sim.mount, 'iPod_Control', 'iTunes', 'iTunesDB'), 'rewritten'); return { ok: true } },
+    } as never)
+    const xml = join(userData, 'Library.xml')
+    await writeFile(xml, '<plist></plist>')
+    const before = await treeSnapshot(sim.mount)
+    const r = await handlers.get('restore-xml-apply')!({}, xml, [1, 2, 3]) as { ok: boolean; error?: string }
+    assert.equal(r.ok, false)
+    assert.equal(ran, 0)
+    assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+  })
+
+  test('deleting a library song leaves the plugged-in iPod untouched, even with an old settings file saying autoRemoveDeletedFromIpod: true', async () => {
+    // The simulated iPod holds the song that is about to be deleted from the library.
+    const sim = await marked('Sim Delete', { sysInfo: SYSINFO.mini2g, files: { 'iPod_Control/Music/F00/t2.m4a': 'simulated audio 2....', 'iPod_Control/Music/F00/t1.m4a': 'simulated audio 1....' } }, null, 'mini-2g')
+    // The old settings file, where the app keeps it.
+    await writeFile(join(userData, 'app-settings.json'), JSON.stringify({ sync: { autoSyncOnConnect: true, autoRemoveDeletedFromIpod: true } }))
+    // The real library save, wired to the iPod the way the app wires it: the deleted paths go
+    // to the delete mirror (index.ts: commitDeletions → scheduleDbRebuild → ipodDeleteMirror).
+    const dir = await tempDir('delete-mirror-')
+    const libraryPath = join(dir, 'library.json')
+    await writeFile(libraryPath, libraryFileText(TRACKS, []))
+    const said: string[] = []
+    const mirror = createIpodDeleteMirror({ getMount: () => sim.mount, log: (l) => { said.push(l) } })
+    const deleted: string[][] = []
+    let lastSelf = 0
+    const saver = createLibrarySaver({
+      libraryPath, worker: createInProcessSaveWorker(),
+      isSaveLocked: () => null,
+      saveBase: { isStale: () => false, noteSelfWrite: () => 1 },
+      mtimes: { lastLoaded: () => 0, lastSelfWrite: () => lastSelf, setLastSelfWrite: (ms: number) => { lastSelf = ms } },
+      diskMtime: async () => { try { return Math.round((await stat(libraryPath)).mtimeMs) } catch { return null } },
+      invalidateCache: () => undefined, externalChange: () => undefined, setDigest: () => undefined,
+      afterSave: async () => undefined, mirrorTarget: async () => null, nasStillAvailable: async () => false,
+      claimSnapshot: () => null, clearImportedFingerprints: () => undefined,
+      commitDeletions: async (paths: string[], ctx: { adoption: boolean }) => { deleted.push(paths); if (!ctx.adoption) mirror.schedule(paths); return 0 },
+      triggerSync: () => undefined, ipcError: (e: unknown) => String(e), log: () => undefined, warn: () => undefined, error: () => undefined,
+    } as never)
+    const before = await treeSnapshot(sim.mount)
+    const r = await saver.saveObjects(TRACKS.filter((t) => t.id !== 2), [])
+    assert.equal(r.ok, true, JSON.stringify(r))
+    assert.deepEqual(deleted, [[':iPod_Control:Music:F00:t2.m4a']], 'the save did delete the song from the library')
+    // The old writer acted 1.5 s after the delete.
+    await new Promise((res) => setTimeout(res, 2200))
+    assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+    assert.equal(said.length, 1)
+  })
+
+  test('the delete mirror can’t write, and the app’s delete path leads only to it', async () => {
+    const mirrorSrc = await readFile(new URL('../ipod-delete-mirror.ts', import.meta.url), 'utf-8')
+    assert.doesNotMatch(mirrorSrc, /^\s*import /m, 'ipod-delete-mirror.ts imports nothing')
+    const code = mirrorSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    assert.doesNotMatch(code, /\b(process|globalThis|require|eval|Function|import)\b|child_process|unlink|writeFile|rmSync|spawn/, 'no way to reach the file system')
+    const mainDir = new URL('../', import.meta.url)
+    const mainFile = (await readdir(mainDir)).find((f) => /^index\.ts$/.test(f))!
+    const main = await readFile(new URL(mainFile, mainDir), 'utf-8')
+    assert.match(main, /const scheduleDbRebuild = \(deletedPaths: string\[\]\): void => ipodDeleteMirror\.schedule\(deletedPaths\)/)
+    assert.equal(main.match(/scheduleDbRebuild\s*=|function scheduleDbRebuild/g)?.length, 1, 'one definition')
+    assert.doesNotMatch(main, /sync\?\.autoRemoveDeletedFromIpod/, 'nothing in main reads the old setting')
+    assert.doesNotMatch(main, /\[delete-sync\] removed/)
+  })
+})

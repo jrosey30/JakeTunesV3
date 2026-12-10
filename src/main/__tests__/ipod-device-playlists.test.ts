@@ -324,15 +324,10 @@ describe('every sync goes through the rule, and a failure stops it', () => {
     const run = readFileSync(join(ROOT, 'src/main/ipod-device-playlists-run.ts'), 'utf-8')
     assert.equal(/writeLastSyncPlaylists|LAST_SYNC_PLAYLISTS_FILE/.test(run), false, 'putting the set together never writes the last-sync record')
   })
-  test('the delete mirror rewrites the database with this iPod’s own playlists, never the library’s', () => {
+  test('a library delete no longer rewrites an iPod’s database at all (Brief 270): only a sync hands playlists to the writer', () => {
     const main = readFileSync(join(ROOT, 'src/main/index.ts'), 'utf-8')
-    const at = main.indexOf("[scriptPath, '--write', ipodDb]")
-    assert.ok(at > 0)
-    const block = main.slice(main.lastIndexOf('function scheduleDbRebuild', at), main.indexOf('[delete-sync] removed', at))
-    assert.equal(/lib\.playlists/.test(block), false, 'the library’s playlists are not handed to the writer')
-    assert.match(block, /readLastSyncPlaylists\(ipod\.stateDir\)/)
-    assert.match(block, /filter\(\(p\) => stillAnIpodPlaylist\(p, !!ipod\.device\?\.primary\)\)/)
-    assert.match(block, /playlists: keepPlaylists/)
+    assert.equal(main.includes("[scriptPath, '--write', ipodDb]"), false)
+    assert.equal(/keepPlaylists|\[delete-sync\] removed/.test(main), false)
   })
   test('the Original’s playlists are kept under top1000, any other iPod’s under its id', () => {
     assert.equal(deviceKeyOf({ id: 'abc', primary: true }), 'top1000')

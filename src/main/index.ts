@@ -137,17 +137,17 @@ import { registerIpodIpc } from './ipc/ipod-ipc.ts'
 import { startVolumesWatch, type VolumesWatch } from './volumes-watch.ts'
 import { registerSyncIpc, type SyncConvertOptions } from './ipc/sync-ipc.ts'
 import { createSyncClockKeeper } from './sync-clock.ts'
+import { createIpodDeleteMirror } from './ipod-delete-mirror.ts'
 import { createSyncEngine, type VerifyTrackInput, type VerifyTrackUpdate } from './sync-engine/index.ts'
 import { createDevicePlaylists } from './ipod-device-playlists-run.ts'
-import { readLastSyncPlaylists } from './ipod-playlist-rule.ts'
 import { saveOtgLists } from './ipod-otg-playlists.ts'
-import { deviceKeyOf, stillAnIpodPlaylist } from '../common/ipod-device-playlists.ts'
+import { deviceKeyOf } from '../common/ipod-device-playlists.ts'
 import type { IpodDeviceMarker } from '../common/ipod-identity.ts'
 import { importFormatFromSettings } from '../common/import-format.ts'
 import { SHOP_CHECK_EVERY_MS, SHOP_STUCK_MS, SHOP_UNSEEN_TTL_MS, shopRefreshCall } from '../common/shop-refresh.ts'
 import { ingestIpodRoundTrip, type RoundTripHost } from './sync-engine/roundtrip.ts'
 import { identifyIpod, resolveIpodState } from './ipod-identity.ts'
-import { manifestForCatalog, securePlaysBeforeSync } from './ipod-plays-archive.ts'
+import { manifestForCatalog } from './ipod-plays-archive.ts'
 import { registerAiIpc } from './ipc/ai-ipc.ts'
 import { registerMusicManAskIpc } from './ipc/music-man-ask-ipc.ts'
 import type { GatherTrack } from './music-man-gather.ts'
@@ -4841,84 +4841,10 @@ let lastLoadedLibraryMtimeMs = 0
 // Which library.json each save was built on: a save built before another writer's changes were read is refused.
 const librarySaveBase = createLibrarySaveBase()
 
-// Debounced iTunesDB rewrite trigger. Multiple rapid deletes should
-// only result in ONE iTunesDB rebuild — costly operation that requires
-// reading + re-writing the whole DB. 1.5s window catches a typical
-// "select 10 songs and delete" interaction in a single rebuild.
-let pendingDbRebuild: NodeJS.Timeout | null = null
-let pendingDeletedPaths = new Set<string>()
-function scheduleDbRebuild(deletedPaths: string[]) {
-  for (const p of deletedPaths) pendingDeletedPaths.add(p)
-  if (pendingDbRebuild) clearTimeout(pendingDbRebuild)
-  pendingDbRebuild = setTimeout(async () => {
-    pendingDbRebuild = null
-    const removed = Array.from(pendingDeletedPaths)
-    pendingDeletedPaths = new Set()
-    if (!detectedIpodMount) return  // iPod not mounted — nothing to do
-
-    // 4.0 Settings gate: skip the auto-delete-from-iPod when Jake hasn't
-    // opted in. Tracks are still removed from library.json — just not
-    // mirrored to the iPod automatically. They'll go on the next manual
-    // sync. Default-off matches the user's "don't surprise me" expectation.
-    // FAIL CLOSED (2026-08-03). This read `if (sync && sync.… === false) return`
-    // — it only bailed when the flag was EXPLICITLY false, so a missing key, an
-    // absent settings file, or a parse failure all fell through to deleting
-    // files off the iPod. That contradicted the comment directly above it, and
-    // the failure modes it ignored are exactly the ones you get on a fresh
-    // machine or a bad read. An opt-in destructive action must require the
-    // opt-in to be present, not merely not-refused.
-    const settings = await readAppSettingsAsync()
-    const sync = settings?.sync as { autoRemoveDeletedFromIpod?: boolean } | undefined
-    if (sync?.autoRemoveDeletedFromIpod !== true) {
-      return
-    }
-    const ipod = await resolveIpodState(detectedIpodMount, STATE_DIR)
-    if (ipod.refusal) return console.log(`[delete-sync] skipped — ${ipod.refusal}`)
-    // This rewrites the card's iTunesDB: plays first, same gate as every sync.
-    const plays = await securePlaysBeforeSync(detectedIpodMount, roundTripHostFor(ipod.stateDir, ipod.device), 'delete mirror')
-    if (!plays.ok) return console.warn(`[delete-sync] skipped — ${plays.error}`)
-    try {
-      const ipodMount = detectedIpodMount
-      const { unlink: unlinkFS } = await import('fs/promises')
-      // Delete the files from iPod first
-      for (const colon of removed) {
-        const rel = colon.replace(/:/g, IS_WINDOWS ? '\\' : '/')
-        try {
-          await unlinkFS(join(ipodMount, rel))
-        } catch { /* file might already be gone */ }
-      }
-      // Re-read the current library and write a fresh iTunesDB so
-      // the iPod's track count drops to match.
-      const lib = JSON.parse(await readFile(LIBRARY_PATH, 'utf-8'))
-      // Only this iPod's own playlists, as its last finished sync wrote them (2026-11-14):
-      // never the library's playlists, never another iPod's own list as a playlist.
-      const lastPl = await readLastSyncPlaylists(ipod.stateDir)
-      const keepPlaylists = (lastPl?.playlists ?? []).filter((p) => stillAnIpodPlaylist(p, !!ipod.device?.primary))
-      const ipodDb = join(ipodMount, 'iPod_Control', 'iTunes', 'iTunesDB')
-      try { await copyFile(ipodDb, ipodDb + '.bak') } catch { /* non-fatal */ }
-      const scriptPath = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/db_reader.py')
-      await new Promise<void>((resolve, reject) => {
-        const py = spawn(PYTHON_CMD ?? 'python3', [scriptPath, '--write', ipodDb], { env: pythonEnv() })
-        py.on('error', reject)
-        py.on('close', (code) => code === 0 ? resolve() : reject(new Error(`db_reader exit ${code}`)))
-        // EPIPE-safe stdin write. If the Python child dies before we
-        // finish writing (iPod unmount, parse error, signal), Node
-        // emits 'error' on stdin and — without a listener — escalates
-        // to an Uncaught Exception that crashes the main process.
-        // Same pattern at every spawn-and-write site below.
-        py.stdin.on('error', (err) => reject(err))
-        try {
-          py.stdin.write(JSON.stringify({ tracks: lib.tracks, playlists: keepPlaylists }))
-          py.stdin.end()
-        } catch (err) { reject(err) }
-      })
-      console.log(`[delete-sync] removed ${removed.length} files from iPod, iTunesDB rebuilt`)
-      sendToRenderer('ipod-db-rebuilt', { removed: removed.length })
-    } catch (err) {
-      console.warn('[delete-sync] iPod cleanup after delete failed:', err)
-    }
-  }, 1500)
-}
+// A library delete never writes to an iPod (Brief 270, ipod-delete-mirror.ts). The song
+// leaves the iPod at that iPod's next sync.
+const ipodDeleteMirror = createIpodDeleteMirror({ getMount: () => detectedIpodMount })
+const scheduleDbRebuild = (deletedPaths: string[]): void => ipodDeleteMirror.schedule(deletedPaths)
 
 // 4.5.0-114: best-effort async backup mirror of library.json to the NAS.
 // Local is the source of truth; this keeps an off-machine copy current

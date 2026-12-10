@@ -14,7 +14,7 @@
 
 import { convertOptionsForProfile, describeProfile } from '../../common/ipod-audio-format.ts'
 import { profileForSync, profileStorePath, profileStoreRefusal } from '../ipod-audio-profiles.ts'
-import { readLastSync, readOnboardingRecords } from '../ipod-onboarding.ts'
+import { ipodModelRefusal, readLastSync, readOnboardingRecords } from '../ipod-onboarding.ts'
 import { readListenTest, writeListenTest } from '../ipod-listen-test-store.ts'
 import { LISTEN_TEST_PENDING, listenTestState, listenTestSyncRefusal, pickListenTestSongs } from '../../common/ipod-listen-test.ts'
 import { app } from 'electron'
@@ -61,6 +61,8 @@ import { deviceKeyOf } from '../../common/ipod-device-playlists.ts'
 import { applyDevicePlaylists, type ForSyncInput, type ForSyncResult } from '../ipod-device-playlists-run.ts'
 import { promotePlannedPlaylists } from '../ipod-playlist-rule.ts'
 import type { IpodDeviceMarker } from '../../common/ipod-identity.ts'
+import type { IpodUsbFacts } from '../../common/ipod-onboarding.ts'
+import { IPOD_CHANGED_LINE, IPOD_GONE_LINE, IPOD_SWAPPED_LINE, bindIpod, boundIpodRefusal, type BoundIpod } from '../ipod-sync-binding.ts'
 import {
   tsaActivityOk, tsaAllClear, tsaBoardPassenger, tsaDestCollisions,
   tsaNormalizeColonPath, tsaRelFromColon, tsaScreen, tsaSealFromScreen,
@@ -127,6 +129,8 @@ export interface SyncEngineHost {
    * assigned to it. The library's general playlists are left off. Throws to stop the sync.
    */
   devicePlaylists: (input: ForSyncInput) => Promise<ForSyncResult>
+  /** Tests only: the drive-id and USB lookups (a temp folder has neither). Production leaves it unset. */
+  deviceProbe?: { driveId: (mount: string) => Promise<string | null>; usb: (mount: string) => Promise<IpodUsbFacts | null> }
 }
 
 export function createSyncEngine(host: SyncEngineHost) {
@@ -211,6 +215,7 @@ export function createSyncEngine(host: SyncEngineHost) {
   // button calls cancel-sync, which flips this on; runSyncToIpod bails
   // out at the next file-copy boundary and returns ok:false, cancelled:true.
   // Reset to false at the top of every new runSyncToIpod call.
+  const deviceProbe = host.deviceProbe ?? { driveId: realIpodSetupSystem.driveId, usb: realIpodSetupSystem.usb }
   let syncCancelRequested = false
   /** This sync put an iPod's playlist plan on disk (ipod-playlists-planned.json). */
   let playlistsPlanned = false
@@ -323,8 +328,10 @@ export function createSyncEngine(host: SyncEngineHost) {
   // confirmWriteOnCard / remountVerifyEntries / retireIpodFirmwareScratch live
   // in ipod-sync-card.ts (shared by activity rebuild and full-library sync).
   // Every retire keeps a copy in THIS iPod's state dir first (2026-10-28).
-  const retireScratch = (m: string, why: string): Promise<number> =>
-    retireIpodFirmwareScratch(m, { stateDir: syncStateDir, reason: `sync: ${why}` })
+  // Never on another iPod than the one the sync checked (`differentIpodNow`, set per sync).
+  let differentIpodNow: (mount: string, quick?: boolean) => Promise<string | null> = async () => null
+  const retireScratch = async (m: string, why: string): Promise<number> =>
+    (await differentIpodNow(m)) ? 0 : retireIpodFirmwareScratch(m, { stateDir: syncStateDir, reason: `sync: ${why}` })
 
   const IPOD_SYNC_JOURNAL_FILE = () => join(syncStateDir, 'ipod-sync-journal.json')
   const IPOD_TSA_SEAL_FILE = () => join(syncStateDir, 'ipod-activity-tsa-seal.json')
@@ -381,12 +388,35 @@ export function createSyncEngine(host: SyncEngineHost) {
     let ipodModel: IpodModel | undefined
     // Set when this sync is the five-song test (above): recorded once it is sealed.
     let listenTest: { codec: 'aac' | 'mp3'; kbps: number | null; ids: number[] } | null = null
+    // The physical iPod the checks below look at (ipod-sync-binding.ts). Everything that writes
+    // asks `notTheCheckedIpod` first, and never looks for "the iPod" again.
+    let bound: BoundIpod | null = null
+    const notTheCheckedIpod = (mount: string | null, quick = false): Promise<string | null> =>
+      bound ? boundIpodRefusal(bound, mount, deviceProbe, quick) : Promise.resolve(IPOD_GONE_LINE)
+    // Once the sync is writing: is ANOTHER iPod at this path now? Asked before every song and
+    // every step that changes the iPod. An iPod that is simply gone is not this question: the
+    // write fails and the drop handling takes over, as before.
+    differentIpodNow = async (mount, quick = true) => {
+      if (!bound) return null
+      const no = await boundIpodRefusal(bound, mount, deviceProbe, quick)
+      if (no === IPOD_SWAPPED_LINE) return IPOD_CHANGED_LINE
+      // No iPod at the path, but the path is there: another drive took its place. (A path that
+      // is gone is a drop.) Nothing is written into it: mkdir would make an iPod's folders there.
+      if (no === IPOD_GONE_LINE && await stat(mount).then((st) => st.isDirectory(), () => false)) return IPOD_CHANGED_LINE
+      return null
+    }
     if (gateMount) {
       const ipod = await resolveIpodState(gateMount, STATE_DIR, { forSync: true })
       if (ipod.refusal) {
         console.error(`sync-to-ipod: REFUSED — ${ipod.refusal}`)
         return { ok: false, copied: 0, error: ipod.refusal }
       }
+      const binding = await bindIpod(gateMount, deviceProbe)
+      if (!binding.ok) {
+        console.error(`sync-to-ipod: REFUSED — ${binding.refusal}`)
+        return { ok: false, copied: 0, error: binding.refusal }
+      }
+      bound = binding.bound
       syncStateDir = ipod.stateDir
       listOnlyIpod = !!(ipod.device && !ipod.device.primary)
       ipodName = ipod.device?.name
@@ -402,6 +432,12 @@ export function createSyncEngine(host: SyncEngineHost) {
       const setupRecord = ipod.device
         ? (await readOnboardingRecords(STATE_DIR)).find((r) => r.listId === ipod.device!.id && !r.released) ?? null
         : null
+      // The model, looked at again now (Brief 270): never a Classic or a kind never synced.
+      const wrongModel = await ipodModelRefusal(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb)
+      if (wrongModel) {
+        console.error(`sync-to-ipod: REFUSED — ${wrongModel}`)
+        return { ok: false, copied: 0, error: wrongModel }
+      }
       const resolved = await profileForSync(profileStorePath(STATE_DIR),
         { serial: setupRecord?.serial ?? null, deviceId: ipod.device?.id, primary: !!ipod.device?.primary })
       if (!resolved.ok) {
@@ -455,6 +491,13 @@ export function createSyncEngine(host: SyncEngineHost) {
           const msg = `Couldn’t clear this iPod’s record of converted songs on this Mac (${dropped.error}). Nothing on the iPod was changed.`
           console.error(`sync-to-ipod: REFUSED — ${msg}`)
           return { ok: false, copied: 0, error: msg }
+        }
+      }
+      {
+        const swapped = await notTheCheckedIpod(gateMount)
+        if (swapped) {
+          console.error(`sync-to-ipod: REFUSED — ${swapped}`)
+          return { ok: false, copied: 0, error: swapped }
         }
       }
       const plays = await securePlaysBeforeSync(gateMount, host.roundTripHost(syncStateDir, ipod.device),
@@ -520,8 +563,11 @@ export function createSyncEngine(host: SyncEngineHost) {
         writeSeal: writeTsaSealFile,
         clearSeal: clearTsaSeal,
         writeReport: writeSyncReport,
-        getDetectedMount: () => host.getMount(),
+        // The checked iPod's own path, never "whatever iPod is there now".
+        getDetectedMount: () => bound?.mount ?? null,
         setDetectedMount: (m) => { host.setMount(m) },
+        checkedIpodRefusal: notTheCheckedIpod,
+        differentIpodNow: (m, quick) => differentIpodNow(m, quick),
         probeHomeminiTrack: (trackId) => probeHomeminiTrack(trackId),
         stageTrack: (colonPath, trackId) => stageLibraryTrack(colonPath, trackId),
         freeBytes,
@@ -561,15 +607,17 @@ export function createSyncEngine(host: SyncEngineHost) {
     // A cached device path is not authority. The capacity panel once held the
     // NAS mount while displaying the iPod name (926.3 GiB instead of 119.2 GiB).
     // Re-prove the canonical iPod layout before this path gains write authority.
-    if (host.getMount() && !(await isIpodMount(host.getMount()!))) {
-      console.error(`sync-to-ipod: refusing stale/non-iPod mount ${host.getMount()}`)
-      host.setMount(null)
+    // The iPod is the one the checks above looked at (Brief 270): its path then, and it must
+    // still be that iPod. This used to look for "the iPod" again, and would have taken another
+    // one plugged in meanwhile.
+    const IPOD_MOUNT = bound!.mount
+    {
+      const swapped = (await isIpodMount(IPOD_MOUNT)) ? await notTheCheckedIpod(IPOD_MOUNT) : IPOD_GONE_LINE
+      if (swapped) {
+        console.error(`sync-to-ipod: REFUSED — ${swapped}`)
+        return { ok: false, copied: 0, error: swapped }
+      }
     }
-    if (!host.getMount()) {
-      host.setMount(await findIpodMount())
-    }
-    if (!host.getMount()) return { ok: false, error: 'No verified iPod mount detected', copied: 0 }
-    const IPOD_MOUNT = host.getMount()!
     // Strip the trailing "iPod_Control/Music" segment whether it's / or \ delimited.
     const LOCAL_MOUNT = host.getMusicDir().replace(/[/\\]iPod_Control[/\\]Music$/, '')
 
@@ -850,6 +898,14 @@ export function createSyncEngine(host: SyncEngineHost) {
       }
     }
 
+    // Preparing can take a long time (pulls, conversions): asked again before the first file moves.
+    {
+      const swapped = await notTheCheckedIpod(IPOD_MOUNT)
+      if (swapped) {
+        console.error(`sync-to-ipod: REFUSED — ${swapped}`)
+        return { ok: false, copied: 0, error: swapped }
+      }
+    }
     await writeSyncJournal('copy')
     let copied = 0
     let copyErrors = 0
@@ -1153,6 +1209,7 @@ export function createSyncEngine(host: SyncEngineHost) {
       })
       await flushCardCaches()
       const r = await remountVerifyEntries(IPOD_MOUNT, batch, {
+        differentIpod: async () => !!(await differentIpodNow(IPOD_MOUNT)),
         maxPasses: 8,
         label: 'chunk',
         isCancelled: () => syncCancelRequested,
@@ -1411,6 +1468,13 @@ export function createSyncEngine(host: SyncEngineHost) {
           continue
         }
       }
+      {
+        const other = await differentIpodNow(IPOD_MOUNT)
+        if (other) {
+          console.error(`sync-to-ipod: STOPPED — ${other}`)
+          return { ok: false, error: other, copied, copyErrors }
+        }
+      }
       try {
         const dir = dstToCopy.substring(0, dstToCopy.lastIndexOf(pathSep))
         await mkdir(dir, { recursive: true })
@@ -1506,6 +1570,7 @@ export function createSyncEngine(host: SyncEngineHost) {
     }
     // Drop leftover FAT-temp / .flac names now that the playable dest exists.
     for (const r of playablePathRewrites) {
+      if (await differentIpodNow(IPOD_MOUNT)) break
       const stale = join(IPOD_MOUNT, tsaRelFromColon(r.oldPath, pathSep))
       const fresh = join(IPOD_MOUNT, tsaRelFromColon(r.newPath, pathSep))
       if (stale === fresh) continue
@@ -1585,11 +1650,19 @@ export function createSyncEngine(host: SyncEngineHost) {
           title: `Verifying all ${verify.length} songs actually landed on the iPod…`,
         })
         const r = await remountVerifyEntries(IPOD_MOUNT, verify, {
+          differentIpod: async () => !!(await differentIpodNow(IPOD_MOUNT)),
           maxPasses: MAX_VERIFY_PASSES,
           label: 'final',
           isCancelled: () => syncCancelRequested,
           prepareSource,
         })
+        {
+          const other = await differentIpodNow(IPOD_MOUNT, false)
+          if (other) {
+            console.error(`sync-to-ipod: STOPPED while checking the copied songs — ${other}`)
+            return { ok: false, error: other, copied, copyErrors }
+          }
+        }
         verifyAttempts = r.attempts
         landedIds = r.landedIds
         if (r.remountFailed && landedIds.size === 0) {
@@ -1639,6 +1712,7 @@ export function createSyncEngine(host: SyncEngineHost) {
                 const prepared = await prepareSource(e)
                 release = prepared.cleanup
                 const dir = e.dstPath.substring(0, Math.max(e.dstPath.lastIndexOf('/'), e.dstPath.lastIndexOf('\\')))
+                if (await differentIpodNow(IPOD_MOUNT)) throw new Error(IPOD_CHANGED_LINE)
                 if (dir) await mkdir(dir, { recursive: true })
                 await copyFile(prepared.abs, e.dstPath)
                 const conf = await confirmWriteOnCard(prepared.abs, e.dstPath)
@@ -1701,6 +1775,7 @@ export function createSyncEngine(host: SyncEngineHost) {
             })
             await flushCardCaches()
             const proof = await remountVerifyEntries(IPOD_MOUNT, verify, {
+              differentIpod: async () => !!(await differentIpodNow(IPOD_MOUNT)),
               maxPasses: 1,
               label: `proof-${round}`,
               isCancelled: () => syncCancelRequested,
@@ -1897,6 +1972,13 @@ export function createSyncEngine(host: SyncEngineHost) {
     sendToRenderer('sync-progress', {
       phase: 'db', current: 0, total: 1, title: 'Writing iTunesDB...',
     })
+    {
+      const other = await differentIpodNow(IPOD_MOUNT, false)
+      if (other) {
+        console.error(`sync-to-ipod: STOPPED before the song list — ${other}`)
+        return { ok: false, error: other, copied, copyErrors }
+      }
+    }
 
     // Back up the iTunesDB on this Mac first: no backup, no catalog write
     // (Brief 265 Part 3; ipod-db-backup.ts). The files are already on the card;
@@ -1965,6 +2047,14 @@ export function createSyncEngine(host: SyncEngineHost) {
 
       py.on('close', async (code: number) => {
         console.log('sync-to-ipod stderr:', stderr)
+        // The song list was built on this Mac, which takes a while: still the same iPod?
+        const otherNow = await differentIpodNow(IPOD_MOUNT, false)
+        if (otherNow) {
+          console.error(`sync-to-ipod: STOPPED before the song list went on — ${otherNow}`)
+          try { await unlink(localDb) } catch { /* temp */ }
+          resolve({ ok: false, error: otherNow, copied, copyErrors })
+          return
+        }
         if (code === 0) {
           // ── FIRMWARE ID ORDER (2026-09-07) ────────────────────────────
           // Mini 1.4.1 finds songs by BINARY SEARCH over the mhit array
@@ -2013,6 +2103,7 @@ export function createSyncEngine(host: SyncEngineHost) {
           // Covers onto the card before the catalog (a no-op for a mini).
           // Never fails the sync: see ipod-artwork.ts.
           try {
+            if (await differentIpodNow(IPOD_MOUNT)) throw new Error(IPOD_CHANGED_LINE)
             const art = await installArtworkOnIpod(localArt, IPOD_MOUNT)
             console.log(`sync-to-ipod: ${art.summary}`)
           } catch (artErr) {
@@ -2087,6 +2178,8 @@ export function createSyncEngine(host: SyncEngineHost) {
           if (!syncOpts?.wipeFirst) {
           try {
             const ipodMusicRoot = join(IPOD_MOUNT, 'iPod_Control', 'Music')
+            // Deletes every song file the list doesn't name: only ever on the iPod that was checked.
+            if (await differentIpodNow(IPOD_MOUNT, false)) throw new Error(IPOD_CHANGED_LINE)
             const ipodResult = await cleanOrphansOnMusicRoot(ipodMusicRoot, tracks as Array<{ path?: string }>, syncRunStartMs)
             ipodOrphansDeleted = ipodResult.deleted
             if (ipodOrphansDeleted > 0) {
@@ -2129,6 +2222,11 @@ export function createSyncEngine(host: SyncEngineHost) {
           for (let round = 1; round <= CATALOG_PROOF_ROUNDS; round++) {
             if (catalogConsecutive === 0) {
               try {
+                if (await differentIpodNow(IPOD_MOUNT)) {
+                  try { await unlink(localDb) } catch { /* temp */ }
+                  resolve({ ok: false, error: IPOD_CHANGED_LINE, copied, copyErrors })
+                  return
+                }
                 await copyFile(localDb, ipodDb)
                 const conf = await confirmWriteOnCard(localDb, ipodDb)
                 if (!conf.ok) {

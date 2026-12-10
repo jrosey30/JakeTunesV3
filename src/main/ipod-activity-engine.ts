@@ -176,6 +176,18 @@ export interface ActivitySyncHost {
   }) => Promise<void>
   getDetectedMount: () => string | null
   setDetectedMount: (mount: string | null) => void
+  /**
+   * Is the iPod at this path still the one the sync's checks looked at (ipod-sync-binding.ts,
+   * Brief 270)? null = yes. Set by the sync engine: the engine then writes only at the path it
+   * is handed, never to "whatever iPod is there", and asks again before the card changes.
+   */
+  checkedIpodRefusal?: (mount: string | null) => Promise<string | null>
+  /**
+   * Once the sync is writing: is ANOTHER iPod at this path now? null = no (the checked one, or
+   * none: a missing iPod is the drop handling's). The line to stop with otherwise. Asked before
+   * every song and every step that changes the iPod.
+   */
+  differentIpodNow?: (mount: string, quick?: boolean) => Promise<string | null>
   /** Range probe. No bytes land on this Mac. A 404 is known before wipe. */
   probeHomeminiTrack: (trackId: number) => Promise<{ ok: boolean; error?: string; bytes?: number }>
   /** One song into a temp file. Caller must cleanup. The library symlink stays. */
@@ -440,14 +452,20 @@ async function runActivitySyncHolding(
   console.log(`activity-sync: START — dedicated wipe+rebuild for ${target} songs (not the full-library engine)`)
 
   let mount = host.getDetectedMount()
-  if (mount && !(await isIpodMount(mount))) {
-    console.error(`activity-sync: refusing stale/non-iPod mount ${mount}`)
-    host.setDetectedMount(null)
-    mount = null
-  }
-  if (!mount) {
-    mount = await findIpodMount()
-    host.setDetectedMount(mount)
+  if (host.checkedIpodRefusal) {
+    // Bound to the iPod that was checked: no looking for another one.
+    const no = mount && (await isIpodMount(mount)) ? await host.checkedIpodRefusal(mount) : await host.checkedIpodRefusal(null)
+    if (no) return fail({ copied: 0, error: no })
+  } else {
+    if (mount && !(await isIpodMount(mount))) {
+      console.error(`activity-sync: refusing stale/non-iPod mount ${mount}`)
+      host.setDetectedMount(null)
+      mount = null
+    }
+    if (!mount) {
+      mount = await findIpodMount()
+      host.setDetectedMount(mount)
+    }
   }
   if (!mount) return fail({ copied: 0, error: 'No verified iPod mount detected' })
   try {
@@ -466,8 +484,9 @@ async function runActivitySyncHolding(
   const sleepMs = host.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const copyToCard = host.copyToCard ?? ((src: string, dst: string) => copyFile(src, dst))
   // Every scratch retire keeps a copy in THIS iPod's state dir first (2026-10-28).
-  const retireScratch = (m: string, why: string): Promise<number> =>
-    retireIpodFirmwareScratch(m, { stateDir: host.stateDir, reason: `activity sync: ${why}` })
+  const differentIpod = async (m: string, quick = true): Promise<string | null> => host.differentIpodNow ? host.differentIpodNow(m, quick) : null
+  const retireScratch = async (m: string, why: string): Promise<number> =>
+    (await differentIpod(m)) ? 0 : retireIpodFirmwareScratch(m, { stateDir: host.stateDir, reason: `activity sync: ${why}` })
   const LOCAL_MOUNT = host.musicDir.replace(/[/\\]iPod_Control[/\\]Music$/, '')
 
   // ── 1. Preflight: names, then homemini-pull anything eviction removed ──
@@ -1079,6 +1098,14 @@ async function runActivitySyncHolding(
     }
   }
 
+  // Sources resolved and converted, which can take an hour: still the iPod that was checked?
+  // (IPOD_MOUNT follows the card to a new path after a USB drop.)
+  const stillTheCheckedIpod = async (): Promise<string | null> => host.checkedIpodRefusal ? host.checkedIpodRefusal(IPOD_MOUNT) : null
+  {
+    const no = await stillTheCheckedIpod()
+    if (no) return fail({ copied: 0, error: no })
+  }
+
   // ── 2b. Swap or full: what can stay on the card, PROVEN (2026-11-07) ──
   // Jake: "it shouldnt wipe the ipod and start the 1000 from scratch, it
   // should just swap out the songs that they are being replaced with."
@@ -1482,6 +1509,8 @@ async function runActivitySyncHolding(
   }
 
   const rewipeAndStop = async (why: ActivitySyncResult): Promise<ActivitySyncResult> => {
+    // Another iPod is there now: this clean-up is for the one the sync was writing to.
+    { const other = await differentIpod(IPOD_MOUNT, false); if (other) return { ...why, error: other } }
     await forgetPartial()
     try {
       for (const p of await listIpodMusicFiles(IPOD_MOUNT)) {
@@ -1501,6 +1530,7 @@ async function runActivitySyncHolding(
   // catalog names are never touched. Once the final catalog's copy has begun,
   // every file it names is already on the card, so nothing is removed.
   const swapStop = async (why: ActivitySyncResult): Promise<ActivitySyncResult> => {
+    { const other = await differentIpod(IPOD_MOUNT, false); if (other) return { ...why, error: other } }
     // Whatever catalog the card holds now, the round trip's ledger must
     // match it: if Play Counts is gone but the catalog is the one whose
     // totals the gate recorded, those totals start over (else the next plays
@@ -1575,6 +1605,7 @@ async function runActivitySyncHolding(
       : { phase: 'db', current, total, title })
     const stop = (touchedCard: boolean, r: Omit<ActivitySyncResult, 'ok'> & { error: string }): CatalogFail =>
       ({ ok: false, touchedCard, result: fail(r) })
+    { const other = await differentIpod(IPOD_MOUNT, false); if (other) return stop(false, { copied: 0, error: other }) }
     await host.writeJournal('db')
     if (interim) say('writing the song list for the songs that stay…', 0)
     else host.sendProgress({ phase: 'db', current: 0, total: 1, title: 'Writing iTunesDB...' })
@@ -1713,6 +1744,7 @@ async function runActivitySyncHolding(
     }
     if (artArgs.length > 0) {
       try {
+        if (await differentIpod(IPOD_MOUNT)) throw new Error('another iPod is there')
         console.log(`activity-sync: ${(await installArtworkOnIpod(localArt, IPOD_MOUNT)).summary}`)
       } catch (artErr) {
         console.warn('activity-sync: artwork install failed (non-fatal):', artErr)
@@ -1761,6 +1793,7 @@ async function runActivitySyncHolding(
     for (let round = 1; round <= CATALOG_PROOF_ROUNDS; round++) {
       if (catalogConsecutive === 0) {
         try {
+          { const other = await differentIpod(IPOD_MOUNT, false); if (other) throw new Error(other) }
           if (interim) interimTouched = true
           else finalTouched = true
           // Never a half-written iTunesDB (Brief 260 part 2): the new one goes on
@@ -1930,6 +1963,11 @@ async function runActivitySyncHolding(
   // Sync can still swap.)
   // Songs to replace: the Mac backup and the waves journal come before anything else happens,
   // the clearing of the last seal included, so no moment of this run leaves the card unprovable.
+  {
+    // Everything is fetched; the card is about to change.
+    const no = await stillTheCheckedIpod()
+    if (no) return fail({ copied: 0, error: no })
+  }
   if (swap && replaceIds.size > 0 && proof.ok) {
     const b = await backupOnMac()
     if (!b.ok) {
@@ -2079,6 +2117,7 @@ async function runActivitySyncHolding(
     const onList = new Set(candidates.map((c) => c.id))
     const goneRows = leavingRows.filter((r) => !onList.has(r.id))
     if (goneRows.length > 0) {
+      { const other = await differentIpod(IPOD_MOUNT, false); if (other) return fail({ copied: 0, target, error: other }) }
       const out = goneRows.length
       host.sendProgress({ phase: 'copy', current: 0, total: out, mode, title: `Removing ${out.toLocaleString()} song${out === 1 ? '' : 's'} leaving the iPod…` })
       const stayIds = new Set<number>([...keepIds, ...replaceIds].filter((id) => current.has(id)))
@@ -2127,6 +2166,7 @@ async function runActivitySyncHolding(
     const total = pending.length
     let replaced = 0
     while (pending.length > 0) {
+      { const other = await differentIpod(IPOD_MOUNT, false); if (other) return fail({ copied: 0, target, error: other }) }
       if (host.isCancelled()) {
         cataloguedAbs = await listedOnCard()
         return swapStop(fail({ copied: 0, cancelled: true, error: `Sync cancelled by user — ${replaced} song(s) were replaced; the rest are as they were.`, target }))
@@ -2276,6 +2316,7 @@ async function runActivitySyncHolding(
   if (swap && swap.leave.length > 0 && !removedEarly) {
     // First the card gets a catalog of only the songs that stay. From then
     // on, deleting a leaving song can't leave the iPod pointing at nothing.
+    { const other = await differentIpod(IPOD_MOUNT, false); if (other) return fail({ copied: 0, target, error: other }) }
     const out = swap.leave.length
     host.sendProgress({ phase: 'copy', current: 0, total: out, mode, title: `Removing ${out.toLocaleString()} song${out === 1 ? '' : 's'} leaving the iPod…` })
     const stayIds = keepIds
@@ -2301,6 +2342,7 @@ async function runActivitySyncHolding(
       let streak = 0
       let listedNow: string[] = []
       for (let pass = 0; pass < ACTIVITY_WIPE_MAX_PASSES; pass++) {
+        { const other = await differentIpod(IPOD_MOUNT, false); if (other) return fail({ copied: 0, target, error: other }) }
         const listed = await listIpodMusicFiles(IPOD_MOUNT)
         for (const p of listed) {
           if (keepAbs.has(p)) continue
@@ -2386,7 +2428,8 @@ async function runActivitySyncHolding(
   let bytesSincePause = 0
   let drops = 0
   const cardThere = (): Promise<boolean> => stat(join(IPOD_MOUNT, 'iPod_Control')).then(() => true, () => false)
-  const probeCard = host.probeCard ?? probeCardWrites
+  // The probe writes a small file: never onto another iPod than the checked one.
+  const probeCard = async (m: string): Promise<boolean> => (await differentIpod(m)) ? false : (host.probeCard ?? probeCardWrites)(m)
   const mountDev = (m: string): Promise<number | null> => stat(m).then((st) => st.dev, () => null)
   // The device the mount is now: a card that reset and came back is another st_dev.
   let cardDev = await mountDev(IPOD_MOUNT)
@@ -2607,6 +2650,7 @@ async function runActivitySyncHolding(
       for (let attempt = 1; ; attempt++) {
         let failure: unknown = null
         try {
+          { const other = await differentIpod(IPOD_MOUNT); if (other) return dropStop(other) }
           const dir = e.dstToCopy.substring(0, e.dstToCopy.lastIndexOf(pathSep))
           await mkdir(dir, { recursive: true })
           await copyToCard(copySrc, e.dstToCopy)
@@ -2739,6 +2783,7 @@ async function runActivitySyncHolding(
       title: `Verifying all ${target} songs actually landed on the iPod…`,
     })
     const verified = await remountVerifyEntries(IPOD_MOUNT, verify, {
+      differentIpod: async () => !!(await differentIpod(IPOD_MOUNT)),
       maxPasses: 16,
       label: 'activity-files',
       isCancelled: () => host.isCancelled(),
@@ -2770,6 +2815,7 @@ async function runActivitySyncHolding(
             const prepared = await prepareSource(e)
             release = prepared.cleanup
             const dir = e.dstPath.substring(0, Math.max(e.dstPath.lastIndexOf('/'), e.dstPath.lastIndexOf('\\')))
+            if (await differentIpod(IPOD_MOUNT)) return
             if (dir) await mkdir(dir, { recursive: true })
             await copyFile(prepared.abs, e.dstPath)
             const conf = await confirmWriteOnCard(prepared.abs, e.dstPath)

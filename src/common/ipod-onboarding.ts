@@ -119,6 +119,13 @@ const MODEL_NUMBERS: ReadonlyArray<[RegExp, IpodHardware]> = [
   [/^(8946|8948|8976|9244|9245|9460)/, '3g'],
   [/^(9268|9282|9787)/, '4g'],
   [/^(B029|B147|B145|B150|B562|B565|C293|C297)/i, 'classic'],
+  // From core/ipod_artwork_models.json (libgpod's itdb_device.c), so an iPod whose SysInfo
+  // names its model is known with no USB lookup (Brief 270: a nano that says MA477).
+  [/^(8513|8541)/, '1g'],
+  [/^(A477|A426|A428|A487|A489|A725|A726|A497)/i, 'nano-2g'],
+  [/^(A002|A146|A003|A147|A452|A444|A446|A664|A448|A450)/i, 'video'],
+  [/^(A350|A352|A004|A099|A005|A107)/i, 'nano-1g'],
+  [/^(A079|A127|9829|9585|9830|9586|S492)/i, 'photo'],
 ]
 // USB product ids (Apple, vendor 0x05ac) for the disk-mode device. Each id is in the
 // linux-usb.org usb.ids database (version 2026.06.26, vendor 05ac): 1201 "3G iPod",
@@ -438,24 +445,91 @@ export const MINI_KNOWN_FIRMWARE = '1.4.1'
 /** The 3rd generation plays Apple Lossless from 2.2; 2.3 is its last. */
 export const THIRD_GEN_LOSSLESS_FIRMWARE = '2.2'
 
+export const UNNAMED_IPOD_LINE = 'JakeTunes can’t tell which iPod this is, so it won’t put anything on it.'
+export const UNSUPPORTED_IPOD_LINE = 'JakeTunes can’t sync this kind of iPod yet.'
+
+/**
+ * Which iPods JakeTunes writes to (Brief 270). One list, asked by set-up and by every sync.
+ * `supported`: a kind that has synced and played on Jake's own iPod. `unverified`: a kind the
+ * tables know and nobody has synced. `unsupported`: the Classic (its song list must be signed)
+ * and any Apple device the tables don't know (a nano 3g and later land here).
+ * `unidentified`: nothing names it.
+ */
+export type ModelSupport = 'supported' | 'unverified' | 'unsupported' | 'unidentified'
+const SUPPORT: Record<IpodHardware, ModelSupport> = {
+  '1g': 'supported', 'mini-1g': 'supported', 'mini-2g': 'supported', mini: 'supported', '3g': 'supported',
+  'nano-2g': 'supported', video: 'supported',
+  '4g': 'unverified', photo: 'unverified', 'nano-1g': 'unverified',
+  classic: 'unsupported', other: 'unsupported',
+  unknown: 'unidentified',
+}
+export const modelSupport = (hw: IpodHardware): ModelSupport => SUPPORT[hw]
+const SUPPORT_RANK: Record<ModelSupport, number> = { unsupported: 3, unverified: 2, unidentified: 1, supported: 0 }
+
+export interface ModelDecision {
+  /** The hardware the decision rests on. */
+  hardware: IpodHardware
+  support: ModelSupport
+  /** One line for Jake when nothing may be written; null when the model itself is no obstacle. */
+  refusal: string | null
+}
+
+/**
+ * The one decision (Brief 270): what the iPod says now (SysInfo, USB) and what its set-up
+ * record says it was. When they differ the more cautious one stands, so a Classic on record
+ * stays refused on a day its SysInfo and USB answer nothing. `unidentified` carries no
+ * refusal here: the caller says whether something else ties this iPod to JakeTunes.
+ */
+export function ipodModelDecision(input: { sysInfo: IpodSysInfo | null; usb: IpodUsbFacts | null; recorded?: IpodHardware | null; name?: string | null }): ModelDecision {
+  const seen = detectHardware(input.sysInfo, input.usb)
+  const recorded = input.recorded ?? 'unknown'
+  // The record speaks when the iPod says nothing, or when it holds a refusal the iPod's own
+  // answer would soften. A record that names nothing never outranks what the iPod says.
+  const recordIsStricter = SUPPORT_RANK[SUPPORT[recorded]] >= SUPPORT_RANK.unverified && SUPPORT_RANK[SUPPORT[recorded]] > SUPPORT_RANK[SUPPORT[seen]]
+  // One unreadable SysInfo never stops a working iPod: text nothing recognises ('other' from
+  // SysInfo alone, USB not saying so) gives way to a record that names a supported kind.
+  const garbledRead = seen === 'other' && detectHardware(null, input.usb) !== 'other' && SUPPORT[recorded] === 'supported'
+  const hardware = seen === 'unknown' || recordIsStricter || garbledRead ? recorded : seen
+  const support = SUPPORT[hardware]
+  const named = input.name?.trim()
+  const refusal = hardware === 'classic' ? (named ? `${named} is an iPod Classic. JakeTunes can’t sync one yet.` : 'JakeTunes can’t sync an iPod Classic yet.')
+    : support === 'unsupported' ? (named ? `JakeTunes can’t sync ${named}’s kind of iPod yet.` : UNSUPPORTED_IPOD_LINE)
+    : support === 'unverified' ? `JakeTunes hasn’t been tested with ${hardwareName(hardware)} yet, so it won’t put anything on it.`
+    : null
+  return { hardware, support, refusal }
+}
+
+/**
+ * Why a sync must not write to this iPod, or null. A sync already needs the ID file set-up
+ * writes, so an iPod that names nothing is let through here: two of Jake's working iPods don't.
+ */
+export function syncHardwareRefusal(sysInfo: IpodSysInfo | null, usb: IpodUsbFacts | null, recorded: IpodHardware | null | undefined, name: string): string | null {
+  return ipodModelDecision({ sysInfo, usb, recorded, name }).refusal
+}
+
 /**
  * The checks, in the order Jake reads them. `stop` = setting up can't go on;
  * `warn` = it can, and here is what to know; `unknown` = couldn't be read.
  */
-export function onboardingChecks(facts: IpodDeviceFacts, target: OnboardingTarget | null): OnboardingCheck[] {
+export function onboardingChecks(facts: IpodDeviceFacts, target: OnboardingTarget | null, known: { tied: boolean; recorded: IpodHardware | null } = { tied: false, recorded: null }): OnboardingCheck[] {
+  const decision = ipodModelDecision({ sysInfo: facts.sysInfo, usb: facts.usb, recorded: known.recorded })
   const hw = detectHardware(facts.sysInfo, facts.usb)
   const out: OnboardingCheck[] = []
   const add = (id: string, status: CheckStatus, line: string) => out.push({ id, status, line })
 
-  // Model
-  if (hw === 'classic') add('model', 'stop', 'JakeTunes can’t sync an iPod Classic yet.')
-  else if (hw === 'unknown') add('model', 'unknown', 'Couldn’t tell which iPod model this is.')
-  else if (hw === 'other' || hw === '4g' || hw === '1g') add('model', 'warn', `This is ${hardwareName(hw)}. JakeTunes has only synced minis so far.`)
+  // Model: the same decision a sync makes (ipodModelDecision). An iPod nothing names goes on
+  // only when something on the iPod itself ties it to JakeTunes (`known.tied`: its ID file, or
+  // its body's serial on a set-up record). Picking a list is not evidence.
+  if (decision.refusal) add('model', 'stop', decision.refusal)
+  else if (decision.support === 'unidentified' && !known.tied) add('model', 'stop', UNNAMED_IPOD_LINE)
+  else if (decision.support === 'unidentified') add('model', 'unknown', 'Couldn’t tell which iPod model this is.')
+  else if (hw === '1g') add('model', 'warn', `This is ${hardwareName(hw)}. JakeTunes has only synced minis so far.`)
   else add('model', 'ok', `${hardwareName(hw)}${facts.sysInfo?.modelNumStr ? `, model ${facts.sysInfo.modelNumStr}` : ''}.`)
 
   // Album covers: an iPod nothing names could have a colour screen, and its first sync would
   // write no covers (2026-11-23). Jake answers here, before that sync; 'No colour screen' counts.
-  if (needsArtworkAnswer(facts)) add('covers', 'stop', 'Which iPod is this?')
+  // Not asked of an iPod the model check already stopped: the answer wouldn't let it through.
+  if (needsArtworkAnswer(facts) && !out.some((c) => c.id === 'model' && c.status === 'stop')) add('covers', 'stop', 'Which iPod is this?')
 
   // Firmware
   const fw = facts.sysInfo?.firmware ?? null
@@ -783,7 +857,10 @@ export function onboardingStep(input: OnboardingInput): OnboardingStep {
     }
   }
 
-  const checks = onboardingChecks(facts, target)
+  // What ties this iPod to JakeTunes: an ID file that names one of this Mac's set-up records,
+  // or its body's serial on a record. An ID file this Mac has no record of ties it to nothing.
+  const ownRecord = facts.marker ? records.find((rec) => rec.listId === facts.marker!.id && !rec.released) ?? null : wiped
+  const checks = onboardingChecks(facts, target, { tied: !!ownRecord, recorded: ownRecord?.hardware ?? null })
   const stops = checks.filter((c) => c.status === 'stop')
   const notRun = checks.some((c) => (c.id === 'connection' || c.id === 'write-test') && c.status === 'unknown')
   if (stops.length || notRun) {

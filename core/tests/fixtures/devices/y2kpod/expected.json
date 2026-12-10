@@ -1,0 +1,26 @@
+{
+  "fixtureSha256": "8a923a8c3e13740f7813a7bea4bcb3f7abbd983042201e5c9531402ed7cd2702",
+  "fixtureBytes": 624972,
+  "headerLength": 244,
+  "headerVersion": 115,
+  "songHeaderLengths": [
+    212
+  ],
+  "songs": 416,
+  "playlists": 11,
+  "signed": false,
+  "playCounts": {
+    "entryLength": 16,
+    "entries": 416,
+    "sizeIsExact": true
+  },
+  "rewrite": {
+    "sha256": "8a14373f2befebcbc1a76b6389a8b0845036866a54cf5e6f9b9bf65e05aaff5d",
+    "bytes": 626064,
+    "songs": 416,
+    "playlists": 11,
+    "sameSongs": true,
+    "samePlaylists": true,
+    "headerUnchanged": true
+  }
+}

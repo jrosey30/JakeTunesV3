@@ -635,10 +635,19 @@ describe('album covers: which iPod, before the first sync', () => {
   const MODELS = join(CORE, 'ipod_artwork_models.json')
   const blankSysInfo = (mount: string) => writeFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), '')
 
-  test('nothing names it: set-up stops on "Which iPod is this?"; the answer lets it go on and is kept with the iPod', async () => {
+  // Brief 270: the question is only for an iPod JakeTunes set up itself (here: its set-up
+  // record, after a wipe). Any other iPod that names no model is stopped, answer or not.
+  const NO_MODEL = (serial: string) => ({ vendor: 'Apple Inc.', productId: null, serial })
+  const onRecord = (stateDir: string, ...serials: string[]) => writeFile(join(stateDir, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: serials.map((serial, i) => ({
+    listId: i === 0 ? EIGHTIES : `another-list-${i}`, name: i === 0 ? 'Eighties' : `Other ${i}`, hardware: 'unknown', firmware: null, serial, serialSource: 'usb', capacityBytes: null,
+    onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt: null, lastSyncSongs: null, released: false, history: [],
+  })) }))
+
+  test('an iPod on record that names no model: set-up stops on "Which iPod is this?"; the answer lets it go on and is kept with the iPod', async () => {
     const t = await rig({ artworkModelsFile: MODELS })
     await blankSysInfo(t.mount)
-    t.drive.usb = { vendor: 'Apple Inc.', productId: 0x1262, serial: '000A2700AAAA0002' }
+    t.drive.usb = NO_MODEL('000A2700AAAA0002')
+    await onRecord(t.stateDir, '000A2700AAAA0002')
     const stopped = await t.pick(EIGHTIES)
     assert.equal(stopped.step.step, 'checks', JSON.stringify(stopped.step))
     assert.equal(stopped.step.step === 'checks' && stopped.step.blocked, true)
@@ -659,7 +668,8 @@ describe('album covers: which iPod, before the first sync', () => {
   test('"No colour screen" is an answer', async () => {
     const t = await rig({ artworkModelsFile: MODELS })
     await blankSysInfo(t.mount)
-    t.drive.usb = { vendor: 'Apple Inc.', productId: 0x1202, serial: '000A2700AAAA0003' }
+    t.drive.usb = NO_MODEL('000A2700AAAA0003')
+    await onRecord(t.stateDir, '000A2700AAAA0003')
     assert.equal((await t.pick(EIGHTIES)).step.step, 'checks')
     assert.equal((await t.call('ipod-setup:covers', { family: 'none' })).ok, true)
     assert.equal((await t.pick(EIGHTIES)).step.step, 'prepare')
@@ -668,14 +678,38 @@ describe('album covers: which iPod, before the first sync', () => {
   test('the answer belongs to the drive it was given for: another iPod at the same path is asked again', async () => {
     const t = await rig({ artworkModelsFile: MODELS })
     await blankSysInfo(t.mount)
-    t.drive.usb = { vendor: 'Apple Inc.', productId: 0x1262, serial: '000A2700AAAA0004' }
+    t.drive.usb = NO_MODEL('000A2700AAAA0004')
+    await onRecord(t.stateDir, '000A2700AAAA0004', '000A2700AAAA0005')
     await t.pick(EIGHTIES)
     assert.equal((await t.call('ipod-setup:covers', { family: 'video' })).ok, true)
+    assert.equal((await t.pick(EIGHTIES)).step.step, 'prepare')
     await t.swapCard('BBBB2222-0000-0000-0000-000000000002|249500000000', '000A2700AAAA0005')
     await blankSysInfo(t.mount)
-    t.drive.usb = { vendor: 'Apple Inc.', productId: 0x1262, serial: '000A2700AAAA0005' }
+    t.drive.usb = NO_MODEL('000A2700AAAA0005')
     const again = await t.pick(EIGHTIES)
-    assert.ok(again.step.step === 'checks' && again.step.checks.some((c) => c.id === 'covers' && c.status === 'stop'))
+    assert.ok(again.step.step === 'checks' && again.step.checks.some((c) => c.id === 'covers' && c.status === 'stop'), JSON.stringify(again.step))
+  })
+
+  test('an iPod not on record that names no model, or names a kind never synced: nothing is written, whatever is answered', async () => {
+    for (const usb of [NO_MODEL('000A2700AAAA0007'), { vendor: 'Apple Inc.', productId: 0x1262, serial: '000A2700AAAA0008' }]) {
+      const t = await rig({ artworkModelsFile: MODELS })
+      await blankSysInfo(t.mount)
+      t.drive.usb = usb
+      const before = (await readdir(join(t.mount, 'iPod_Control'), { recursive: true })).sort()
+      const stopped = await t.pick(EIGHTIES)
+      if (stopped.step.step === 'checks') {
+        assert.equal(stopped.step.blocked, true)
+        assert.equal(stopped.step.checks.some((c) => c.id === 'covers'), false, 'not asked')
+        assert.equal(stopped.step.checks.find((c) => c.id === 'model')?.status, 'stop')
+      } else assert.equal(stopped.step.step, 'refused', JSON.stringify(stopped.step))
+      await t.call('ipod-setup:covers', { family: 'nano-2g' })
+      assert.notEqual((await t.pick(EIGHTIES)).step.step, 'prepare')
+      const tried = await t.call('ipod-setup:prepare', { listId: EIGHTIES, name: null, color: null, typed: null, matchCover: false })
+      assert.equal(tried.ok, false)
+      assert.equal((await identifyIpod(t.mount, t.stateDir)).status, 'unknown', 'no ID file')
+      const after = (await readdir(join(t.mount, 'iPod_Control'), { recursive: true })).sort()
+      assert.deepEqual(after.filter((f) => !f.includes('jt-')), before.filter((f) => !f.includes('jt-')))
+    }
   })
 
   test('known by its USB id (Jake’s nano, 0x1260): no question, and set-up remembers the family', async () => {
