@@ -187,6 +187,8 @@ export type IpodFs = 'fat32' | 'hfs' | 'exfat' | 'apfs' | 'other'
 
 /** Everything the app could read off the plugged-in device WITHOUT writing to it. null = couldn't read. */
 export interface IpodDeviceFacts {
+  /** This is the one Classic being tried (common/ipod-signing-key.ts classicOnTrial). Absent = no. */
+  classicOnTrial?: boolean
   /** The drive's name as the Mac shows it. */
   volumeLabel: string | null
   fs: IpodFs | null
@@ -496,8 +498,11 @@ export function ipodModelDecision(input: {
    * one the tables call untested or don't list. A Classic is refused whatever its record says.
    */
   provenBySync?: boolean
+  /** The one Classic being tried (Brief 270 F): let through, and only while the iPod itself says Classic. */
+  classicOnTrial?: boolean
 }): ModelDecision {
   const seen = detectHardware(input.sysInfo, input.usb)
+  if (input.classicOnTrial === true && seen === 'classic') return { hardware: 'classic', support: 'supported', refusal: null }
   const recorded = input.recorded ?? 'unknown'
   const onlyUsbNamesIt = detectHardware(input.sysInfo, null) === 'unknown' && recorded === 'unknown'
   // 'other' counts only for a product id in the iPod range: never a hub or another Apple device.
@@ -535,7 +540,7 @@ export function syncHardwareRefusal(sysInfo: IpodSysInfo | null, usb: IpodUsbFac
  * `warn` = it can, and here is what to know; `unknown` = couldn't be read.
  */
 export function onboardingChecks(facts: IpodDeviceFacts, target: OnboardingTarget | null, known: { tied: boolean; recorded: IpodHardware | null; provenBySync?: boolean } = { tied: false, recorded: null }): OnboardingCheck[] {
-  const decision = ipodModelDecision({ sysInfo: facts.sysInfo, usb: facts.usb, recorded: known.recorded, provenBySync: known.tied && known.provenBySync === true })
+  const decision = ipodModelDecision({ sysInfo: facts.sysInfo, usb: facts.usb, recorded: known.recorded, provenBySync: known.tied && known.provenBySync === true, classicOnTrial: facts.classicOnTrial })
   const hw = detectHardware(facts.sysInfo, facts.usb)
   const out: OnboardingCheck[] = []
   const add = (id: string, status: CheckStatus, line: string) => out.push({ id, status, line })
@@ -546,6 +551,7 @@ export function onboardingChecks(facts: IpodDeviceFacts, target: OnboardingTarge
   if (decision.refusal) add('model', 'stop', decision.refusal)
   else if (decision.support === 'unidentified' && !known.tied) add('model', 'stop', UNNAMED_IPOD_LINE)
   else if (decision.support === 'unidentified') add('model', 'unknown', 'Couldn’t tell which iPod model this is.')
+  else if (hw === 'classic') add('model', 'warn', 'This is an iPod Classic. JakeTunes is trying one for the first time.')
   else if (hw === '1g') add('model', 'warn', `This is ${hardwareName(hw)}. JakeTunes has only synced minis so far.`)
   else add('model', 'ok', `${hardwareName(hw)}${facts.sysInfo?.modelNumStr ? `, model ${facts.sysInfo.modelNumStr}` : ''}.`)
 

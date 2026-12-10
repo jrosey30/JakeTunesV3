@@ -63,7 +63,7 @@ import { applyDevicePlaylists, type ForSyncInput, type ForSyncResult } from '../
 import { promotePlannedPlaylists } from '../ipod-playlist-rule.ts'
 import type { IpodDeviceMarker } from '../../common/ipod-identity.ts'
 import type { IpodUsbFacts } from '../../common/ipod-onboarding.ts'
-import type { IpodCapabilities, IpodHardware } from '../../common/ipod-capabilities.ts'
+import { CLASSIC_ON_TRIAL, type IpodCapabilities, type IpodHardware } from '../../common/ipod-capabilities.ts'
 import { IPOD_CHANGED_LINE, IPOD_GONE_LINE, IPOD_SWAPPED_LINE, IPOD_UNSURE_LINE, bindIpod, boundIpodRefusal, type BoundIpod } from '../ipod-sync-binding.ts'
 import {
   tsaActivityOk, tsaAllClear, tsaBoardPassenger, tsaDestCollisions,
@@ -95,6 +95,8 @@ export interface VerifyTrackUpdate {
 }
 
 export interface SyncEngineHost {
+  /** The ID number of the one Classic being tried (ipod-classic-trial.ts), or null. Absent = no trial. */
+  classicTrial?: () => Promise<string | null>
   LOSSLESS_EXTS: Set<string>
   LOSSLESS_CODECS: Set<string>
   codecByAbsPath: Map<string, string>
@@ -437,6 +439,8 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
     // The same questions, asked before this sync touches the iPod (slice 3, songListPreflight):
     // a refusal the finishing step would give is given while nothing has been changed.
     let preflightThisSongList: PreflightSongListForSync | null = null
+    // An iPod Classic gets no covers yet (Brief 270): set once the model is known.
+    let noCoversThisSync = false
     const notTheCheckedIpod = (mount: string | null, quick = false): Promise<string | null> =>
       bound ? boundIpodRefusal(bound, mount, deviceProbe, quick) : Promise.resolve(IPOD_GONE_LINE)
     // Once the sync is writing: is ANOTHER iPod at this path now? Asked before every song and
@@ -480,14 +484,18 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         ? (await readOnboardingRecords(STATE_DIR)).find((r) => r.listId === ipod.device!.id && !r.released) ?? null
         : null
       // The model, looked at again now (Brief 270): never a Classic or a kind never synced.
-      const model = await (testing.modelLook ?? ipodModelLook)(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb)
+      // Read each sync; a reader that is absent or fails is "no trial".
+      const classicTrial = (await Promise.resolve().then(() => host.classicTrial?.()).catch(() => null)) ?? null
+      const model = await (testing.modelLook ?? ipodModelLook)(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb, classicTrial)
       const wrongModel = model.refusal
       if (wrongModel) {
         console.error(`sync-to-ipod: REFUSED — ${wrongModel}`)
         return { ok: false, copied: 0, error: wrongModel }
       }
       // The kind this sync was let through as, and what the iPod said: kept for its song list.
-      const testRow = testing.capabilitiesFor?.(model.hardware)
+      // The one Classic being tried: its row says the signature is written (ipod-classic-trial.ts).
+      const testRow = testing.capabilitiesFor?.(model.hardware) ?? (model.classicOnTrial === true ? CLASSIC_ON_TRIAL : undefined)
+      if (model.classicOnTrial === true) console.log(`sync-to-ipod: ${ipod.device?.name ?? 'this iPod'} is the iPod Classic being tried: its song list will be signed`)
       const songListIpod = {
         kind: model.hardware, facts: { sysInfo: model.sysInfo, usb: model.usb },
         boundUsbSerial: bound?.usbSerial ?? null,
@@ -505,6 +513,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         signerScript: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_hash58.py'),
       })
       preflightThisSongList = songListPreflightForSync(songListIpod)
+      noCoversThisSync = model.hardware === 'classic'
       const resolved = await profileForSync(profileStorePath(STATE_DIR),
         { serial: setupRecord?.serial ?? null, deviceId: ipod.device?.id, primary: !!ipod.device?.primary })
       if (!resolved.ok) {
@@ -660,7 +669,9 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         // #47 (fill-to-N): next eligible library songs when a boarded one cannot copy.
         // A list-only iPod gets no library loader at all — its set is its list.
         loadReplacementTracks: listOnlyIpod ? undefined : bindActivityReplacements(getLibraryTracks, getConcertOwnedTrackIds),
-        resolveArtworkFile,
+        // No covers for an iPod Classic yet (Brief 270): not from a cover answer its list
+        // remembers from another iPod either. With no resolver the sync builds none.
+        resolveArtworkFile: noCoversThisSync ? undefined : resolveArtworkFile,
         artworkFamilyByUsb: () => { const m = host.getMount(); return m ? artworkFamilyByUsb(m, realIpodSetupSystem.usb) : Promise.resolve(null) },
         finishSongList: finishThisSongList ?? undefined,
         preflightSongList: preflightThisSongList ?? undefined,

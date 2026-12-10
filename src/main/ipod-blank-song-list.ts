@@ -30,8 +30,9 @@ import { finishSongList, type FinishSongListInput } from './ipod-song-list-finis
 export interface BlankSongListSigning {
   python?: string
   signerScript?: string
-  /** Tests only: a stand-in for the Python signer, and a row that says the signature is written. */
+  /** Tests only: a stand-in for the Python signer. */
   sign?: FinishSongListInput['sign']
+  /** A row that says the signature is written: the one Classic being tried (ipod-classic-trial.ts), and tests. */
   capabilities?: IpodCapabilities
 }
 

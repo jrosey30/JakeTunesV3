@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { tempDir } from './temp-dirs.ts'
 import { SYSINFO, makeSimIpod, treeChanges, treeSnapshot, type SimIpodOpts } from './sim-ipod.ts'
 import type { IpodHardware, IpodUsbFacts } from '../../common/ipod-onboarding.ts'
+import { checkSongListSignature } from '../ipod-hash58.ts'
 
 const userData = await tempDir('sync-refusals-')
 process.env.JT_USER_DATA = userData
@@ -71,7 +72,7 @@ async function marked(name: string, ipod: SimIpodOpts, usb: IpodUsbFacts | null,
   return { name, mount, usb }
 }
 
-function hostFor(sim: Sim) {
+function hostFor(sim: Sim, classicTrial?: () => Promise<string | null>) {
   let mount: string | null = sim.mount
   return new Proxy({
     LOSSLESS_EXTS: new Set(['.m4a']), LOSSLESS_CODECS: new Set(['alac']), codecByAbsPath: new Map<string, string>(),
@@ -96,6 +97,7 @@ function hostFor(sim: Sim) {
     roundTripHost: (stateDir: string) => ({ stateDir }),
     devicePlaylists: async () => ({ playlists: [], notes: [], removed: [] }),
     deviceProbe: { driveId: async () => `SIM-DRIVE|${sim.mount}`, usb: async () => sim.usb },
+    ...(classicTrial ? { classicTrial } : {}),
   } as Record<string, unknown>, {
     get: (t, k: string) => k in t ? t[k] : () => { throw new Error(`host.${k} was not expected`) },
   })
@@ -237,6 +239,83 @@ describe('sync: an iPod nothing names gets an unsigned song list only on evidenc
     const r = await sync(sim, 'activity')
     assert.match(r.error ?? '', /can’t tell which iPod/)
     assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+  })
+})
+
+describe('sync: the one iPod Classic being tried (Brief 270 F)', () => {
+  // Made-up ids.
+  const GUID = '00A1B2C3D4E5F607'
+  const OTHER = '00A1B2C3D4E5F608'
+  const BY_USB = (serial: string | null): IpodUsbFacts => ({ vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1261, serial })
+  const CLASSIC_LINE = /is an iPod Classic\. JakeTunes can’t sync one yet\./
+  /** A Classic that has been set up: blank SysInfo, named over USB, an ID file, 'classic' on its record. */
+  const classic = (usb: IpodUsbFacts | null = BY_USB(GUID)) => marked('Sim Classic', { sysInfo: null }, usb, 'classic')
+  const trialSync = (sim: Sim, mode: keyof typeof OPTS, trial: (() => Promise<string | null>) | undefined) =>
+    createSyncEngine(hostFor(sim, trial) as never).handleSyncToIpod(TRACKS, [], undefined, OPTS[mode] as never) as Promise<{ ok: boolean; error?: string }>
+
+  const OFF: Array<[string, (() => Promise<string | null>) | undefined, IpodUsbFacts | null]> = [
+    ['no reader in this build', undefined, BY_USB(GUID)],
+    ['no file on this Mac', async () => null, BY_USB(GUID)],
+    ['the file names another Classic', async () => OTHER, BY_USB(GUID)],
+    ['the file is not an ID number', async () => 'on', BY_USB(GUID)],
+    ['the reader fails', async () => { throw new Error('made-up failure') }, BY_USB(GUID)],
+    ['the file names it, but the Mac reads no USB answer today', async () => GUID, null],
+    ['the file names it, but USB gives no ID number', async () => GUID, BY_USB(null)],
+  ]
+  for (const [name, trial, usb] of OFF) {
+    for (const mode of ['activity', 'full'] as const) {
+      test(`${name} (${mode}): refused as a Classic, nothing written`, async () => {
+        const sim = await classic(usb)
+        const before = await treeSnapshot(sim.mount)
+        const r = await trialSync(sim, mode, trial)
+        assert.equal(r.ok, false)
+        assert.match(r.error ?? '', CLASSIC_LINE)
+        assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+      })
+    }
+  }
+
+  test('the file names this Classic, the everyday Sync: its songs go on and its song list is signed under its ID number', async () => {
+    const sim = await classic()
+    const before = await treeSnapshot(sim.mount)
+    const r = await trialSync(sim, 'activity', async () => GUID)
+    const changes = treeChanges(before, await treeSnapshot(sim.mount))
+    for (const t of TRACKS) assert.ok(changes.includes(`created iPod_Control/Music/F00/t${t.id}.m4a`), `song ${t.id} copied (${r.error}): ${changes.join('; ')}`)
+    const db = await readFile(join(sim.mount, 'iPod_Control', 'iTunes', 'iTunesDB'))
+    assert.deepEqual(checkSongListSignature(db, GUID), { ok: true })
+    assert.equal(checkSongListSignature(db, OTHER).ok, false)
+  })
+
+  // The everyday Sync says how many songs have a cover whenever it prepares covers. For a Classic
+  // it prepares none, so nothing its list remembers from another iPod can reach the cover writer.
+  test('the Classic being tried gets no covers; an iPod that is not a Classic still has them prepared', async () => {
+    const coverLines = async (run: () => Promise<unknown>): Promise<string[]> => {
+      const lines: string[] = []
+      const log = console.log
+      console.log = (...a: unknown[]) => { lines.push(a.join(' ')) }
+      try { await run() } finally { console.log = log }
+      return lines.filter((l) => /have a cover in the app/.test(l))
+    }
+    const tried = await classic()
+    assert.deepEqual(await coverLines(() => trialSync(tried, 'activity', async () => GUID)), [])
+    assert.deepEqual(await readdir(join(tried.mount, 'iPod_Control')).then((n) => n.includes('Artwork')), false)
+    const mini = await marked('Sim Mini', { sysInfo: SYSINFO.mini2g }, null, 'mini-2g', '000A27001A2B3C4D')
+    assert.equal((await coverLines(() => trialSync(mini, 'activity', async () => GUID))).length, 1)
+  })
+
+  test('the file names this Classic, Full Sync: kept from it, nothing written', async () => {
+    const sim = await classic()
+    const before = await treeSnapshot(sim.mount)
+    const r = await trialSync(sim, 'full', async () => GUID)
+    assert.deepEqual([r.ok, r.error], [false, 'Full Sync isn’t ready for an iPod Classic yet. Use the Sync button instead.'])
+    assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+  })
+
+  test('a trial for a Classic changes nothing for an iPod that is not one', async () => {
+    const sim = await marked('Sim Mini', { sysInfo: SYSINFO.mini2g }, null, 'mini-2g', '000A27001A2B3C4D')
+    const r = await trialSync(sim, 'activity', async () => GUID)
+    const db = await readFile(join(sim.mount, 'iPod_Control', 'iTunes', 'iTunesDB'))
+    assert.equal(db.readUInt16LE(0x30), 0, `its list is not signed (${r.error})`)
   })
 })
 
