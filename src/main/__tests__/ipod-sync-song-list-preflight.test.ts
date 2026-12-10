@@ -139,7 +139,10 @@ const USB = (productId: number | null, serial: string | null = null): IpodUsbFac
 const listOn = (sim: Sim): string => join(sim.mount, 'iPod_Control', 'iTunes', 'iTunesDB')
 
 /** The Classic's row, saying the signature is written. No kind in the shipped table says this. */
-const SIGNING: IpodCapabilities = { ...IPOD_CAPABILITIES.classic, database: { songListSignature: { scheme: 'hash58', implemented: true } } }
+const { fullSync: _fullSyncBar, ...CLASSIC_WITHOUT_BAR } = IPOD_CAPABILITIES.classic
+const SIGNING: IpodCapabilities = { ...CLASSIC_WITHOUT_BAR, database: { songListSignature: { scheme: 'hash58', implemented: true } } }
+/** The Classic's row as it ships, with only the signature said to be written: Full Sync is kept from it. */
+const CLASSIC_SIGNING: IpodCapabilities = { ...IPOD_CAPABILITIES.classic, database: { songListSignature: { scheme: 'hash58', implemented: true } } }
 /** The same, with limits these three songs sit exactly within: 3 songs, and the 64-byte file one byte under. */
 const JUST_FITS: IpodCapabilities = { ...SIGNING, limits: { maxSongs: 3, maxFileGb: 65 / 1e9 } }
 
@@ -340,5 +343,36 @@ describe('where the preflight sits in each engine', () => {
     assert.equal(before.split('await appendFile(ledgerPath').length - 1, 1)
     assert.equal(before.match(/await appendFile\(/g)?.length, 1)
     assert.match(src.slice(call, call + 900), /await host\.writeJournal\(null\)\s*\n\s*return fail\(\{ copied: 0, error: pre\.error, target \}\)/)
+  })
+})
+
+describe('the Classic’s own row (Brief 270 D, slice 4): the everyday Sync only, never Full Sync', () => {
+  const FULL_SYNC_LINE = 'Full Sync isn’t ready for an iPod Classic yet. Use the Sync button instead.'
+  test('the table says so for the Classic and for no other kind', () => {
+    assert.equal(IPOD_CAPABILITIES.classic.fullSync, false)
+    for (const [kind, row] of Object.entries(IPOD_CAPABILITIES)) if (kind !== 'classic') assert.equal(row.fullSync, undefined, kind)
+  })
+  test('Full Sync: stopped with its line before the simulated iPod is touched, though the key, the count and every size are fine', async () => {
+    const sim = await classic()
+    const before = await look(sim)
+    const out = await sync(sim, 'full', { modelLook: firstLockOpen, row: CLASSIC_SIGNING })
+    await assertStoppedBeforeAnything(sim, before, out, FULL_SYNC_LINE)
+  })
+  test('the everyday Sync on the same iPod and row goes on, and the list that lands is signed for its key', async () => {
+    const sim = await classic()
+    const before = await treeSnapshot(sim.mount)
+    const out = await sync(sim, 'activity', { modelLook: firstLockOpen, row: CLASSIC_SIGNING })
+    const changes = treeChanges(before, await treeSnapshot(sim.mount))
+    assert.equal(out.finished.length, 1, `the finishing step ran once (${out.r.error})`)
+    assert.deepEqual(out.finished[0].ok && out.finished[0].did, 'signed', JSON.stringify(out.finished[0]))
+    assert.ok(changes.includes('changed iPod_Control/iTunes/iTunesDB'), changes.join('; '))
+    assert.deepEqual(checkSongListSignature(await readFile(listOn(sim)), GUID), { ok: true })
+    assert.doesNotMatch(out.r.error ?? '', /Full Sync|too big|size of/)
+  })
+  test('the table as it ships: Full Sync on a Classic still gets the Classic’s first line, not this one', async () => {
+    const sim = await classic()
+    const before = await look(sim)
+    const out = await sync(sim, 'full', { modelLook: firstLockOpen })
+    await assertStoppedBeforeAnything(sim, before, out, 'JakeTunes can’t sync an iPod Classic yet.')
   })
 })

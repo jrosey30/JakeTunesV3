@@ -491,6 +491,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
       const songListIpod = {
         kind: model.hardware, facts: { sysInfo: model.sysInfo, usb: model.usb },
         boundUsbSerial: bound?.usbSerial ?? null,
+        fullSync: syncOpts?.origin !== 'activity-click',
         ...(testRow ? { capabilities: testRow } : {}),
       }
       finishThisSongList = (path, songCount) => (testing.finishSongList ?? finishSongList)({

@@ -241,7 +241,9 @@ describe('with a row that says the signature is written (tests only): the list t
   // Made up. The simulated iPod is a mini's shape, because the model check stops a Classic's;
   // only the step is told, by the row, to sign.
   const GUID = '00A1B2C3D4E5F607'
-  const SIGNING: IpodCapabilities = { ...IPOD_CAPABILITIES.classic, database: { songListSignature: { scheme: 'hash58', implemented: true } } }
+  // Both syncs are tried, so this row is the Classic's with its Full Sync bar taken off.
+  const { fullSync: _fullSyncBar, ...CLASSIC_WITHOUT_BAR } = IPOD_CAPABILITIES.classic
+  const SIGNING: IpodCapabilities = { ...CLASSIC_WITHOUT_BAR, database: { songListSignature: { scheme: 'hash58', implemented: true } } }
   for (const mode of ['activity', 'full'] as const) {
     test(`${NAME[mode]}: the list on the iPod verifies under its key, and it is the list the sync proved there`, async () => {
       const sim = await marked({ sysInfo: SYSINFO.mini2g.replace(/FirewireGuid:.*\n/, ''), fixture: 'punkpod' }, USB(0x1205, GUID), 'mini-2g')

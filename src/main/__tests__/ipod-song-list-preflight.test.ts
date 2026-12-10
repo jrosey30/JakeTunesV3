@@ -118,7 +118,7 @@ describe('the table as it ships: a Classic is refused before anything else is as
 
 describe('with a row that says the signature is written (tests only)', () => {
   test('a readable key, the bound iPod’s own, a count and files within the limits: ok', () => {
-    assert.deepEqual(songListPreflight(signing({ boundUsbSerial: GUID, songCount: 65534, files: [{ id: 1, bytes: 3_999_999_999 }, { id: 2, bytes: 0 }] })), { ok: true })
+    assert.deepEqual(songListPreflight(signing({ boundUsbSerial: GUID, songCount: 65534, files: [{ id: 1, bytes: 3_999_999_999 }, { id: 2, bytes: 1 }] })), { ok: true })
     assert.deepEqual(songListPreflight(signing()), { ok: true }, 'with no count and no files yet, only the key is asked')
   })
 
