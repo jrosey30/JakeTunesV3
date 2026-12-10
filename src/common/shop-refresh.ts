@@ -11,6 +11,9 @@
  */
 export const SHOP_STUCK_MS = 45 * 60 * 1000
 export const SHOP_CHECK_EVERY_MS = 60 * 60 * 1000
+/** How old a list may get before the hourly and wake checks rebuild it with nobody looking:
+ *  a day, not the 3 h the shop's own open uses (each rebuild costs model calls and Apple lookups). */
+export const SHOP_UNSEEN_TTL_MS = 24 * 60 * 60 * 1000
 
 export type ShopRefreshCall = 'fresh' | 'run' | 'busy' | 'stuck'
 

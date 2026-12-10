@@ -143,7 +143,7 @@ import { saveOtgLists } from './ipod-otg-playlists.ts'
 import { deviceKeyOf, stillAnIpodPlaylist } from '../common/ipod-device-playlists.ts'
 import type { IpodDeviceMarker } from '../common/ipod-identity.ts'
 import { importFormatFromSettings } from '../common/import-format.ts'
-import { SHOP_CHECK_EVERY_MS, SHOP_STUCK_MS, shopRefreshCall } from '../common/shop-refresh.ts'
+import { SHOP_CHECK_EVERY_MS, SHOP_STUCK_MS, SHOP_UNSEEN_TTL_MS, shopRefreshCall } from '../common/shop-refresh.ts'
 import { ingestIpodRoundTrip, type RoundTripHost } from './sync-engine/roundtrip.ts'
 import { identifyIpod, resolveIpodState } from './ipod-identity.ts'
 import { manifestForCatalog, securePlaysBeforeSync } from './ipod-plays-archive.ts'
@@ -2016,6 +2016,11 @@ async function generateDiscoverFeed(): Promise<{ ok: boolean; lanes?: Array<{ id
 
     // Never cache an empty feed — a transient failure (Apple 403, Exa down)
     // must not stick; the next open retries.
+    // A run taken over as stuck that finishes late must not replace the newer run's list.
+    if (discoverGenRun !== myRun) {
+      console.warn('[discover] a rebuild taken over as stuck finished late — its list is dropped')
+      return { ok: false, error: 'superseded by a newer rebuild' }
+    }
     if (lanes.length > 0) {
       discoverFeedMem = { at: nowMs, ver: FEED_GEN_VERSION, lanes }
       await discoverFeedDisk.update(() => ({ at: nowMs, ver: FEED_GEN_VERSION, lanes }))
@@ -2035,12 +2040,12 @@ async function generateDiscoverFeed(): Promise<{ ok: boolean; lanes?: Array<{ id
 
 /** Rebuild the shop's list in the background when it is due, and say how that ended.
  *  Called at launch, every hour, when the Mac wakes, and when the shop opens on a stale list. */
-async function refreshShopIfDue(reason: string): Promise<void> {
+async function refreshShopIfDue(reason: string, ttlMs: number = DISCOVER_TTL_MS): Promise<void> {
   try {
     const disk = discoverFeedMem ?? await discoverFeedDisk.get()
     const call = shopRefreshCall({
       now: Date.now(), builtAt: disk.at, ver: disk.ver ?? 0, currentVer: FEED_GEN_VERSION,
-      hasLanes: disk.lanes.length > 0, ttlMs: DISCOVER_TTL_MS, startedAt: discoverGenInFlight ? discoverGenStartedAt : null,
+      hasLanes: disk.lanes.length > 0, ttlMs, startedAt: discoverGenInFlight ? discoverGenStartedAt : null,
     })
     if (call === 'fresh') {
       // Fresh — but if it carries artless cards (built during an Apple 403 window), dress them.
@@ -2182,8 +2187,11 @@ ipc.handle('get-discover-feed', async (_e, force?: boolean) => {
 // every hour, and when the Mac wakes — the app runs for days without a relaunch.
 app.whenReady().then(() => {
   setTimeout(() => { void refreshShopIfDue('launch') }, 25000)
-  setInterval(() => { void refreshShopIfDue('hourly') }, SHOP_CHECK_EVERY_MS).unref?.()
-  powerMonitor.on('resume', () => { setTimeout(() => { void refreshShopIfDue('wake') }, 60_000) })
+  // The timers rebuild only a list a day old (SHOP_UNSEEN_TTL_MS): a rebuild costs model calls and
+  // Apple lookups, and Apple blocks the home connection after ~330 searches. Opening the shop still
+  // rebuilds at 3 h.
+  setInterval(() => { void refreshShopIfDue('hourly', SHOP_UNSEEN_TTL_MS) }, SHOP_CHECK_EVERY_MS).unref?.()
+  powerMonitor.on('resume', () => { setTimeout(() => { void refreshShopIfDue('wake', SHOP_UNSEEN_TTL_MS) }, 60_000) })
 })
 
 ipc.handle('get-new-music-radar', async (_e, force?: boolean) => {
