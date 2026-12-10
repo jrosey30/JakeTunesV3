@@ -267,6 +267,9 @@ function applySaved(d: SavedQueueDoc | null | undefined): void {
       it.startedAt = it.startedAt ?? Date.now()
       applyEnd(it, early)
       it.endedAt = Date.now()
+    } else if (it.status === 'done' && (j as { loose?: boolean }).loose) {
+      // It landed while the window was away: its missing songs are still to fetch (once: missingFetched is saved).
+      fetchMissingSongs(it)
     } else if (it.status === 'queued' && it.armId && live.has(it.armId)) {
       // Main is still on it (mid-rip or mid-import): follow it.
       it.status = 'downloading'
@@ -295,7 +298,8 @@ function applyEnd(it: QItem, r: JobEndResult | undefined): void {
     it.dupes = r.dupes ?? 0
     it.matchDesc = r.matchDesc
     it.completion = r.completion
-    fetchMissingSongs(it)
+    // Only when Qobuz's other edition is what landed: a fallback that found the exact edition has them all.
+    if (r.loose) fetchMissingSongs(it)
   } else {
     it.status = 'failed'
     it.error = r?.error || 'Download failed.'

@@ -411,6 +411,11 @@ export function sameRecordLoosely(req: RequestedAlbum, cand: CandidateAlbum, tol
     if (w.durationSec && g.durationSec != null && g.durationSec > 0 && Math.abs(g.durationSec - w.durationSec) > tolSec) return null
   }
   if (used.size * 2 < req.tracks.length) return null
+  // Its songs that aren't Apple's: a bonus track or two, never a disc of demos, live takes or
+  // remixes (a "Super Deluxe" would bring them all in), and never more than half the album again.
+  const extras = got.filter((_, j) => !used.has(j))
+  if (extras.length * 2 > req.tracks.length) return null
+  if (extras.some((g) => requestedVersionMarkers(g.title).length > 0)) return null
   return { missing }
 }
 
@@ -434,7 +439,13 @@ export interface Ownership {
  * every "(2001 Digital Remaster)" stamp and re-imported a complete album.
  */
 export function matchLibraryOwnership(req: RequestedAlbum, library: LibraryTrackLite[], tolSec = ALBUM_TRACK_TOLERANCE_SEC): Ownership {
-  const pool = library.filter((l) => l.title && (!req.artist || !l.artist || artistOrAlias(req.artist, l.artist, req.artistAliases)))
+  // A soundtrack or other "Various Artists" record: no library song is credited to "Various
+  // Artists", so every song read as new and the GTA VI deluxe brought five back under other
+  // credits (2026-12-09). Its songs are found on the same album instead.
+  const various = /^various(\s+artists)?$/i.test((req.artist || '').trim())
+  const pool = library.filter((l) => l.title && (various
+    ? Boolean(l.album) && titleReads(req.baseTitle || req.title, l.album!)
+    : (!req.artist || !l.artist || artistOrAlias(req.artist, l.artist, req.artistAliases))))
   const used = new Set<number>()
   const owned: Ownership['owned'] = []
   const missing: number[] = []

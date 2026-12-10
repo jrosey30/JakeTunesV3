@@ -125,6 +125,13 @@ describe('does Qobuz have this edition?', () => {
     assert.equal(judgeQobuzAlbum(reqOf(), { listings: [longer] }).answer, 'no')
   })
 
+  it('a Super Deluxe with a disc of demos or live takes, or twice the songs, is not taken whole (review, 2026-12-09)', () => {
+    const demos = judgeQobuzAlbum(reqOf(), { listings: [listing('sd', 'Manning Fireworks (Super Deluxe)', [...nine, 'Rudolph (Demo)', 'Joker Lips (Demo)'])] })
+    assert.notEqual(demos.answer === 'found' && demos.loose, true)
+    const big = judgeQobuzAlbum(reqOf(), { listings: [listing('bx', 'Manning Fireworks (Expanded)', [...nine, ...Array.from({ length: 6 }, (_, i) => `Outtake ${i + 1}`)])] })
+    assert.notEqual(big.answer === 'found' && big.loose, true)
+  })
+
   it('a single of the title track is not part of the album', () => {
     const v = judgeQobuzAlbum(reqOf(), { listings: [listing('s', 'Manning Fireworks', nine.slice(0, 2))] })
     assert.equal(preflightLine(v), 'Qobuz has a 2-song edition, not this one')

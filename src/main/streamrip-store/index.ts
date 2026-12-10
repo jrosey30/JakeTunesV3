@@ -328,14 +328,14 @@ function jobScopedIpc(deps: StreamripDeps): IpcRegistrar {
             if (jobId) send('streamrip:job-ended', { jobId, result: { ok: false, error: err instanceof Error ? err.message : 'Download failed.' } })
             throw err
           }
-          const done = r as { ok?: boolean; imported?: number; dupes?: number; error?: string; outcome?: string; alternatives?: unknown; primary?: string; detail?: string; matchDesc?: string; completion?: string } | undefined
+          const done = r as { ok?: boolean; imported?: number; dupes?: number; error?: string; outcome?: string; alternatives?: unknown; primary?: string; detail?: string; matchDesc?: string; completion?: string; loose?: boolean } | undefined
           if (jobId && done?.ok && deps.onJobFinished) {
-            await deps.onJobFinished(jobId, { imported: done.imported, dupes: done.dupes, matchDesc: done.matchDesc, completion: done.completion })
+            await deps.onJobFinished(jobId, { imported: done.imported, dupes: done.dupes, matchDesc: done.matchDesc, completion: done.completion, ...((done as { loose?: boolean }).loose ? { loose: true } : {}) })
               .catch(() => quietWarn('download-ledger', '[downloads] could not note a finished job'))
           }
           if (jobId) {
             const d = done ?? { ok: false }
-            send('streamrip:job-ended', { jobId, result: { ok: Boolean(d.ok), imported: d.imported, dupes: d.dupes, error: d.error, outcome: d.outcome, alternatives: d.alternatives, primary: d.primary, detail: d.detail, matchDesc: d.matchDesc, completion: d.completion } })
+            send('streamrip:job-ended', { jobId, result: { ok: Boolean(d.ok), imported: d.imported, dupes: d.dupes, error: d.error, outcome: d.outcome, alternatives: d.alternatives, primary: d.primary, detail: d.detail, matchDesc: d.matchDesc, completion: d.completion, ...((d as { loose?: boolean }).loose ? { loose: true } : {}) } })
           }
           return r
         })
@@ -1207,21 +1207,25 @@ export function registerStreamripStore(deps: StreamripDeps): void {
       // track i, so the files of already-owned tracks stay in staging and
       // are discarded with it. Without a tracklist every file goes to the
       // importer, whose key now ignores edition stamps.
-      const ownedIdx = new Set((ownership?.owned ?? []).map((o) => o.index))
-      // The same record but not Apple's edition (2026-12-09): its positions are not Apple's, so
-      // nothing is skipped by position (the importer knows what's already in the library), and it
-      // is complete when every song of its own listing landed.
-      const only = !o.loose && ownership && cand.tracks?.length ? cand.tracks.map((t, i) => (ownedIdx.has(i) ? null : t.file)).filter((f): f is string => Boolean(f)) : undefined
-      if (only) trace.push(`import ${only.length} of ${staged.files.length} staged files (${ownedIdx.size} already owned)`)
-      const dl = await importStaged(staged, { only, addedVia })
-      if (!dl.ok || !reqAlbum) return { ...dl, matchDesc: desc, outcome: dl.ok ? 'imported' : 'provider-failed' }
-      const dupes = [
-        ...(ownership?.owned ?? []).map((o) => ({ title: o.track.title, artist: o.track.artist, durationSec: o.track.durationSec })),
-        ...(dl.dupeFiles ?? []).map((f) => stagedProbes.get(f)).filter((p): p is StagedProbe => Boolean(p)).map((p) => ({ title: p.title, artist: p.artist, durationSec: p.durSec })),
-      ]
-      const held = o.loose && cand.tracks?.length
+      // The same record but not Apple's edition (2026-12-09): its positions are not Apple's, so what
+      // is already owned is worked out again against its own listing (by recording identity, the
+      // same rule as above: never the importer's title|artist|length key, which let five GTA VI
+      // songs in twice under another credit), and it is complete when every song of it landed.
+      const held = o.loose && reqAlbum && cand.tracks?.length
         ? { ...reqAlbum, trackCount: cand.tracks.length, tracks: cand.tracks.map((t) => ({ title: t.title, trackNumber: t.trackNumber, discNumber: t.discNumber, durationSec: t.durationSec ?? undefined })) }
         : reqAlbum
+      const own = o.loose && held && cand.tracks?.length
+        ? matchLibraryOwnership(held, await loadLibraryTracksLite().catch(() => [] as LibraryTrackLite[]))
+        : ownership
+      const ownedIdx = new Set((own?.owned ?? []).map((x) => x.index))
+      const only = own && cand.tracks?.length ? cand.tracks.map((t, i) => (ownedIdx.has(i) ? null : t.file)).filter((f): f is string => Boolean(f)) : undefined
+      if (only) trace.push(`import ${only.length} of ${staged.files.length} staged files (${ownedIdx.size} already owned)`)
+      const dl = await importStaged(staged, { only, addedVia })
+      if (!dl.ok || !reqAlbum || !held) return { ...dl, matchDesc: desc, outcome: dl.ok ? 'imported' : 'provider-failed' }
+      const dupes = [
+        ...(own?.owned ?? []).map((x) => ({ title: x.track.title, artist: x.track.artist, durationSec: x.track.durationSec })),
+        ...(dl.dupeFiles ?? []).map((f) => stagedProbes.get(f)).filter((p): p is StagedProbe => Boolean(p)).map((p) => ({ title: p.title, artist: p.artist, durationSec: p.durSec })),
+      ]
       const c = reconcileAlbumCompletion({ req: held, staged: cand.tracks ?? [], imported: (dl.importedTitles ?? []).map((t) => ({ title: t })), dupes })
       const completion = describeCompletion(c)
       // warn-level on purpose: info never reaches main.log, and a successful
@@ -1232,7 +1236,7 @@ export function registerStreamripStore(deps: StreamripDeps): void {
         primary: 'Album import incomplete', error: completion,
         detail: `${completion}. The tracks already imported are in your library. Retry to import the missing tracks.`,
       }
-      return { ...dl, matchDesc: `${desc} — ${completion}`, completion, outcome: 'imported' }
+      return { ...dl, matchDesc: `${desc} — ${completion}`, completion, outcome: 'imported', ...(o.loose ? { loose: true } : {}) }
     }
 
     if (sourceEdition && reqAlbum) {
@@ -1714,6 +1718,14 @@ export function registerStreamripStore(deps: StreamripDeps): void {
       const verdict = judgeHeardListings(req, heard.map((x) => ({ hit: x.hit, tl: x.tl, answered: x.h.answered, gone: x.h.gone })), {
         rejectedVersions, explicitSource: opts?.explicitSource, beyond: ranked.length > 6,
       })
+      if (verdict.answer === 'found' && verdict.loose && verdict.missing?.length) {
+        // A song Apple lists that the copy lacks, but that Jake already owns (on another album, or
+        // under a remaster stamp the importer's key wouldn't see), isn't fetched again.
+        const lib = await loadLibraryTracksLite().catch(() => [] as LibraryTrackLite[])
+        const owned = new Set(matchLibraryOwnership({ ...req, tracks: verdict.missing }, lib).owned.map((o) => o.index))
+        const missing = verdict.missing.filter((_, i) => !owned.has(i))
+        return { ...verdict, missing: missing.length ? missing : undefined }
+      }
       if (verdict.answer !== 'no') return verdict
       // Today's walk goes on to Bandcamp after a Qobuz "no", and stages up to two
       // pages there. That copy is a lossy MP3, so since Brief 257 it is offered
