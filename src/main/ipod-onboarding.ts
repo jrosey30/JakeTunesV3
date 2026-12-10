@@ -21,7 +21,8 @@ import {
   type IpodDeviceFacts, type IpodFs, type IpodHardware, type IpodOnboardingRecord, type IpodSysInfo, type IpodUsbFacts, type OnboardingEvent,
 } from '../common/ipod-onboarding.ts'
 import { forgetIpod, ipodStateDirFor, loadIpodRegistry, registerIpod } from './ipod-identity.ts'
-import { buildBlankCatalog, catalogArtists, readCatalogSummary } from './ipod-blank-catalog.ts'
+import { catalogArtists, readCatalogSummary } from './ipod-blank-catalog.ts'
+import { blankSongListFor, type BlankSongListSigning } from './ipod-blank-song-list.ts'
 import { parseCatalogPaths, uniqueTmpPath } from './sync-engine/roundtrip.ts'
 import { LAST_SYNC_MANIFEST_FILE } from './ipod-swap-sync.ts'
 
@@ -550,6 +551,8 @@ export interface PrepareInput {
   /** Jake typed the confirmation for moving an iPod that already carries a list. Without it an
    *  existing ID file is never replaced, whatever the guard saw. */
   confirmedMove?: boolean
+  /** How a blank list is signed for a kind that needs it (ipod-blank-song-list.ts). No kind that sets up today does. */
+  songListSigning?: BlankSongListSigning
 }
 
 export type PrepareResult =
@@ -610,6 +613,14 @@ export async function prepareIpod(
   }
 
   const itunes = join(mount, 'iPod_Control', 'iTunes')
+  const dbPath = join(itunes, 'iTunesDB')
+  // The blank song list, when the iPod has none, is made first and on this Mac: one that can't
+  // be made (ipod-blank-song-list.ts) stops set-up before anything is made on the iPod.
+  const blank = (await exists(dbPath)) ? null : await blankSongListFor(input.name, input.facts, input.songListSigning)
+  if (blank && !blank.ok) {
+    console.warn(`[ipod-setup] no blank song list: ${blank.detail}`)
+    return stopped(blank.error)
+  }
   try {
     await mkdir(itunes, { recursive: true })
     await mkdir(join(mount, 'iPod_Control', 'Device'), { recursive: true })
@@ -619,18 +630,20 @@ export async function prepareIpod(
     return fail('JakeTunes couldn’t make the iPod’s folders', err)
   }
 
-  const dbPath = join(itunes, 'iTunesDB')
-  if (!(await exists(dbPath))) {
+  if (blank && !(await exists(dbPath))) {
     const again = await guard(mount, g)
     if (again) return stopped(again)
     const tmp = uniqueTmpPath(dbPath)
     try {
       const fh = await open(tmp, 'w')
-      try { await fh.write(buildBlankCatalog(input.name)); await fh.sync() } finally { await fh.close() }
+      try { await fh.write(blank.bytes); await fh.sync() } finally { await fh.close() }
       await rename(tmp, dbPath)
       // Read it back: a card that drops writes must not look prepared.
-      const back = readCatalogSummary(await io.readBack(dbPath))
+      const landed = await io.readBack(dbPath)
+      const back = readCatalogSummary(landed)
       if (!back || back.songs !== 0 || back.name !== input.name) throw new Error('the blank song database didn’t read back')
+      // A signed list is only signed if every byte landed.
+      if (blank.signed && !landed.equals(blank.bytes)) throw new Error('the signed blank song database didn’t read back as written')
       did.push('a blank song database was written')
     } catch (err) {
       await unlink(tmp).catch(() => undefined)

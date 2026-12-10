@@ -85,6 +85,8 @@ export interface IpodOnboardingHost {
   sleep?: (ms: number) => Promise<void>
   /** core/ipod_artwork_models.json: the colour iPods "Which iPod is this?" may name. */
   artworkModelsFile?: string
+  /** The Python and core/ipod_hash58.py, for an iPod whose blank song list must be signed. */
+  songListSigning?: { python: string; signerScript: string }
 }
 
 const NOT_THE_HUB = 'Sync iPods on the MacBook.'
@@ -331,6 +333,7 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
         name: checked.name, color, purpose: list?.purpose ?? null, facts: f, now: new Date().toISOString(),
         // Only the typed words move an iPod that already carries a list.
         confirmedMove: f.marker !== null && confirmationMatches(replacedLabel(f), arg.typed),
+        songListSigning: host.songListSigning,
       })
       if (!done.ok) return done
       // A card moved to another list keeps its audio format (Brief 265 Part 2).
