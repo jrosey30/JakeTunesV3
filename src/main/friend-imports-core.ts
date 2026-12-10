@@ -40,6 +40,7 @@ export interface LibTrackLite {
   title?: string
   artist?: string
   albumArtist?: string
+  album?: string
   dateAdded?: string
 }
 
@@ -84,17 +85,12 @@ export function pairKeys(r: CreditableReco): string[] {
   return keys
 }
 
-export interface ImportCredit { recoId: string; friend: string }
-
-export function computeImportCredits(
-  recos: CreditableReco[],
-  tracks: LibTrackLite[],
-  alreadyCredited: ReadonlySet<string>,
-): ImportCredit[] {
-  // Library index: normalized title|artist → newest arrival time of any
-  // matching copy (artist AND albumArtist both index the track).
+/** Library index: normalized title|artist → newest arrival time of any
+ *  matching copy (artist AND albumArtist both index the track). */
+function arrivalIndex(tracks: LibTrackLite[], keep: (t: LibTrackLite) => boolean = () => true): Map<string, number> {
   const arrival = new Map<string, number>()
   for (const t of tracks) {
+    if (!keep(t)) continue
     const title = recoIdNorm(t.title || '')
     if (!title) continue
     const when = Date.parse(t.dateAdded || '') || 0
@@ -105,6 +101,41 @@ export function computeImportCredits(
       if ((arrival.get(key) ?? -1) < when) arrival.set(key, when)
     }
   }
+  return arrival
+}
+
+/**
+ * The song rows on the list whose song reached the library after the row was added, however
+ * it got there (2026-12-09, Jake: "listening list keeps this song reappearing even after ive
+ * downloaded it"). The list took a row off only when its own download finished, and Smush's
+ * "milkweed butterfly" came in another way. The same proof the friend credit uses: the row's
+ * title|artist (or Apple's match) and an arrival on or after the row.
+ */
+export function landedRecoIds(recos: ReadonlyArray<CreditableReco & { kind?: string }>, tracks: LibTrackLite[]): Set<string> {
+  // A live album often names its songs without "(Live)": its copy is not the studio song a
+  // friend sent, so it never takes that row off (review, 2026-12-09).
+  const LIVE = /\b(live|unplugged|in concert)\b/i
+  const studio = arrivalIndex(tracks, (t) => !LIVE.test(t.album || ''))
+  const any = arrivalIndex(tracks)
+  const out = new Set<string>()
+  for (const r of recos) {
+    if (!r.id || !r.song || (r.kind && r.kind !== 'track')) continue
+    const arrival = LIVE.test(r.song) ? any : studio
+    const recoAt = Date.parse(r.createdAt || '')
+    if (!Number.isFinite(recoAt) || recoAt <= 0) continue
+    if (pairKeys(r).some((k) => (arrival.get(k) ?? -1) >= recoAt)) out.add(String(r.id))
+  }
+  return out
+}
+
+export interface ImportCredit { recoId: string; friend: string }
+
+export function computeImportCredits(
+  recos: CreditableReco[],
+  tracks: LibTrackLite[],
+  alreadyCredited: ReadonlySet<string>,
+): ImportCredit[] {
+  const arrival = arrivalIndex(tracks)
 
   const credits: ImportCredit[] = []
   for (const r of recos) {
