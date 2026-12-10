@@ -39,7 +39,7 @@ import { artworkFamilyByUsb, clearLocalArtwork, installArtworkOnIpod, prepareArt
 import { realIpodSetupSystem } from '../ipod-onboarding-system.ts'
 import { resolveArtworkFile } from '../artwork-engine.ts'
 import { orderForIpodCatalog, conformCatalogIdOrder } from '../ipod-catalog-order.ts'
-import { finishSongList, type FinishSongListForSync } from '../ipod-song-list-finish.ts'
+import { finishSongList, songListPreflightForSync, type FinishSongListForSync, type PreflightFile, type PreflightSongListForSync } from '../ipod-song-list-finish.ts'
 import {
   ACTIVITY_WIPE_MAX_PASSES, activitySetProven, activityWipeEmptyStreak, activityWipeProvenEmpty,
   catalogBytesMatch, catalogOnCardProven, fileSizeForItunesDb, ipodFirmwareWillList,
@@ -63,6 +63,7 @@ import { applyDevicePlaylists, type ForSyncInput, type ForSyncResult } from '../
 import { promotePlannedPlaylists } from '../ipod-playlist-rule.ts'
 import type { IpodDeviceMarker } from '../../common/ipod-identity.ts'
 import type { IpodUsbFacts } from '../../common/ipod-onboarding.ts'
+import type { IpodCapabilities, IpodHardware } from '../../common/ipod-capabilities.ts'
 import { IPOD_CHANGED_LINE, IPOD_GONE_LINE, IPOD_SWAPPED_LINE, IPOD_UNSURE_LINE, bindIpod, boundIpodRefusal, type BoundIpod } from '../ipod-sync-binding.ts'
 import {
   tsaActivityOk, tsaAllClear, tsaBoardPassenger, tsaDestCollisions,
@@ -138,6 +139,18 @@ export interface SyncEngineHost {
 export interface SyncEngineTesting {
   /** In place of the real finishing step (ipod-song-list-finish.ts). */
   finishSongList?: typeof finishSongList
+  /**
+   * In place of the model check's look at the iPod (ipodModelLook). A test hands back the real
+   * look with its refusal taken out, to see what the later checks do with a kind the model
+   * check stops.
+   */
+  modelLook?: typeof ipodModelLook
+  /**
+   * In place of the capability table's row for the kind the sync was let through as: a row that
+   * says the song-list signature is written (no kind in the shipped table says so). Given to
+   * the preflight and to the finishing step alike.
+   */
+  capabilitiesFor?: (kind: IpodHardware) => IpodCapabilities | undefined
 }
 
 export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTesting = {}) {
@@ -374,6 +387,25 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
   // on every launch — that banner told Jake to "repair" by syncing, which
   // is how Songs went to 486, and it was still there the next morning.
 
+  /**
+   * How big each song the full-library sync means to put on is, for the song-list preflight:
+   * the larger of the file on this Mac and the size its library row states (a song that is not
+   * on this Mac has only the row). The sync converts some songs as it copies them, and those
+   * copies are not made yet, so this is the master's size. Reads only, and only this Mac.
+   */
+  async function fullSyncFileSizes(tracks: Array<Record<string, unknown>>): Promise<PreflightFile[]> {
+    const localMount = host.getMusicDir().replace(/[/\\]iPod_Control[/\\]Music$/, '')
+    const sep = IS_WINDOWS ? '\\' : '/'
+    const out: PreflightFile[] = []
+    for (const t of tracks) {
+      const colon = String(t.path || '')
+      const onMac = colon ? (await stat(join(localMount, colon.replace(/:/g, sep))).catch(() => null))?.size ?? 0 : 0
+      const stated = Number(t.fileSize)
+      out.push({ id: Number(t.id), bytes: Math.max(onMac, Number.isFinite(stated) ? stated : 0) })
+    }
+    return out
+  }
+
   async function runSyncToIpod(tracks: Array<Record<string, unknown>>, playlists: Array<Record<string, unknown>>, convertOptions?: SyncConvertOptions, syncOpts?: IpodSyncOpts): Promise<unknown> {
     const refused = refuseIpodSyncUnlessUserClick(syncOpts)
     if (refused) {
@@ -402,6 +434,9 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
     // by the model check below, for the iPod it looked at. Both syncs call it on the list the
     // writer built on this Mac, before that list goes on the iPod.
     let finishThisSongList: FinishSongListForSync | null = null
+    // The same questions, asked before this sync touches the iPod (slice 3, songListPreflight):
+    // a refusal the finishing step would give is given while nothing has been changed.
+    let preflightThisSongList: PreflightSongListForSync | null = null
     const notTheCheckedIpod = (mount: string | null, quick = false): Promise<string | null> =>
       bound ? boundIpodRefusal(bound, mount, deviceProbe, quick) : Promise.resolve(IPOD_GONE_LINE)
     // Once the sync is writing: is ANOTHER iPod at this path now? Asked before every song and
@@ -445,19 +480,25 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         ? (await readOnboardingRecords(STATE_DIR)).find((r) => r.listId === ipod.device!.id && !r.released) ?? null
         : null
       // The model, looked at again now (Brief 270): never a Classic or a kind never synced.
-      const model = await ipodModelLook(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb)
+      const model = await (testing.modelLook ?? ipodModelLook)(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb)
       const wrongModel = model.refusal
       if (wrongModel) {
         console.error(`sync-to-ipod: REFUSED — ${wrongModel}`)
         return { ok: false, copied: 0, error: wrongModel }
       }
       // The kind this sync was let through as, and what the iPod said: kept for its song list.
-      finishThisSongList = (path, songCount) => (testing.finishSongList ?? finishSongList)({
-        path, songCount, kind: model.hardware, facts: { sysInfo: model.sysInfo, usb: model.usb },
+      const testRow = testing.capabilitiesFor?.(model.hardware)
+      const songListIpod = {
+        kind: model.hardware, facts: { sysInfo: model.sysInfo, usb: model.usb },
         boundUsbSerial: bound?.usbSerial ?? null,
+        ...(testRow ? { capabilities: testRow } : {}),
+      }
+      finishThisSongList = (path, songCount) => (testing.finishSongList ?? finishSongList)({
+        path, songCount, ...songListIpod,
         python: PYTHON_CMD ?? 'python3',
         signerScript: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_hash58.py'),
       })
+      preflightThisSongList = songListPreflightForSync(songListIpod)
       const resolved = await profileForSync(profileStorePath(STATE_DIR),
         { serial: setupRecord?.serial ?? null, deviceId: ipod.device?.id, primary: !!ipod.device?.primary })
       if (!resolved.ok) {
@@ -497,6 +538,24 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
           tracks = pickListenTestSongs(tracks)
           listenTest = { codec: audioProfile.codec, kbps: audioProfile.kbps ?? null, ids: tracks.map((t) => Number(t.id)) }
           console.log(`sync-to-ipod: ${ipod.device.name} — ${test.format} hasn't been heard on it yet: ${tracks.length} test songs first (ids ${listenTest.ids.join(', ')})`)
+        }
+      }
+      // ── WOULD THE SONG LIST BE REFUSED AT THE END? (Brief 270 D, slice 3) ──
+      // What the finishing step asks, asked here: the kind is known, the iPod is bound, and
+      // `tracks` is the set this sync means to put on. Nothing on the iPod has been written,
+      // and none of this sync's own records on this Mac either (its record of converted songs,
+      // the copy of the iPod's plays, the playlist plan, the manifest, the journal), so a
+      // refusal leaves the iPod and what this Mac knows of it as they were. Nothing for every
+      // kind that syncs today: the preflight answers before it looks at the count, and the
+      // sizes below are never gathered.
+      // Activity Sync's files are sized in its own engine, once it knows the copies it would
+      // put on (ipod-activity-engine.ts, beside its does-the-set-fit check).
+      {
+        const fullSync = syncOpts?.origin !== 'activity-click'
+        const pre = await preflightThisSongList({ songCount: tracks.length, files: fullSync ? () => fullSyncFileSizes(tracks) : undefined })
+        if (!pre.ok) {
+          console.error(`sync-to-ipod: REFUSED — ${pre.error} (${pre.why}: ${pre.detail})`)
+          return { ok: false, copied: 0, error: pre.error }
         }
       }
       // Plays first (2026-10-28): keep a copy of Play Counts/OTG + the pre-sync
@@ -597,6 +656,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         resolveArtworkFile,
         artworkFamilyByUsb: () => { const m = host.getMount(); return m ? artworkFamilyByUsb(m, realIpodSetupSystem.usb) : Promise.resolve(null) },
         finishSongList: finishThisSongList ?? undefined,
+        preflightSongList: preflightThisSongList ?? undefined,
       }, { tracks, playlists, convertOptions, listOnly: listOnlyIpod, ipodName, ipodModel })
       if (listenTest && result.ok) {
         // The test is the sync whose manifest is sealed now; its syncedAt ties the two together.
