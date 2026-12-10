@@ -314,7 +314,8 @@ export function songListRequirementUnmet(hw: IpodHardware): boolean {
  * Is this file too big for this kind of iPod to hold? False for a kind with no limit on record.
  * The report says "4 GB" and not which gigabyte, so the smaller one is used (4,000,000,000
  * bytes): a file between the two readings is refused, never sent to an iPod that might not
- * take it. Nothing calls this yet; the sync's copy step is the place for it.
+ * take it. Asked before a sync touches the iPod (main/ipod-song-list-finish.ts
+ * songListPreflight), and only of a kind whose song list is signed.
  */
 export function fileTooBigFor(caps: Pick<IpodCapabilities, 'limits'>, bytes: number): boolean {
   return caps.limits != null && bytes >= caps.limits.maxFileGb * 1e9

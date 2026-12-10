@@ -22,12 +22,19 @@
  *                         removed, the writer's file is left as it was, and the sync stops.
  *
  * It never signs in place and never writes to an iPod: the path it is given is the staged file
- * in this Mac's temp folder.
+ * in this Mac's temp folder. For a signed kind it starts by removing signed copies of this same
+ * list that earlier runs left in that folder (a run that died between signing and the rename).
+ *
+ * The same questions are asked BEFORE a sync touches the iPod (slice 3): songListPreflight below.
+ * By the time the step runs, songs have been copied and others taken off, so a refusal that could
+ * have been known at the start (no signature this build writes, no key, a key that isn't this
+ * iPod's, too many songs, a file too big) is given at the start. Both ask the same rule
+ * functions and say the same lines; the step stays as the last check.
  */
 import { spawn } from 'node:child_process'
 import { access, readFile, readdir, rename, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { ipodCapabilities, tooManySongsFor, type IpodCapabilities, type IpodHardware } from '../common/ipod-capabilities.ts'
+import { fileTooBigFor, ipodCapabilities, tooManySongsFor, type IpodCapabilities, type IpodHardware } from '../common/ipod-capabilities.ts'
 import { UNSUPPORTED_IPOD_LINE, type IpodDeviceFacts } from '../common/ipod-onboarding.ts'
 import { firewireGuid16, signingKeyFor } from '../common/ipod-signing-key.ts'
 import { HASH58_LAYOUT, checkSongListSignature } from './ipod-hash58.ts'
@@ -85,9 +92,147 @@ export interface FinishSongListInput {
 /** A sync's own handle on the step: the iPod is already bound in, the path and count are the engine's. */
 export type FinishSongListForSync = (path: string, songCount: number) => Promise<FinishSongListResult>
 
+/** Why the preflight stops a sync before it starts. The first five are the step's own reasons. */
+export type SongListPreflightRefusal =
+  | 'cannot-sign-yet' | 'no-key' | 'bad-key' | 'sources-disagree' | 'too-many-songs'
+  /** A file this sync would put on the iPod is at or over the size the iPod says it takes. */
+  | 'file-too-big'
+  /** The sizes of the files couldn't be worked out, so nothing can be said about them. */
+  | 'not-checked'
+
+export type SongListPreflightResult =
+  | { ok: true }
+  /** `error` is the one line Jake reads. `detail` is for the log. */
+  | { ok: false; why: SongListPreflightRefusal; error: string; detail: string }
+
+/** One file a sync means to put on the iPod: the song's id and the size of the copy that would go on. */
+export interface PreflightFile { id: number | string; bytes: number }
+
+export interface SongListPreflightInput {
+  /** The kind the sync was let through as (the model check's own answer). */
+  kind: IpodHardware
+  /** What the iPod said when the sync looked at it: its SysInfo and its USB answer. */
+  facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb'>
+  /** The USB serial of the iPod this sync is bound to, when it read one (see FinishSongListInput). */
+  boundUsbSerial?: string | null
+  /** How many songs the sync means the list to name. Absent: not known yet, and not asked about. */
+  songCount?: number
+  /** The files the sync means to put on the iPod. Absent: not known yet, and not asked about. */
+  files?: readonly PreflightFile[]
+  /** The kind's row of the table. Tests pass a row that says the signature is written. */
+  capabilities?: IpodCapabilities
+}
+
+/**
+ * A sync's own handle on the preflight: the iPod is already bound in. `files` is asked for only
+ * when the kind has something to hold them to, so for every kind that syncs today it is never
+ * called and the sync gathers nothing.
+ */
+export type PreflightSongListForSync = (ask?: {
+  songCount?: number
+  files?: () => readonly PreflightFile[] | Promise<readonly PreflightFile[]>
+}) => Promise<SongListPreflightResult>
+
 const KEY_LINE = 'Couldn’t read this iPod’s ID number, so the new song list wasn’t put on it.'
 const TWO_KEYS_LINE = 'This iPod gives two different ID numbers, so the new song list wasn’t put on it.'
 const NOT_FINISHED_LINE = 'Couldn’t finish this iPod’s song list, so it wasn’t put on. Sync again.'
+const NOT_CHECKED_LINE = 'Couldn’t check the songs for this iPod, so nothing was put on it. Sync again.'
+
+// ── The rules. The preflight and the step both ask these, so they cannot come to differ. ──
+
+interface Refused<W extends string> { ok: false; why: W; error: string; detail: string }
+const refused = <W extends string>(why: W, error: string, detail: string): Refused<W> => ({ ok: false, why, error, detail })
+
+/**
+ * What this kind's song list asks for: 'nothing' (every kind that syncs today), 'sign' (a
+ * signature this build writes; no kind in the shipped table), or the refusal for a signature
+ * it can't write.
+ */
+function whatTheListAsks(kind: IpodHardware, caps: IpodCapabilities): 'nothing' | 'sign' | Refused<'cannot-sign-yet'> {
+  const signature = caps.database.songListSignature
+  if (signature === 'none' || signature === 'unknown') return 'nothing'
+  if (signature.scheme !== 'hash58' || signature.implemented !== true) {
+    return refused('cannot-sign-yet', kind === 'classic' ? 'JakeTunes can’t sync an iPod Classic yet.' : UNSUPPORTED_IPOD_LINE,
+      `${caps.name}: its song list must be signed and this build does not write the signature`)
+  }
+  return 'sign'
+}
+
+/** The key the list is signed with: read off the iPod, and the bound iPod's own. */
+function keyFor(facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb'>, boundUsbSerial: string | null | undefined):
+  { ok: true; guid: string } | Refused<'no-key' | 'bad-key' | 'sources-disagree'> {
+  const key = signingKeyFor(facts)
+  if (!key.ok) return refused(key.why, key.why === 'sources-disagree' ? TWO_KEYS_LINE : KEY_LINE, `no key to sign with (${key.why})`)
+  const boundKey = firewireGuid16(boundUsbSerial)
+  if (boundKey && boundKey !== key.guid) return refused('sources-disagree', TWO_KEYS_LINE, 'the key is not the id of the iPod this sync is bound to')
+  return key
+}
+
+/** More songs than the iPod says its list may name. */
+function tooManySongs(caps: IpodCapabilities, songs: number): Refused<'too-many-songs'> | null {
+  if (!tooManySongsFor(caps, songs)) return null
+  const most = caps.limits!.maxSongs.toLocaleString('en-US')
+  return refused('too-many-songs', `This iPod holds at most ${most} songs, and this sync would put ${songs.toLocaleString('en-US')} on it.`,
+    `${songs} songs, the limit is ${caps.limits!.maxSongs}`)
+}
+
+/** Files at or over the size the iPod says it takes: how many, in one line. The ids go to the log. */
+function filesTooBig(caps: IpodCapabilities, files: readonly PreflightFile[]): Refused<'file-too-big'> | null {
+  const big = files.filter((f) => fileTooBigFor(caps, Number(f.bytes)))
+  if (big.length === 0) return null
+  const n = big.length.toLocaleString('en-US')
+  return refused('file-too-big', big.length === 1 ? '1 song is too big for this iPod, so nothing was put on it.' : `${n} songs are too big for this iPod, so nothing was put on it.`,
+    `${big.length} file(s) at or over ${caps.limits!.maxFileGb} GB: ids ${big.slice(0, 20).map((f) => f.id).join(', ')}${big.length > 20 ? ', …' : ''}`)
+}
+
+/**
+ * Would the finishing step refuse this sync's song list? Asked before the sync touches the iPod
+ * (both syncs, sync-engine/index.ts and ipod-activity-engine.ts), with as much as is known then.
+ *
+ * Pure: it reads nothing, opens nothing and starts nothing. For a kind whose song list needs
+ * nothing (every kind that syncs today) it answers ok before it looks at anything else it was
+ * handed, so it adds no way for their sync to fail.
+ */
+export function songListPreflight(input: SongListPreflightInput): SongListPreflightResult {
+  const caps = input.capabilities ?? ipodCapabilities(input.kind)
+  const asks = whatTheListAsks(input.kind, caps)
+  if (asks === 'nothing') return { ok: true }
+  if (asks !== 'sign') return asks
+  const key = keyFor(input.facts, input.boundUsbSerial)
+  if (!key.ok) return key
+  if (input.songCount !== undefined) {
+    const songs = Number(input.songCount)
+    if (!Number.isFinite(songs)) return refused('not-checked', NOT_CHECKED_LINE, 'the number of songs is not a number')
+    const many = tooManySongs(caps, songs)
+    if (many) return many
+  }
+  if (input.files) {
+    const big = filesTooBig(caps, input.files)
+    if (big) return big
+  }
+  return { ok: true }
+}
+
+/**
+ * The preflight with one sync's iPod bound in. The answer never throws: a `files` that fails is
+ * a refusal, because for a kind that holds files to a size an unknown size is not a pass.
+ */
+export function songListPreflightForSync(ipod: Pick<SongListPreflightInput, 'kind' | 'facts' | 'boundUsbSerial' | 'capabilities'>): PreflightSongListForSync {
+  const caps = ipod.capabilities ?? ipodCapabilities(ipod.kind)
+  const nothing = whatTheListAsks(ipod.kind, caps) === 'nothing'
+  return async (ask = {}) => {
+    // Every iPod that syncs today: nothing is asked of the sync, and `files` is never called.
+    if (nothing) return { ok: true }
+    try {
+      // Without a signature this build writes, without a key: said before any file is looked at.
+      const first = songListPreflight({ ...ipod, songCount: ask.songCount })
+      if (!first.ok || !ask.files) return first
+      return songListPreflight({ ...ipod, songCount: ask.songCount, files: await ask.files() })
+    } catch (err) {
+      return refused('not-checked', NOT_CHECKED_LINE, `the preflight failed (${err instanceof Error ? err.message : String(err)})`)
+    }
+  }
+}
 
 /** How long the signer may take. It reads one file and hashes it; a second is long. */
 const SIGNER_TIMEOUT_MS = 120_000
@@ -156,6 +301,29 @@ async function removeCopies(outPath: string): Promise<void> {
 }
 
 /**
+ * Is `name` a signed copy of the list called `listName`, or something a signer left beside one?
+ * "<list>.signed-<digits>", or that followed by a dot and anything. Nothing else: not the list,
+ * not another list's copy, not a name that merely starts the same way.
+ */
+export function isSignedCopyOf(listName: string, name: string): boolean {
+  const stem = `${listName}.signed-`
+  return listName.length > 0 && name.startsWith(stem) && /^\d+(\..*)?$/.test(name.slice(stem.length))
+}
+
+/**
+ * Remove the signed copies earlier runs left beside this list, whichever process made them
+ * (slice 3): a run that died between signing and the rename leaves one, and under another
+ * process id nothing else would ever clear it. Only this list's own copies, only in its folder.
+ * (The sync names its staged list after its own process, so a copy left under another
+ * process's list name is not this list's, and is not touched here.)
+ */
+async function removeStaleCopies(listPath: string): Promise<void> {
+  const dir = dirname(listPath)
+  const names = await readdir(dir).catch(() => [] as string[])
+  await Promise.all(names.filter((n) => isSignedCopyOf(basename(listPath), n)).map((n) => unlink(join(dir, n)).catch(() => undefined)))
+}
+
+/**
  * Make the song list at `input.path` fit its iPod, or say why not. See the top of this file.
  * A refusal leaves the file exactly as the writer made it and nothing beside it.
  */
@@ -169,20 +337,18 @@ export async function finishSongList(input: FinishSongListInput): Promise<Finish
 
 async function finish(input: FinishSongListInput): Promise<FinishSongListResult> {
   const caps = input.capabilities ?? ipodCapabilities(input.kind)
-  const signature = caps.database.songListSignature
+  const asks = whatTheListAsks(input.kind, caps)
   // Every iPod that syncs today: no part of this step touches its song list.
-  if (signature === 'none' || signature === 'unknown') return { ok: true, did: 'nothing', summary: 'song list needs nothing more for this kind of iPod' }
+  if (asks === 'nothing') return { ok: true, did: 'nothing', summary: 'song list needs nothing more for this kind of iPod' }
+
+  // A signed kind. Copies that runs which died left beside this list go first (removeStaleCopies).
+  await removeStaleCopies(input.path)
 
   const refuse = (why: SongListFinishRefusal, error: string, detail: string): FinishSongListResult => ({ ok: false, why, error, detail })
-  if (signature.scheme !== 'hash58' || signature.implemented !== true) {
-    return refuse('cannot-sign-yet', input.kind === 'classic' ? 'JakeTunes can’t sync an iPod Classic yet.' : UNSUPPORTED_IPOD_LINE,
-      `${caps.name}: its song list must be signed and this build does not write the signature`)
-  }
+  if (asks !== 'sign') return asks
 
-  const key = signingKeyFor(input.facts)
-  if (!key.ok) return refuse(key.why, key.why === 'sources-disagree' ? TWO_KEYS_LINE : KEY_LINE, `no key to sign with (${key.why})`)
-  const boundKey = firewireGuid16(input.boundUsbSerial)
-  if (boundKey && boundKey !== key.guid) return refuse('sources-disagree', TWO_KEYS_LINE, 'the key is not the id of the iPod this sync is bound to')
+  const key = keyFor(input.facts, input.boundUsbSerial)
+  if (!key.ok) return key
 
   let original: Buffer
   try { original = await readFile(input.path) } catch (err) {
@@ -191,11 +357,8 @@ async function finish(input: FinishSongListInput): Promise<FinishSongListResult>
   const inFile = songCountOf(original)
   if (inFile === null) return refuse('unreadable', NOT_FINISHED_LINE, 'the file is not laid out as a song list with a track section')
   const songs = Math.max(inFile, Number.isFinite(input.songCount) ? Number(input.songCount) : 0)
-  if (tooManySongsFor(caps, songs)) {
-    const most = caps.limits!.maxSongs.toLocaleString('en-US')
-    return refuse('too-many-songs', `This iPod holds at most ${most} songs, and this sync would put ${songs.toLocaleString('en-US')} on it.`,
-      `${songs} songs, the limit is ${caps.limits!.maxSongs}`)
-  }
+  const many = tooManySongs(caps, songs)
+  if (many) return many
 
   const sign = input.sign ?? (input.signerScript ? pythonSigner(input.python ?? 'python3', input.signerScript) : null)
   if (!sign) return refuse('signer-failed', NOT_FINISHED_LINE, 'no signer was given')

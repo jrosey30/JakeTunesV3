@@ -107,7 +107,7 @@ import {
 } from './ipod-replace-waves.ts'
 import { startRoundTripGeneration } from './sync-engine/roundtrip.ts'
 import { orderForIpodCatalog, conformCatalogIdOrder } from './ipod-catalog-order.ts'
-import type { FinishSongListForSync } from './ipod-song-list-finish.ts'
+import type { FinishSongListForSync, PreflightSongListForSync } from './ipod-song-list-finish.ts'
 import { REWIPED_NOTE, dropKeptNote, swapKeptNote } from '../common/sync-failure-copy.ts'
 import type { SyncConvertOptions } from './ipc/sync-ipc.ts'
 import type { IpodModel } from '../common/ipod-covers.ts'
@@ -233,6 +233,12 @@ export interface ActivitySyncHost {
    * on the iPod. Unset (tests, rigs): the list goes on as the writer made it.
    */
   finishSongList?: FinishSongListForSync
+  /**
+   * The same step's questions, asked before the iPod is touched (songListPreflight), bound to
+   * the iPod the sync checked. Called once the copies this sync would put on are known, with
+   * their sizes. Unset (tests, rigs): nothing is asked.
+   */
+  preflightSongList?: PreflightSongListForSync
 }
 
 export interface ActivitySyncInput {
@@ -1137,6 +1143,26 @@ async function runActivitySyncHolding(
       copySize: e.knownSourceSize ?? (await stat(e.srcToCopy).catch(() => null))?.size ?? 0,
       sourceSize: e.masterSize || 0,
     })
+  }
+  // Would this iPod's song list be refused at the end (Brief 270 D, slice 3)? The copies are
+  // made and sized now, and nothing on the iPod has been touched: everything above read it.
+  // Asked again here with the files (the sync engine asked about the kind, the key and the
+  // count before it called this engine). For every kind that syncs today the answer comes
+  // back before `files` is called, so nothing more is read.
+  if (host.preflightSongList) {
+    const sized = new Map(candidates.map((c) => [c.id, c.copySize]))
+    const pre = await host.preflightSongList({
+      songCount: target,
+      // Reserves too: one may take a seat if a song in the set can't be copied.
+      files: async () => Promise.all(plan.map(async (e) => ({
+        id: e.id, bytes: sized.get(e.id) ?? e.knownSourceSize ?? (await stat(e.srcToCopy).catch(() => null))?.size ?? 0,
+      }))),
+    })
+    if (!pre.ok) {
+      console.error(`activity-sync: REFUSING — ${pre.error} (${pre.why}: ${pre.detail})`)
+      await host.writeJournal(null)
+      return fail({ copied: 0, error: pre.error, target })
+    }
   }
   // Does the set fit on the card? Asked here, before anything on it is touched
   // (ipod-card-fit.ts): a set too big used to copy until the card was full,
