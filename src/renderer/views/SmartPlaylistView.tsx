@@ -502,7 +502,9 @@ export default function SmartPlaylistView() {
     // homemini's weekly movement after it (green ▲3, red ▼12, blue NEW), left-aligned, as on
     // 11-24. The speaker stands before the rank on the playing row, never in its place and never
     // between it and the name (2026-12-09); the table has no speaker column of its own.
-    const horn = (playing: boolean): ReactNode => <span className="rank-horn">{playing && <SpeakerPlayingIcon />}</span>
+    const horn = (playing: boolean): ReactNode => playing
+      ? <span className="rank-horn" role="img" aria-label="Now playing"><SpeakerPlayingIcon /></span>
+      : <span className="rank-horn" />
     if (playlistId === 'top-1000') return {
       label: '#',
       width: TOP_1000_RANK_COLUMN_WIDTH + RANK_HORN_WIDTH,

@@ -35,7 +35,7 @@ describe('the Top 1000 # column is the 11-24 look', () => {
     const v = read('views', 'SmartPlaylistView.tsx')
     assert.equal(v.match(/\{horn\(playing\)\}\s*<span className="rank-num">\{rank\}<\/span>/g)?.length, 3)
     assert.equal(v.match(/<span className="rank-num">/g)?.length, 3, 'no rank drawn any other way')
-    assert.doesNotMatch(v, /playing\s*\?/, 'nothing takes the rank\'s place')
+    assert.match(v, /<span className="rank-horn" role="img" aria-label="Now playing"><SpeakerPlayingIcon \/><\/span>/)
     assert.equal(v.match(/showsPlaying: true,/g)?.length, 2, 'no speaker column between the rank and the name')
   })
 })
