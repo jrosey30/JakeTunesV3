@@ -832,6 +832,7 @@
    normal ink no matter what else they are. */
 .songs-row--selected.songs-row--find,
 .songs-row--selected.songs-row--find .title-row-dl,
+.songs-row--selected.songs-row--find .songs-cell--lead,
 .songs-row--selected.songs-row--find .rank-lw,
 .songs-row--selected.songs-row--find [class*="rank-arrow"] {
   color: inherit;
