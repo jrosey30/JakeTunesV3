@@ -454,6 +454,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
       // The kind this sync was let through as, and what the iPod said: kept for its song list.
       finishThisSongList = (path, songCount) => (testing.finishSongList ?? finishSongList)({
         path, songCount, kind: model.hardware, facts: { sysInfo: model.sysInfo, usb: model.usb },
+        boundUsbSerial: bound?.usbSerial ?? null,
         python: PYTHON_CMD ?? 'python3',
         signerScript: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_hash58.py'),
       })

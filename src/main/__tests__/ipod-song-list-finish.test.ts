@@ -425,3 +425,29 @@ describe('the helpers', () => {
     }
   })
 })
+
+describe('the key is the bound iPod’s own, and the step never throws', () => {
+  test('a key that is not the id of the iPod the sync is bound to: refused, the list untouched', async () => {
+    const at = await staged(madeUp(3))
+    const before = fingerprint(at.path)
+    const r = await finishSongList({ path: at.path, kind: 'classic', capabilities: SIGNING, facts: BY_USB, songCount: 3, boundUsbSerial: OTHER_GUID, ...realSigner() })
+    assert.equal(r.ok, false)
+    assert.equal(!r.ok && r.why, 'sources-disagree')
+    assertUntouched(at, before)
+  })
+  test('the bound iPod’s id is the key (either case), or it read none: signed', async () => {
+    for (const boundUsbSerial of [GUID.toLowerCase(), null, undefined]) {
+      const at = await staged(madeUp(3))
+      const r = await finishSongList({ path: at.path, kind: 'classic', capabilities: SIGNING, facts: BY_USB, songCount: 3, boundUsbSerial, ...realSigner() })
+      assert.equal(r.ok, true, JSON.stringify(r))
+      assert.deepEqual(checkSongListSignature(readFileSync(at.path), GUID), { ok: true })
+    }
+  })
+  test('a signer that throws is a refusal, not an exception: the list untouched, nothing left beside it', async () => {
+    const at = await staged(madeUp(3))
+    const before = fingerprint(at.path)
+    const r = await finishSongList({ path: at.path, kind: 'classic', capabilities: SIGNING, facts: BY_USB, songCount: 3, sign: () => { throw new Error('made-up failure') } })
+    assert.equal(r.ok, false)
+    assertUntouched(at, before)
+  })
+})

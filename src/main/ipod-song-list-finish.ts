@@ -29,7 +29,7 @@ import { access, readFile, readdir, rename, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { ipodCapabilities, tooManySongsFor, type IpodCapabilities, type IpodHardware } from '../common/ipod-capabilities.ts'
 import { UNSUPPORTED_IPOD_LINE, type IpodDeviceFacts } from '../common/ipod-onboarding.ts'
-import { signingKeyFor } from '../common/ipod-signing-key.ts'
+import { firewireGuid16, signingKeyFor } from '../common/ipod-signing-key.ts'
 import { HASH58_LAYOUT, checkSongListSignature } from './ipod-hash58.ts'
 import { pythonEnv } from './python-env.ts'
 
@@ -67,6 +67,12 @@ export interface FinishSongListInput {
   facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb'>
   /** How many songs the sync means the list to name. The file's own count is read as well; the larger is held to the limit. */
   songCount?: number
+  /**
+   * The USB serial of the iPod this sync is bound to (ipod-sync-binding.ts), when it read one.
+   * When that is itself 16 hex digits, the key must be those digits: a key read off one iPod
+   * never signs the list for another.
+   */
+  boundUsbSerial?: string | null
   /** The kind's row of the table. Tests pass a row that says the signature is written. */
   capabilities?: IpodCapabilities
   /** The Python to start, and core/ipod_hash58.py as this build ships it. */
@@ -154,6 +160,14 @@ async function removeCopies(outPath: string): Promise<void> {
  * A refusal leaves the file exactly as the writer made it and nothing beside it.
  */
 export async function finishSongList(input: FinishSongListInput): Promise<FinishSongListResult> {
+  // Nothing in the step is meant to throw. If something does, the sync hears a refusal, never
+  // an exception it isn't waiting for.
+  try { return await finish(input) } catch (err) {
+    return { ok: false, why: 'signer-failed', error: NOT_FINISHED_LINE, detail: `the step failed (${err instanceof Error ? err.message : String(err)})` }
+  }
+}
+
+async function finish(input: FinishSongListInput): Promise<FinishSongListResult> {
   const caps = input.capabilities ?? ipodCapabilities(input.kind)
   const signature = caps.database.songListSignature
   // Every iPod that syncs today: no part of this step touches its song list.
@@ -167,6 +181,8 @@ export async function finishSongList(input: FinishSongListInput): Promise<Finish
 
   const key = signingKeyFor(input.facts)
   if (!key.ok) return refuse(key.why, key.why === 'sources-disagree' ? TWO_KEYS_LINE : KEY_LINE, `no key to sign with (${key.why})`)
+  const boundKey = firewireGuid16(input.boundUsbSerial)
+  if (boundKey && boundKey !== key.guid) return refuse('sources-disagree', TWO_KEYS_LINE, 'the key is not the id of the iPod this sync is bound to')
 
   let original: Buffer
   try { original = await readFile(input.path) } catch (err) {
