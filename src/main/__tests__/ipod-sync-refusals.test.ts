@@ -286,6 +286,23 @@ describe('sync: the one iPod Classic being tried (Brief 270 F)', () => {
     assert.equal(checkSongListSignature(db, OTHER).ok, false)
   })
 
+  // The everyday Sync says how many songs have a cover whenever it prepares covers. For a Classic
+  // it prepares none, so nothing its list remembers from another iPod can reach the cover writer.
+  test('the Classic being tried gets no covers; an iPod that is not a Classic still has them prepared', async () => {
+    const coverLines = async (run: () => Promise<unknown>): Promise<string[]> => {
+      const lines: string[] = []
+      const log = console.log
+      console.log = (...a: unknown[]) => { lines.push(a.join(' ')) }
+      try { await run() } finally { console.log = log }
+      return lines.filter((l) => /have a cover in the app/.test(l))
+    }
+    const tried = await classic()
+    assert.deepEqual(await coverLines(() => trialSync(tried, 'activity', async () => GUID)), [])
+    assert.deepEqual(await readdir(join(tried.mount, 'iPod_Control')).then((n) => n.includes('Artwork')), false)
+    const mini = await marked('Sim Mini', { sysInfo: SYSINFO.mini2g }, null, 'mini-2g', '000A27001A2B3C4D')
+    assert.equal((await coverLines(() => trialSync(mini, 'activity', async () => GUID))).length, 1)
+  })
+
   test('the file names this Classic, Full Sync: kept from it, nothing written', async () => {
     const sim = await classic()
     const before = await treeSnapshot(sim.mount)

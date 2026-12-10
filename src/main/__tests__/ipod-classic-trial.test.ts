@@ -8,6 +8,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { tempDir } from './temp-dirs.ts'
@@ -41,6 +42,15 @@ describe('the file that names the Classic', () => {
       await writeFile(join(dir, 'f'), text)
       assert.equal(await readClassicTrial(join(dir, 'f')), null, JSON.stringify(text))
     }
+  })
+  // Every iPod's sync waits on this answer, so it must always come.
+  test('a pipe at the path is "off" and answers at once; so is a file far too big to be one ID number', async () => {
+    const dir = await tempDir('jt-classic-trial-')
+    execFileSync('/usr/bin/mkfifo', [join(dir, 'pipe')])
+    const answered = await Promise.race([readClassicTrial(join(dir, 'pipe')), new Promise((r) => setTimeout(() => r('never answered'), 3000))])
+    assert.equal(answered, null)
+    await writeFile(join(dir, 'big'), `${GUID}\n${' '.repeat(5000)}`)
+    assert.equal(await readClassicTrial(join(dir, 'big')), null)
   })
 })
 

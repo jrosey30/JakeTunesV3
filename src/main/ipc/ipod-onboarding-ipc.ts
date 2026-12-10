@@ -94,6 +94,7 @@ export interface IpodOnboardingHost {
 }
 
 const NOT_THE_HUB = 'Sync iPods on the MacBook.'
+const NO_CLASSIC_COVERS_LINE = 'JakeTunes doesn’t put covers on an iPod Classic yet.'
 const message = (err: unknown): string => (err instanceof Error ? err.message : 'something went wrong')
 
 interface Survey {
@@ -390,8 +391,9 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       if (!mount) { seen = null; return { ok: false, error: 'Plug in the iPod.' } }
       if (typeof family !== 'string' || (family !== 'none' && !(await knownFamilies()).includes(family))) return { ok: false, error: 'Pick one of these.' }
       // The answer belongs to the drive the checks are looking at; a drive with no identity gets none.
-      await readFacts(mount, false)
+      const facts = await readFacts(mount, false)
       if (!seen) return { ok: false, error: 'Unplug the iPod, plug it back in, and check again.' }
+      if (detectHardware(facts.sysInfo, facts.usb) === 'classic') return { ok: false, error: NO_CLASSIC_COVERS_LINE }
       seen.artworkFamily = family
       return { ok: true }
     } catch (err) {

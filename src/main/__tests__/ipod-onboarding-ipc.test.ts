@@ -312,8 +312,8 @@ describe('finding 2 + 3: which drive', () => {
 })
 
 describe('finding 4: the Original without its ID file, and what a confirmation shows', () => {
-  async function withOriginalOnRecord() {
-    const t = await rig()
+  async function withOriginalOnRecord(opts: Parameters<typeof rig>[0] = {}) {
+    const t = await rig(opts)
     const lastSync = paths(40, 'S')
     await writeFile(join(t.stateDir, 'ipod-devices.json'), JSON.stringify({ devices: [{ version: 1, id: 'original-1a2b3c4d', name: 'Original', color: null, purpose: 'My top 1000 songs', primary: true, createdAt: '2026-10-23T00:00:00.000Z' }] }))
     await writeFile(join(t.stateDir, 'last-sync-manifest.json'), JSON.stringify({ sealed: true, tracks: lastSync.map((destPath, id) => ({ id, destPath })) }))
@@ -338,6 +338,21 @@ describe('finding 4: the Original without its ID file, and what a confirmation s
     const id = await identifyIpod(t.mount, t.stateDir)
     assert.equal(id.status === 'known' && id.device.id, 'original-1a2b3c4d')
     assert.equal(id.status === 'known' && id.device.primary, true)
+  })
+  test('a Classic that looks like the Original is never given the Original’s ID, on trial or not (Brief 270 F)', async () => {
+    // Made-up id.
+    const GUID = '00A1B2C3D4E5F607'
+    for (const trial of [GUID, null]) {
+      const { t, lastSync } = await withOriginalOnRecord({ classicTrial: async () => trial })
+      await writeSongs(t.mount, 'JakeTunes', [...lastSync.slice(0, 30), ...paths(10, 'X')].map((path) => ({ artist: 'Geese', path })))
+      await writeFile(join(t.mount, 'iPod_Control', 'Device', 'SysInfo'), '')
+      t.drive.usb = { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1261, serial: GUID }
+      const before = await snapshot(t.mount)
+      const r = await t.call('ipod-setup:readopt-original')
+      assert.equal(r.ok, false, `trial ${trial}`)
+      assert.match(String(r.error), /iPod Classic/, `trial ${trial}`)
+      assert.deepEqual(await snapshot(t.mount), before)
+    }
   })
   test('an iPod that is not the Original can’t be given the Original’s ID', async () => {
     const { t } = await withOriginalOnRecord()
@@ -929,7 +944,7 @@ describe('the one iPod Classic being tried (Brief 270 F): set-up', () => {
   const list = (mount: string) => join(mount, 'iPod_Control', 'iTunes', 'iTunesDB')
   /** A freshly restored Classic: empty SysInfo, named over USB, a Mac-formatted disk. */
   async function classic(trial: string | null | 'no-reader', usbSerial = GUID) {
-    const t = await rig({ songListSigning: SIGNING, ...(trial === 'no-reader' ? {} : { classicTrial: async () => trial }) })
+    const t = await rig({ songListSigning: SIGNING, artworkModelsFile: join(CORE, 'ipod_artwork_models.json'), ...(trial === 'no-reader' ? {} : { classicTrial: async () => trial }) })
     await writeFile(join(t.mount, 'iPod_Control', 'Device', 'SysInfo'), '')
     t.drive.usb = { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1261, serial: usbSerial }
     t.drive.fs = 'hfs'
@@ -974,6 +989,24 @@ describe('the one iPod Classic being tried (Brief 270 F): set-up', () => {
     const first = await t.look({ listId: EIGHTIES })
     assert.equal(first.step.step, 'checks', JSON.stringify(first.step))
     assert.ok(first.step.step === 'checks' && !first.step.blocked && first.step.checks.some((c) => c.id === 'model' && c.status === 'warn' && c.line === 'This is an iPod Classic. JakeTunes is trying one for the first time.'), JSON.stringify(first.step))
+  })
+
+  test('no cover answer is taken for a Classic, on trial or not: it gets no covers yet', async () => {
+    for (const trial of [GUID, null] as const) {
+      const t = await classic(trial)
+      await t.look({ listId: EIGHTIES })
+      for (const family of ['nano-2g', 'none']) {
+        assert.deepEqual(await t.call('ipod-setup:covers', { family }), { ok: false, error: 'JakeTunes doesn’t put covers on an iPod Classic yet.' }, `trial ${trial}, ${family}`)
+      }
+    }
+  })
+
+  test('set-up of the Classic being tried keeps no cover answer for it', async () => {
+    const t = await classic(GUID)
+    await t.pick(EIGHTIES)
+    assert.equal((await prepare(t)).ok, true)
+    const id = await identifyIpod(t.mount, t.stateDir)
+    assert.equal(await rememberedArtworkFamily(ipodStateDirFor(t.stateDir, id.status === 'known' ? id.device : null)), null)
   })
 
   test('the Classic can never be taken for the Original, trial or not', async () => {

@@ -439,6 +439,8 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
     // The same questions, asked before this sync touches the iPod (slice 3, songListPreflight):
     // a refusal the finishing step would give is given while nothing has been changed.
     let preflightThisSongList: PreflightSongListForSync | null = null
+    // An iPod Classic gets no covers yet (Brief 270): set once the model is known.
+    let noCoversThisSync = false
     const notTheCheckedIpod = (mount: string | null, quick = false): Promise<string | null> =>
       bound ? boundIpodRefusal(bound, mount, deviceProbe, quick) : Promise.resolve(IPOD_GONE_LINE)
     // Once the sync is writing: is ANOTHER iPod at this path now? Asked before every song and
@@ -511,6 +513,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         signerScript: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_hash58.py'),
       })
       preflightThisSongList = songListPreflightForSync(songListIpod)
+      noCoversThisSync = model.hardware === 'classic'
       const resolved = await profileForSync(profileStorePath(STATE_DIR),
         { serial: setupRecord?.serial ?? null, deviceId: ipod.device?.id, primary: !!ipod.device?.primary })
       if (!resolved.ok) {
@@ -666,7 +669,9 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         // #47 (fill-to-N): next eligible library songs when a boarded one cannot copy.
         // A list-only iPod gets no library loader at all — its set is its list.
         loadReplacementTracks: listOnlyIpod ? undefined : bindActivityReplacements(getLibraryTracks, getConcertOwnedTrackIds),
-        resolveArtworkFile,
+        // No covers for an iPod Classic yet (Brief 270): not from a cover answer its list
+        // remembers from another iPod either. With no resolver the sync builds none.
+        resolveArtworkFile: noCoversThisSync ? undefined : resolveArtworkFile,
         artworkFamilyByUsb: () => { const m = host.getMount(); return m ? artworkFamilyByUsb(m, realIpodSetupSystem.usb) : Promise.resolve(null) },
         finishSongList: finishThisSongList ?? undefined,
         preflightSongList: preflightThisSongList ?? undefined,
