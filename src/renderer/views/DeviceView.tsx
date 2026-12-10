@@ -18,7 +18,7 @@ import IpodFormatOptions from '../components/IpodFormatOptions'
 import IpodLibraryModal from '../components/IpodLibraryModal'
 import SyncHistorySheet, { SyncHistoryRows, type SyncHistoryEntryLike } from '../components/SyncHistorySheet'
 import { subscribeSyncTimeline, getSyncTimeline, startSyncTimeline, finishSyncTimeline, clearSyncTimeline, deviceFixtureRequested, subscribeEjectFailure, getEjectFailure, showEjectFailure } from '../syncTimeline'
-import { SYNC_STEPS, finishedSyncResult, timelinePercent, resultLine, elapsedLabel, stepLabel, ipodCountLabel, songTitleOnly, isAboutIpod, timelineForIpod } from '../../common/sync-progress-model'
+import { SYNC_STEPS, finishedSyncResult, timelinePercent, resultLine, elapsedLabel, stepLabel, ipodCountLabel, songTitleOnly, isAboutIpod, timelineForIpod, IDLE_TIMELINE } from '../../common/sync-progress-model'
 import { usePluggedIpodId } from '../hooks/usePluggedIpodId'
 import { syncOutcome, outcomeLine, syncFailureCopy } from '../../common/sync-failure-copy'
 import { useRegularLibraryTracks } from '../hooks/useRegularLibraryTracks'
@@ -101,6 +101,8 @@ export default function DeviceView() {
   const setSyncStatus = (next: SyncStatus): void => {
     setSyncStatusState(next)
     if (deviceFixtureRequested()) return
+    // Another iPod's finished result must not swallow this one's.
+    if (timelineForIpod(getSyncTimeline(), ipodIdRef.current) === IDLE_TIMELINE) clearSyncTimeline()
     const t = getSyncTimeline()
     if (next.state === 'syncing') {
       if (t.status !== 'running') {

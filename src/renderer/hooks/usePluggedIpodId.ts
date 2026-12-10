@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { UNKNOWN_IPOD } from '../../common/sync-progress-model'
 
-/** The id of the iPod plugged in now: null = none (or not set up yet), undefined = not asked yet. */
+/** The id of the iPod plugged in now: UNKNOWN_IPOD = one with no id, null = none, undefined = not asked yet. */
 export function usePluggedIpodId(): string | null | undefined {
   const [id, setId] = useState<string | null | undefined>(undefined)
   useEffect(() => {
@@ -11,8 +12,8 @@ export function usePluggedIpodId(): string | null | undefined {
       const asked = window.electronAPI.getIpodDevice?.()
       if (!asked) { answer(null); return }
       asked
-        .then((r) => answer(r.ok && r.mounted && r.identity?.status === 'known' ? r.identity.device.id : null))
-        .catch(() => answer(null))
+        .then((r) => answer(r.ok && !r.mounted ? null : r.identity?.status === 'known' ? r.identity.device.id : UNKNOWN_IPOD))
+        .catch(() => answer(UNKNOWN_IPOD))
     }
     ask()
     const off = window.electronAPI.onIpodDeviceChanged?.(ask)

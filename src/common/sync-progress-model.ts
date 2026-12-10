@@ -80,8 +80,11 @@ export function startTimeline(now: number, target: number | null, title = 'Start
   return { ...IDLE_TIMELINE, status: 'running', step: 'prepare', reached: ['prepare'], startedAt: now, target, title, seen: 0, ipodId }
 }
 
-/** Is something that happened to `owner` about the iPod plugged in now? `plugged`: its id,
- *  null = none, undefined = not known yet (nothing is shown until it is). */
+/** An iPod that is plugged in but has no id yet (not set up, or it couldn't be read): nobody else's. */
+export const UNKNOWN_IPOD = '?'
+
+/** Is something that happened to `owner` about the iPod plugged in now? `plugged`: its id (or
+ *  UNKNOWN_IPOD), null = none, undefined = not known yet (nothing is shown until it is). */
 export function isAboutIpod(owner: string | null, plugged: string | null | undefined): boolean {
   if (owner === null || plugged === null) return true
   return owner === plugged
