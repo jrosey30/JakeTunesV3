@@ -14,6 +14,10 @@ Run every Python iPod test: `tools/ipod-fixtures/run-python-tests.sh` (needs Pil
 
 After a deliberate writer change: `python3 core/tests/test_device_baselines.py --update`, and review the `expected.json` diff in the same pull request.
 
+## The hash58 vectors
+
+`core/tests/fixtures/hash58-vectors.json` holds reference answers for the signature an iPod classic wants in its song list (Brief 270, package D). Every key and hash in it was printed by libgpod's own `itdb_hash58.c`, compiled unchanged; its `about` block says how. The GUIDs and buffers are made up. `core/tests/test_ipod_hash58.py` holds `core/ipod_hash58.py` to them. Matching libgpod is all it shows: whether a classic takes the result is for a real classic to say.
+
 ## Making a fixture again
 
 From the newest archive under the app's `ipod-plays-archive` for that iPod, with the real files kept outside the repository:

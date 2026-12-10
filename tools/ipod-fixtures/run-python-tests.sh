@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../.."
 export PYTHONDONTWRITEBYTECODE=1
 PY="${PYTHON:-python3}"
 fail=0
-for t in test_ipod_db_fields test_master_name test_mhit_persistent_id test_ipod_artwork test_ipod_artwork_table test_device_baselines; do
+for t in test_ipod_db_fields test_master_name test_mhit_persistent_id test_ipod_artwork test_ipod_artwork_table test_device_baselines test_ipod_hash58; do
   out="$("$PY" "core/tests/$t.py" 2>&1)"; code=$?
   if [ $code -ne 0 ]; then
     echo "not ok - $t (exit $code)"; echo "$out" | tail -40; fail=1
