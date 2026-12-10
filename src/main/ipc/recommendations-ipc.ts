@@ -797,7 +797,7 @@ export function registerRecommendations(ipc: IpcRegistrar, host: Recommendations
   /** A song row already in the library is owned: the list takes it off (landedRecoIds). */
   async function withLanded(list: RecommendationRecord[]): Promise<RecommendationRecord[]> {
     try {
-      const lib = await host.libraryCache.get() as { tracks?: Array<{ title?: string; artist?: string; albumArtist?: string; dateAdded?: string }> } | null
+      const lib = await host.libraryCache.get() as { tracks?: Array<{ title?: string; artist?: string; albumArtist?: string; album?: string; dateAdded?: string }> } | null
       const landed = landedRecoIds(list as never, (lib?.tracks ?? []) as never)
       return landed.size ? list.map((r) => (landed.has(String(r.id)) && !r.owned ? { ...r, owned: true, ownedVia: 'library' } : r)) : list
     } catch { return list }

@@ -127,6 +127,10 @@ describe('landedRecoIds: a song row already in the library leaves the list (2026
     assert.equal(landedRecoIds([{ ...row, createdAt: undefined }], [track]).size, 0)
     assert.equal(landedRecoIds([{ ...row, song: undefined }], [track]).size, 0)
   })
+  it('a live album\'s copy does not clear a studio song (review)', () => {
+    assert.equal(landedRecoIds([row], [{ ...track, album: 'Live at the Roxy' }]).size, 0)
+    assert.equal(landedRecoIds([{ ...row, song: 'milkweed butterfly (live)' }], [{ ...track, title: 'Milkweed Butterfly (Live)', album: 'Live at the Roxy' }]).size, 1)
+  })
   it('Apple\'s match counts too', () => {
     assert.equal(landedRecoIds([{ ...row, song: 'milkweed', matchedTitle: 'Milkweed Butterfly', matchedArtist: 'Smush' }], [track]).size, 1)
   })

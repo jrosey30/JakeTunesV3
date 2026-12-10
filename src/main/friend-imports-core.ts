@@ -40,6 +40,7 @@ export interface LibTrackLite {
   title?: string
   artist?: string
   albumArtist?: string
+  album?: string
   dateAdded?: string
 }
 
