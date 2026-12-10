@@ -22,13 +22,19 @@ It imports NOTHING from db_reader.py on purpose — a checker that shares code
 with the thing it checks proves nothing.
 
 Usage:
-    python3 itdb_verify.py <iTunesDB path> [--root <iPod mount>] [--expect N]
+    python3 itdb_verify.py <iTunesDB path> [--root <iPod mount>] [--expect N] [--sign-guid <16 hex>]
+
+--sign-guid: this iPod (a classic) only accepts a list signed with its own id;
+the signature must be there and right.
 Exit 0 = green, 1 = red. Findings print one per line.
 
 Offsets follow libgpod's itdb_itunesdb.c (the reverse-engineered reference).
 Notably the 64-bit persistent id lives at mhit+0x70 mirrored at +0xA8 — NOT at
 +0x6C/+0x94, which is the bookmark/other field and where our writer put it.
 """
+import hashlib
+import hmac
+import math
 import os
 import struct
 import sys
@@ -104,7 +110,49 @@ def parse_string_mhod(d, o):
         return mtyp, None
 
 
-def verify(path, root=None, expect=None):
+# ── the signature an iPod classic checks (libgpod itdb_hash58.c) ───────────
+# Written apart from core/ipod_signed_db.py: its two tables are the AES S-box
+# and its inverse, so they are worked out here, and the hash is stdlib hmac.
+HASH58_FIXED = bytes.fromhex('6723fe304533f890992107c1d012b2a10781')
+
+
+def aes_sbox():
+    sbox = [0] * 256
+    p = q = 1
+    while True:
+        p = (p ^ (p << 1) ^ (0x1B if p & 0x80 else 0)) & 0xFF
+        for shift in (1, 2, 4):
+            q ^= (q << shift) & 0xFF
+        if q & 0x80:
+            q ^= 0x09
+        rot = [((q << n) | (q >> (8 - n))) & 0xFF for n in (1, 2, 3, 4)]
+        sbox[p] = q ^ rot[0] ^ rot[1] ^ rot[2] ^ rot[3] ^ 0x63
+        if p == 1:
+            break
+    sbox[0] = 0x63
+    inverse = [0] * 256
+    for i, v in enumerate(sbox):
+        inverse[v] = i
+    return sbox, inverse
+
+
+def signature_of(d, guid_hex):
+    guid = bytes.fromhex(guid_hex)
+    if len(guid) != 8:
+        raise ValueError('not 8 bytes')
+    sbox, inverse = aes_sbox()
+    mix = b''
+    for a, b in zip(guid[::2], guid[1::2]):
+        m = math.lcm(a, b) if a and b else 1
+        for byte in (m >> 8, m & 0xFF):
+            mix += bytes([sbox[byte], inverse[byte]])
+    blank = bytearray(d)
+    for start, end in ((0x18, 0x20), (0x32, 0x46), (0x58, 0x6C)):
+        blank[start:end] = bytes(end - start)
+    return hmac.new(hashlib.sha1(HASH58_FIXED + mix).digest(), bytes(blank), hashlib.sha1).digest()
+
+
+def verify(path, root=None, expect=None, sign_guid=None):
     r = Report()
     d = open(path, 'rb').read()
     size = len(d)
@@ -119,6 +167,16 @@ def verify(path, root=None, expect=None):
     children = u32(d, 0x14)
     if mhbd_total != size:
         r.err(f"mhbd total_len {mhbd_total} != file size {size} ({size - mhbd_total:+d} trailing bytes)")
+    signed = mhbd_hlen >= 0x6C and struct.unpack_from('<H', d, 0x30)[0] == 1
+    if sign_guid is not None:
+        try:
+            good = signed and d[0x58:0x6C] == signature_of(d, sign_guid)
+        except ValueError:
+            good = False
+        if good:
+            r.note("signed for this iPod")
+        else:
+            r.err("not signed for this iPod, which would show no songs at all")
     r.note(f"mhbd hlen={mhbd_hlen} version=0x{version:X} children={children} size={size}")
 
     # ── datasets ───────────────────────────────────────────────────────────
@@ -263,6 +321,8 @@ def verify(path, root=None, expect=None):
     # uniqueness
     if len(set(uids)) != n:
         r.err(f"duplicate unique_ids: {n - len(set(uids))} collision(s)")
+    if signed and uids != sorted(uids):
+        r.err("song ids do not rise in record order (the firmware finds songs by binary search)")
     if len(set(dbids)) != n:
         r.err(f"duplicate persistent ids: {n - len(set(dbids))} collision(s)")
     if len(set(paths)) != n:
@@ -326,6 +386,10 @@ def verify(path, root=None, expect=None):
 
     PLAYABLE_EXTS = {'.m4a', '.mp3', '.mp4', '.aac', '.wav', '.wave', '.aiff', '.aif'}
     KNOWN_MARKERS = {b'M4A ', b'MP3 ', b'WAV ', b'AIFF'}
+    if signed:
+        # A signed (iPod classic) list carries the marker as a little-endian number.
+        for t in tracks:
+            t['filetype'] = t['filetype'][::-1]
 
     def path_ext(p):
         base = (p or '').replace(':', '/').rsplit('/', 1)[-1]
@@ -358,7 +422,7 @@ def verify(path, root=None, expect=None):
         r.note("mhod type 32 present — required by this device despite the spec")
 
     # ── playlists ──────────────────────────────────────────────────────────
-    masters = 0
+    masters = {}
     for sec in [x for x in ds if x['type'] in (2, 3)]:
         lo = sec['start'] + sec['hlen']
         if d[lo:lo + 4] != b'mhlp':
@@ -374,7 +438,7 @@ def verify(path, root=None, expect=None):
             mhod_cnt, item_cnt = u32(d, y + 0x0C), u32(d, y + 0x10)
             is_master = u32(d, y + 0x14)
             if is_master:
-                masters += 1
+                masters[sec['type']] = masters.get(sec['type'], 0) + 1
             name = ''
             q = y + yh
             for _ in range(mhod_cnt):
@@ -416,8 +480,11 @@ def verify(path, root=None, expect=None):
             if is_master and len(refs) != n:
                 r.err(f"master playlist has {len(refs)} items but there are {n} tracks — device Songs count will not be {n}")
             y += yt
-    if masters != 1:
-        r.err(f"expected exactly 1 master playlist, found {masters}")
+    # An unsigned list has one playlist section and one master in it. A signed
+    # one repeats the section (types 2 and 3), so one master in each.
+    want = {2: 1, 3: 1} if signed else {2: 1}
+    if masters != want:
+        r.err(f"expected exactly 1 master playlist, found {sum(masters.values())}" + (f" ({masters})" if signed else ''))
 
     # ── on-disk truth (optional) ───────────────────────────────────────────
     if root:
@@ -457,7 +524,10 @@ def main():
         root = args[args.index('--root') + 1]
     if '--expect' in args:
         expect = int(args[args.index('--expect') + 1])
-    r = verify(path, root, expect)
+    sign_guid = None
+    if '--sign-guid' in args:
+        sign_guid = args[args.index('--sign-guid') + 1]
+    r = verify(path, root, expect, sign_guid)
     for m in r.info:
         print(f"  · {m}")
     for m in r.warns:

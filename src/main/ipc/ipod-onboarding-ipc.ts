@@ -50,14 +50,15 @@ import type { IpodList } from '../../common/ipod-list-doc.ts'
 import { checkIpodName } from '../../common/ipod-name.ts'
 import { normalizeIpodColor } from '../../common/ipod-covers.ts'
 import { artworkFamilies, rememberArtworkFamily, rememberedArtworkFamily } from '../ipod-artwork.ts'
-import { carryProfileForMovedCard, profileStorePath, readProfileStore } from '../ipod-audio-profiles.ts'
-import { resolveIpodAudioProfile } from '../../common/ipod-audio-format.ts'
+import { carryProfileForMovedCard, profileStorePath, readProfileStore, updateProfileStore } from '../ipod-audio-profiles.ts'
+import { NO_IPOD_ID, rememberSigningGuid } from '../ipod-signing.ts'
+import { resolveIpodAudioProfile, serialProfileKey } from '../../common/ipod-audio-format.ts'
 import { LISTEN_TEST_SONGS, isTestSync, listenTestState, lossyFormatName } from '../../common/ipod-listen-test.ts'
 import { planSync, type SyncPlan } from '../../common/sync-time-left.ts'
 import { answerListenTest, readListenTest } from '../ipod-listen-test-store.ts'
 import {
   STABLE_READS_NEEDED, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck,
-  onboardingActionRefusal, onboardingStep, rebindRecord, replacedLabel, sameIpodOffer,
+  needsSignedList, onboardingActionRefusal, onboardingStep, rebindRecord, replacedLabel, sameIpodOffer, signingGuid,
   type IpodDeviceFacts, type OnboardingAction, type OnboardingProgress, type OnboardingStep, type OnboardingTarget,
 } from '../../common/ipod-onboarding.ts'
 import {
@@ -319,7 +320,12 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       const list = target.kind === 'list' ? s.lists.find((l) => l.id === target.listId) ?? null : null
       // Covers: the answer or the USB id, read before the write (the checks above already
       // stopped an iPod with neither).
-      const coverFamily = f.artworkFamily ?? artworkFamilyFor(detectHardware(f.sysInfo, f.usb))
+      const hw = detectHardware(f.sysInfo, f.usb)
+      const coverFamily = f.artworkFamily ?? artworkFamilyFor(hw)
+      // The id a Classic's song lists are signed with (the checks above stopped one with none).
+      const signed = needsSignedList(hw, f.artworkFamily)
+      const signId = signed ? signingGuid(f.usb?.serial) ?? signingGuid(f.sysInfo?.firewireGuid) : null
+      if (signed && !signId) return { ok: false, error: NO_IPOD_ID }
       const done = await prepareIpod(mount, host.stateDir, guardFor(f, mount), {
         listId: target.kind === 'list' ? target.listId : null,
         name: checked.name, color, purpose: list?.purpose ?? null, facts: f, now: new Date().toISOString(),
@@ -333,6 +339,17 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
           { fromId: f.marker.id, toId: target.listId, serial: deviceSerial(f)?.serial ?? null })
       }
       const notes: string[] = []
+      if (signId) {
+        await rememberSigningGuid(ipodStateDirFor(host.stateDir, done.device), signId)
+        // Lossless unless Jake has chosen a format for it: it plays ALAC and has the room.
+        const serial = deviceSerial(f)?.serial ?? null
+        const key = serialProfileKey(serial)
+        if (key) {
+          const saved = await updateProfileStore(profileStorePath(host.stateDir), (store) =>
+            resolveIpodAudioProfile(store, { serial, deviceId: done.device.id }) ? null : { ...store, [key]: { codec: 'alac', enabled: true } })
+          if (!saved.ok) console.warn(`[ipod-setup] format: ${saved.reason}`)
+        }
+      }
       // Which iPod this is, for its covers: kept with the iPod before its first sync (2026-11-23).
       if (coverFamily) {
         const known = await knownFamilies()

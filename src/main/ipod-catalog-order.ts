@@ -75,6 +75,37 @@ export function orderForIpodCatalog<T extends Record<string, unknown>>(tracks: T
  */
 const CONFORM_ID_BASE = 10000
 
+/**
+ * A signed catalog (an iPod Classic's, ipod-signing.ts) can't be conformed: any
+ * byte changed after signing breaks the signature. Its writer already numbers
+ * songs in record order, so this only checks, and changes nothing.
+ */
+export async function checkSignedCatalog(dbPath: string): Promise<
+  { ok: true, summary: string } | { ok: false, error: string }
+> {
+  const data = await readFile(dbPath)
+  const tag = (off: number): string => data.toString('latin1', off, off + 4)
+  if (data.length < 0x6c || tag(0) !== 'mhbd') return { ok: false, error: 'signed catalog: file is not an iTunesDB' }
+  if (data.readUInt16LE(0x30) !== 1) return { ok: false, error: 'signed catalog: it is not signed' }
+  const section = data.readUInt32LE(4)
+  if (section + 16 > data.length || tag(section) !== 'mhsd' || data.readUInt32LE(section + 12) !== 1) {
+    return { ok: false, error: 'signed catalog: the songs are not its first section' }
+  }
+  const mhlt = section + data.readUInt32LE(section + 4)
+  if (mhlt + 12 > data.length || tag(mhlt) !== 'mhlt') return { ok: false, error: 'signed catalog: mhlt not where the header says' }
+  const n = data.readUInt32LE(mhlt + 8)
+  let p = mhlt + data.readUInt32LE(mhlt + 4)
+  let last = 0
+  for (let i = 0; i < n; i++) {
+    if (p + 0x14 > data.length || tag(p) !== 'mhit') return { ok: false, error: `signed catalog: song ${i + 1}/${n} not found` }
+    const id = data.readUInt32LE(p + 0x10)
+    if (id <= last) return { ok: false, error: `signed catalog: song ids do not rise (${id} after ${last})` }
+    last = id
+    p += data.readUInt32LE(p + 8)
+  }
+  return { ok: true, summary: `signed catalog checked — ${n} songs, ids ascending` }
+}
+
 export async function conformCatalogIdOrder(dbPath: string): Promise<
   { ok: true, summary: string } | { ok: false, error: string }
 > {

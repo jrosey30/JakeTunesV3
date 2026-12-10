@@ -10,6 +10,7 @@ import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ipod_artwork  # noqa: E402  (core/ipod_artwork.py)
+import ipod_signed_db  # noqa: E402  (core/ipod_signed_db.py)
 
 MAC_EPOCH_OFFSET = 2082844800  # seconds between 1904-01-01 and 1970-01-01
 
@@ -1163,22 +1164,8 @@ def build_mhyp_record(name, dbids, is_master, template_header=None,
     return bytes(hdr) + bytes(mhods) + bytes(items)
 
 
-def write_itunesdb(tracks, playlists, template_path, output_path, ipod_root=None, master_name=None,
-                   artwork_out=None, artwork_report=None, artwork_map=None,
-                   artwork_family=None, artwork_cache=None):
-    """Rebuild the iPod iTunesDB from JakeTunes library data.
-    master_name: the iPod's own name, written as the master playlist title.
-    artwork_out: a LOCAL directory. When the iPod at ipod_root is a colour
-      model core/ipod_artwork.py knows, ArtworkDB + .ithmb files land there
-      (from each track's 'artworkPath') and the mhits carry the artwork
-      fields. Any other iPod: the directory is left empty and no mhit byte
-      changes. A failure here never fails the catalog: songs go without art.
-    artwork_report: optional dict filled with what happened.
-    artwork_map: optional {str(track id): cover path}; wins over a row's
-      own 'artworkPath'.
-    artwork_family: optional family Jake named for this iPod (the table's
-      key, or 'none'); used only when nothing on the iPod names its model.
-    artwork_cache: optional directory that keeps thumbnails between syncs."""
+def restat_file_sizes(tracks, output_path, ipod_root=None):
+    """Every row's fileSize from the file on the iPod itself."""
     # ⚠️ TWIN: src/main/ipod-reconcile.ts fileSizeForItunesDb
     # mhit 0x24 MUST be the file on THIS card. library.json fileSize is often
     # a stale ALAC length (Beyond Me 31MB vs 7.5MB on disk). Mini firmware
@@ -1203,6 +1190,233 @@ def write_itunesdb(tracks, playlists, template_path, output_path, ipod_root=None
         except OSError:
             pass
     print(f"write_itunesdb: restated {sized}/{len(tracks)} fileSize(s) from {root}", file=sys.stderr)
+
+
+def prepare_artwork(tracks, ipod_root, artwork_out, art_report, artwork_map=None,
+                    artwork_family=None, artwork_cache=None):
+    """Which covers this iPod gets: ({track id: cover} or None, family).
+    Never raises: art never fails the music."""
+    art_covers = None
+    art_model = None
+    if artwork_out is not None:
+        try:
+            remembered = {'this': artwork_family} if artwork_family else None
+            found = ipod_artwork.detect_ipod(ipod_root, remembered, 'this' if remembered else None)
+            art_model, why = ipod_artwork.artwork_model_for_ipod(ipod_root, remembered, 'this' if remembered else None)
+            art_report['model'] = art_model
+            art_report['why'] = why
+            art_report['family'] = found['family']
+            art_report['familyName'] = ipod_artwork.MODELS.get(found['family'] or '', {}).get('name')
+            art_report['ask'] = bool(found['ask'])
+            if art_model:
+                # A cover per song: the --artwork-map file (song id -> cover
+                # path) when given, else a row's own 'artworkPath'.
+                wanted = [{'id': t['id'],
+                           'artworkPath': (artwork_map or {}).get(str(t['id'])) or t.get('artworkPath')}
+                          for t in tracks]
+                art_covers = ipod_artwork.prepare_covers(
+                    wanted, ipod_artwork.COVER_FORMATS[art_model],
+                    lambda m: print(m, file=sys.stderr), cache_dir=artwork_cache)
+            else:
+                print(f"artwork: none for this iPod ({why})", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001 — art never fails the music
+            art_covers = None
+            art_report['error'] = f"{type(e).__name__}: {e}"
+            print(f"artwork: skipped ({type(e).__name__}: {e})", file=sys.stderr)
+        ipod_artwork.clear_artwork_dir(artwork_out)
+    return art_covers, art_model
+
+
+def write_db_file(output_path, payload):
+    # Atomic write: stage to .tmp, fsync to force the bytes onto the
+    # iPod's HFS+ volume (without this, macOS's delayed-write buffer
+    # can leave the file invisible to a follow-up syscall), then
+    # os.replace which is atomic on POSIX and a bit more permissive
+    # than os.rename when an existing destination is in the way.
+    #
+    # Retry logic exists because USB-mounted iPods have shown a
+    # specific failure mode: the .tmp file's directory entry gets
+    # evicted by macOS's mds/Spotlight indexer between the close and
+    # the rename ("FileNotFoundError ... .tmp -> ..."). Tighter
+    # syncing + retry reliably recovers.
+    temp_path = output_path + '.tmp'
+    last_err = None
+    for attempt in range(3):
+        try:
+            with open(temp_path, 'wb') as f:
+                f.write(payload)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temp_path, output_path)
+            last_err = None
+            break
+        except FileNotFoundError as e:
+            last_err = e
+            print(f"Write attempt {attempt + 1}: tmp file vanished — retrying", file=sys.stderr)
+            time.sleep(0.5)
+        except OSError as e:
+            last_err = e
+            print(f"Write attempt {attempt + 1}: {type(e).__name__}: {e} — retrying", file=sys.stderr)
+            time.sleep(0.5)
+    if last_err is not None:
+        # Last-ditch fallback: write directly to the destination. Loses
+        # atomicity (a crash mid-write would leave a partial DB), but
+        # at this point the user wants the sync to land more than they
+        # want belt-and-suspenders. The iPod has its own iTunesDB.bak
+        # we made before this writer ran, so partial-state recovery
+        # exists at the next layer up.
+        print(f"All atomic attempts failed; falling back to direct write to {output_path}",
+              file=sys.stderr)
+        with open(output_path, 'wb') as f:
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+
+
+def signed_song(t):
+    """One library row -> the prepared song ipod_signed_db writes."""
+    def text(key):
+        return fold_for_ipod(str(t.get(key) or '')).strip()
+
+    def count(key, top=9999):
+        n = _safe_int(t.get(key, 0))
+        return n if 0 < n <= top else 0
+
+    title, artist, album = text('title'), text('artist'), text('album')
+
+    def sort_label(display, key):
+        # What the menus file it under ('Beatles' for 'The Beatles'), written
+        # only when it isn't the name itself.
+        label = t.get(key) if ipod_sort_keeps_the() else ipod_artist_sort_label(display, t.get(key))
+        label = fold_for_ipod(str(label or '')).strip()
+        return label if label and label != display else ''
+
+    path = str(t.get('path') or '')
+    marker = codec_marker_for_track(t)
+    size, length = _safe_int(t.get('fileSize', 0)), _safe_int(t.get('duration', 0))
+    rate = sample_rate_for_itunesdb(t.get('sampleRate', 0))
+    if rate > 48000:
+        rate = 44100     # a sync converts anything above 48 kHz; the field itself stops at 65,535
+    br = _safe_int(t.get('bitRate', 0)) or _safe_int(t.get('bitrate', 0))
+    if br <= 0 and size > 0 and length > 0:
+        br = int(size * 8 / length)
+    year = _safe_int(t.get('year', 0))
+    added = 0
+    try:
+        added = int(time.mktime(time.strptime(str(t.get('dateAdded') or '')[:10], '%Y-%m-%d')))
+    except (ValueError, OverflowError):
+        pass
+    played = _safe_int(t.get('lastPlayedAt', 0))
+    return {
+        'key': t['id'],
+        # The same id the other writer gives a song (build_mhit_record): the same on every sync.
+        'dbid': int.from_bytes(hashlib.sha1((str(t.get('audioFingerprint') or '') + '|' + path)
+                                            .encode('utf-8')).digest()[:8], 'little') | 0x8000000000000000,
+        'title': title, 'artist': artist, 'album': album, 'genre': text('genre'),
+        'album_artist': text('albumArtist') or artist,
+        'sort_title': sort_label(title, 'sortTitle'), 'sort_artist': sort_label(artist, 'sortArtist'),
+        'sort_album': sort_label(album, 'sortAlbum') if album else '',
+        'path': path, 'marker': marker, 'filetype': _FILETYPE_MHOD.get(marker, 'AAC audio file'),
+        'size': size, 'length_ms': length, 'sample_rate': rate,
+        'bitrate': min(2000, max(8, br)),
+        'track': count('trackNumber'), 'tracks': count('trackCount'),
+        'disc': count('discNumber', 255), 'discs': count('discCount', 255),
+        'year': year if 1900 <= year <= 2100 else 0,
+        'play_count': max(0, _safe_int(t.get('playCount', 0))),
+        'played': ipod_signed_db.mac_time(played // 1000) if played > 0 else 0,
+        'added': ipod_signed_db.mac_time(added),
+    }
+
+
+def signed_menu_orders(tracks):
+    """The menu tables' order and sort text, from the same rules every other iPod uses."""
+    if ipod_sort_keeps_the():
+        def text(field, sort_field):
+            return [_fold(t.get(field) or '' if sort_field is None else firmware_sort_text(t, field, sort_field))
+                    for t in tracks]
+        artists = text('artist', None)
+    else:
+        def text(field, sort_field):
+            return [menu_sort_text(t, field, sort_field) for t in tracks]
+        artists = text('artist', 'sortArtist')
+    S = ipod_signed_db
+    return {
+        S.SORT_TITLE: (_sort_indices(tracks, 3), text('title', 'sortTitle')),
+        S.SORT_ARTIST: (_sort_indices(tracks, 5), artists),
+        S.SORT_ALBUM: (_sort_indices(tracks, 4), text('album', 'sortAlbum')),
+        S.SORT_GENRE: (_sort_indices(tracks, 7), [_fold(t.get('genre') or '') for t in tracks]),
+        # The library holds no composers: one empty entry, the songs in their own order.
+        S.SORT_COMPOSER: (list(range(len(tracks))), [''] * len(tracks)),
+    }
+
+
+def write_signed_itunesdb(tracks, playlists, output_path, sign_guid, ipod_root=None, master_name=None,
+                          artwork_out=None, artwork_report=None, artwork_map=None,
+                          artwork_family=None, artwork_cache=None):
+    """The song list an iPod classic accepts (core/ipod_signed_db.py). Raises
+    before anything is written when sign_guid is not an iPod's id."""
+    guid = ipod_signed_db.parse_guid(sign_guid)
+    restat_file_sizes(tracks, output_path, ipod_root)
+    art_report = artwork_report if artwork_report is not None else {}
+    covers, model = prepare_artwork(tracks, ipod_root, artwork_out, art_report,
+                                    artwork_map, artwork_family, artwork_cache)
+    if model and not ipod_artwork.MODELS[model].get('sparseArtwork'):
+        # Another model's cover sizes would be noise on this screen.
+        art_report.update({'model': None, 'why': '%s covers are not for this iPod' % model})
+        covers = None
+    songs = [signed_song(t) for t in tracks]
+    albums, artists = ipod_signed_db.assign_ids(songs, guid)
+    entries = ipod_signed_db.assign_covers(songs, covers)
+    if covers is not None:
+        try:
+            db, files = ipod_artwork.build_artwork_db(entries, ipod_artwork.COVER_FORMATS[model])
+            ipod_artwork.parse_artworkdb(db)
+            ipod_artwork.write_artwork_dir(artwork_out, db, files)
+            art_report.update({'images': len(entries), 'bytes': len(db),
+                               'ithmb': {k: len(v) for k, v in files.items()}})
+        except Exception as e:  # noqa: BLE001 — the songs go without art
+            ipod_artwork.clear_artwork_dir(artwork_out)
+            art_report['error'] = f"{type(e).__name__}: {e}"
+            art_report.pop('images', None)
+            ipod_signed_db.assign_covers(songs, None)
+            print(f"artwork: could not build ArtworkDB ({type(e).__name__}: {e}); writing songs without art",
+                  file=sys.stderr)
+    by_key = {s['key']: s['id'] for s in songs}
+    lists = [(fold_for_ipod(str(p.get('name') or '')), [by_key[i] for i in p.get('trackIds', []) if i in by_key])
+             for p in playlists]
+    payload = ipod_signed_db.build(songs, albums, artists, lists, signed_menu_orders(tracks), guid,
+                                   master_playlist_name(master_name))
+    write_db_file(output_path, payload)
+    print(f"Wrote signed iTunesDB: {len(payload):,} bytes, {len(songs)} songs, {len(albums)} albums, "
+          f"{len(artists)} artists → {output_path}", file=sys.stderr)
+    return len(songs)
+
+
+def write_itunesdb(tracks, playlists, template_path, output_path, ipod_root=None, master_name=None,
+                   artwork_out=None, artwork_report=None, artwork_map=None,
+                   artwork_family=None, artwork_cache=None, sign_guid=None):
+    """Rebuild the iPod iTunesDB from JakeTunes library data.
+    master_name: the iPod's own name, written as the master playlist title.
+    artwork_out: a LOCAL directory. When the iPod at ipod_root is a colour
+      model core/ipod_artwork.py knows, ArtworkDB + .ithmb files land there
+      (from each track's 'artworkPath') and the mhits carry the artwork
+      fields. Any other iPod: the directory is left empty and no mhit byte
+      changes. A failure here never fails the catalog: songs go without art.
+    artwork_report: optional dict filled with what happened.
+    artwork_map: optional {str(track id): cover path}; wins over a row's
+      own 'artworkPath'.
+    artwork_family: optional family Jake named for this iPod (the table's
+      key, or 'none'); used only when nothing on the iPod names its model.
+    artwork_cache: optional directory that keeps thumbnails between syncs.
+    sign_guid: an iPod classic's own 16-digit id. Given, the signed song list
+      a classic needs is written instead (core/ipod_signed_db.py); the template
+      is not read. Every other iPod is written exactly as without it."""
+    if sign_guid:
+        return write_signed_itunesdb(tracks, playlists, output_path, sign_guid, ipod_root=ipod_root,
+                                     master_name=master_name, artwork_out=artwork_out,
+                                     artwork_report=artwork_report, artwork_map=artwork_map,
+                                     artwork_family=artwork_family, artwork_cache=artwork_cache)
+    restat_file_sizes(tracks, output_path, ipod_root)
 
     with open(template_path, 'rb') as f:
         existing = f.read()
@@ -1437,35 +1651,9 @@ def write_itunesdb(tracks, playlists, template_path, output_path, ipod_root=None
             data += rec
         return data, entries
 
-    art_covers = None
-    art_model = None
-    if artwork_out is not None:
-        art_report = artwork_report if artwork_report is not None else {}
-        try:
-            remembered = {'this': artwork_family} if artwork_family else None
-            found = ipod_artwork.detect_ipod(ipod_root, remembered, 'this' if remembered else None)
-            art_model, why = ipod_artwork.artwork_model_for_ipod(ipod_root, remembered, 'this' if remembered else None)
-            art_report['model'] = art_model
-            art_report['why'] = why
-            art_report['family'] = found['family']
-            art_report['familyName'] = ipod_artwork.MODELS.get(found['family'] or '', {}).get('name')
-            art_report['ask'] = bool(found['ask'])
-            if art_model:
-                # A cover per song: the --artwork-map file (song id -> cover
-                # path) when given, else a row's own 'artworkPath'.
-                wanted = [{'id': t['id'],
-                           'artworkPath': (artwork_map or {}).get(str(t['id'])) or t.get('artworkPath')}
-                          for t in tracks]
-                art_covers = ipod_artwork.prepare_covers(
-                    wanted, ipod_artwork.COVER_FORMATS[art_model],
-                    lambda m: print(m, file=sys.stderr), cache_dir=artwork_cache)
-            else:
-                print(f"artwork: none for this iPod ({why})", file=sys.stderr)
-        except Exception as e:  # noqa: BLE001 — art never fails the music
-            art_covers = None
-            art_report['error'] = f"{type(e).__name__}: {e}"
-            print(f"artwork: skipped ({type(e).__name__}: {e})", file=sys.stderr)
-        ipod_artwork.clear_artwork_dir(artwork_out)
+    art_report = artwork_report if artwork_report is not None else {}
+    art_covers, art_model = prepare_artwork(tracks, ipod_root, artwork_out, art_report,
+                                            artwork_map, artwork_family, artwork_cache)
 
     track_data, art_entries = build_track_data(art_covers)
     if art_covers is not None:
@@ -1615,50 +1803,7 @@ def write_itunesdb(tracks, playlists, template_path, output_path, ipod_root=None
     struct.pack_into('<I', mhbd, 8, mhbd_hlen + len(body))       # total length
     struct.pack_into('<I', mhbd, 20, len(datasets_out))         # num_children (offset 0x14; see line ~699)
 
-    # Atomic write: stage to .tmp, fsync to force the bytes onto the
-    # iPod's HFS+ volume (without this, macOS's delayed-write buffer
-    # can leave the file invisible to a follow-up syscall), then
-    # os.replace which is atomic on POSIX and a bit more permissive
-    # than os.rename when an existing destination is in the way.
-    #
-    # Retry logic exists because USB-mounted iPods have shown a
-    # specific failure mode: the .tmp file's directory entry gets
-    # evicted by macOS's mds/Spotlight indexer between the close and
-    # the rename ("FileNotFoundError ... .tmp -> ..."). Tighter
-    # syncing + retry reliably recovers.
-    temp_path = output_path + '.tmp'
-    payload = bytes(mhbd) + bytes(body)
-    last_err = None
-    for attempt in range(3):
-        try:
-            with open(temp_path, 'wb') as f:
-                f.write(payload)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(temp_path, output_path)
-            last_err = None
-            break
-        except FileNotFoundError as e:
-            last_err = e
-            print(f"Write attempt {attempt + 1}: tmp file vanished — retrying", file=sys.stderr)
-            time.sleep(0.5)
-        except OSError as e:
-            last_err = e
-            print(f"Write attempt {attempt + 1}: {type(e).__name__}: {e} — retrying", file=sys.stderr)
-            time.sleep(0.5)
-    if last_err is not None:
-        # Last-ditch fallback: write directly to the destination. Loses
-        # atomicity (a crash mid-write would leave a partial DB), but
-        # at this point the user wants the sync to land more than they
-        # want belt-and-suspenders. The iPod has its own iTunesDB.bak
-        # we made before this writer ran, so partial-state recovery
-        # exists at the next layer up.
-        print(f"All atomic attempts failed; falling back to direct write to {output_path}",
-              file=sys.stderr)
-        with open(output_path, 'wb') as f:
-            f.write(payload)
-            f.flush()
-            os.fsync(f.fileno())
+    write_db_file(output_path, bytes(mhbd) + bytes(body))
 
     final_size = mhbd_hlen + len(body)
     print(f"Wrote iTunesDB: {final_size:,} bytes → {output_path}", file=sys.stderr)
@@ -1704,6 +1849,17 @@ if __name__ == "__main__":
         if '--artwork-cache' in sys.argv:
             cidx = sys.argv.index('--artwork-cache')
             art_cache = sys.argv[cidx + 1] if cidx + 1 < len(sys.argv) else None
+        sign_guid = None
+        if '--sign-guid' in sys.argv:
+            # Asked to sign but not told with what: stop. An unsigned list on
+            # an iPod that needs a signed one is an iPod with no songs.
+            gidx = sys.argv.index('--sign-guid')
+            sign_guid = sys.argv[gidx + 1] if gidx + 1 < len(sys.argv) else ''
+            try:
+                ipod_signed_db.parse_guid(sign_guid)
+            except ipod_signed_db.BadGuid as e:
+                print(f"--sign-guid: {e}; nothing written", file=sys.stderr)
+                sys.exit(1)
         input_data = json.load(sys.stdin)
         art_report = {}
         count = write_itunesdb(
@@ -1718,6 +1874,7 @@ if __name__ == "__main__":
             artwork_map=art_map,
             artwork_family=art_family,
             artwork_cache=art_cache,
+            sign_guid=sign_guid,
         )
         out = {'ok': True, 'count': count}
         if art_out is not None:

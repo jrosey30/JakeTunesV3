@@ -147,6 +147,7 @@ import { importFormatFromSettings } from '../common/import-format.ts'
 import { SHOP_CHECK_EVERY_MS, SHOP_STUCK_MS, SHOP_UNSEEN_TTL_MS, shopRefreshCall } from '../common/shop-refresh.ts'
 import { ingestIpodRoundTrip, type RoundTripHost } from './sync-engine/roundtrip.ts'
 import { identifyIpod, resolveIpodState } from './ipod-identity.ts'
+import { songListIsSigned } from './ipod-signing.ts'
 import { manifestForCatalog, securePlaysBeforeSync } from './ipod-plays-archive.ts'
 import { registerAiIpc } from './ipc/ai-ipc.ts'
 import { registerMusicManAskIpc } from './ipc/music-man-ask-ipc.ts'
@@ -4879,6 +4880,9 @@ function scheduleDbRebuild(deletedPaths: string[]) {
     if (!plays.ok) return console.warn(`[delete-sync] skipped — ${plays.error}`)
     try {
       const ipodMount = detectedIpodMount
+      // A Classic's song list is signed by a sync (ipod-signing.ts): rewriting it here would leave
+      // it showing no songs. The next sync takes the deleted songs off it.
+      if (await songListIsSigned(ipodMount)) return
       const { unlink: unlinkFS } = await import('fs/promises')
       // Delete the files from iPod first
       for (const colon of removed) {

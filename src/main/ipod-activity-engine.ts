@@ -106,7 +106,8 @@ import {
   readWavesJournal, recoverFromJournal, sideName, waveReserveBytes, writeWavesJournal, type JournalRow, type WaveItem, type WavesJournal,
 } from './ipod-replace-waves.ts'
 import { startRoundTripGeneration } from './sync-engine/roundtrip.ts'
-import { orderForIpodCatalog, conformCatalogIdOrder } from './ipod-catalog-order.ts'
+import { checkSignedCatalog, orderForIpodCatalog, conformCatalogIdOrder } from './ipod-catalog-order.ts'
+import { signingArgs } from './ipod-signing.ts'
 import { REWIPED_NOTE, dropKeptNote, swapKeptNote } from '../common/sync-failure-copy.ts'
 import type { SyncConvertOptions } from './ipc/sync-ipc.ts'
 import type { IpodModel } from '../common/ipod-covers.ts'
@@ -235,6 +236,8 @@ export interface ActivitySyncInput {
   /** The model homemini's list for this iPod names ('3g', 'mini', …), when this Mac has it.
    *  Only used when SysInfo can't tell which iPod it is (pacesWrites). */
   ipodModel?: IpodModel
+  /** An iPod Classic's own id: its song list must be signed with it (ipod-signing.ts). Null or unset for every other iPod. */
+  signGuid?: string | null
 }
 
 export interface ActivitySyncResult {
@@ -1671,7 +1674,7 @@ async function runActivitySyncHolding(
       : []
     const written = await spawnPythonJson(
       python,
-      [host.coreScript('core/db_reader.py'), '--write', localDb, '--template', ipodDb, '--ipod-root', IPOD_MOUNT, ...artArgs],
+      [host.coreScript('core/db_reader.py'), '--write', localDb, '--template', ipodDb, '--ipod-root', IPOD_MOUNT, ...signingArgs(input.signGuid), ...artArgs],
       JSON.stringify({ tracks, playlists, masterName: input.ipodName }),
     )
     if (written.err && (written.err as NodeJS.ErrnoException).code === 'ENOENT') {
@@ -1688,7 +1691,8 @@ async function runActivitySyncHolding(
     if (artArgs.length > 0) artwork = artworkOutcome(written.stdout)
     // Firmware finds songs by binary search on mhit id — ids must ascend in
     // record order or songs silently vanish from About (the 819 saga).
-    const conform = await conformCatalogIdOrder(localDb)
+    // A signed list is only checked: renumbering it would break its signature.
+    const conform = input.signGuid ? await checkSignedCatalog(localDb) : await conformCatalogIdOrder(localDb)
     if (!conform.ok) {
       try { await unlink(localDb) } catch { /* temp */ }
       // A swap hasn't touched this catalog: its Play Counts still belongs to
@@ -1875,7 +1879,7 @@ async function runActivitySyncHolding(
 
     const semanticScript = host.coreScript('core/tools/itdb_verify.py')
     const semantic = await new Promise<{ ok: boolean; output: string }>((done) => {
-      const check = spawn(python, [semanticScript, ipodDb, '--root', IPOD_MOUNT, '--expect', String(target)], { env: pythonEnv() })
+      const check = spawn(python, [semanticScript, ipodDb, '--root', IPOD_MOUNT, '--expect', String(target), ...signingArgs(input.signGuid)], { env: pythonEnv() })
       let output = ''
       check.stdout.on('data', (d: Buffer) => { output += d.toString() })
       check.stderr.on('data', (d: Buffer) => { output += d.toString() })

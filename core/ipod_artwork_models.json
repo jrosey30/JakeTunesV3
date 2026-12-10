@@ -518,6 +518,128 @@
       "artwork": false,
       "coverFormats": [],
       "noArtworkSource": "itdb_device.c:602-622: no ipod_artwork_capabilities row for these generations"
+    },
+    {
+      "family": "classic",
+      "name": "iPod classic (80 / 120 / 160 GB)",
+      "libgpodGenerations": [
+        "ITDB_IPOD_GENERATION_CLASSIC_1",
+        "ITDB_IPOD_GENERATION_CLASSIC_2",
+        "ITDB_IPOD_GENERATION_CLASSIC_3"
+      ],
+      "modelNumbers": [
+        "B029",
+        "B147",
+        "B145",
+        "B150",
+        "B562",
+        "B565",
+        "C293",
+        "C297"
+      ],
+      "modelNumberSources": [
+        "itdb_device.c:207",
+        "itdb_device.c:208",
+        "itdb_device.c:209",
+        "itdb_device.c:210",
+        "itdb_device.c:213",
+        "itdb_device.c:214",
+        "itdb_device.c:217",
+        "itdb_device.c:218"
+      ],
+      "serialSuffixes": {
+        "Y5N": "B029",
+        "YMV": "B147",
+        "YMU": "B145",
+        "YMX": "B150",
+        "2C5": "B562",
+        "2C7": "B565",
+        "9ZS": "C293",
+        "9ZU": "C297"
+      },
+      "serialSuffixSources": "itdb_device.c:775-782 (serial_to_model_mapping)",
+      "sparseArtwork": true,
+      "sparseArtworkSource": "itdb_device.c:1460-1462 (itdb_device_supports_sparse_artwork: TRUE for the classics)",
+      "artwork": true,
+      "coverFormats": [
+        {
+          "formatId": 1061,
+          "width": 56,
+          "height": 56,
+          "pixelFormat": "RGB565",
+          "byteOrder": "little",
+          "bytesPerPixel": 2,
+          "rowAlignmentBytes": 0,
+          "backColor": [
+            0,
+            0,
+            0
+          ],
+          "crop": false,
+          "rotation": 0,
+          "ithmbFile": "F1061_<n>.ithmb",
+          "bytes": 6272,
+          "source": "itdb_device.c:564 (ipod_classic_1_cover_art_info)"
+        },
+        {
+          "formatId": 1055,
+          "width": 128,
+          "height": 128,
+          "pixelFormat": "RGB565",
+          "byteOrder": "little",
+          "bytesPerPixel": 2,
+          "rowAlignmentBytes": 0,
+          "backColor": [
+            0,
+            0,
+            0
+          ],
+          "crop": false,
+          "rotation": 0,
+          "ithmbFile": "F1055_<n>.ithmb",
+          "bytes": 32768,
+          "source": "itdb_device.c:565 (ipod_classic_1_cover_art_info)"
+        },
+        {
+          "formatId": 1068,
+          "width": 128,
+          "height": 128,
+          "pixelFormat": "RGB565",
+          "byteOrder": "little",
+          "bytesPerPixel": 2,
+          "rowAlignmentBytes": 0,
+          "backColor": [
+            0,
+            0,
+            0
+          ],
+          "crop": false,
+          "rotation": 0,
+          "ithmbFile": "F1068_<n>.ithmb",
+          "bytes": 32768,
+          "source": "itdb_device.c:566 (ipod_classic_1_cover_art_info)"
+        },
+        {
+          "formatId": 1060,
+          "width": 320,
+          "height": 320,
+          "pixelFormat": "RGB565",
+          "byteOrder": "little",
+          "bytesPerPixel": 2,
+          "rowAlignmentBytes": 0,
+          "backColor": [
+            0,
+            0,
+            0
+          ],
+          "crop": false,
+          "rotation": 0,
+          "ithmbFile": "F1060_<n>.ithmb",
+          "bytes": 204800,
+          "source": "itdb_device.c:567 (ipod_classic_1_cover_art_info)"
+        }
+      ],
+      "formatTableSource": "itdb_device.c:611-613 (ipod_artwork_capabilities)"
     }
   ]
 }

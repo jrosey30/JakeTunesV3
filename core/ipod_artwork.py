@@ -244,7 +244,7 @@ def detect_ipod(ipod_root, remembered=None, device_key=None):
         # the card is in now; a SysInfoExtended can be left over from another body.
         out.update(family=fam, why='ModelNumStr %s' % num)
     elif num:
-        # A model the table doesn't list (a classic, a 3G nano...): no covers,
+        # A model the table doesn't list (a 3G nano, a touch...): no covers,
         # and no question, since the choices offered would all be wrong for it.
         out.update(why='model %s is not in the artwork table' % num)
     else:

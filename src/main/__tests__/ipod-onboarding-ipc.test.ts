@@ -16,6 +16,7 @@ import { registerIpodOnboardingIpc, type IpodOnboardingHost } from '../ipc/ipod-
 import type { IpcRegistrar } from '../ipc-register.ts'
 import { identifyIpod, ipodStateDirFor, registerIpod, resolveIpodState, setIpodSyncHealthGate } from '../ipod-identity.ts'
 import { rememberedArtworkFamily } from '../ipod-artwork.ts'
+import { rememberedSigningGuid } from '../ipod-signing.ts'
 import { CARD_TEST_DIR, readOnboardingRecords } from '../ipod-onboarding.ts'
 import { buildBlankCatalog } from '../ipod-blank-catalog.ts'
 import { driveIdFromDiskutil } from '../ipod-onboarding-system.ts'
@@ -166,6 +167,61 @@ describe('the road, through the handlers', () => {
     assert.equal(id.status === 'known' && id.device.id, EIGHTIES)
     assert.equal(id.status === 'known' && id.device.name, '80sPod')
     assert.equal((await t.look()).step.step, 'first-sync')
+  })
+})
+
+// 2026-12-09: an iPod Classic's song list is signed with the iPod's own id (ipod-signing.ts).
+describe('an iPod Classic', () => {
+  const CLASSIC_ID = '000A27002138B0A8'
+  const classic = async (serial: string | null = CLASSIC_ID) => {
+    const t = await rig({ artworkModelsFile: join(CORE, 'ipod_artwork_models.json') })
+    await writeFile(join(t.mount, 'iPod_Control', 'Device', 'SysInfo'), '')   // what a real one has
+    t.drive.usb = { vendor: 'Apple Inc.', productId: 0x1261, serial }
+    t.drive.fs = 'hfs'
+    return t
+  }
+  const prepare = (t: Awaited<ReturnType<typeof rig>>) => t.call('ipod-setup:prepare', { listId: EIGHTIES, name: null, color: null, typed: null, matchCover: false })
+  const stateOf = (t: Awaited<ReturnType<typeof rig>>) => ipodStateDirFor(t.stateDir, { id: EIGHTIES, primary: false } as Parameters<typeof ipodStateDirFor>[1])
+
+  test('sets up like any other: nothing is asked, its id and its covers are remembered, its songs stay lossless, and no test songs first', async () => {
+    const t = await classic()
+    const picked = await t.pick(EIGHTIES)
+    assert.equal(picked.step.step, 'prepare', JSON.stringify(picked.step))
+    const done = await prepare(t)
+    assert.equal(done.ok, true, String(done.error))
+    assert.equal(await rememberedSigningGuid(stateOf(t)), CLASSIC_ID)
+    assert.equal(await rememberedArtworkFamily(stateOf(t)), 'classic')
+    const store = await readProfileStore(profileStorePath(t.stateDir))
+    assert.deepEqual(store.ok && store.store, { [`serial:${CLASSIC_ID}`]: { codec: 'alac', enabled: true } })
+    assert.equal((await t.look()).step.step, 'first-sync')
+  })
+  test('a format Jake already chose for it is kept', async () => {
+    const t = await classic()
+    const mine = { [`serial:${CLASSIC_ID}`]: { codec: 'aac', kbps: 256, enabled: true } }
+    await writeFile(profileStorePath(t.stateDir), JSON.stringify({ version: 1, profiles: mine }))
+    await t.pick(EIGHTIES)
+    assert.equal((await prepare(t)).ok, true)
+    const store = await readProfileStore(profileStorePath(t.stateDir))
+    assert.deepEqual(store.ok && store.store, mine)
+  })
+  test('its id can’t be read: the checks stop, set-up is refused, and nothing is written', async () => {
+    for (const bad of [null, 'C', '0000000000000000']) {
+      const t = await classic(bad)
+      const picked = await t.pick(EIGHTIES)
+      assert.equal(picked.step.step === 'checks' && picked.step.blocked, true, JSON.stringify(picked.step))
+      const before = await snapshot(t.mount)
+      assert.equal((await prepare(t)).ok, false)
+      assert.deepEqual(await snapshot(t.mount), before)
+      assert.equal(await rememberedSigningGuid(stateOf(t)), null)
+    }
+  })
+  test('no other iPod gets an id or a format', async () => {
+    const t = await rig()
+    await t.pick(EIGHTIES)
+    assert.equal((await prepare(t)).ok, true)
+    assert.equal(await rememberedSigningGuid(stateOf(t)), null)
+    const store = await readProfileStore(profileStorePath(t.stateDir))
+    assert.deepEqual(store.ok && store.store, {})
   })
 })
 

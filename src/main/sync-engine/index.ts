@@ -38,7 +38,8 @@ import { ensureContiguousDb } from '../ipod-db-contiguity.ts'
 import { artworkFamilyByUsb, clearLocalArtwork, installArtworkOnIpod, prepareArtworkArgs } from '../ipod-artwork.ts'
 import { realIpodSetupSystem } from '../ipod-onboarding-system.ts'
 import { resolveArtworkFile } from '../artwork-engine.ts'
-import { orderForIpodCatalog, conformCatalogIdOrder } from '../ipod-catalog-order.ts'
+import { checkSignedCatalog, orderForIpodCatalog, conformCatalogIdOrder } from '../ipod-catalog-order.ts'
+import { signingArgs, signingForIpod } from '../ipod-signing.ts'
 import {
   ACTIVITY_WIPE_MAX_PASSES, activitySetProven, activityWipeEmptyStreak, activityWipeProvenEmpty,
   catalogBytesMatch, catalogOnCardProven, fileSizeForItunesDb, ipodFirmwareWillList,
@@ -374,6 +375,8 @@ export function createSyncEngine(host: SyncEngineHost) {
     // Every iPod but the Original takes exactly its own list (2026-11-07):
     // the activity engine must never fill it from the library.
     let listOnlyIpod = false
+    // An iPod Classic's own id, which its song list must be signed with (ipod-signing.ts).
+    let signGuid: string | null = null
     // The iPod's own name, written as the catalog's master title (what the iPod calls itself).
     let ipodName: string | undefined
     // The model homemini's list names for this iPod (Brief 260 follow-up): paces an old
@@ -388,6 +391,14 @@ export function createSyncEngine(host: SyncEngineHost) {
         return { ok: false, copied: 0, error: ipod.refusal }
       }
       syncStateDir = ipod.stateDir
+      // Before anything is read from or written to the card: a Classic whose id can't be
+      // read is refused, never given a list it would ignore.
+      const signing = await signingForIpod(gateMount, syncStateDir, realIpodSetupSystem.usb)
+      if (!signing.ok) {
+        console.error(`sync-to-ipod: REFUSED — ${signing.error}`)
+        return { ok: false, copied: 0, error: signing.error }
+      }
+      signGuid = signing.guid
       listOnlyIpod = !!(ipod.device && !ipod.device.primary)
       ipodName = ipod.device?.name
       if (ipod.device) {
@@ -530,7 +541,7 @@ export function createSyncEngine(host: SyncEngineHost) {
         loadReplacementTracks: listOnlyIpod ? undefined : bindActivityReplacements(getLibraryTracks, getConcertOwnedTrackIds),
         resolveArtworkFile,
         artworkFamilyByUsb: () => { const m = host.getMount(); return m ? artworkFamilyByUsb(m, realIpodSetupSystem.usb) : Promise.resolve(null) },
-      }, { tracks, playlists, convertOptions, listOnly: listOnlyIpod, ipodName, ipodModel })
+      }, { tracks, playlists, convertOptions, listOnly: listOnlyIpod, ipodName, ipodModel, signGuid })
       if (listenTest && result.ok) {
         // The test is the sync whose manifest is sealed now; its syncedAt ties the two together.
         const last = await readLastSync(syncStateDir)
@@ -1935,7 +1946,7 @@ export function createSyncEngine(host: SyncEngineHost) {
       const input = JSON.stringify({ tracks, playlists, masterName: ipodName })
       const py = spawn(PYTHON_CMD ?? 'python3', [
         scriptPath, '--write', localDb, '--template', ipodDb, '--ipod-root', IPOD_MOUNT,
-        ...artArgs,
+        ...signingArgs(signGuid), ...artArgs,
       ], { env: pythonEnv() })
       py.on('error', (err: Error) => {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
@@ -1975,7 +1986,8 @@ export function createSyncEngine(host: SyncEngineHost) {
           // and library order is NOT id order, so a whole-library catalog
           // shipped mis-ordered. Same post-pass, same failure semantics:
           // on refusal the previous catalog is left untouched.
-          const conform = await conformCatalogIdOrder(localDb)
+          // A signed list is only checked: renumbering it would break its signature.
+          const conform = signGuid ? await checkSignedCatalog(localDb) : await conformCatalogIdOrder(localDb)
           if (!conform.ok) {
             await retireScratch(IPOD_MOUNT, 'catalog order conform failed')
             try { await unlink(localDb) } catch { /* temp */ }
@@ -2275,6 +2287,7 @@ export function createSyncEngine(host: SyncEngineHost) {
                 ipodDb,
                 '--root', IPOD_MOUNT,
                 '--expect', String(syncTarget),
+                ...signingArgs(signGuid),
               ], { env: pythonEnv() })
               let output = ''
               check.stdout.on('data', (d: Buffer) => { output += d.toString() })

@@ -139,6 +139,20 @@ export function hardwareForUsb(productId: number | null | undefined): IpodHardwa
   return productId != null ? USB_PRODUCTS.get(productId) ?? null : null
 }
 
+/**
+ * This iPod ignores a song list that isn't signed with its own id (main/ipod-signing.ts). When
+ * nothing it reports names it, Jake's answer to "Which iPod is this?" does.
+ */
+export function needsSignedList(hw: IpodHardware, artworkFamily?: string | null): boolean {
+  return hw === 'classic' || ((hw === 'unknown' || hw === 'other') && artworkFamily === 'classic')
+}
+
+/** An iPod's 16-digit id as a signing id, upper case, or null when it isn't one. */
+export function signingGuid(raw: unknown): string | null {
+  const s = typeof raw === 'string' ? raw.trim().replace(/^0x/i, '').toUpperCase() : ''
+  return /^[0-9A-F]{16}$/.test(s) && !/^0+$/.test(s) ? s : null
+}
+
 export interface IpodUsbFacts { vendor: string | null; productId: number | null; serial: string | null }
 
 /** Which iPod this is, from the strongest evidence that's there. */
@@ -183,32 +197,30 @@ export function coverModelFor(hw: IpodHardware): IpodModel | null {
 
 /**
  * The album-cover family (core/ipod_artwork_models.json `family`) for this hardware: a colour
- * family, 'none' for an iPod with no colour screen, or null when this file can't say (the
- * Classic, which the cover table doesn't know; 'other'; 'unknown'). core/ipod_artwork.py still
+ * family, 'none' for an iPod with no colour screen, or null when this file can't say
+ * ('other'; 'unknown'). core/ipod_artwork.py still
  * reads SysInfo first; this answers only when the iPod itself names nothing.
  */
 export function artworkFamilyFor(hw: IpodHardware): string | null {
   switch (hw) {
-    case 'photo': case 'video': case 'nano-1g': case 'nano-2g': return hw
+    case 'photo': case 'video': case 'nano-1g': case 'nano-2g': case 'classic': return hw
     case '1g': case 'mini': case 'mini-1g': case 'mini-2g': case '3g': case '4g': return 'none'
     default: return null
   }
 }
 /** Every colour family artworkFamilyFor can answer (the test holds them to the cover table). */
-export const ARTWORK_FAMILIES_BY_HARDWARE: readonly string[] = ['photo', 'video', 'nano-1g', 'nano-2g']
+export const ARTWORK_FAMILIES_BY_HARDWARE: readonly string[] = ['photo', 'video', 'nano-1g', 'nano-2g', 'classic']
 
 /**
  * Must Jake say which iPod this is before its first sync? Only when nothing else will: the
  * hardware gives no cover family, SysInfo names no model (core/ipod_artwork.py decides from it
- * when it does, covers or none), nothing is remembered or answered, and it isn't the Classic
- * (stopped by its own check). Jake, 2026-11-23, after a nano's first sync wrote no covers:
+ * when it does, covers or none), and nothing is remembered or answered. Jake, 2026-11-23, after a nano's first sync wrote no covers:
  * "thats the whole point of the ipod set up. to prevent things like this!!"
  */
 export function needsArtworkAnswer(facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb' | 'artworkFamily'>): boolean {
   if (facts.artworkFamily) return false
   if (facts.sysInfo?.modelNumStr?.trim()) return false
   const hw = detectHardware(facts.sysInfo, facts.usb)
-  if (hw === 'classic') return false
   return artworkFamilyFor(hw) === null
 }
 
@@ -448,7 +460,7 @@ export function onboardingChecks(facts: IpodDeviceFacts, target: OnboardingTarge
   const add = (id: string, status: CheckStatus, line: string) => out.push({ id, status, line })
 
   // Model
-  if (hw === 'classic') add('model', 'stop', 'JakeTunes can’t sync an iPod Classic yet.')
+  if (needsSignedList(hw, facts.artworkFamily) && !signingGuid(facts.usb?.serial) && !signingGuid(facts.sysInfo?.firewireGuid)) add('model', 'stop', 'Couldn’t read this iPod’s ID. Unplug it, plug it back in, and check again.')
   else if (hw === 'unknown') add('model', 'unknown', 'Couldn’t tell which iPod model this is.')
   else if (hw === 'other' || hw === '4g' || hw === '1g') add('model', 'warn', `This is ${hardwareName(hw)}. JakeTunes has only synced minis so far.`)
   else add('model', 'ok', `${hardwareName(hw)}${facts.sysInfo?.modelNumStr ? `, model ${facts.sysInfo.modelNumStr}` : ''}.`)

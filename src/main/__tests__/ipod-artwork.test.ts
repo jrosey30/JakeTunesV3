@@ -143,7 +143,7 @@ describe('artwork table: remembered model, outcome, cache folder (2026-11-19)', 
   test('artworkFamilies lists the colour iPods in the shipped table', async () => {
     const file = join(import.meta.dirname, '..', '..', '..', 'core', 'ipod_artwork_models.json')
     const fams = (await artworkFamilies(file)).map((f) => f.family)
-    assert.deepEqual(fams, ['video', 'nano-1g', 'nano-2g', 'photo'])
+    assert.deepEqual(fams, ['video', 'nano-1g', 'nano-2g', 'photo', 'classic'])
   })
 })
 

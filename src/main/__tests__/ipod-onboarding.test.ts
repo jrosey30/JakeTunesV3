@@ -7,7 +7,7 @@ import {
   isModdedStorage, onboardedLine, onboardingChecks, onboardingStep, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo,
   proofChecklist, recordForWipedIpod, suggestedIpodName,
   ARTWORK_FAMILIES_BY_HARDWARE, artworkFamilyFor, coverModelFor, hardwareForUsb, hardwareName, isIdentifiable, needsArtworkAnswer,
-  type IpodDeviceFacts, type IpodOnboardingRecord, type OnboardingInput, type OnboardingProgress, type OnboardingTarget,
+  type IpodDeviceFacts, type IpodOnboardingRecord, type OnboardingInput, type OnboardingProgress, type OnboardingTarget, signingGuid,
 } from '../../common/ipod-onboarding.ts'
 import type { IpodDeviceMarker } from '../../common/ipod-identity.ts'
 import { readFileSync } from 'node:fs'
@@ -318,10 +318,19 @@ describe('the checks', () => {
     assert.equal(status(facts(), 'storage').status, 'warn', 'a 249.5 GB card is said to be a replacement card')
     assert.equal(status(facts(), 'fits').status, 'ok')
   })
-  test('a Classic stops: its database must be signed', () => {
-    const classic = facts({ sysInfo: null, usb: { vendor: 'Apple Inc.', productId: 0x1261, serial: 'C' } })
-    assert.equal(status(classic, 'model').status, 'stop')
-    assert.equal(blocked(classic), true)
+  test('a Classic sets up when its ID can be read (its song list is signed with it), and stops when it can’t', () => {
+    const classic = (serial: string | null) => facts({ sysInfo: null, usb: { vendor: 'Apple Inc.', productId: 0x1261, serial } })
+    assert.deepEqual(status(classic('000A27002138B0A8'), 'model'), { id: 'model', status: 'ok', line: 'iPod Classic.' })
+    assert.equal(blocked(classic('000A27002138B0A8')), false)
+    for (const bad of [null, 'C', '0000000000000000', '000A27002138B0A']) {
+      assert.deepEqual(status(classic(bad), 'model'), { id: 'model', status: 'stop', line: 'Couldn’t read this iPod’s ID. Unplug it, plug it back in, and check again.' }, String(bad))
+      assert.equal(blocked(classic(bad)), true)
+    }
+    assert.equal(status(facts({ sysInfo: null, usb: { vendor: 'Apple Inc.', productId: 0x1205, serial: null } }), 'model').status, 'ok', 'no other iPod needs one')
+  })
+  test('a signing id: 16 hex digits, upper case, an 0x in front or not, never all zeros', () => {
+    assert.equal(signingGuid(' 0x000a27002138b0a8 '), '000A27002138B0A8')
+    for (const bad of [null, undefined, 5, '', 'JQ5141TTJ9Z', '0'.repeat(16), '000A27002138B0A8FF']) assert.equal(signingGuid(bad), null)
   })
   test('Rockbox stops, and says to remove it first', () => {
     assert.equal(status(facts({ rockbox: true }), 'firmware').status, 'stop')
@@ -566,7 +575,7 @@ describe('album covers: which iPod, settled at set-up', () => {
     assert.equal(artworkFamilyFor('video'), 'video')
     assert.equal(artworkFamilyFor('mini-2g'), 'none')
     assert.equal(artworkFamilyFor('3g'), 'none')
-    assert.equal(artworkFamilyFor('classic'), null)
+    assert.equal(artworkFamilyFor('classic'), 'classic')
     assert.equal(artworkFamilyFor('other'), null)
     assert.equal(artworkFamilyFor('unknown'), null)
   })
@@ -594,7 +603,7 @@ describe('album covers: which iPod, settled at set-up', () => {
     assert.equal(needsArtworkAnswer({ sysInfo: null, usb: null }), true)
   })
 
-  test('known without asking: the USB id, a model in SysInfo, a grey-screen iPod; the Classic stops on its own check', () => {
+  test('known without asking: the USB id, a model in SysInfo, a grey-screen iPod, the Classic', () => {
     assert.equal(needsArtworkAnswer({ sysInfo: empty, usb: usb(0x1260) }), false, 'Indie Sleaze')
     assert.equal(onboardingStep(input({ facts: facts({ sysInfo: empty, usb: usb(0x1260) }), target: list(), name: '80sPod' })).step, 'prepare')
     assert.equal(needsArtworkAnswer({ sysInfo: parseSysInfo('ModelNumStr: MA477\n'), usb: null }), false, 'core/ipod_artwork.py reads the model itself')
