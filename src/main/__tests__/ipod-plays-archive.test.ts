@@ -208,9 +208,10 @@ describe('ingest before wipe', () => {
     assert.ok(gate < body.indexOf('retireScratch('), 'gate before any retire')
     assert.ok(gate < body.indexOf('unlink('), 'gate before any delete')
     const idx = readFileSync(join(import.meta.dirname, '../index.ts'), 'utf-8')
-    const mirror = idx.slice(idx.indexOf('function scheduleDbRebuild('))
-    assert.ok(mirror.indexOf('securePlaysBeforeSync(') > 0)
-    assert.ok(mirror.indexOf('securePlaysBeforeSync(') < mirror.indexOf('unlinkFS('), 'delete mirror: gate before delete')
+    // The delete mirror was the third path. It no longer writes to an iPod at all (Brief 270):
+    // ipod-sync-refusals.test.ts proves that on a simulated iPod.
+    assert.equal(idx.includes('function scheduleDbRebuild('), false)
+    assert.match(idx, /const scheduleDbRebuild = \(deletedPaths: string\[\]\): void => ipodDeleteMirror\.schedule\(deletedPaths\)/)
   })
 })
 

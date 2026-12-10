@@ -239,7 +239,8 @@ describe('every Python the app starts runs without a bytecode cache', () => {
       'index.ts', 'platform.ts', 'tag-writer.ts', 'ipod-db-contiguity.ts',
       'ipod-activity-engine.ts', 'sync-engine/index.ts', 'ai/audio-query.ts',
     ]) assert.ok(files.has(f), `no Python launch found in src/main/${f}`)
-    assert.ok(launches.length >= 17, `found only ${launches.length} Python launches`)
+    // 16 since Brief 270 removed the delete mirror's rewrite of an iPod's song list.
+    assert.ok(launches.length >= 16, `found only ${launches.length} Python launches`)
   })
 })
 

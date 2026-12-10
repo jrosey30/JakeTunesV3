@@ -5,7 +5,7 @@ import {
   QUICK_TEST_BYTES, STABLE_READS_NEEDED, bpmLine, healthSyncRefusal, looksLikeOriginal, onboardingActionRefusal, buildOnboardingRecord, cardTestPlan, compareFirmware, confirmationMatches,
   confirmationPhrase, coverMismatch, detectHardware, deviceSerial, firmwareFromBuildId, firstSyncEstimate, ipodHealthCheck,
   isModdedStorage, onboardedLine, onboardingChecks, onboardingStep, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo,
-  recordForWipedIpod, suggestedIpodName,
+  recordForWipedIpod, suggestedIpodName, syncHardwareRefusal, UNNAMED_IPOD_LINE, UNSUPPORTED_IPOD_LINE, ipodModelDecision, modelSupport,
   ARTWORK_FAMILIES_BY_HARDWARE, artworkFamilyFor, coverModelFor, hardwareForUsb, hardwareName, isIdentifiable, needsArtworkAnswer,
   type IpodDeviceFacts, type IpodOnboardingRecord, type OnboardingInput, type OnboardingProgress, type OnboardingTarget,
 } from '../../common/ipod-onboarding.ts'
@@ -575,20 +575,48 @@ describe('album covers: which iPod, settled at set-up', () => {
     assert.equal(ARTWORK_FAMILIES_BY_HARDWARE.length, colour.size, 'and every colour family in the table has a USB id')
   })
 
-  test('nothing names it: the checks stop on "Which iPod is this?" until Jake answers ("No colour screen" counts)', () => {
-    const blank = facts({ sysInfo: empty, usb: usb(0x1262) })
-    const stop = onboardingChecks(blank, list()).find((c) => c.id === 'covers')
+  // Brief 270: an answer here used to let any iPod through, a nano 3g (0x1262) included, and it
+  // got the mini's song list. The question is now only for an iPod JakeTunes set up itself.
+  test('an iPod JakeTunes set up that names no model: the checks stop on "Which iPod is this?" until Jake answers ("No colour screen" counts)', () => {
+    const noModel = { vendor: 'Apple Inc.', productId: null, serial: '000A2700AAAA0001' }
+    const rec = record({ serial: '000A2700AAAA0001', hardware: 'unknown' })
+    const blank = facts({ sysInfo: empty, usb: noModel })
+    const TIED = { tied: true, recorded: 'unknown' as const }
+    const stop = onboardingChecks(blank, list(), TIED).find((c) => c.id === 'covers')
     assert.deepEqual(stop, { id: 'covers', status: 'stop', line: 'Which iPod is this?' })
-    const step = onboardingStep(input({ facts: blank, target: list(), name: '80sPod' }))
+    const step = onboardingStep(input({ facts: blank, target: list(), name: '80sPod', records: [rec] }))
     assert.equal(step.step === 'checks' && step.blocked, true)
     assert.equal(onboardingActionRefusal('prepare', step), 'Fix the problems above first.')
     for (const answer of ['nano-2g', 'none']) {
-      const answered = facts({ sysInfo: empty, usb: usb(0x1262), artworkFamily: answer })
-      assert.equal(onboardingChecks(answered, list()).some((c) => c.id === 'covers'), false, answer)
-      assert.equal(onboardingStep(input({ facts: answered, target: list(), name: '80sPod' })).step, 'prepare', answer)
+      const answered = facts({ sysInfo: empty, usb: noModel, artworkFamily: answer })
+      assert.equal(onboardingChecks(answered, list(), TIED).some((c) => c.id === 'covers'), false, answer)
+      assert.equal(onboardingStep(input({ facts: answered, target: list(), name: '80sPod', records: [rec] })).step, 'prepare', answer)
     }
     // No SysInfo and no USB at all: asked too.
     assert.equal(needsArtworkAnswer({ sysInfo: null, usb: null }), true)
+  })
+
+  test('an iPod nothing names, or a kind never synced, that JakeTunes did not set up: stopped, not asked, and no answer lets it through', () => {
+    const cases: Array<[string, ReturnType<typeof facts>, string]> = [
+      ['a nano 3g by its USB id', facts({ sysInfo: empty, usb: usb(0x1262) }), UNSUPPORTED_IPOD_LINE],
+      ['names nothing, songs on it', facts({ sysInfo: empty, usb: { vendor: 'Apple Inc.', productId: null, serial: '000A2700AAAA0009' } }), UNNAMED_IPOD_LINE],
+    ]
+    for (const [what, f, line] of cases) {
+      for (const artworkFamily of [undefined, 'nano-2g', 'video', 'none']) {
+        const ff = { ...f, artworkFamily: artworkFamily ?? null }
+        const checks = onboardingChecks(ff, list())
+        assert.deepEqual(checks.find((c) => c.id === 'model'), { id: 'model', status: 'stop', line }, what)
+        assert.equal(checks.some((c) => c.id === 'covers'), false, `${what}: not asked`)
+        const step = onboardingStep(input({ facts: ff, target: list(), name: '80sPod' }))
+        assert.equal(step.step === 'checks' && step.blocked, true, `${what}, answer ${artworkFamily}`)
+        assert.equal(onboardingActionRefusal('prepare', step), 'Fix the problems above first.')
+      }
+    }
+    // Picking another list's unnamed record does not let a stranger through its own list.
+    const elsewhere = record({ listId: 'another-list', hardware: 'unknown', serial: null })
+    assert.equal(onboardingStep(input({ facts: cases[1][1], target: list(), name: '80sPod', records: [elsewhere] })).step, 'checks')
+    // A kind never synced stays stopped even on an iPod JakeTunes has a record of.
+    assert.equal(onboardingChecks(facts({ sysInfo: empty, usb: usb(0x1262) }), list(), true).find((c) => c.id === 'model')?.status, 'stop')
   })
 
   test('known without asking: the USB id, a model in SysInfo, a grey-screen iPod; the Classic stops on its own check', () => {
@@ -600,4 +628,111 @@ describe('album covers: which iPod, settled at set-up', () => {
     assert.equal(needsArtworkAnswer({ sysInfo: null, usb: usb(0x1261) }), false)
     assert.equal(onboardingChecks(facts({ sysInfo: null, usb: usb(0x1261) }), list()).some((c) => c.id === 'covers'), false)
   })
+})
+
+// Brief 270, package A. The stops above must never reach one of the six iPods that work. Each
+// row is that iPod as this Mac's set-up records have it on 2026-12-10 (model, software), with
+// no serial: the Original has no record, and two name no model at all.
+describe('the six working iPods, and what comes back after a wipe (Brief 270)', () => {
+  // The record shapes this Mac really holds. The two that name no model have no serial either.
+  const SIX: Array<{ name: string; hardware: IpodOnboardingRecord['hardware']; sys: string; usbId: number | null }> = [
+    { name: 'Original', hardware: 'mini-1g', sys: SYS_MINI_1G, usbId: 0x1205 },
+    { name: 'punkPod', hardware: 'mini-2g', sys: SYS_MINI_2G, usbId: 0x1205 },
+    { name: 'Y2KPod', hardware: '3g', sys: SYS_3G, usbId: 0x1201 },
+    { name: 'IndieSleaze', hardware: 'unknown', sys: '', usbId: 0x1260 },
+    { name: 'iBANDCAMP', hardware: 'unknown', sys: '', usbId: 0x1209 },
+    { name: 'Gen 1', hardware: '1g', sys: SYS_1G, usbId: null },
+  ]
+  for (const ipod of SIX) {
+    const recorded = ipod.name === 'Original' ? null : ipod.hardware
+    test(`${ipod.name}: a sync is not refused for its model`, () => {
+      const sys = parseSysInfo(ipod.sys)
+      assert.equal(syncHardwareRefusal(sys, null, recorded, ipod.name), null, 'USB lookup answers nothing (today)')
+      if (ipod.name !== 'Original') assert.equal(syncHardwareRefusal(null, null, recorded, ipod.name), null, 'SysInfo unreadable')
+      if (ipod.usbId !== null) assert.equal(syncHardwareRefusal(sys, { vendor: 'Apple Inc.', productId: ipod.usbId, serial: null }, recorded, ipod.name), null, 'USB lookup working')
+      assert.equal(modelSupport(ipodModelDecision({ sysInfo: sys, usb: ipod.usbId === null ? null : { vendor: 'Apple Inc.', productId: ipod.usbId, serial: null }, recorded }).hardware), 'supported')
+    })
+    if (ipod.name === 'Original') continue // never set up through these steps: known by its own ID file
+    const named = ipod.hardware !== 'unknown'
+    const rec = record({ name: ipod.name, hardware: ipod.hardware, serial: named ? '000A2700AAAA00F1' : null, serialSource: named ? 'card' : null })
+    const wipedStep = (f: ReturnType<typeof facts>) => onboardingStep(input({ facts: f, target: list(), name: '80sPod', records: [rec], typed: 'replace Eighties' }))
+    if (named) {
+      test(`${ipod.name}, its ID file gone and its SysInfo still naming its serial: its record is found and set-up goes on`, () => {
+        const sys = { ...parseSysInfo(ipod.sys), firewireGuid: '000A2700AAAA00F1' }
+        const step = wipedStep(facts({ sysInfo: sys, usb: null, artworkFamily: 'none' }))
+        assert.ok(!(step.step === 'checks' && step.blocked), JSON.stringify(step))
+        assert.notEqual(step.step, 'refused', JSON.stringify(step))
+      })
+    }
+    test(`${ipod.name}, wiped completely (no ID file, no SysInfo, USB answers nothing): stopped, whatever list is picked`, () => {
+      const step = wipedStep(facts({ sysInfo: null, usb: null, artworkFamily: 'none' }))
+      assert.equal(step.step === 'checks' && step.blocked, true, JSON.stringify(step))
+      assert.equal(step.step === 'checks' && step.checks.find((c) => c.id === 'model')?.line, UNNAMED_IPOD_LINE)
+      assert.equal(onboardingActionRefusal('prepare', step), 'Fix the problems above first.')
+    })
+    if (ipod.usbId !== null) {
+      test(`${ipod.name}, wiped completely, once the USB lookup names it (package B): set-up goes on`, () => {
+        const step = wipedStep(facts({ sysInfo: null, usb: { vendor: 'Apple Inc.', productId: ipod.usbId, serial: '000A2700AAAA00F2' }, artworkFamily: 'none' }))
+        assert.ok(!(step.step === 'checks' && step.blocked), JSON.stringify(step))
+      })
+    }
+  }
+
+  test('picking a list whose record names no model and no serial is not evidence: an unrelated iPod that names nothing is stopped', () => {
+    const rec = record({ name: 'IndieSleaze', hardware: 'unknown', serial: null, serialSource: null })
+    for (const sysInfo of [null, parseSysInfo('')]) {
+      const stranger = facts({ sysInfo, usb: { vendor: 'Apple Inc.', productId: null, serial: null }, artworkFamily: 'nano-2g' })
+      const step = onboardingStep(input({ facts: stranger, target: list(), name: '80sPod', records: [rec], typed: 'replace Eighties' }))
+      assert.equal(step.step === 'checks' && step.blocked, true, JSON.stringify(step))
+      assert.equal(step.step === 'checks' && step.checks.find((c) => c.id === 'model')?.line, UNNAMED_IPOD_LINE)
+    }
+  })
+})
+
+describe('one model decision for set-up and sync (Brief 270)', () => {
+  const USB = (productId: number | null) => ({ vendor: 'Apple Inc.', productId, serial: null })
+  const blank = parseSysInfo('')
+  const CASES: Array<{ what: string; sysInfo: ReturnType<typeof parseSysInfo> | null; usb: ReturnType<typeof USB> | null; recorded: IpodOnboardingRecord['hardware'] | null; hardware: string; support: string; refusal: RegExp | null }> = [
+    { what: 'a Classic by its SysInfo', sysInfo: parseSysInfo('ModelNumStr: MB565\n'), usb: null, recorded: null, hardware: 'classic', support: 'unsupported', refusal: /iPod Classic/ },
+    { what: 'a Classic with blank SysInfo, named by USB', sysInfo: blank, usb: USB(0x1261), recorded: 'unknown', hardware: 'classic', support: 'unsupported', refusal: /iPod Classic/ },
+    { what: 'a Classic on record, a later read naming nothing', sysInfo: blank, usb: null, recorded: 'classic', hardware: 'classic', support: 'unsupported', refusal: /iPod Classic/ },
+    { what: 'a Classic on record, USB vendor only', sysInfo: null, usb: USB(null), recorded: 'classic', hardware: 'classic', support: 'unsupported', refusal: /iPod Classic/ },
+    { what: 'an unsupported kind on record, a later read naming nothing', sysInfo: blank, usb: null, recorded: 'other', hardware: 'other', support: 'unsupported', refusal: /can’t sync/ },
+    { what: 'a nano 3g by its USB id', sysInfo: blank, usb: USB(0x1262), recorded: null, hardware: 'other', support: 'unsupported', refusal: /can’t sync/ },
+    { what: 'a nano 3g by USB, recorded as a mini', sysInfo: blank, usb: USB(0x1262), recorded: 'mini-2g', hardware: 'other', support: 'unsupported', refusal: /can’t sync/ },
+    { what: 'a 4th-generation iPod by its board', sysInfo: parseSysInfo('BoardHwName: iPod Q21\n'), usb: null, recorded: null, hardware: '4g', support: 'unverified', refusal: /hasn’t been tested/ },
+    { what: 'a 4th-generation iPod by USB', sysInfo: blank, usb: USB(0x1203), recorded: null, hardware: '4g', support: 'unverified', refusal: /hasn’t been tested/ },
+    { what: 'an iPod photo by USB', sysInfo: blank, usb: USB(0x1204), recorded: null, hardware: 'photo', support: 'unverified', refusal: /hasn’t been tested/ },
+    { what: 'an iPod photo by its model number', sysInfo: parseSysInfo('ModelNumStr: MA079\n'), usb: null, recorded: null, hardware: 'photo', support: 'unverified', refusal: /hasn’t been tested/ },
+    { what: 'a 1st-generation nano by USB', sysInfo: blank, usb: USB(0x120a), recorded: null, hardware: 'nano-1g', support: 'unverified', refusal: /hasn’t been tested/ },
+    { what: 'a 1st-generation nano by its model number', sysInfo: parseSysInfo('ModelNumStr: MA350\n'), usb: null, recorded: null, hardware: 'nano-1g', support: 'unverified', refusal: /hasn’t been tested/ },
+    { what: 'a 4th-generation iPod on record, a later read naming nothing', sysInfo: blank, usb: null, recorded: '4g', hardware: '4g', support: 'unverified', refusal: /hasn’t been tested/ },
+    { what: 'the 1st-generation full-size iPod', sysInfo: parseSysInfo(SYS_1G), usb: null, recorded: '1g', hardware: '1g', support: 'supported', refusal: null },
+    { what: 'the 1st-generation iPod by its model number alone', sysInfo: parseSysInfo('ModelNumStr: M8541\n'), usb: null, recorded: null, hardware: '1g', support: 'supported', refusal: null },
+    { what: 'a 2nd-generation nano saying MA477, USB lookup unavailable', sysInfo: parseSysInfo('ModelNumStr: MA477\n'), usb: null, recorded: 'unknown', hardware: 'nano-2g', support: 'supported', refusal: null },
+    { what: 'a 2nd-generation nano saying A477 with no M', sysInfo: parseSysInfo('ModelNumStr: A477\n'), usb: null, recorded: null, hardware: 'nano-2g', support: 'supported', refusal: null },
+    { what: 'a 5th-generation iPod by USB', sysInfo: blank, usb: USB(0x1209), recorded: 'unknown', hardware: 'video', support: 'supported', refusal: null },
+    { what: 'a working mini whose SysInfo reads as garbage once', sysInfo: parseSysInfo('BoardHwName: \u0000garbled\n'), usb: null, recorded: 'mini-2g', hardware: 'mini-2g', support: 'supported', refusal: null },
+    { what: 'garbage SysInfo and nothing on record', sysInfo: parseSysInfo('BoardHwName: \u0000garbled\n'), usb: null, recorded: null, hardware: 'other', support: 'unsupported', refusal: /can’t sync/ },
+    { what: 'names nothing, nothing on record', sysInfo: blank, usb: null, recorded: null, hardware: 'unknown', support: 'unidentified', refusal: null },
+  ]
+  for (const c of CASES) {
+    test(`${c.what}: ${c.support}, the same at set-up and at sync`, () => {
+      const d = ipodModelDecision({ sysInfo: c.sysInfo, usb: c.usb, recorded: c.recorded, name: 'Big One' })
+      assert.equal(d.hardware, c.hardware)
+      assert.equal(d.support, c.support)
+      // Sync.
+      const atSync = syncHardwareRefusal(c.sysInfo, c.usb, c.recorded, 'Big One')
+      if (c.refusal) assert.match(atSync ?? '', c.refusal)
+      else assert.equal(atSync, null)
+      // Set-up: an ID file and a record don't soften it, and neither does any covers answer.
+      for (const tied of [true, false]) {
+        const f = facts({ sysInfo: c.sysInfo, usb: c.usb, artworkFamily: 'none' })
+        const model = onboardingChecks(f, list(), { tied, recorded: c.recorded }).find((x) => x.id === 'model')!
+        if (c.refusal) { assert.equal(model.status, 'stop'); assert.match(model.line, c.refusal) }
+        else if (c.support === 'unidentified') assert.equal(model.status, tied ? 'unknown' : 'stop')
+        else assert.notEqual(model.status, 'stop', model.line)
+      }
+    })
+  }
 })

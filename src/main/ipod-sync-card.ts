@@ -46,6 +46,8 @@ export async function remountVerifyEntries(
     prepareSource?: (entry: { id: number; localFile: string }) => Promise<{ abs: string; cleanup: () => Promise<void> }>
     /** Tests only (a fake card has no device node). Default: the real cold remount. */
     remount?: typeof remountVolume
+    /** Asked before each recopy: true = another iPod is at this path now, so nothing is written (Brief 270). */
+    differentIpod?: () => Promise<boolean>
   } = { maxPasses: 4 },
 ): Promise<{ ok: boolean; landedIds: Set<number>; attempts: number; remountFailed: boolean }> {
   const landedIds = new Set<number>()
@@ -87,6 +89,7 @@ export async function remountVerifyEntries(
           : { abs: e.localFile, cleanup: async () => {} }
         release = prepared.cleanup
         const dir = e.dstPath.substring(0, Math.max(e.dstPath.lastIndexOf('/'), e.dstPath.lastIndexOf('\\')))
+        if (await opts.differentIpod?.()) return { ok: false, landedIds, attempts, remountFailed }
         if (dir) await mkdir(dir, { recursive: true })
         await copyFile(prepared.abs, e.dstPath)
         const conf = await confirmWriteOnCard(prepared.abs, e.dstPath)

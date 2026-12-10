@@ -49,13 +49,14 @@ describe('sync wiring (source locks, step 2b)', () => {
     // Importing songs off a card stays Original-only.
     assert.match(sync, /refuseUnlessOriginalIpod\(fromMount, STATE_DIR\)/)
   })
-  it('the seal check, the journal, the round trip and the delete mirror all go through resolveIpodState', () => {
+  it('the seal check, the journal and the round trip all go through resolveIpodState', () => {
     assert.match(syncIpc, /resolveIpodState\(mount, STATE_DIR\)/)
     assert.doesNotMatch(syncIpc, /refuseUnlessOriginalIpod/)
     // 2026-10-28: the plug-in round trip resolves first (waiting out an in-flight ID adoption).
     assert.match(index, /onMountDetected: \(mount\) => void roundTripOnMount\(mount\)/)
     assert.match(index, /async function roundTripOnMount\(mount: string\)[\s\S]*?resolveIpodState\(mount, STATE_DIR\)[\s\S]*?roundTripHostFor\(ipod\.stateDir, ipod\.device\)/)
-    assert.match(index, /\[delete-sync\] skipped — \$\{ipod\.refusal\}/)
+    // The delete mirror no longer touches an iPod (Brief 270), so it has nothing to resolve.
+    assert.doesNotMatch(index, /\[delete-sync\] skipped/)
     assert.doesNotMatch(index, /refuseUnlessOriginalIpod/)
   })
   it('workout-sync state and history are per iPod, and only the Original’s history reaches the NAS', () => {

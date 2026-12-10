@@ -56,7 +56,7 @@ import { LISTEN_TEST_SONGS, isTestSync, listenTestState, lossyFormatName } from 
 import { planSync, type SyncPlan } from '../../common/sync-time-left.ts'
 import { answerListenTest, readListenTest } from '../ipod-listen-test-store.ts'
 import {
-  STABLE_READS_NEEDED, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck,
+  STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck, ipodModelDecision,
   onboardingActionRefusal, onboardingStep, rebindRecord, replacedLabel, sameIpodOffer,
   type IpodDeviceFacts, type OnboardingAction, type OnboardingProgress, type OnboardingStep, type OnboardingTarget,
 } from '../../common/ipod-onboarding.ts'
@@ -209,7 +209,7 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
     const mine = marker ? lists.find((l) => l.id === marker.id) ?? null : null
     const last = marker ? await readLastSync(ipodStateDirFor(host.stateDir, marker)) : null
     if (marker) {
-      await adoptExistingIpod(host.stateDir, facts, new Date().toISOString())
+      await adoptExistingIpod(host.stateDir, facts, new Date().toISOString(), !!mine || !!last)
         .then(() => noteLastSync(host.stateDir, marker))
         .catch((err) => console.warn('[ipod-setup] record:', message(err)))
     }
@@ -469,6 +469,9 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       if (s.step.step !== 'refused' || s.step.why !== 'looks-like-the-original') {
         return { ok: false, error: 'This doesn’t look like your Original.' }
       }
+      // What ties it to the Original is the evidence above; its model must still be no obstacle.
+      const model = ipodModelDecision({ sysInfo: s.facts.sysInfo, usb: s.facts.usb })
+      if (model.refusal) return { ok: false, error: model.refusal }
       const refusal = await guard(s.mount, guardFor(s.facts, s.mount))
       if (refusal) return { ok: false, error: refusal }
       const r = await restoreOriginalMarker(s.mount, host.stateDir)
@@ -490,6 +493,14 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       const mount = host.getMount()
       if (!mount) return { ok: false, error: 'Plug in the iPod.' }
       if (await host.system.otherIpods(mount).catch(() => 1)) return { ok: false, error: 'Two iPods are plugged in. Unplug one.' }
+      // The same model decision as set-up and sync (Brief 270): the iPod itself must name a
+      // kind JakeTunes syncs. Jake's word alone does not make an unnamed iPod the Original.
+      const f = await readFacts(mount, false)
+      const model = ipodModelDecision({ sysInfo: f.sysInfo, usb: f.usb })
+      if (model.refusal) return { ok: false, error: model.refusal }
+      if (model.support !== 'supported') return { ok: false, error: UNNAMED_IPOD_LINE }
+      const refusal = await guard(mount, guardFor(f, mount))
+      if (refusal) return { ok: false, error: refusal }
       const r = await registerIpod(mount, host.stateDir, { asOriginal: true })
       // Newly identified as the original: its plays can come home now.
       if (r.ok) { host.onOriginalKnown?.(mount); host.onDeviceChanged() }

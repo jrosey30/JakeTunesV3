@@ -16,7 +16,7 @@ import { tmpdir } from 'os'
 import { dirname, join, resolve } from 'path'
 import { buildBlankCatalog, readCatalogSummary } from '../ipod-blank-catalog.ts'
 import {
-  CARD_TEST_DIR, adoptExistingIpod, cleanLeftoverTest, fsFromMountTable, gatherIpodFacts, guard, noteLastSync, prepareIpod, readOnboardingRecords,
+  CARD_TEST_DIR, adoptExistingIpod, cleanLeftoverTest, fsFromMountTable, gatherIpodFacts, guard, ipodModelRefusal, noteLastSync, prepareIpod, readOnboardingRecords,
   runCardTest, sealOnboarding, stableReads, testBlock, usbFactsFromProfile, type FactsDeps, type WriteGuard,
 } from '../ipod-onboarding.ts'
 import { identifyIpod, loadIpodRegistry, registerIpod, resolveIpodState } from '../ipod-identity.ts'
@@ -486,13 +486,44 @@ describe('the record after set-up', () => {
     await mkdir(join(stateDir, 'ipod-pools', PUNK), { recursive: true })
     await writeFile(join(stateDir, 'ipod-pools', PUNK, 'last-sync-manifest.json'), JSON.stringify({ sealed: true, syncedAt: '2026-11-08T18:00:00.000Z', tracks: Array.from({ length: 829 }, (_, i) => ({ id: i })) }))
     const f = await gatherIpodFacts(mount, deps(mount))
-    const rec = await adoptExistingIpod(stateDir, f, '2026-11-13T12:00:00.000Z')
+    const rec = await adoptExistingIpod(stateDir, f, '2026-11-13T12:00:00.000Z', true)
     assert.equal(rec?.name, 'punkPod')
     assert.equal(rec?.sealedAt, '2026-11-08T18:00:00.000Z')
     assert.equal(rec?.lastSyncSongs, 829)
     // Asked again, it changes nothing.
     const before = await readFile(join(stateDir, 'ipod-onboarding.json'), 'utf-8')
-    await adoptExistingIpod(stateDir, f, '2026-11-14T12:00:00.000Z')
+    await adoptExistingIpod(stateDir, f, '2026-11-14T12:00:00.000Z', true)
     assert.equal(await readFile(join(stateDir, 'ipod-onboarding.json'), 'utf-8'), before)
+  })
+  test('an ID file this Mac knows from nowhere else gets no record (Brief 270)', async () => {
+    const { mount, stateDir } = await freshCard()
+    assert.equal((await registerIpod(mount, stateDir, { asOriginal: false, id: 'set-up-elsewhere', name: 'Stranger' })).ok, true)
+    const f = await gatherIpodFacts(mount, deps(mount))
+    assert.equal(await adoptExistingIpod(stateDir, f, '2026-11-13T12:00:00.000Z', false), null)
+    assert.deepEqual(await readOnboardingRecords(stateDir), [])
+  })
+
+})
+
+// Brief 270: the model is looked at again at the moment of a sync.
+describe('ipodModelRefusal: what the iPod says it is, at sync time', () => {
+  const withSysInfo = async (text: string | null): Promise<string> => {
+    const mount = await mkdtemp(join(tmpdir(), 'jt-model-'))
+    await mkdir(join(mount, 'iPod_Control', 'Device'), { recursive: true })
+    if (text !== null) await writeFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), text)
+    return mount
+  }
+  test('a Classic by its own SysInfo is refused, whatever its record says', async () => {
+    const mount = await withSysInfo('ModelNumStr: MB565\n')
+    assert.match((await ipodModelRefusal(mount, { hardware: 'unknown' }, 'Big One')) ?? '', /Big One is an iPod Classic/)
+    assert.match((await ipodModelRefusal(mount, null, 'Big One')) ?? '', /iPod Classic/)
+  })
+  test('a record that says Classic is refused even when the iPod names nothing', async () => {
+    for (const text of ['', null]) assert.match((await ipodModelRefusal(await withSysInfo(text), { hardware: 'classic' }, 'Big One')) ?? '', /iPod Classic/)
+  })
+  test('the working iPods: a mini, an empty SysInfo, no SysInfo at all', async () => {
+    assert.equal(await ipodModelRefusal(await withSysInfo('BoardHwName: iPod Q22B\nModelNumStr: M9800\n'), { hardware: 'mini-2g' }, 'punkPod'), null)
+    assert.equal(await ipodModelRefusal(await withSysInfo(''), { hardware: 'unknown' }, 'IndieSleaze'), null)
+    assert.equal(await ipodModelRefusal(await withSysInfo(null), null, 'Original'), null)
   })
 })

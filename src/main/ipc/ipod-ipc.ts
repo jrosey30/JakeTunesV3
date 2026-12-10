@@ -207,11 +207,10 @@ export function registerIpodIpc(ipc: IpcRegistrar, host: IpodIpcHost): void {
   }, { public: true })
 
   ipc.handle('restore-xml-apply', async (_event, xmlPath: string, approvedIds: number[]) => {
-    const { volume } = host.getMount()
-    if (!volume) return { ok: false, error: 'No iPod detected' }
-    const mount = `/Volumes/${volume}`
-    const payload = JSON.stringify({ approvedIds })
-    return await host.runPythonRestore(['--apply', mount, xmlPath], payload)
+    // Closed (Brief 270). It rewrote the song list of whatever iPod was plugged in, with none
+    // of the checks a sync makes (which iPod, its model, its health), and no screen calls it.
+    void xmlPath; void approvedIds
+    return { ok: false, error: 'This isn’t available.' }
   }, { refuse: REFUSED_SENDER })
 
   // Setting up a new iPod (2026-11-13).

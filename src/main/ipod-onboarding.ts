@@ -17,7 +17,7 @@ import { lstat, mkdir, open, readFile, readdir, realpath, rename, rmdir, stat, s
 import { join, sep } from 'path'
 import { IPOD_MARKER_REL, parseDeviceMarker, type IpodDeviceMarker } from '../common/ipod-identity.ts'
 import {
-  ONBOARDING_FILE, buildOnboardingRecord, cardTestPlan, deviceSerial, looksLikeOriginal, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo,
+  ONBOARDING_FILE, buildOnboardingRecord, cardTestPlan, deviceSerial, looksLikeOriginal, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo, syncHardwareRefusal,
   type IpodDeviceFacts, type IpodFs, type IpodOnboardingRecord, type IpodUsbFacts, type OnboardingEvent,
 } from '../common/ipod-onboarding.ts'
 import { forgetIpod, ipodStateDirFor, loadIpodRegistry, registerIpod } from './ipod-identity.ts'
@@ -473,6 +473,22 @@ export type PrepareResult =
   | { ok: false; error: string; did: string[] }
 
 /**
+ * Why a sync must not write to the iPod at this mount, or null (Brief 270): the same decision
+ * set-up makes (common ipodModelDecision), from what the iPod says now (its SysInfo, the USB
+ * lookup) and what its set-up record says it was. A lookup that fails counts as no answer.
+ */
+export async function ipodModelRefusal(
+  mount: string, record: Pick<IpodOnboardingRecord, 'hardware'> | null, name: string,
+  usb: ((mount: string) => Promise<IpodUsbFacts | null>) | null = null,
+): Promise<string | null> {
+  const [sysInfo, usbFacts] = await Promise.all([
+    readFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), 'utf-8').then(parseSysInfo, () => null),
+    usb ? usb(mount).catch(() => null) : Promise.resolve(null),
+  ])
+  return syncHardwareRefusal(sysInfo, usbFacts, record?.hardware, name)
+}
+
+/**
  * Make the iPod ready for its first sync. In order, stopping at the first
  * failure and saying what was already done: folders, a blank song database
  * (only when there is none), the ID file, the record. Deletes nothing.
@@ -564,9 +580,15 @@ export async function adoptExistingIpod(
   stateDir: string,
   facts: IpodDeviceFacts,
   now: string,
+  /**
+   * Does this Mac know that ID from somewhere other than the iPod: one of Jake's iPod lists, or
+   * a sync this Mac made? An ID file alone is no evidence (Brief 270): an iPod set up on another
+   * Mac, or by anyone, carries one too, and a record would let it through the model check.
+   */
+  known: boolean,
 ): Promise<IpodOnboardingRecord | null> {
   const marker = facts.marker
-  if (!marker) return null
+  if (!marker || (!known && !marker.primary)) return null
   // The Original is recorded too (its serial and size are how it is known again without its ID file).
   const last = await readLastSync(ipodStateDirFor(stateDir, marker))
   return updateOnboardingRecord(stateDir, marker.id, (cur) => {
