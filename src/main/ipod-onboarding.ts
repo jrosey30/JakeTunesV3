@@ -21,6 +21,7 @@ import {
   type IpodDeviceFacts, type IpodFs, type IpodHardware, type IpodOnboardingRecord, type IpodSysInfo, type IpodUsbFacts, type OnboardingEvent,
 } from '../common/ipod-onboarding.ts'
 import { ipodCapabilities } from '../common/ipod-capabilities.ts'
+import { classicOnTrial } from '../common/ipod-signing-key.ts'
 import { forgetIpod, ipodStateDirFor, loadIpodRegistry, registerIpod } from './ipod-identity.ts'
 import { catalogArtists, readCatalogSummary } from './ipod-blank-catalog.ts'
 import { blankSongListFor, type BlankSongListSigning } from './ipod-blank-song-list.ts'
@@ -583,14 +584,17 @@ export async function ipodModelRefusal(
 export async function ipodModelLook(
   mount: string, record: Pick<IpodOnboardingRecord, 'hardware' | 'lastSyncedAt' | 'serial' | 'serialSource' | 'usbSerial'> | null, name: string,
   usb: ((mount: string) => Promise<IpodUsbFacts | null>) | null = null,
-): Promise<{ refusal: string | null; hardware: IpodHardware; sysInfo: IpodSysInfo | null; usb: IpodUsbFacts | null; syncedBefore: boolean }> {
+  /** The ID number of the one Classic being tried (ipod-classic-trial.ts), or null. */
+  classicTrial: string | null = null,
+): Promise<{ refusal: string | null; hardware: IpodHardware; sysInfo: IpodSysInfo | null; usb: IpodUsbFacts | null; syncedBefore: boolean; classicOnTrial: boolean }> {
   const [sysInfo, usbFacts] = await Promise.all([
     readFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), 'utf-8').then(parseSysInfo, () => null),
     usb ? usb(mount).catch(() => null) : Promise.resolve(null),
   ])
   const syncedBefore = syncedBeforeByRecord({ usb: usbFacts, sysInfo }, record)
-  const decision = ipodModelDecision({ sysInfo, usb: usbFacts, recorded: record?.hardware, name, provenBySync: syncedBefore })
-  return { refusal: decision.refusal, hardware: decision.hardware, sysInfo, usb: usbFacts, syncedBefore }
+  const onTrial = classicOnTrial({ sysInfo, usb: usbFacts }, classicTrial)
+  const decision = ipodModelDecision({ sysInfo, usb: usbFacts, recorded: record?.hardware, name, provenBySync: syncedBefore, classicOnTrial: onTrial })
+  return { refusal: decision.refusal, hardware: decision.hardware, sysInfo, usb: usbFacts, syncedBefore, classicOnTrial: onTrial && decision.hardware === 'classic' }
 }
 
 /**
