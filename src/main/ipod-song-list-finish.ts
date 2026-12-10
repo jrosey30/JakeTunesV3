@@ -1,0 +1,218 @@
+/**
+ * The one step that makes a song list fit the kind of iPod it is going onto (Brief 270 D, slice 2).
+ *
+ * core/db_reader.py writes one layout for every iPod and takes no model. What a kind's firmware
+ * asks on top of that is done here, to the song list the writer has just built on this Mac,
+ * before it is laid out and copied onto the iPod. Both syncs call it at the same point: after
+ * the ids are put in order (conformCatalogIdOrder, which rewrites the file) and before the
+ * layout pass (ensureContiguousDb, which takes the md5 the copy on the iPod is held to).
+ *
+ * What it does is the capability table's answer for the kind (common/ipod-capabilities.ts):
+ *   'none' or 'unknown'   nothing. The file is not opened, read, stat-ed or rewritten. Every
+ *                         iPod that syncs today is one of these, so this step is no part of
+ *                         their sync and adds no way for it to fail.
+ *   hash58, not written   refused. Production today: the Classic is already refused by the
+ *                         model check before a sync starts, and this is a second lock.
+ *   hash58, written       (no kind in the table yet; tests pass an entry that says so.) The
+ *                         iPod's key is worked out, the list is held to the limits the iPod
+ *                         states, core/ipod_hash58.py signs a COPY beside it, and the copy is
+ *                         renamed over the list only after an independent check
+ *                         (ipod-hash58.ts) accepts its signature and every byte outside the
+ *                         two signed fields is the writer's. Anything else: the copy is
+ *                         removed, the writer's file is left as it was, and the sync stops.
+ *
+ * It never signs in place and never writes to an iPod: the path it is given is the staged file
+ * in this Mac's temp folder.
+ */
+import { spawn } from 'node:child_process'
+import { access, readFile, readdir, rename, unlink } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { ipodCapabilities, tooManySongsFor, type IpodCapabilities, type IpodHardware } from '../common/ipod-capabilities.ts'
+import { UNSUPPORTED_IPOD_LINE, type IpodDeviceFacts } from '../common/ipod-onboarding.ts'
+import { signingKeyFor } from '../common/ipod-signing-key.ts'
+import { HASH58_LAYOUT, checkSongListSignature } from './ipod-hash58.ts'
+import { pythonEnv } from './python-env.ts'
+
+export type SongListFinishRefusal =
+  /** The kind's song list must be signed and this build can't (the table says so). */
+  | 'cannot-sign-yet'
+  /** The iPod's key: not stated, not 16 hex digits, or stated two ways (ipod-signing-key.ts). */
+  | 'no-key' | 'bad-key' | 'sources-disagree'
+  /** The writer's file can't be read as a song list. */
+  | 'unreadable'
+  | 'too-many-songs'
+  /** The signer didn't run, failed, or left no copy. */
+  | 'signer-failed'
+  /** The independent check refused the signed copy. */
+  | 'not-verified'
+  /** The signed copy differs from the writer's file outside the two signed fields. */
+  | 'changed-too-much'
+  /** The writer's file changed while it was being signed, or the copy couldn't be put in its place. */
+  | 'not-placed'
+
+export type FinishSongListResult =
+  | { ok: true; did: 'nothing' | 'signed'; summary: string }
+  /** `error` is the one line Jake reads. `detail` is for the log. */
+  | { ok: false; why: SongListFinishRefusal; error: string; detail: string }
+
+/** Signs the list at inPath into outPath, which is another file. Never changes inPath. */
+export type SongListSigner = (job: { guid: string; inPath: string; outPath: string }) => Promise<{ ok: true } | { ok: false; detail: string }>
+
+export interface FinishSongListInput {
+  /** The song list the writer just built: the staged file on this Mac, never one on an iPod. */
+  path: string
+  /** The kind the sync was let through as (the model check's own answer). */
+  kind: IpodHardware
+  /** What the iPod said when the sync looked at it: its SysInfo and its USB answer. */
+  facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb'>
+  /** How many songs the sync means the list to name. The file's own count is read as well; the larger is held to the limit. */
+  songCount?: number
+  /** The kind's row of the table. Tests pass a row that says the signature is written. */
+  capabilities?: IpodCapabilities
+  /** The Python to start, and core/ipod_hash58.py as this build ships it. */
+  python?: string
+  signerScript?: string
+  /** Tests only: a stand-in for the Python signer. */
+  sign?: SongListSigner
+}
+
+/** A sync's own handle on the step: the iPod is already bound in, the path and count are the engine's. */
+export type FinishSongListForSync = (path: string, songCount: number) => Promise<FinishSongListResult>
+
+const KEY_LINE = 'Couldn’t read this iPod’s ID number, so the new song list wasn’t put on it.'
+const TWO_KEYS_LINE = 'This iPod gives two different ID numbers, so the new song list wasn’t put on it.'
+const NOT_FINISHED_LINE = 'Couldn’t finish this iPod’s song list, so it wasn’t put on. Sync again.'
+
+/** How long the signer may take. It reads one file and hashes it; a second is long. */
+const SIGNER_TIMEOUT_MS = 120_000
+
+const tagAt = (db: Uint8Array, at: number): string => at >= 0 && at + 4 <= db.length ? String.fromCharCode(db[at], db[at + 1], db[at + 2], db[at + 3]) : ''
+const u32 = (db: Uint8Array, at: number): number => at >= 0 && at + 4 <= db.length ? (db[at] | (db[at + 1] << 8) | (db[at + 2] << 16) | (db[at + 3] << 24)) >>> 0 : -1
+
+/**
+ * How many songs this song list says it names: the count in its track section's header, which
+ * is the number the firmware reads. null when the file is not laid out as a song list with a
+ * track section. Reads only.
+ */
+export function songCountOf(db: Uint8Array): number | null {
+  if (tagAt(db, 0) !== 'mhbd') return null
+  let pos = u32(db, 4)
+  // Sections follow the header, one after another, each stating its own length.
+  for (let guard = 0; guard < 64 && tagAt(db, pos) === 'mhsd'; guard++) {
+    const headerLength = u32(db, pos + 4)
+    const length = u32(db, pos + 8)
+    if (length <= 0 || headerLength <= 0) return null
+    if (u32(db, pos + 12) === 1) {
+      const list = pos + headerLength
+      if (tagAt(db, list) !== 'mhlt') return null
+      const songs = u32(db, list + 8)
+      return songs >= 0 ? songs : null
+    }
+    pos += length
+  }
+  return null
+}
+
+/** Is `signed` the same length as `original`, and the same bytes everywhere but the scheme (0x30, 2 bytes) and the signature (0x58, 20 bytes)? */
+export function differsOnlyWhereSigned(original: Uint8Array, signed: Uint8Array): boolean {
+  if (original.length !== signed.length) return false
+  const { scheme, signature } = HASH58_LAYOUT
+  const allowed = (i: number): boolean =>
+    (i >= scheme.at && i < scheme.at + scheme.length) || (i >= signature.at && i < signature.at + signature.length)
+  for (let i = 0; i < original.length; i++) {
+    if (original[i] !== signed[i] && !allowed(i)) return false
+  }
+  return true
+}
+
+/** core/ipod_hash58.py, started the way every Python in the app is (python-env.ts). */
+function pythonSigner(python: string, script: string): SongListSigner {
+  return ({ guid, inPath, outPath }) => new Promise((resolve) => {
+    let settled = false
+    const done = (r: { ok: true } | { ok: false; detail: string }): void => { if (!settled) { settled = true; clearTimeout(timer); resolve(r) } }
+    const py = spawn(python, [script, 'sign', '--guid', guid, '--in', inPath, '--out', outPath], { env: pythonEnv(), stdio: ['ignore', 'ignore', 'pipe'] })
+    const timer = setTimeout(() => { py.kill('SIGKILL'); done({ ok: false, detail: 'the signer did not finish' }) }, SIGNER_TIMEOUT_MS)
+    let stderr = ''
+    py.stderr?.on('data', (d: Buffer) => { if (stderr.length < 2000) stderr += d.toString() })
+    py.on('error', (err: Error) => done({ ok: false, detail: `the signer did not start (${err.message})` }))
+    py.on('close', (code) => done(code === 0 ? { ok: true } : { ok: false, detail: `the signer stopped with code ${code}: ${stderr.trim().slice(0, 300)}` }))
+  })
+}
+
+/** Remove the signed copy and anything the signer left beside it. The writer's file is not among them. */
+async function removeCopies(outPath: string): Promise<void> {
+  await unlink(outPath).catch(() => undefined)
+  // The Python signer writes through its own temp file, named after the copy.
+  const dir = dirname(outPath)
+  const stem = `${basename(outPath)}.`
+  const names = await readdir(dir).catch(() => [] as string[])
+  await Promise.all(names.filter((n) => n.startsWith(stem)).map((n) => unlink(join(dir, n)).catch(() => undefined)))
+}
+
+/**
+ * Make the song list at `input.path` fit its iPod, or say why not. See the top of this file.
+ * A refusal leaves the file exactly as the writer made it and nothing beside it.
+ */
+export async function finishSongList(input: FinishSongListInput): Promise<FinishSongListResult> {
+  const caps = input.capabilities ?? ipodCapabilities(input.kind)
+  const signature = caps.database.songListSignature
+  // Every iPod that syncs today: no part of this step touches its song list.
+  if (signature === 'none' || signature === 'unknown') return { ok: true, did: 'nothing', summary: 'song list needs nothing more for this kind of iPod' }
+
+  const refuse = (why: SongListFinishRefusal, error: string, detail: string): FinishSongListResult => ({ ok: false, why, error, detail })
+  if (signature.scheme !== 'hash58' || signature.implemented !== true) {
+    return refuse('cannot-sign-yet', input.kind === 'classic' ? 'JakeTunes can’t sync an iPod Classic yet.' : UNSUPPORTED_IPOD_LINE,
+      `${caps.name}: its song list must be signed and this build does not write the signature`)
+  }
+
+  const key = signingKeyFor(input.facts)
+  if (!key.ok) return refuse(key.why, key.why === 'sources-disagree' ? TWO_KEYS_LINE : KEY_LINE, `no key to sign with (${key.why})`)
+
+  let original: Buffer
+  try { original = await readFile(input.path) } catch (err) {
+    return refuse('unreadable', NOT_FINISHED_LINE, `the song list could not be read (${err instanceof Error ? err.message : String(err)})`)
+  }
+  const inFile = songCountOf(original)
+  if (inFile === null) return refuse('unreadable', NOT_FINISHED_LINE, 'the file is not laid out as a song list with a track section')
+  const songs = Math.max(inFile, Number.isFinite(input.songCount) ? Number(input.songCount) : 0)
+  if (tooManySongsFor(caps, songs)) {
+    const most = caps.limits!.maxSongs.toLocaleString('en-US')
+    return refuse('too-many-songs', `This iPod holds at most ${most} songs, and this sync would put ${songs.toLocaleString('en-US')} on it.`,
+      `${songs} songs, the limit is ${caps.limits!.maxSongs}`)
+  }
+
+  const sign = input.sign ?? (input.signerScript ? pythonSigner(input.python ?? 'python3', input.signerScript) : null)
+  if (!sign) return refuse('signer-failed', NOT_FINISHED_LINE, 'no signer was given')
+
+  // A copy beside the list, under a name nothing else uses. One left by a run that died must
+  // not be read as this run's answer, so it is removed first and must be gone.
+  const outPath = `${input.path}.signed-${process.pid}`
+  await removeCopies(outPath)
+  const stopped = async (why: SongListFinishRefusal, detail: string): Promise<FinishSongListResult> => {
+    await removeCopies(outPath)
+    return refuse(why, NOT_FINISHED_LINE, detail)
+  }
+  if (await access(outPath).then(() => true, () => false)) return stopped('signer-failed', 'an old signed copy could not be removed')
+
+  let signed: Buffer
+  try {
+    const ran = await sign({ guid: key.guid, inPath: input.path, outPath })
+    if (!ran.ok) return await stopped('signer-failed', ran.detail)
+    signed = await readFile(outPath)
+  } catch (err) {
+    return await stopped('signer-failed', `the signed copy could not be read (${err instanceof Error ? err.message : String(err)})`)
+  }
+
+  const check = checkSongListSignature(signed, key.guid)
+  if (!check.ok) return await stopped('not-verified', `the signed copy did not pass the check (${check.why})`)
+  if (!differsOnlyWhereSigned(original, signed)) return await stopped('changed-too-much', 'the signed copy differs from the song list outside the signature')
+  // The copy is the list that was read above, signed. If the list itself has changed since,
+  // the copy is of something else.
+  const now = await readFile(input.path).catch(() => null)
+  if (!now || !now.equals(original)) return await stopped('not-placed', 'the song list changed while it was being signed')
+  try { await rename(outPath, input.path) } catch (err) {
+    return await stopped('not-placed', `the signed copy could not take the song list’s place (${err instanceof Error ? err.message : String(err)})`)
+  }
+  await removeCopies(outPath)
+  return { ok: true, did: 'signed', summary: `song list signed for this iPod (${songs} songs, ${signed.length} bytes)` }
+}
