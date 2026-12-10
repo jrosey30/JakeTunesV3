@@ -24,7 +24,7 @@ import type { IpodModel } from './ipod-covers.ts'
 import { firstSyncWords, type SyncCodec } from './sync-time-left.ts'
 import {
   COLOUR_COVER_FAMILIES, IPOD_HARDWARE_KINDS, MINI_KNOWN_FIRMWARE, THIRD_GEN_LOSSLESS_FIRMWARE,
-  hardwareForBoard, hardwareForModelNumber, hardwareForSysInfoFamily, hardwareForUsb, ipodCapabilities,
+  hardwareForBoard, hardwareForModelNumber, hardwareForSysInfoFamily, hardwareForUsb, ipodCapabilities, songListRequirementUnmet,
   type IpodHardware, type ModelSupport,
 } from './ipod-capabilities.ts'
 
@@ -169,7 +169,8 @@ export function needsArtworkAnswer(facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb
   if (facts.artworkFamily) return false
   if (facts.sysInfo?.modelNumStr?.trim()) return false
   const hw = detectHardware(facts.sysInfo, facts.usb)
-  if (hw === 'classic') return false
+  // A kind whose song list JakeTunes can't write yet (the Classic) is stopped by the model check.
+  if (songListRequirementUnmet(hw)) return false
   return artworkFamilyFor(hw) === null
 }
 
@@ -487,7 +488,7 @@ export function ipodModelDecision(input: {
   // 'other' counts only for a product id in the iPod range: never a hub or another Apple device.
   const usbId = ipodUsb(input.usb)?.productId ?? null
   const anIpodId = usbId != null && usbId >= 0x1200 && usbId <= 0x12ff
-  if (input.provenBySync && onlyUsbNamesIt && seen !== 'classic' && modelSupport(seen) !== 'supported' && seen !== 'unknown' && (seen !== 'other' || anIpodId)) {
+  if (input.provenBySync && onlyUsbNamesIt && !songListRequirementUnmet(seen) && modelSupport(seen) !== 'supported' && seen !== 'unknown' && (seen !== 'other' || anIpodId)) {
     return { hardware: seen, support: 'supported', refusal: null }
   }
   // The record speaks when the iPod says nothing, or when it holds a refusal the iPod's own
@@ -540,10 +541,11 @@ export function onboardingChecks(facts: IpodDeviceFacts, target: OnboardingTarge
 
   // Firmware
   const fw = facts.sysInfo?.firmware ?? null
+  const { firmware } = ipodCapabilities(hw)
   if (facts.rockbox) add('firmware', 'stop', 'This iPod runs Rockbox. Remove Rockbox first.')
   else if (!fw) add('firmware', 'unknown', 'Couldn’t tell which software the iPod runs.')
-  else if (hw === '3g' && compareFirmware(fw, THIRD_GEN_LOSSLESS_FIRMWARE) === -1) add('firmware', 'warn', `Software ${fw} won’t play lossless songs. Update the iPod to ${THIRD_GEN_LOSSLESS_FIRMWARE} or later.`)
-  else if ((hw === 'mini-1g' || hw === 'mini-2g' || hw === 'mini') && fw !== MINI_KNOWN_FIRMWARE) add('firmware', 'warn', `Software ${fw}. Your other minis run ${MINI_KNOWN_FIRMWARE}.`)
+  else if (firmware.losslessFrom && compareFirmware(fw, firmware.losslessFrom) === -1) add('firmware', 'warn', `Software ${fw} won’t play lossless songs. Update the iPod to ${firmware.losslessFrom} or later.`)
+  else if (firmware.known && fw !== firmware.known) add('firmware', 'warn', `Software ${fw}. Your other minis run ${firmware.known}.`)
   else add('firmware', 'ok', `Software ${fw}.`)
 
   // The drive itself
