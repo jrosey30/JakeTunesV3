@@ -67,15 +67,31 @@ export interface SyncTimeline {
   swap: boolean
   /** The engine's own result line, when it sent one. */
   summary: string | null
+  /** Which iPod the run was for (its ID file's id). null = it couldn't be told. */
+  ipodId: string | null
 }
 
 export const IDLE_TIMELINE: SyncTimeline = {
   status: 'idle', step: null, reached: [], current: 0, total: 0, title: '', startedAt: null, endedAt: null, target: null, landed: null, copied: null, error: null, seen: 0,
-  swap: false, summary: null,
+  swap: false, summary: null, ipodId: null,
 }
 
-export function startTimeline(now: number, target: number | null, title = 'Starting…'): SyncTimeline {
-  return { ...IDLE_TIMELINE, status: 'running', step: 'prepare', reached: ['prepare'], startedAt: now, target, title, seen: 0 }
+export function startTimeline(now: number, target: number | null, title = 'Starting…', ipodId: string | null = null): SyncTimeline {
+  return { ...IDLE_TIMELINE, status: 'running', step: 'prepare', reached: ['prepare'], startedAt: now, target, title, seen: 0, ipodId }
+}
+
+/** Is something that happened to `owner` about the iPod plugged in now? `plugged`: its id,
+ *  null = none, undefined = not known yet (nothing is shown until it is). */
+export function isAboutIpod(owner: string | null, plugged: string | null | undefined): boolean {
+  if (owner === null || plugged === null) return true
+  return owner === plugged
+}
+
+/** The run as the page of the iPod plugged in NOW may show it. A finished run belongs to its
+ *  own iPod (2026-12-09: iBANDCAMP's page said "Synced 217 songs", the nano's result). A run
+ *  still going is always shown: it is on the iPod that is plugged in. */
+export function timelineForIpod(t: SyncTimeline, plugged: string | null | undefined): SyncTimeline {
+  return t.status === 'running' || isAboutIpod(t.ipodId, plugged) ? t : IDLE_TIMELINE
 }
 
 function stepFor(t: SyncTimeline, e: SyncEvent): SyncStep | null {
@@ -117,8 +133,9 @@ export function reduceSyncEvent(t: SyncTimeline, e: SyncEvent, now: number): Syn
  *  is what the card proved (unmount/remount-verified), never what was sent;
  *  short of target, or an unsealed catalog, is a failure with the engine's
  *  text kept for Details. */
-export function applySyncResult(t: SyncTimeline, r: SyncResult, now: number): SyncTimeline {
-  const base = t.status === 'idle' ? startTimeline(now, r.target ?? null) : t
+export function applySyncResult(t: SyncTimeline, r: SyncResult, now: number, ipodId: string | null = null): SyncTimeline {
+  const run = t.status === 'idle' ? startTimeline(now, r.target ?? null) : t
+  const base = { ...run, ipodId: run.ipodId ?? ipodId }
   const target = r.target ?? base.target
   if (r.cancelled) return { ...base, status: 'cancelled', endedAt: now, copied: r.copied ?? base.copied, title: '' }
   const landed = r.landed ?? null

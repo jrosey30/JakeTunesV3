@@ -18,7 +18,8 @@ import IpodFormatOptions from '../components/IpodFormatOptions'
 import IpodLibraryModal from '../components/IpodLibraryModal'
 import SyncHistorySheet, { SyncHistoryRows, type SyncHistoryEntryLike } from '../components/SyncHistorySheet'
 import { subscribeSyncTimeline, getSyncTimeline, startSyncTimeline, finishSyncTimeline, clearSyncTimeline, deviceFixtureRequested, subscribeEjectFailure, getEjectFailure, showEjectFailure } from '../syncTimeline'
-import { SYNC_STEPS, finishedSyncResult, timelinePercent, resultLine, elapsedLabel, stepLabel, ipodCountLabel, songTitleOnly } from '../../common/sync-progress-model'
+import { SYNC_STEPS, finishedSyncResult, timelinePercent, resultLine, elapsedLabel, stepLabel, ipodCountLabel, songTitleOnly, isAboutIpod, timelineForIpod } from '../../common/sync-progress-model'
+import { usePluggedIpodId } from '../hooks/usePluggedIpodId'
 import { syncOutcome, outcomeLine, syncFailureCopy } from '../../common/sync-failure-copy'
 import { useRegularLibraryTracks } from '../hooks/useRegularLibraryTracks'
 import { convertKbps, DEFAULT_DEVICE_OPTIONS, readDeviceOptions, saveDeviceOption, type ConvertTarget, type DeviceOptions } from '../deviceOptions'
@@ -93,6 +94,10 @@ export default function DeviceView() {
   // already calls, which runs regardless of mount. Render-side only.
   const libraryCountRef = useRef(0)
   libraryCountRef.current = state.tracks.length
+  // A result belongs to the iPod it came from, never to the next one plugged in (2026-12-09).
+  const ipodId = usePluggedIpodId()
+  const ipodIdRef = useRef<string | null>(null)
+  ipodIdRef.current = ipodId ?? null
   const setSyncStatus = (next: SyncStatus): void => {
     setSyncStatusState(next)
     if (deviceFixtureRequested()) return
@@ -101,19 +106,19 @@ export default function DeviceView() {
       if (t.status !== 'running') {
         // The target comes as a number (syncingStep's words carry no parseable count any more).
         const target = next.target ?? (/whole library/i.test(next.step) ? libraryCountRef.current : null)
-        startSyncTimeline(target, next.step)
+        startSyncTimeline(target, next.step, ipodIdRef.current)
       }
     } else if (next.state === 'done') {
-      if (t.status === 'running' || t.status === 'idle') finishSyncTimeline(finishedSyncResult(next, t.target))
+      if (t.status === 'running' || t.status === 'idle') finishSyncTimeline(finishedSyncResult(next, t.target), ipodIdRef.current)
     } else if (next.state === 'error') {
-      if (t.status === 'running' || t.status === 'idle') finishSyncTimeline({ ok: false, error: next.message })
+      if (t.status === 'running' || t.status === 'idle') finishSyncTimeline({ ok: false, error: next.message }, ipodIdRef.current)
     } else if (next.state === 'idle' && t.status === 'running') {
       // Back to idle while the timeline runs: either the build/review was
       // cancelled before the engine ever ran (no events seen → nothing to
       // show), or the engine's cancel path settled without a 'cancelled'
       // event reaching the store (events seen → say it was stopped).
       if (t.seen === 0) clearSyncTimeline()
-      else finishSyncTimeline({ ok: false, cancelled: true, copied: t.current })
+      else finishSyncTimeline({ ok: false, cancelled: true, copied: t.current }, ipodIdRef.current)
     }
   }
   const [ipodName, setIpodName] = useState('iPod')
@@ -183,7 +188,7 @@ export default function DeviceView() {
 
   // The page's phase strip and result line read the sync TIMELINE (fed by the
   // engine's own progress events via App and by setSyncStatus above).
-  const timeline = useSyncExternalStore(subscribeSyncTimeline, getSyncTimeline)
+  const timeline = timelineForIpod(useSyncExternalStore(subscribeSyncTimeline, getSyncTimeline), ipodId)
   const fixture = deviceFixtureRequested()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -195,7 +200,7 @@ export default function DeviceView() {
   // after every run so the list and the header line follow the ledger.
   const [history, setHistory] = useState<SyncHistoryEntryLike[] | null>(null)
   const loadHistory = () => { window.electronAPI.getSyncHistory().then((r) => setHistory(r.ok ? r.entries : [])).catch(() => setHistory([])) }
-  useEffect(() => { loadHistory() }, [])
+  useEffect(() => { loadHistory() }, [ipodId])
   useEffect(() => {
     if (timeline.status === 'done' || timeline.status === 'failed' || timeline.status === 'cancelled') { const t = window.setTimeout(loadHistory, 1500); return () => window.clearTimeout(t) }
   }, [timeline.status])
@@ -226,7 +231,7 @@ export default function DeviceView() {
   // never from the message alone — see sync-failure-copy.ts.
   const outcome = syncOutcome(timeline)
   const ejectFailure = useSyncExternalStore(subscribeEjectFailure, getEjectFailure)
-  const ejectCopy = ejectFailure ? syncFailureCopy(`Eject failed: ${ejectFailure}`) : null
+  const ejectCopy = ejectFailure && isAboutIpod(ejectFailure.ipodId, ipodId) ? syncFailureCopy(`Eject failed: ${ejectFailure.reason}`) : null
   const countLabel = ipodCountLabel(lastSync, timeline.status)
 
   // Pull the version from main once on mount. Sourced from package.json
@@ -908,7 +913,7 @@ export default function DeviceView() {
             className="device-itunes-btn device-itunes-btn--eject"
             onClick={async () => {
               const r = await window.electronAPI.ejectIpod()
-              if (r && r.ok === false) { showEjectFailure(r.error || 'Eject failed'); return }
+              if (r && r.ok === false) { showEjectFailure(r.error || 'Eject failed', ipodIdRef.current); return }
               showEjectFailure(null)
               window.dispatchEvent(new Event('jaketunes-ipod-ejected'))
             }}

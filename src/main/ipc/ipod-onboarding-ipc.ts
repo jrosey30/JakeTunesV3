@@ -12,7 +12,8 @@
  *   'ipod-setup:test' ({ listId, name }) → the small test file. The strip asks
  *       for it by itself once a list is picked; it is still its own step.
  *   'ipod-setup:card-proof' → read back the first and last songs the first sync
- *       wrote (ipod-card-proof.ts). Reads only.
+ *       wrote (ipod-card-proof.ts). Only reads the iPod; a pass goes on this Mac's
+ *       record, and from then on the iPod isn't read for it again.
  *   'ipod-setup:same-ipod' ({ typed }) → "this is the same iPod with a new card
  *       or body": only when the record and the device disagree, only with the
  *       typed words; the record takes the new serial and size. Never automatic.
@@ -21,7 +22,6 @@
  *   'ipod-setup:covers' ({ family }) → "Which iPod is this?" for album covers, answered during
  *       the checks (2026-11-23). Kept for this drive only, in memory, until 'prepare' saves it
  *       with the iPod (ipod-artwork.ts rememberArtworkFamily). Writes nothing anywhere.
- *   'ipod-setup:checked' → only at the proof step.
  *   'ipod-setup:listened' ({ sound }) → only at the listen step: how the five test songs
  *       sound (common/ipod-listen-test.ts). 'clean' records the format on the iPod's profile.
  *   'ipod-setup:readopt-original' → only when the look says "this looks like
@@ -386,25 +386,6 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
     }
   }, { refuse: REFUSED_SENDER })
 
-  ipc.handle('ipod-setup:checked', async () => {
-    try {
-      const act = await mayAct('seal', undefined)
-      if (!act.ok) return act
-      if (!act.s.marker) return { ok: false, error: 'Set up this iPod first.' }
-      // The card check is the last check. A fail, or a check still waiting for a replug, is not a pass;
-      // one that can't run at all says so and leaves the play test as the check.
-      await flushCardProof().catch((err) => console.warn('[ipod-setup] card check:', message(err)))
-      const proof = await verifyCardProof(act.s.mount, act.s.marker.id)
-      if (proof.status === 'fail' || proof.status === 'waiting') return { ok: false, error: proof.line, cardProof: proof }
-      const r = await sealOnboarding(host.stateDir, act.s.marker, new Date().toISOString())
-      if (r.ok) host.onDeviceChanged()
-      return r
-    } catch (err) {
-      console.warn('[ipod-setup]', message(err))
-      return { ok: false, error: 'Couldn’t save that. Try again.' }
-    }
-  }, { refuse: REFUSED_SENDER })
-
   // Jake's answer to the five-song test: { sound: 'clean' | 'off' | 'again' }. 'clean' records the
   // format as heard on this iPod (its profile's verifiedFormats) and the rest of the list can go on;
   // 'off' keeps everything else off; 'again' takes back an 'off' to listen once more.
@@ -438,8 +419,20 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       const s = await survey(undefined)
       if ('refused' in s) return { ok: false, error: s.refused.step === 'refused' ? s.refused.line : NOT_THE_HUB }
       if (!s.marker || s.marker.primary) return { ok: false, error: 'This iPod isn’t being set up.' }
+      const marker = s.marker
+      const checked = (await readOnboardingRecords(host.stateDir)).find((r) => r.listId === marker.id && !r.released)?.sealedAt
+      if (checked) return { ok: true, cardProof: { status: 'pass' as const, checked: 0, line: '' } }
       await flushCardProof().catch((err) => console.warn('[ipod-setup] card check:', message(err)))
-      return { ok: true, cardProof: await verifyCardProof(s.mount, s.marker.id) }
+      const cardProof = await verifyCardProof(s.mount, marker.id)
+      // It takes about a minute. A sync that started meanwhile changes the songs being read, and
+      // another iPod may be in the port: what was read then proves nothing either way.
+      const now = await survey(undefined)
+      if ('refused' in now || now.marker?.id !== marker.id || now.last?.at !== s.last?.at) return { ok: true, cardProof: { status: 'waiting' as const, line: '' } }
+      if (cardProof.status === 'pass') {
+        const r = await sealOnboarding(host.stateDir, marker, new Date().toISOString())
+        if (!r.ok) console.warn('[ipod-setup] card check:', r.error)
+      }
+      return { ok: true, cardProof }
     } catch (err) {
       console.warn('[ipod-setup]', message(err))
       return { ok: false, error: 'Couldn’t check the iPod. Try again.' }

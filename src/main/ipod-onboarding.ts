@@ -441,13 +441,13 @@ export async function noteLastSync(stateDir: string, device: IpodDeviceMarker): 
   })
 }
 
-/** Jake went through the checklist on the iPod itself. Only after a sealed sync. */
+/** The card check passed (ipod-card-proof.ts). Only after a sealed sync. */
 export async function sealOnboarding(stateDir: string, device: IpodDeviceMarker, now: string): Promise<{ ok: true; record: IpodOnboardingRecord } | { ok: false; error: string }> {
   if (device.primary) return { ok: false, error: `${device.name} is your Original.` }
   const last = await readLastSync(ipodStateDirFor(stateDir, device))
   if (!last?.sealed) return { ok: false, error: `Sync ${device.name} first.` }
   const rec = await updateOnboardingRecord(stateDir, device.id, (cur) =>
-    cur ? event({ ...cur, sealedAt: now, lastSyncedAt: last.at || cur.lastSyncedAt, lastSyncSongs: last.songs }, now, 'checked', `${last.songs} songs, checked on the iPod`) : null)
+    cur ? event({ ...cur, sealedAt: now, lastSyncedAt: last.at || cur.lastSyncedAt, lastSyncSongs: last.songs }, now, 'checked', `${last.songs} songs, the card check passed`) : null)
   return rec?.sealedAt ? { ok: true, record: rec } : { ok: false, error: 'Couldn’t save that. Try again.' }
 }
 

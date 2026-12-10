@@ -355,8 +355,6 @@ const electronAPI = {
     ipcRenderer.invoke('ipod-setup:same-ipod', arg),
   ipodSetupPrepare: (arg: { listId: string; name: string | null; color: string | null; typed: string | null; matchCover: boolean }): Promise<{ ok: boolean; error?: string; did?: string[]; notes?: string[] }> =>
     ipcRenderer.invoke('ipod-setup:prepare', arg),
-  ipodSetupChecked: (): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('ipod-setup:checked'),
   ipodSetupListened: (arg: { sound: 'clean' | 'off' | 'again' }): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('ipod-setup:listened', arg),
   ipodSetupCovers: (arg: { family: string }): Promise<{ ok: boolean; error?: string }> =>

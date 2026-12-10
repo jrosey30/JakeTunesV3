@@ -12,9 +12,10 @@ const subs = new Set<() => void>()
 const emit = (): void => { for (const f of subs) f() }
 export function subscribeSyncTimeline(fn: () => void): () => void { subs.add(fn); return () => { subs.delete(fn) } }
 export function getSyncTimeline(): SyncTimeline { return timeline }
-export function startSyncTimeline(target: number | null, title?: string): void { timeline = startTimeline(Date.now(), target, title); emit() }
+/** `ipodId`: the iPod plugged in when Sync was pressed; the result is only shown on that iPod's page. */
+export function startSyncTimeline(target: number | null, title?: string, ipodId: string | null = null): void { timeline = startTimeline(Date.now(), target, title, ipodId); emit() }
 export function ingestSyncEvent(e: SyncEvent): void { timeline = reduceSyncEvent(timeline, e, Date.now()); emit() }
-export function finishSyncTimeline(r: SyncResult): void { timeline = applySyncResult(timeline, r, Date.now()); emit() }
+export function finishSyncTimeline(r: SyncResult, ipodId: string | null = null): void { timeline = applySyncResult(timeline, r, Date.now(), ipodId); emit() }
 /** Dismiss a finished / failed / cancelled run (a new attempt replaces it anyway). */
 export function clearSyncTimeline(): void { timeline = IDLE_TIMELINE; emit() }
 
@@ -27,8 +28,9 @@ export function deviceFixtureRequested(): boolean {
 
 /** Eject outcome shown on the device page — from the real IPC result, or from
  *  the harness (Jake: simulate eject failure rather than disrupting a write). */
-let ejectFailure: string | null = null
+export interface EjectFailure { reason: string; ipodId: string | null }
+let ejectFailure: EjectFailure | null = null
 const ejectSubs = new Set<() => void>()
 export function subscribeEjectFailure(fn: () => void): () => void { ejectSubs.add(fn); return () => { ejectSubs.delete(fn) } }
-export function getEjectFailure(): string | null { return ejectFailure }
-export function showEjectFailure(reason: string | null): void { ejectFailure = reason; for (const f of ejectSubs) f() }
+export function getEjectFailure(): EjectFailure | null { return ejectFailure }
+export function showEjectFailure(reason: string | null, ipodId: string | null = null): void { ejectFailure = reason === null ? null : { reason, ipodId }; for (const f of ejectSubs) f() }

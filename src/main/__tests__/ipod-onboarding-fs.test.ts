@@ -454,7 +454,7 @@ describe('the record after set-up', () => {
   }
   const manifest = (sealed: boolean) => JSON.stringify({ format: 2, syncedAt: '2026-11-20T16:30:00.000Z', status: sealed ? 'sealed' : 'in-flight', sealed, count: 193, tracks: Array.from({ length: 193 }, (_, i) => ({ id: i })) })
 
-  test('"I checked it on the iPod" only counts after a sealed sync', async () => {
+  test('a set-up is only sealed after a sealed sync', async () => {
     const { stateDir, pool, device } = await setUp()
     assert.deepEqual(await sealOnboarding(stateDir, device, '2026-11-20T16:00:00.000Z'), { ok: false, error: "Sync 1980's first." })
     await writeFile(join(pool, 'last-sync-manifest.json'), manifest(false))
@@ -477,7 +477,7 @@ describe('the record after set-up', () => {
     await noteLastSync(stateDir, device)
     const [rec] = await readOnboardingRecords(stateDir)
     assert.equal(rec.lastSyncedAt, '2026-11-20T16:30:00.000Z')
-    assert.equal(rec.sealedAt, null, 'seeing a sync is not Jake checking the iPod')
+    assert.equal(rec.sealedAt, null, 'seeing a sync is not the card check passing')
   })
   test('an iPod set up before records were kept (punkPod) is recorded as it is, already checked', async () => {
     const { mount, stateDir } = await freshCard()

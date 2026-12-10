@@ -311,7 +311,7 @@ export interface IpodOnboardingRecord {
   serialSource: 'usb' | 'card' | null
   capacityBytes: number | null
   onboardedAt: string
-  /** Jake went through the on-device checklist after a sealed first sync. */
+  /** The card check passed after a sealed sync (main/ipod-card-proof.ts): what was copied is really on the card. */
   sealedAt: string | null
   lastSyncedAt: string | null
   lastSyncSongs: number | null
@@ -643,7 +643,6 @@ export type OnboardingStep =
   | { step: 'first-sync'; line: string; estimate: string | null }
   /** The test songs are on the iPod: Jake listens, then says how they sound. `off`: he said wrong. */
   | { step: 'listen'; line: string; off: boolean }
-  | { step: 'proof'; checklist: string[]; line: string }
   | { step: 'done'; lines: string[] }
 
 export type OnboardingRefusal =
@@ -702,13 +701,6 @@ export function firstSyncEstimate(songs: number, bytes: number | null, convertSe
   return firstSyncWords({ codec, songs, bytes, convertSec: convertSec ?? 0 })
 }
 
-/** The shortest honest proof (Jake, 2026-11-14: "less red tape the better, but ensure success"):
- *  the count the iPod's own software indexed, and the last song written, played. */
-export function proofChecklist(_name: string, songs: number, _playlists: OnboardingProgress['playlists']): string[] {
-  // One check, said in the proof step's own line (Jake, 2026-11-19: "it needs to be simple").
-  return [`Settings › About should say ${songs.toLocaleString('en-US')}.`]
-}
-
 export function bpmLine(listName: string, bpm: OnboardingProgress['bpm']): string {
   if (!bpm || bpm.total === 0) return ''
   if (bpm.checked >= bpm.total) return ''
@@ -733,7 +725,6 @@ export function onboardingStep(input: OnboardingInput): OnboardingStep {
   if (!isIdentifiable(facts)) return refuse('cannot-identify', 'This doesn’t look like an iPod. If it is, let it start up, then plug it in again.')
 
   const wiped = recordForWipedIpod(facts, records)
-  const boundHere = facts.marker ? records.find((r) => r.listId === facts.marker!.id && !r.released) ?? null : null
 
   // Already carrying a list, and not being moved to another one: only the tail of the protocol is left.
   if (facts.marker && (!target || (target.kind === 'list' && target.listId === facts.marker.id))) {
@@ -759,14 +750,8 @@ export function onboardingStep(input: OnboardingInput): OnboardingStep {
       }
       return { step: 'first-sync', line: `${name} is set up. Press Sync ${name}.`, estimate: estimate() }
     }
-    if (!boundHere?.sealedAt) {
-      return {
-        step: 'proof',
-        line: `Synced ${count(progress.firstSync.songs, 'song')}. On the iPod, Settings › About should say ${progress.firstSync.songs.toLocaleString('en-US')}.`,
-        // The check is in the line; the list stays for older callers and is not shown.
-        checklist: proofChecklist(name, progress.firstSync.songs, progress.playlists),
-      }
-    }
+    // Synced once: set up. Nothing to confirm (Jake, 2026-12-09: the "Looks right" strip came back on
+    // every plug-in). The card check still runs by itself and speaks only when it fails.
     return {
       step: 'done',
       lines: [`${name} is set up.`, bpmLine(name, progress.bpm)].filter((l) => l !== ''),
@@ -948,13 +933,13 @@ export function ipodHealthCheck(input: HealthInput): HealthReport {
 
 // ── One gate for every handler that writes ───────────────────────────────────
 
-export type OnboardingAction = 'test' | 'prepare' | 'seal' | 'listened'
+export type OnboardingAction = 'test' | 'prepare' | 'listened'
 
 /**
  * May this handler act now? Asked with the step the rules give for the device
  * as it is at this moment — the same step the strip shows. The test file is
  * only written when the checks are what's left and none of them stops; set-up
- * only when the step is 'prepare'; sealing only at the proof. null = go ahead.
+ * only when the step is 'prepare'. null = go ahead.
  */
 export function onboardingActionRefusal(action: OnboardingAction, step: OnboardingStep): string | null {
   if (step.step === 'refused') return step.line
@@ -970,9 +955,7 @@ export function onboardingActionRefusal(action: OnboardingAction, step: Onboardi
     if (step.step === 'confirm') return `Type “${step.phrase}” to go on.`
     return 'This iPod isn’t ready to set up.'
   }
-  if (action === 'listened') return step.step === 'listen' ? null : 'There’s no test on this iPod to answer.'
-  if (step.step === 'proof') return null
-  return step.step === 'first-sync' || step.step === 'listen' ? step.line : 'Nothing to check on this iPod right now.'
+  return step.step === 'listen' ? null : 'There’s no test on this iPod to answer.'
 }
 
 /** The health check's reason for refusing a sync, or null. A "stop" stops the sync. */
