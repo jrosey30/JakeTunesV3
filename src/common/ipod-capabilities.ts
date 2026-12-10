@@ -74,16 +74,9 @@ export interface IpodCapabilities {
     /** Apple Lossless plays from this firmware on. */
     losslessFrom?: string
   }
-  audio: {
-    /**
-     * Does it play Apple Lossless? null = nothing on record. Recorded, not enforced: what goes
-     * on an iPod is still its own audio profile (common/ipod-audio-format.ts).
-     */
-    lossless: boolean | null
-  }
   database: {
     /** 'none': the firmware reads an unsigned song list. 'unknown': nothing on record. */
-    songListSignature: 'none' | 'unknown' | SongListSignature
+    songListSignature: 'unknown' | 'unknown' | SongListSignature
   }
 }
 
@@ -110,8 +103,8 @@ const NOT_RECOGNISED = { boards: [], modelNumbers: [], usbProductIds: [] } as co
 // display (one family in the cover table). One id serves both minis, hence the kind 'mini'.
 //
 // The song-list signature: libgpod's itdb_device.c asks for a checksum from the Classic and the
-// 3rd-generation nano on, and for none before them. 'none' is proven by a sync only for the
-// kinds marked supported.
+// 3rd-generation nano on, and for none before them. 'none' is written only for kinds a sync has proven; the
+// rest say 'unknown' until a device proves them.
 export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>> = {
   '1g': {
     name: 'iPod (1st generation)',
@@ -122,7 +115,6 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: null,
     pacesWrites: true,
     firmware: {},
-    audio: { lossless: false }, // MP3 is its documented baseline
     database: { songListSignature: 'none' },
   },
   'mini-1g': {
@@ -134,7 +126,6 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: 4,
     pacesWrites: true,
     firmware: { known: MINI_KNOWN_FIRMWARE },
-    audio: { lossless: true },
     database: { songListSignature: 'none' },
   },
   'mini-2g': {
@@ -146,7 +137,6 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: 6,
     pacesWrites: true,
     firmware: { known: MINI_KNOWN_FIRMWARE },
-    audio: { lossless: true },
     database: { songListSignature: 'none' },
   },
   mini: {
@@ -158,7 +148,6 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: 6,
     pacesWrites: true,
     firmware: { known: MINI_KNOWN_FIRMWARE },
-    audio: { lossless: true },
     database: { songListSignature: 'none' },
   },
   '3g': {
@@ -170,7 +159,6 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: 40,
     pacesWrites: true,
     firmware: { losslessFrom: THIRD_GEN_LOSSLESS_FIRMWARE },
-    audio: { lossless: true },
     database: { songListSignature: 'none' },
   },
   '4g': {
@@ -182,8 +170,7 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: 60,
     pacesWrites: true,
     firmware: {},
-    audio: { lossless: null },
-    database: { songListSignature: 'none' },
+    database: { songListSignature: 'unknown' },
   },
   classic: {
     name: 'iPod Classic',
@@ -194,7 +181,6 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: null,
     pacesWrites: false,
     firmware: {},
-    audio: { lossless: null },
     database: { songListSignature: { scheme: 'hash58', implemented: false } },
   },
   photo: {
@@ -206,8 +192,7 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: 60,
     pacesWrites: false,
     firmware: {},
-    audio: { lossless: null },
-    database: { songListSignature: 'none' },
+    database: { songListSignature: 'unknown' },
   },
   video: {
     name: 'iPod Video',
@@ -218,7 +203,6 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: 80,
     pacesWrites: false,
     firmware: {},
-    audio: { lossless: true },
     database: { songListSignature: 'none' },
   },
   'nano-1g': {
@@ -230,8 +214,7 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: 4,
     pacesWrites: false,
     firmware: {},
-    audio: { lossless: null },
-    database: { songListSignature: 'none' },
+    database: { songListSignature: 'unknown' },
   },
   'nano-2g': {
     name: 'iPod nano (2nd generation)',
@@ -242,7 +225,6 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: 8,
     pacesWrites: false,
     firmware: {},
-    audio: { lossless: null },
     database: { songListSignature: 'none' },
   },
   // An Apple device the tables don't know (a 3rd-generation nano and later land here).
@@ -255,7 +237,6 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: null,
     pacesWrites: false,
     firmware: {},
-    audio: { lossless: null },
     database: { songListSignature: 'unknown' },
   },
   // Nothing names it.
@@ -268,7 +249,6 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     stockMaxGb: null,
     pacesWrites: false,
     firmware: {},
-    audio: { lossless: null },
     database: { songListSignature: 'unknown' },
   },
 }
@@ -276,7 +256,8 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
 /** Every kind, in the table's order. */
 export const IPOD_HARDWARE_KINDS = Object.keys(IPOD_CAPABILITIES) as readonly IpodHardware[]
 
-export const ipodCapabilities = (hw: IpodHardware): IpodCapabilities => IPOD_CAPABILITIES[hw]
+/** A kind this build doesn't know (a record from a newer build) reads as 'unknown', never a crash. */
+export const ipodCapabilities = (hw: IpodHardware): IpodCapabilities => IPOD_CAPABILITIES[hw] ?? IPOD_CAPABILITIES.unknown
 
 const firstKind = (matches: (c: IpodCapabilities) => boolean): IpodHardware | null =>
   IPOD_HARDWARE_KINDS.find((hw) => matches(IPOD_CAPABILITIES[hw])) ?? null

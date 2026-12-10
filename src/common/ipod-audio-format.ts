@@ -29,10 +29,6 @@
  * Seeds (Jake's table, 2026-11-24) apply only when an iPod has no stored profile. An iPod with
  * neither follows the Device page's setting exactly as today.
  *
- * Everything here is a choice for one iPod. What a kind of iPod can play at all (a 1st
- * generation plays no lossless) is hardware: common/ipod-capabilities.ts `audio`. That fact is
- * recorded there and not enforced here.
- *
  * Pure: node --test loads it.
  */
 

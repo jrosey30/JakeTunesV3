@@ -82,5 +82,12 @@ test('the firmware facts sit on the kinds they were measured on', () => {
   const known = IPOD_HARDWARE_KINDS.filter((hw) => ipodCapabilities(hw).firmware.known)
   assert.deepEqual(known, ['mini-1g', 'mini-2g', 'mini'])
   assert.deepEqual(IPOD_HARDWARE_KINDS.filter((hw) => ipodCapabilities(hw).firmware.losslessFrom), ['3g'])
-  assert.equal(ipodCapabilities('1g').audio.lossless, false)
+})
+
+test('a song list is called unsigned only for a kind a sync has proven; a kind this build does not know reads as unknown', () => {
+  for (const hw of IPOD_HARDWARE_KINDS) {
+    const c = ipodCapabilities(hw)
+    if (c.database.songListSignature === 'none') assert.equal(c.support, 'supported', hw)
+  }
+  assert.equal(ipodCapabilities('nano-9g' as never), ipodCapabilities('unknown'))
 })
