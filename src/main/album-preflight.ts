@@ -19,7 +19,7 @@
  * Pure: listings in, an answer out. The wiring is streamrip-store/index.ts
  * ('check-qobuz-album').
  */
-import { packagingMarkersOf, verifyAlbumCandidate, albumAlternativeDesc, type CandidateAlbum, type RequestedAlbum, type AlbumVerdict } from './album-identity.ts'
+import { packagingMarkersOf, verifyAlbumCandidate, sameRecordLoosely, albumAlternativeDesc, type CandidateAlbum, type RequestedAlbum, type AlbumVerdict } from './album-identity.ts'
 import { parseStreamripDesc, titleReads, unwantedVersionOf } from './streamrip-match.ts'
 import type { AlbumPreflight } from '../common/album-preflight.ts'
 import type { Alternative } from '../common/acquisition-identity.ts'
@@ -140,6 +140,13 @@ export function judgeQobuzAlbum(req: RequestedAlbum, o: { listings: readonly Pre
     return l.cand.id ? { answer: 'found', id: l.cand.id } : { answer: 'found' }
   }
   if (shortOnly) return { answer: 'unknown', why: 'unsure' }
+  // Not this exact edition, but the same record: taken as a pasted link would be, and the songs
+  // Apple lists that it lacks are fetched one at a time after it lands (2026-12-09).
+  for (const { l } of judged) {
+    if (!l.cand.id || (l.listed > 0 && l.streamable < l.listed)) continue
+    const same = sameRecordLoosely(req, l.cand)
+    if (same) return { answer: 'found', id: l.cand.id, loose: true, ...(same.missing.length ? { missing: same.missing.map((t) => ({ title: t.title, trackNumber: t.trackNumber, discNumber: t.discNumber, durationSec: t.durationSec ?? undefined, explicitness: t.explicitness })) } : {}) }
+  }
   const alternatives = judged.filter(({ v }) => v.verdict === 'reject').map(({ l, v }) => alternativeOf(l.cand, (v as { reason: string }).reason))
 
   const rejects = judged.map(({ l, v }) => ({ cand: l.cand, v: v as Extract<AlbumVerdict, { verdict: 'reject' }> }))

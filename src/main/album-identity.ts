@@ -385,6 +385,35 @@ export function verifyAlbumCandidate(req: RequestedAlbum, cand: CandidateAlbum, 
   return { verdict: 'unverifiable', reason: wantCount == null ? 'the edition you picked has no known track count or tracklist to check against' : `${cand.desc} reports no track count or tracklist` }
 }
 
+/**
+ * Save album the way a pasted link saves (Jake, 2026-12-09: "why is it always so hard to
+ * download albums when it works fine by pasting a link"). A copy that is the same record but
+ * not Apple's exact edition (a song more or less, another count, its own UPC) is taken. What
+ * still stops it: another artist or title, a live / remix / other-version album, the explicit
+ * rule, a song that is another version or another recording (its length), and a copy holding
+ * less than half of the songs. `missing` are the songs Apple lists that this copy lacks; they
+ * are fetched one at a time after it lands. null = not the same record, or no tracklist to read.
+ */
+export function sameRecordLoosely(req: RequestedAlbum, cand: CandidateAlbum, tolSec = ALBUM_TRACK_TOLERANCE_SEC): { missing: RequestedAlbumTrack[] } | null {
+  const v = verifyAlbumCandidate(req, cand, tolSec)
+  if (v.verdict === 'exact') return { missing: [] }
+  if (v.verdict !== 'reject' || !['edition', 'track-count', 'disc', 'tracklist'].includes(v.kind)) return null
+  const got = cand.tracks ?? []
+  if (!req.tracks.length || !got.length) return null
+  const used = new Set<number>()
+  const missing: RequestedAlbumTrack[] = []
+  for (const w of req.tracks) {
+    const i = got.findIndex((g, j) => !used.has(j) && trackTitleReads(w.title, g.title))
+    if (i < 0) { missing.push(w); continue }
+    used.add(i)
+    const g = got[i]
+    if (unwantedVersionForTrack(w.title, g.title, w.durationSec, g.durationSec)) return null
+    if (w.durationSec && g.durationSec != null && g.durationSec > 0 && Math.abs(g.durationSec - w.durationSec) > tolSec) return null
+  }
+  if (used.size * 2 < req.tracks.length) return null
+  return { missing }
+}
+
 export interface LibraryTrackLite { id?: number; title: string; artist?: string; album?: string; durationSec?: number }
 export interface Ownership {
   /** requested-track index → the library track that IS that recording */

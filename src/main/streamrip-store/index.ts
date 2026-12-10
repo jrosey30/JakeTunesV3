@@ -27,7 +27,7 @@ import { lstat, mkdtemp, readdir, readFile, writeFile, rm } from 'fs/promises'
 import { createRipProgress, cutShort, decodedSecFromStats, finishedRipFiles, RIP_HARD_CAP_MS, RIP_PROGRESS_CHECK_MS } from './rip-finish.ts'
 import type { ImportedTrackRecord, BatchSummary } from '../bandcamp-integration/acquisition/download-router'
 import { NO_EXPLICIT_WARNING, albumFirst, albumSearchNames, albumVersionOf, bandcampHitDoubt, isCompilationCopy, onWantedAlbum, rankStreamripCandidates, realAlbumTags, titleMatches, rankWithArtistAliases, searchTitle, searchQueryTitle, rankSoundcloudCandidates, unwantedVersionOf, liveBrandMarker, applyExplicitGate, isNoResultsMessage, isQobuzNoSuchItem, parseStreamripDesc, qobuzTrackMetaOf, saysExplicit, type QobuzTrackMeta } from '../streamrip-match.ts'
-import { buildRequestedAlbum, verifyAlbumCandidate, reconcileAlbumCompletion, describeCompletion, albumAlternativeDesc, orderTracks, parseCountTag, matchLibraryOwnership, ladderBudgetMs, type RequestedAlbum, type CandidateAlbum, type AlbumVerdict, type Ownership, type LibraryTrackLite } from '../album-identity.ts'
+import { buildRequestedAlbum, verifyAlbumCandidate, sameRecordLoosely, reconcileAlbumCompletion, describeCompletion, albumAlternativeDesc, orderTracks, parseCountTag, matchLibraryOwnership, ladderBudgetMs, type RequestedAlbum, type CandidateAlbum, type AlbumVerdict, type Ownership, type LibraryTrackLite } from '../album-identity.ts'
 import { loadLibraryTracksLite, type ImportRowTags } from '../import-pipeline.ts'
 import { itunesAlbumTracks, itunesFindAlbum, itunesSongRows } from '../download-search.ts'
 import { appleSongLengths, asksAppleForLength, buildRequestedRecording, expectedRuntimes, flagToJudge, judgeHitsByMeta, requestedLength, verifyCandidate, finalOutcome, describeOutcome, soundcloudSearchNote, type Alternative, type CandidateEvidence, type DownloadOutcome, type ExpectedRuntime, type Provider } from '../exact-recording.ts'
@@ -903,7 +903,7 @@ export function registerStreamripStore(deps: StreamripDeps): void {
   // file's own clock is the only trustworthy witness. A clean row has no clock. A row
   // with no `durationMs`, every Listen List row among them, asks Apple for one first.
   const fmtDur = (s: number | null): string => s == null ? 'unknown length' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
-  type ByQueryOpts = { sourceEdition?: SourceEdition; artist?: string; askedArtist?: string; title?: string; song?: string; album?: string; durationMs?: number; cleanedSource?: boolean; explicitSource?: boolean; releaseYear?: number; collectionId?: number; trackCount?: number; addedVia?: string; forIpodList?: string; qobuz?: { id?: unknown; how?: unknown } }
+  type ByQueryOpts = { sourceEdition?: SourceEdition; artist?: string; askedArtist?: string; title?: string; song?: string; album?: string; durationMs?: number; cleanedSource?: boolean; explicitSource?: boolean; releaseYear?: number; collectionId?: number; trackCount?: number; addedVia?: string; forIpodList?: string; qobuz?: { id?: unknown; how?: unknown; loose?: unknown } }
   type ByQueryResult = DownloadResult & { matchDesc?: string; via?: 'id' | 'walk'; how?: PlanHow; fellBack?: ByIdFallback }
   const PLAN_HOWS: readonly PlanHow[] = ['catalog', 'isrc', 'upc', 'preflight']
   const downloadByQuery = async (opts: ByQueryOpts): Promise<ByQueryResult> => {
@@ -945,7 +945,7 @@ export function registerStreamripStore(deps: StreamripDeps): void {
     // checks stay (the explicit rule, the album's listing against the edition, the files' own
     // tags and clock), and any doubt walks exactly as before (below), with no second click.
     const plan = !opts?.sourceEdition && opts?.qobuz && isQobuzId(opts.qobuz.id) && PLAN_HOWS.includes(opts.qobuz.how as PlanHow)
-      ? { id: opts.qobuz.id, how: opts.qobuz.how as PlanHow } : null
+      ? { id: opts.qobuz.id, how: opts.qobuz.how as PlanHow, loose: opts.qobuz.how === 'preflight' && opts.qobuz.loose === true } : null
     // ── Qobuz first (lossless when it has the track) ──
     // With an id in hand the search is not asked: the walk asks it if the id doesn't hold.
     let qsearch: Awaited<ReturnType<typeof searchCatalog>> = plan ? { ok: true, results: [] } : await searchCatalog({ query, source: 'qobuz', mediaType, numResults: 25 })
@@ -1201,14 +1201,17 @@ export function registerStreamripStore(deps: StreamripDeps): void {
     }
     /** Import a verified album and account for it — duplicates count only
      *  when the library copy IS the requested recording. */
-    const finishAlbum = async (staged: StagedRip, cand: CandidateAlbum, desc: string, evidence: string[]): Promise<DownloadResult & { matchDesc?: string }> => {
+    const finishAlbum = async (staged: StagedRip, cand: CandidateAlbum, desc: string, evidence: string[], o: { loose?: boolean } = {}): Promise<DownloadResult & { matchDesc?: string }> => {
       trace.push(`exact edition: “${desc}” (${evidence.join(', ')})`)
       // The verified tracklist is positional: staged track i IS requested
       // track i, so the files of already-owned tracks stay in staging and
       // are discarded with it. Without a tracklist every file goes to the
       // importer, whose key now ignores edition stamps.
       const ownedIdx = new Set((ownership?.owned ?? []).map((o) => o.index))
-      const only = ownership && cand.tracks?.length ? cand.tracks.map((t, i) => (ownedIdx.has(i) ? null : t.file)).filter((f): f is string => Boolean(f)) : undefined
+      // The same record but not Apple's edition (2026-12-09): its positions are not Apple's, so
+      // nothing is skipped by position (the importer knows what's already in the library), and it
+      // is complete when every song of its own listing landed.
+      const only = !o.loose && ownership && cand.tracks?.length ? cand.tracks.map((t, i) => (ownedIdx.has(i) ? null : t.file)).filter((f): f is string => Boolean(f)) : undefined
       if (only) trace.push(`import ${only.length} of ${staged.files.length} staged files (${ownedIdx.size} already owned)`)
       const dl = await importStaged(staged, { only, addedVia })
       if (!dl.ok || !reqAlbum) return { ...dl, matchDesc: desc, outcome: dl.ok ? 'imported' : 'provider-failed' }
@@ -1216,7 +1219,10 @@ export function registerStreamripStore(deps: StreamripDeps): void {
         ...(ownership?.owned ?? []).map((o) => ({ title: o.track.title, artist: o.track.artist, durationSec: o.track.durationSec })),
         ...(dl.dupeFiles ?? []).map((f) => stagedProbes.get(f)).filter((p): p is StagedProbe => Boolean(p)).map((p) => ({ title: p.title, artist: p.artist, durationSec: p.durSec })),
       ]
-      const c = reconcileAlbumCompletion({ req: reqAlbum, staged: cand.tracks ?? [], imported: (dl.importedTitles ?? []).map((t) => ({ title: t })), dupes })
+      const held = o.loose && cand.tracks?.length
+        ? { ...reqAlbum, trackCount: cand.tracks.length, tracks: cand.tracks.map((t) => ({ title: t.title, trackNumber: t.trackNumber, discNumber: t.discNumber, durationSec: t.durationSec ?? undefined })) }
+        : reqAlbum
+      const c = reconcileAlbumCompletion({ req: held, staged: cand.tracks ?? [], imported: (dl.importedTitles ?? []).map((t) => ({ title: t })), dupes })
       const completion = describeCompletion(c)
       // warn-level on purpose: info never reaches main.log, and a successful
       // album run left no trace at all on 2026-09-05.
@@ -1278,11 +1284,22 @@ export function registerStreamripStore(deps: StreamripDeps): void {
           if (opts?.cleanedSource && listing.parentalWarning !== true) return { why: 'explicit' }
           const pre = verifyAlbumCandidate(reqAlbum, listing)
           trace.push(`by id: album listing “${desc}”: ${pre.verdict}${pre.verdict === 'exact' ? '' : ` — ${pre.reason}`}`)
-          if (pre.verdict === 'reject') return { why: 'listing' }
+          // The preflight's same-record answer (2026-12-09): this copy, not Apple's exact edition.
+          const loose = plan.loose && pre.verdict !== 'exact' ? sameRecordLoosely(reqAlbum, listing) : null
+          if (loose) trace.push(`by id: the same record, ${listing.trackCount ?? listing.tracks?.length ?? '?'} songs; ${loose.missing.length} of Apple's fetched after`)
+          if (pre.verdict === 'reject' && !loose) return { why: 'listing' }
           const ast = await stageRip(['id', 'qobuz', 'album', plan.id], clock.remaining())
           if (!ast.ok) { trace.push(`by id: stage: ${ast.error}`); return { why: currentJob().canceled ? 'canceled' : 'stage' } }
           const stagedAlbum = await albumFromStaged('qobuz', ast.staged, desc)
           stagedAlbum.upc = listing.upc; stagedAlbum.releaseYear = listing.releaseYear; stagedAlbum.parentalWarning = listing.parentalWarning
+          if (loose) {
+            // Held to the listing it came from: every song of it arrived, and it still reads as the same record.
+            const want = listing.trackCount ?? listing.tracks?.length ?? 0
+            const got = stagedAlbum.trackCount ?? stagedAlbum.tracks?.length ?? 0
+            const still = got >= want ? sameRecordLoosely(reqAlbum, { ...stagedAlbum, staged: false }) : null
+            if (!still) { await discardStaged(ast.staged); trace.push(`by id: staged copy: ${got < want ? `only ${got} of ${want} songs arrived` : 'no longer reads as the same record'}`); return { why: 'judge' } }
+            return { result: await finishAlbum(ast.staged, stagedAlbum, desc, [`the same record, not this exact edition`, `qobuz id (${plan.how})`], { loose: true }) }
+          }
           const post = verifyAlbumCandidate(reqAlbum, stagedAlbum)
           if (post.verdict !== 'exact') { await discardStaged(ast.staged); trace.push(`by id: staged edition: ${post.verdict} — ${post.reason}`); return { why: 'judge' } }
           return { result: await finishAlbum(ast.staged, stagedAlbum, desc, [...pre.verdict === 'exact' ? pre.evidence : [], ...post.evidence, `qobuz id (${plan.how})`]) }

@@ -37,7 +37,8 @@ export type PreflightUnknown =
 
 export type AlbumPreflight =
   /** `id` (Brief 261): the Qobuz listing that passed, which the save then downloads by id. Absent when the library already has it. */
-  | { answer: 'found'; id?: string }
+  /** `loose`: not this exact edition but the same record (sameRecordLoosely); `missing`: Apple's songs it lacks, fetched after it lands. */
+  | { answer: 'found'; id?: string; loose?: boolean; missing?: Array<{ title: string; trackNumber?: number; discNumber?: number; durationSec?: number; explicitness?: string }> }
   | {
       answer: 'no'
       why: PreflightNo
