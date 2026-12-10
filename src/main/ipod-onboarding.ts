@@ -17,7 +17,7 @@ import { lstat, mkdir, open, readFile, readdir, realpath, rename, rmdir, stat, s
 import { join, sep } from 'path'
 import { IPOD_MARKER_REL, parseDeviceMarker, type IpodDeviceMarker } from '../common/ipod-identity.ts'
 import {
-  ONBOARDING_FILE, UNNAMED_IPOD_LINE, buildOnboardingRecord, recordForWipedIpod, syncedBeforeByRecord, cardTestPlan, detectHardware, deviceSerials, ipodModelDecision, looksLikeOriginal, recordSerials, sameBodyAsNoted, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo,
+  ONBOARDING_FILE, UNNAMED_IPOD_LINE, buildOnboardingRecord, recordForWipedIpod, syncedBeforeByRecord, cardTestPlan, detectHardware, deviceSerials, ipodModelDecision, looksLikeOriginal, modelSupport, recordSerials, sameBodyAsNoted, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo,
   type IpodDeviceFacts, type IpodFs, type IpodHardware, type IpodOnboardingRecord, type IpodSysInfo, type IpodUsbFacts, type OnboardingEvent,
 } from '../common/ipod-onboarding.ts'
 import { ipodCapabilities } from '../common/ipod-capabilities.ts'
@@ -729,6 +729,17 @@ export async function prepareIpod(
  * again. Its set-up date is the ID file's; it counts as checked when its last
  * sync is sealed (that is what "About reads 829" settled by hand).
  */
+/**
+ * Should this iPod's copies be sampled by the card check: is its set-up still unsealed? Never
+ * the Original. It has no set-up to seal, so its record is unsealed for good, and every one of
+ * its syncs would be sampled for ever.
+ */
+export async function cardProofWanted(stateDir: string, markerId: string): Promise<boolean> {
+  const rec = (await readOnboardingRecords(stateDir)).find((r) => r.listId === markerId)
+  if (!rec || rec.released || rec.sealedAt !== null) return false
+  return !(await loadIpodRegistry(stateDir)).devices.some((d) => d.id === markerId && d.primary)
+}
+
 export async function adoptExistingIpod(
   stateDir: string,
   facts: IpodDeviceFacts,
@@ -747,6 +758,10 @@ export async function adoptExistingIpod(
   return updateOnboardingRecord(stateDir, marker.id, (cur) => {
     if (cur) return null
     const built = buildOnboardingRecord({ listId: marker.id, name: marker.name, facts, now: marker.createdAt || now })
+    // The Original's record is made only from a read that names a kind JakeTunes syncs. One made
+    // on a garbled read would hold that kind against it at every later sync, and nothing rewrites
+    // the field. No record today costs nothing: the next clean read makes it.
+    if (marker.primary && modelSupport(built.hardware) !== 'supported') return null
     return {
       ...built,
       // The Original has no set-up to check off; its record is only how it is known again.

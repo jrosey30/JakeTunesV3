@@ -369,7 +369,9 @@ describe('the six shapes through the real health gate and the real sync gate, wi
       } finally { setIpodSyncHealthGate(null); now = null }
     })
     if (d.product === null) continue
-    test(`${d.name}: its body serial is on record and the USB lookup fails: stopped with one plain line, nothing written`, async () => {
+    // The Original is stopped by a different body the Mac reads, never by a lookup that says
+    // nothing: its everyday sync must not depend on the USB lookup answering (Brief 270, #573).
+    test(`${d.name}: its body serial is on record and the USB lookup fails: ${d.name === 'Original' ? 'it syncs as it always did' : 'stopped with one plain line, nothing written'}`, async () => {
       gateOn()
       try {
         const sim = await marked(`Quiet ${d.name}`, d.ipod, null, d.recorded, d.serial)
@@ -378,8 +380,9 @@ describe('the six shapes through the real health gate and the real sync gate, wi
         const before = await treeSnapshot(sim.mount)
         const r = await sync(sim, 'activity')
         const changes = treeChanges(before, await treeSnapshot(sim.mount))
-        if (!noted) {
+        if (!noted || d.name === 'Original') {
           for (const t of TRACKS) assert.ok(changes.includes(`created iPod_Control/Music/F00/t${t.id}.m4a`), `song ${t.id} copied (${r.error})`)
+          assert.doesNotMatch(r.error ?? '', NOT_A_REFUSAL)
         } else {
           assert.equal(r.error, 'Couldn’t confirm which iPod this is. Unplug it, plug it back in, and sync again.')
           assert.deepEqual(changes, [])

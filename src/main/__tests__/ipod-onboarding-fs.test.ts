@@ -16,7 +16,7 @@ import { tmpdir } from 'os'
 import { dirname, join, resolve } from 'path'
 import { buildBlankCatalog, readCatalogSummary } from '../ipod-blank-catalog.ts'
 import {
-  CARD_TEST_DIR, adoptExistingIpod, cleanLeftoverTest, fsFromMountTable, gatherIpodFacts, guard, ipodModelRefusal, noteLastSync, prepareIpod, readOnboardingRecords,
+  CARD_TEST_DIR, adoptExistingIpod, cardProofWanted, cleanLeftoverTest, fsFromMountTable, gatherIpodFacts, guard, ipodModelRefusal, noteLastSync, prepareIpod, readOnboardingRecords,
   runCardTest, sealOnboarding, stableReads, testBlock, usbFactsFromProfile, type FactsDeps, type WriteGuard,
 } from '../ipod-onboarding.ts'
 import { identifyIpod, ipodStateDirFor, loadIpodRegistry, registerIpod, resolveIpodState } from '../ipod-identity.ts'
@@ -226,6 +226,26 @@ describe('preparing the iPod', () => {
     assert.ok(!r.did.includes('a blank song database was written'))
     assert.deepEqual(await readFile(dbPath), theirs)
     assert.equal(await readFile(join(mount, 'iPod_Control', 'Music', 'F07', 'ZZZZ.m4a'), 'utf-8'), 'their song')
+  })
+  // Brief 270: the Original now has a record (how its body is known), and that record is never
+  // sealed. The card check samples an unsealed set-up's copies; it must not sample the Original for ever.
+  test('the card check samples a list iPod whose set-up is unsealed, and never the Original', async () => {
+    const { mount, stateDir } = await freshCard()
+    await writeFile(join(mount, 'iPod_Control', 'iTunes', 'iTunesDB'), buildBlankCatalog('Original'))
+    const reg = await registerIpod(mount, stateDir, { asOriginal: true })
+    assert.equal(reg.ok, true)
+    const id = reg.ok ? reg.device.id : ''
+    assert.equal(await cardProofWanted(stateDir, id), false, 'no record yet')
+    const f = await gatherIpodFacts(mount, deps(mount))
+    const rec = await adoptExistingIpod(stateDir, f, '2026-12-10T12:00:00.000Z', true)
+    assert.equal(rec?.sealedAt, null, 'its record is unsealed, as it always will be')
+    assert.equal(await cardProofWanted(stateDir, id), false)
+    // A list iPod with the same unsealed record is sampled.
+    const other = await freshCard()
+    assert.equal((await registerIpod(other.mount, other.stateDir, { asOriginal: false, id: EIGHTIES, name: 'Eighties' })).ok, true)
+    const made = await adoptExistingIpod(other.stateDir, await gatherIpodFacts(other.mount, deps(other.mount)), '2026-12-10T12:00:00.000Z', true)
+    assert.equal(made?.sealedAt, null)
+    assert.equal(await cardProofWanted(other.stateDir, EIGHTIES), true)
   })
   test('the Original is never written to: not by set-up, not by the test file', async () => {
     const { mount, stateDir } = await freshCard()

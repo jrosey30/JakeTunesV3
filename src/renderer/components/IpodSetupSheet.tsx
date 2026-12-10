@@ -34,7 +34,7 @@ function Checks({ checks }: { checks: OnboardingCheck[] }) {
   )
 }
 
-export default function IpodSetupSheet({ mode, onClose }: { mode: 'setup' | 'tail'; onClose?: () => void }) {
+export default function IpodSetupSheet({ mode, onClose, quiet }: { mode: 'setup' | 'tail'; onClose?: () => void; /** The Original's strip: nothing is said unless there is something to confirm. */ quiet?: boolean }) {
   const [look, setLook] = useState<Look | null>(null)
   const [listId, setListId] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -102,12 +102,15 @@ export default function IpodSetupSheet({ mode, onClose }: { mode: 'setup' | 'tai
     try { await work() } catch (err) { console.warn('[ipod-setup]', err); setError('That didn’t work. Try again.') } finally { setBusy(null) }
   }
 
-  if (!look) return error ? <span className="ipod-id-error">{error}</span> : null
+  if (!look) return error && !quiet ? <span className="ipod-id-error">{error}</span> : null
   const step = look.step
   // What stops a sync, and what the next sync is about to repair (an unreadable database).
   const stops = look.health?.checks.filter((c) => c.status === 'stop' || (c.status === 'warn' && c.id === 'database' && /can’t be read/.test(c.line))) ?? []
 
-  if (mode === 'tail') {
+  // The Original has no set-up. Its strip is only the question "is this still it, in a new body?".
+  const original = step.step === 'refused' && step.why === 'the-original'
+  if ((original || quiet) && !look.sameIpod) return null
+  if (mode === 'tail' && !original) {
     // An iPod that is set up and synced says nothing here unless a check found something.
     if (step.step === 'done' && stops.length === 0 && !cardFault) return null
     if (step.step !== 'first-sync' && step.step !== 'listen' && step.step !== 'done') return null
@@ -147,7 +150,7 @@ export default function IpodSetupSheet({ mode, onClose }: { mode: 'setup' | 'tai
         </form>
       )}
 
-      {step.step === 'refused' && <span className="ipod-id-note ipod-id-note--strong">{step.line}</span>}
+      {step.step === 'refused' && !original && <span className="ipod-id-note ipod-id-note--strong">{step.line}</span>}
       {step.step === 'refused' && step.why === 'looks-like-the-original' && (
         <div className="ipod-id-actions">
           <button

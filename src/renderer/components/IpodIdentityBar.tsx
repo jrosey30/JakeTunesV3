@@ -76,10 +76,10 @@ export default function IpodIdentityBar() {
 
   // A known iPod's name and colour sit in the Device page's Sync area, beside
   // its one Sync button (2026-11-07). This strip is for setting one up, and for
-  // the end of a set-up: the first sync (2026-11-13). The Original has no set-up.
+  // the end of a set-up: the first sync (2026-11-13). The Original has no set-up; its strip
+  // shows only when its card is in a different iPod and that has to be confirmed (Brief 270).
   if (identity.status === 'known') {
-    if (identity.device.primary) return null
-    return <div className="ipod-id-bar ipod-id-bar--setup"><IpodSetupSheet key={identity.device.id} mode="tail" /></div>
+    return <div className="ipod-id-bar ipod-id-bar--setup"><IpodSetupSheet key={identity.device.id} mode="tail" quiet={identity.device.primary === true} /></div>
   }
   if (guided) {
     return <div className="ipod-id-bar ipod-id-bar--unknown ipod-id-bar--setup"><IpodSetupSheet mode="setup" onClose={() => { setGuided(false); void refresh() }} /></div>

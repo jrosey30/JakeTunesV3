@@ -936,19 +936,22 @@ export interface HealthInput {
 export interface HealthReport { verdict: 'ok' | 'warn' | 'stop'; checks: OnboardingCheck[] }
 
 /**
- * The iPod's body or card is not the one on record. The Original is never held to this: it
- * predates the records and is known by its own ID file.
+ * The iPod's body or card is not the one on record. The Original is held to its body only, and
+ * only once the Mac has noted that body's USB serial on its record: a copy of its card in
+ * another iPod carries its ID file too, and must not be taken for it. Its card size is never
+ * held against it (its record was made from whatever card it had when records began).
  */
 export function identityChange(
   facts: IpodDeviceFacts,
   record: IpodOnboardingRecord | null,
 ): { kind: 'body' | 'card'; was: { serial: string | null; bytes: number | null }; now: { serial: string | null; bytes: number | null } } | null {
-  if (!record || !facts.marker || facts.marker.primary) return null
+  if (!record || !facts.marker) return null
   const ser = deviceSerial(facts)
   const out = { was: { serial: record.serial, bytes: record.capacityBytes }, now: { serial: ser?.serial ?? null, bytes: facts.totalBytes } }
   const had = recordSerials(record).usb
   const has = deviceSerials(facts).usb
   if (had && has && had !== has) return { kind: 'body', ...out }
+  if (facts.marker.primary) return null
   if (record.capacityBytes && facts.totalBytes && Math.abs(record.capacityBytes - facts.totalBytes) > record.capacityBytes * 0.02) return { kind: 'card', ...out }
   return null
 }
@@ -961,7 +964,7 @@ export function sameIpodPhrase(name: string): string {
 /**
  * The explicit way forward from a body or card mismatch (a bigger card cloned
  * into punkPod): the old and new identity side by side, and the words to type.
- * null = nothing changed, or this is the Original. Never automatic.
+ * null = nothing changed. Never automatic.
  */
 export function sameIpodOffer(facts: IpodDeviceFacts, record: IpodOnboardingRecord | null): { phrase: string; lines: string[] } | null {
   const c = identityChange(facts, record)
@@ -1005,7 +1008,11 @@ export function ipodHealthCheck(input: HealthInput): HealthReport {
   // Identity
   const ser = deviceSerial(facts)
   if (!facts.marker) add('identity', 'stop', 'Set up this iPod to sync it.')
-  else if (facts.marker.primary) add('identity', 'ok', `${name}, your Original.`)
+  else if (facts.marker.primary) {
+    // Its own ID file is on a copy of its card too: the body on record decides.
+    if (identityChange(facts, record)?.kind === 'body') add('identity', 'stop', `The card for ${name} is in a different iPod. Confirm below if that’s right.`)
+    else add('identity', 'ok', `${name}, your Original.`)
+  }
   else if (!record) add('identity', 'warn', `${name} is new on this Mac.`)
   else {
     const changed = identityChange(facts, record)
