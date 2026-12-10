@@ -686,13 +686,13 @@
 .update-choices-button:disabled { opacity: 0.5; }
 
 /* Titlebar breadcrumb — replaces the static "JakeTunes" label. Left-aligned
-   right after the ‹ › history buttons; opts out of the window drag region so
-   segments are clickable. Names never clip (Jake's rule): a long one ticks
+   beside the window buttons, which end at 66px (the ‹ › that stood between left
+   2026-11-25); opts out of the window drag region so segments are clickable. Names never clip (Jake's rule): a long one ticks
    past (Breadcrumb.tsx useNameTicker, name-ticker.css). */
 .titlebar-crumbs {
   position: absolute;
-  left: 134px;
-  max-width: calc(100% - 150px);
+  left: 80px;
+  max-width: calc(100% - 96px);
   display: flex;
   align-items: center;
   gap: 4px;
