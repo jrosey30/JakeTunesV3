@@ -9,6 +9,7 @@
  *   • an unknown iPod, or none → refused
  * No size picker, no brief, no Music Man — for either.
  */
+import { IPOD_LIST_MAX } from '../../common/ipod-list-doc.ts'
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -140,14 +141,14 @@ describe('any other iPod: its list, never filler', () => {
     assert.deepEqual([plan.trackIds[0], plan.trackIds[1], plan.trackIds[1499]], [1, 2, 1500])
   })
 
-  it('all 10,000 of a full list go on; nothing past 10,000 ever does (2026-11-18: raised from 5,000)', async () => {
-    const lib = library(10200)
+  it('all of a full list go on; nothing past IPOD_LIST_MAX ever does (5,000 → 10,000 on 2026-11-18, 25,000 on 2026-12-09)', async () => {
+    const lib = library(IPOD_LIST_MAX + 200)
     const { d } = deps(PUNK, { list: async () => ({ ids: lib.map((t) => t.id), note: null }) })
     const plan = await planOneSync(d, lib)
     assert.ok(plan.ok)
-    assert.equal(plan.trackIds.length, 10000)
-    assert.equal(new Set(plan.trackIds).size, 10000)
-    assert.equal(plan.trackIds[9999], 10000)
+    assert.equal(plan.trackIds.length, IPOD_LIST_MAX)
+    assert.equal(new Set(plan.trackIds).size, IPOD_LIST_MAX)
+    assert.equal(plan.trackIds[IPOD_LIST_MAX - 1], IPOD_LIST_MAX)
   })
 
   it('homemini away: the last good list is used quietly (2026-11-19: the app fixes it, says nothing)', async () => {

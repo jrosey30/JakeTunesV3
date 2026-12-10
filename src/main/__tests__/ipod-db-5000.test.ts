@@ -208,10 +208,11 @@ test(`the catalog writer at ${N.toLocaleString('en-US')} songs: written by the s
       assert.deepEqual(three?.trackRefs, [songs[0], songs[2500], songs[N - 1]].map((s) => idOfPath.get(s.path)))
     }
 
-    // What the iPod has to hold in its 32 MB: well under it.
+    // What the iPod has to hold in its memory: a classic has 64 MB (a mini 32 MB, and a mini's
+    // list stays at 10,000), so the most any list may hold stays under half of a classic's.
     const mb = bytes.length / (1024 * 1024)
     console.log(`  catalog at ${N} songs: ${mb.toFixed(1)} MB, written in ${(tookMs / 1000).toFixed(1)} s`)
-    assert.ok(mb < 16, `the catalog is ${mb.toFixed(1)} MB`)
+    assert.ok(mb < 32, `the catalog is ${mb.toFixed(1)} MB`)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
