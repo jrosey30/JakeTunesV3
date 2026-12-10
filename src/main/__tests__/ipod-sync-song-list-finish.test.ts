@@ -49,7 +49,9 @@ const records: unknown[] = []
 let n = 0
 let originalSeed: string | null = null
 /** A simulated iPod carrying an ID file (as if it had been set up), with its set-up record. */
-async function marked(ipod: SimIpodOpts, usb: IpodUsbFacts | null, recorded: IpodHardware | 'original', serial: string | null = null): Promise<Sim> {
+async function marked(ipod: SimIpodOpts, usb: IpodUsbFacts | null, recorded: IpodHardware | 'original', serial: string | null = null,
+  /** Its record says a sync has finished on it. Jake's two iPods that name no model have one (Brief 270: without it they'd get nothing). */
+  syncedBefore = false): Promise<Sim> {
   const mount = join(userData, 'vol', `SIM${++n}`)
   if (recorded === 'original') {
     if (!originalSeed) {
@@ -63,7 +65,7 @@ async function marked(ipod: SimIpodOpts, usb: IpodUsbFacts | null, recorded: Ipo
   const id = `sim-list-${n}`
   assert.equal((await registerIpod(mount, userData, { asOriginal: false, id, name: `Sim ${n}` })).ok, true)
   records.push({ listId: id, name: `Sim ${n}`, hardware: recorded, firmware: null, serial, serialSource: serial ? 'card' : null, capacityBytes: null,
-    onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt: null, lastSyncSongs: null, released: false, history: [] })
+    onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt: syncedBefore ? '2026-11-20T15:00:00.000Z' : null, lastSyncSongs: null, released: false, history: [] })
   await writeFile(join(userData, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: records }))
   return { mount, usb }
 }
@@ -172,7 +174,7 @@ describe('the six working iPods’ shapes: the real step leaves the writer’s f
     for (const usb of [null, ...(d.usbLater === null ? [] : [USB(d.usbLater)])]) {
       for (const mode of ['activity', 'full'] as const) {
         test(`${d.name}, ${NAME[mode]} (${usb ? 'USB lookup working' : 'USB lookup answering nothing'}): same bytes, mtime and inode; the list goes on`, async () => {
-          const sim = await marked(d.ipod, usb, d.recorded, d.serial)
+          const sim = await marked(d.ipod, usb, d.recorded, d.serial, d.recorded === 'unknown')
           const before = await treeSnapshot(sim.mount)
           let seen = 0
           // No stand-in: the engine's own step, watched from outside.

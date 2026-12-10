@@ -58,7 +58,9 @@ const records: unknown[] = []
 let n = 0
 let originalSeed: string | null = null
 /** A simulated iPod carrying an ID file (as if it had been set up), with its set-up record. */
-async function marked(ipod: SimIpodOpts, usb: IpodUsbFacts | null, recorded: IpodHardware | 'original', serial: string | null = null): Promise<Sim> {
+async function marked(ipod: SimIpodOpts, usb: IpodUsbFacts | null, recorded: IpodHardware | 'original', serial: string | null = null,
+  /** Its record says a sync has finished on it. Jake's two iPods that name no model have one (Brief 270: without it they'd get nothing). */
+  syncedBefore = false): Promise<Sim> {
   const mount = join(userData, 'vol', `SIM${++n}`)
   const asked = { plays: 0, playlists: 0, database: 0 }
   if (recorded === 'original') {
@@ -73,7 +75,7 @@ async function marked(ipod: SimIpodOpts, usb: IpodUsbFacts | null, recorded: Ipo
   const id = `sim-list-${n}`
   assert.equal((await registerIpod(mount, userData, { asOriginal: false, id, name: `Sim ${n}` })).ok, true)
   records.push({ listId: id, name: `Sim ${n}`, hardware: recorded, firmware: null, serial, serialSource: serial ? 'card' : null, capacityBytes: null,
-    onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt: null, lastSyncSongs: null, released: false, history: [] })
+    onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt: syncedBefore ? '2026-11-20T15:00:00.000Z' : null, lastSyncSongs: null, released: false, history: [] })
   await writeFile(join(userData, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: records }))
   return { mount, usb, asked }
 }
@@ -277,7 +279,7 @@ describe('the six working iPods’ shapes sync as before', () => {
       for (const mode of BOTH) {
         const how = usb ? 'USB lookup working' : 'USB lookup answering nothing'
         test(`${d.name}, ${NAME[mode]} (${how}): production’s own wiring, its three songs and its list go on`, async () => {
-          const sim = await marked(d.ipod, usb, d.recorded, d.serial)
+          const sim = await marked(d.ipod, usb, d.recorded, d.serial, d.recorded === 'unknown')
           const before = await treeSnapshot(sim.mount)
           const out = await sync(sim, mode)
           const changes = treeChanges(before, await treeSnapshot(sim.mount))
@@ -290,7 +292,7 @@ describe('the six working iPods’ shapes sync as before', () => {
         // The kind is asked first. Were it not, this row would stop every one of these syncs:
         // no song fits "at most 0 songs" and no file is under 0 bytes.
         test(`${d.name}, ${NAME[mode]} (${how}): the same with limits on its row that nothing could meet`, async () => {
-          const sim = await marked(d.ipod, usb, d.recorded, d.serial)
+          const sim = await marked(d.ipod, usb, d.recorded, d.serial, d.recorded === 'unknown')
           const before = await treeSnapshot(sim.mount)
           const seen: IpodHardware[] = []
           const out = await sync(sim, mode, { rowFor: (kind) => { seen.push(kind); return { ...IPOD_CAPABILITIES[kind], limits: { maxSongs: 0, maxFileGb: 0 } } } })

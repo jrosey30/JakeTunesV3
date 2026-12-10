@@ -39,7 +39,7 @@ import { artworkFamilyByUsb, clearLocalArtwork, installArtworkOnIpod, prepareArt
 import { realIpodSetupSystem } from '../ipod-onboarding-system.ts'
 import { resolveArtworkFile } from '../artwork-engine.ts'
 import { orderForIpodCatalog, conformCatalogIdOrder } from '../ipod-catalog-order.ts'
-import { finishSongList, songListPreflightForSync, type FinishSongListForSync, type PreflightFile, type PreflightSongListForSync } from '../ipod-song-list-finish.ts'
+import { finishSongList, readSongListHead, songListPreflightForSync, type FinishSongListForSync, type PreflightFile, type PreflightSongListForSync } from '../ipod-song-list-finish.ts'
 import {
   ACTIVITY_WIPE_MAX_PASSES, activitySetProven, activityWipeEmptyStreak, activityWipeProvenEmpty,
   catalogBytesMatch, catalogOnCardProven, fileSizeForItunesDb, ipodFirmwareWillList,
@@ -493,6 +493,11 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         boundUsbSerial: bound?.usbSerial ?? null,
         fullSync: syncOpts?.origin !== 'activity-click',
         ...(testRow ? { capabilities: testRow } : {}),
+        // Asked only of an iPod nothing names (ipod-song-list-finish.ts unnamedIpodRefusal).
+        unnamed: {
+          syncedBefore: model.syncedBefore === true || (await readLastSync(ipod.stateDir))?.sealed === true,
+          listOnIpod: () => readSongListHead(join(gateMount, 'iPod_Control', 'iTunes', 'iTunesDB')),
+        },
       }
       finishThisSongList = (path, songCount) => (testing.finishSongList ?? finishSongList)({
         path, songCount, ...songListIpod,
@@ -547,8 +552,9 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
       // and none of this sync's own records on this Mac either (its record of converted songs,
       // the copy of the iPod's plays, the playlist plan, the manifest, the journal), so a
       // refusal leaves the iPod and what this Mac knows of it as they were. Nothing for every
-      // kind that syncs today: the preflight answers before it looks at the count, and the
-      // sizes below are never gathered.
+      // kind that syncs today and is named: the preflight answers before it looks at the count,
+      // and the sizes below are never gathered. An iPod nothing names is asked one thing first:
+      // has JakeTunes finished a sync on it, and is the list on it unsigned (unnamedIpodRefusal).
       // Activity Sync's files are sized in its own engine, once it knows the copies it would
       // put on (ipod-activity-engine.ts, beside its does-the-set-fit check).
       {

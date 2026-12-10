@@ -44,7 +44,10 @@ const sysInfo = (guid: string) => parseSysInfo(`ModelNumStr: MB029\nFirewireGuid
 const BY_USB: Facts = { sysInfo: parseSysInfo(''), usb: usb(GUID) }
 
 /** The Classic's row, saying the signature is written. No kind in the shipped table says this. */
-const SIGNING: IpodCapabilities = { ...IPOD_CAPABILITIES.classic, database: { songListSignature: { scheme: 'hash58', implemented: true } } }
+// These tests don't say which sync is running, so this row is the Classic's with its Full Sync
+// bar taken off. The bar itself: ipod-song-list-classic-rules.test.ts.
+const { fullSync: _fullSyncBar, ...CLASSIC_WITHOUT_BAR } = IPOD_CAPABILITIES.classic
+const SIGNING: IpodCapabilities = { ...CLASSIC_WITHOUT_BAR, database: { songListSignature: { scheme: 'hash58', implemented: true } } }
 
 /**
  * A made-up song list laid out as the writer's are: a 244-byte header, then a track section

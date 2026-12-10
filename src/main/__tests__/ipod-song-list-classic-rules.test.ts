@@ -22,7 +22,7 @@ const usb: IpodUsbFacts = { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0
 const FACTS = { sysInfo: parseSysInfo(''), usb }
 /** The Classic's row as it ships, with only the signature said to be written. */
 const CLASSIC: IpodCapabilities = { ...IPOD_CAPABILITIES.classic, database: { songListSignature: { scheme: 'hash58', implemented: true } } }
-const ask = (extra: Partial<SongListPreflightInput> = {}): SongListPreflightInput => ({ kind: 'classic', capabilities: CLASSIC, facts: FACTS, boundUsbSerial: GUID, ...extra })
+const ask = (extra: Partial<SongListPreflightInput> = {}): SongListPreflightInput => ({ kind: 'classic', capabilities: CLASSIC, facts: FACTS, boundUsbSerial: GUID, fullSync: false, ...extra })
 const said = (r: ReturnType<typeof songListPreflight>): [string, string] | null => (r.ok ? null : [r.why, r.error])
 const FULL_SYNC_LINE = 'Full Sync isn’t ready for an iPod Classic yet. Use the Sync button instead.'
 const size = (bytes: unknown, id = 7): PreflightFile => ({ id, bytes: bytes as number })
@@ -32,10 +32,10 @@ describe('Full Sync is kept from the Classic', () => {
     assert.equal(fullSyncKeptFrom(IPOD_CAPABILITIES.classic), true)
     for (const kind of IPOD_HARDWARE_KINDS) if (kind !== 'classic') assert.equal(fullSyncKeptFrom(ipodCapabilities(kind)), false, kind)
   })
-  test('Full Sync is refused with its line; the everyday Sync, or a sync that does not say, is not', () => {
+  test('Full Sync is refused with its line, and so is a sync that does not say which it is; the everyday Sync is not', () => {
     assert.deepEqual(said(songListPreflight(ask({ fullSync: true, songCount: 3, files: [size(100)] }))), ['full-sync-kept-from', FULL_SYNC_LINE])
+    assert.deepEqual(said(songListPreflight(ask({ fullSync: undefined, songCount: 3, files: [size(100)] }))), ['full-sync-kept-from', FULL_SYNC_LINE])
     assert.deepEqual(songListPreflight(ask({ fullSync: false, songCount: 3, files: [size(100)] })), { ok: true })
-    assert.deepEqual(songListPreflight(ask({ songCount: 3, files: [size(100)] })), { ok: true })
   })
   test('it is said before the key is asked for: Full Sync with no readable key still gets this line', () => {
     assert.deepEqual(said(songListPreflight(ask({ fullSync: true, facts: { sysInfo: null, usb: null } }))), ['full-sync-kept-from', FULL_SYNC_LINE])

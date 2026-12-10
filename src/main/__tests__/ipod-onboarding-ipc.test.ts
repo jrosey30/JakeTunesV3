@@ -638,9 +638,11 @@ describe('album covers: which iPod, before the first sync', () => {
   // Brief 270: the question is only for an iPod JakeTunes set up itself (here: its set-up
   // record, after a wipe). Any other iPod that names no model is stopped, answer or not.
   const NO_MODEL = (serial: string) => ({ vendor: 'Apple Inc.', productId: null, serial })
-  const onRecord = (stateDir: string, ...serials: string[]) => writeFile(join(stateDir, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: serials.map((serial, i) => ({
+  // On record with a finished sync, as Jake's two iPods that name no model are: one that never synced gets nothing (below).
+  const onRecord = (stateDir: string, ...serials: string[]) => onRecordSynced(stateDir, '2026-11-20T15:00:00.000Z', ...serials)
+  const onRecordSynced = (stateDir: string, lastSyncedAt: string | null, ...serials: string[]) => writeFile(join(stateDir, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: serials.map((serial, i) => ({
     listId: i === 0 ? EIGHTIES : `another-list-${i}`, name: i === 0 ? 'Eighties' : `Other ${i}`, hardware: 'unknown', firmware: null, serial, serialSource: 'usb', capacityBytes: null,
-    onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt: null, lastSyncSongs: null, released: false, history: [],
+    onboardedAt: '2026-11-23T15:00:00.000Z', sealedAt: null, lastSyncedAt, lastSyncSongs: null, released: false, history: [],
   })) }))
 
   test('an iPod on record that names no model: set-up stops on "Which iPod is this?"; the answer lets it go on and is kept with the iPod', async () => {
@@ -663,6 +665,21 @@ describe('album covers: which iPod, before the first sync', () => {
     const id = await identifyIpod(t.mount, t.stateDir)
     assert.ok(id.status === 'known')
     assert.equal(await rememberedArtworkFamily(ipodStateDirFor(t.stateDir, id.status === 'known' ? id.device : null)), 'nano-2g')
+  })
+
+  test('the same iPod with no finished sync on record and no song list (freshly restored): set-up writes nothing to it', async () => {
+    const t = await rig({ artworkModelsFile: MODELS })
+    await blankSysInfo(t.mount)
+    t.drive.usb = NO_MODEL('000A2700AAAA0009')
+    await onRecordSynced(t.stateDir, null, '000A2700AAAA0009')
+    await t.pick(EIGHTIES)
+    assert.equal((await t.call('ipod-setup:covers', { family: 'nano-2g' })).ok, true)
+    assert.equal((await t.pick(EIGHTIES)).step.step, 'prepare')
+    const before = await snapshot(t.mount)
+    const r = await t.call('ipod-setup:prepare', { listId: EIGHTIES, name: null, color: null, typed: null, matchCover: false })
+    assert.deepEqual([r.ok, r.error], [false, 'JakeTunes can’t tell which iPod this is, so it won’t put anything on it.'])
+    assert.deepEqual(await snapshot(t.mount), before)
+    assert.equal((await identifyIpod(t.mount, t.stateDir)).status, 'unknown')
   })
 
   test('"No colour screen" is an answer', async () => {

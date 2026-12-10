@@ -38,7 +38,10 @@ const sysInfo = (guid: string) => parseSysInfo(`ModelNumStr: MB029\nFirewireGuid
 const BY_USB: Facts = { sysInfo: parseSysInfo(''), usb: usb(GUID) }
 
 /** The Classic's row, saying the signature is written. No kind in the shipped table says this. */
-const SIGNING: IpodCapabilities = { ...IPOD_CAPABILITIES.classic, database: { songListSignature: { scheme: 'hash58', implemented: true } } }
+// These tests don't say which sync is running, so this row is the Classic's with its Full Sync
+// bar taken off. The bar itself: ipod-song-list-classic-rules.test.ts.
+const { fullSync: _fullSyncBar, ...CLASSIC_WITHOUT_BAR } = IPOD_CAPABILITIES.classic
+const SIGNING: IpodCapabilities = { ...CLASSIC_WITHOUT_BAR, database: { songListSignature: { scheme: 'hash58', implemented: true } } }
 const signing = (extra: Partial<SongListPreflightInput> = {}): SongListPreflightInput => ({ kind: 'classic', capabilities: SIGNING, facts: BY_USB, ...extra })
 
 const KEY_LINE = 'Couldn’t read this iPod’s ID number, so the new song list wasn’t put on it.'
@@ -72,7 +75,10 @@ describe('a kind whose song list needs nothing: the preflight is not there', () 
         kind, facts: untouchable<Facts>('the iPod’s facts'), songCount: Number.NaN, files: untouchable<PreflightFile[]>('the files'),
       }), { ok: true })
       // A sync's handle: the sizes are never asked for, so the sync gathers nothing.
-      const forSync = songListPreflightForSync({ kind, facts: untouchable<Facts>('the iPod’s facts'), boundUsbSerial: OTHER_GUID })
+      // A kind nothing names is asked one thing first (below): here it has synced before and its list is unsigned.
+      const named = IPOD_CAPABILITIES[kind].database.songListSignature === 'none'
+      const unnamed = named ? untouchable<{ syncedBefore: boolean; listOnIpod: () => Promise<Uint8Array | null> }>('what is known of an unnamed iPod') : { syncedBefore: true, listOnIpod: async () => null }
+      const forSync = songListPreflightForSync({ kind, facts: untouchable<Facts>('the iPod’s facts'), boundUsbSerial: OTHER_GUID, unnamed })
       assert.deepEqual(await forSync({ songCount: 10_000_000, files: neverCalled('files') }), { ok: true })
       assert.deepEqual(await forSync(), { ok: true })
     })
