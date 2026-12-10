@@ -38,15 +38,29 @@ export function driveIdFromDiskutil(xml: string): string | null {
   return uuid && /[1-9a-f]/i.test(uuid) ? `${uuid}|${size ?? ''}` : null
 }
 
+/**
+ * `diskutil info` for a mount, shared between callers that ask at the same moment (a sync's
+ * check asks for the drive id and the USB side together: one run, not two). Nothing is kept
+ * once it has answered, so no later question gets an old answer.
+ */
+const diskInfoInFlight = new Map<string, Promise<string>>()
+function diskInfo(mount: string): Promise<string> {
+  const running = diskInfoInFlight.get(mount)
+  if (running) return running
+  const p = execP('diskutil', ['info', '-plist', mount], { timeout: 10_000 }).then((r) => r.stdout).finally(() => diskInfoInFlight.delete(mount))
+  diskInfoInFlight.set(mount, p)
+  return p
+}
+
 export const realIpodSetupSystem: IpodSetupSystem = {
   mountTable: async () => (IS_MAC ? (await execP('/sbin/mount', [], { timeout: 5000 })).stdout : ''),
   driveId: async (mount) => {
     if (!IS_MAC) return null
-    return driveIdFromDiskutil((await execP('diskutil', ['info', '-plist', mount], { timeout: 10_000 })).stdout)
+    return driveIdFromDiskutil(await diskInfo(mount))
   },
   usb: async (mount) => {
     if (!IS_MAC) return null
-    const info = await execP('diskutil', ['info', '-plist', mount], { timeout: 10_000 })
+    const info = { stdout: await diskInfo(mount) }
     const whole = plist(info.stdout, 'ParentWholeDisk', 'string')
     if (!whole) return null
     // 1. The registry: it says which USB device carries this disk (works on macOS 26).

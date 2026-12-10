@@ -26,7 +26,7 @@ process.env.JT_APP_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 register('./sync-engine-test-hooks.mjs', import.meta.url)
 const { createSyncEngine } = await import('../sync-engine/index.ts')
 const { registerIpod } = await import('../ipod-identity.ts')
-const { IPOD_GONE_LINE, IPOD_CHANGED_LINE, IPOD_SWAPPED_LINE } = await import('../ipod-sync-binding.ts')
+const { IPOD_GONE_LINE, IPOD_CHANGED_LINE, IPOD_SWAPPED_LINE, IPOD_UNSURE_LINE } = await import('../ipod-sync-binding.ts')
 
 const MARKER = join('iPod_Control', 'jaketunes-device.json')
 const lib = join(userData, 'lib')
@@ -60,6 +60,8 @@ async function world(full: boolean) {
   const drive = new Map<number, string>([[(await lstat(A)).ino, 'SIM-DRIVE-A|1000'], [(await lstat(B_PARKED)).ino, 'SIM-DRIVE-B|1000']])
   // The body's USB serial, by the same key. Empty = the Mac reads no USB, as the other tests assume.
   const body = new Map<number, string>()
+  // How many times the sync asked the Mac about the drive and about USB.
+  const lookups = { driveId: 0, usb: 0 }
   let mount: string | null = A
   const fired: string[] = []
   const hooks: { atPlaylists?: () => Promise<void>; whilePreparing?: true; beforeTheWipe?: true; late?: (p: { phase?: string; title?: string }) => boolean } = {}
@@ -119,11 +121,11 @@ async function world(full: boolean) {
     },
     roundTripHost: (stateDir: string) => ({ stateDir }),
     devicePlaylists: async () => { await once('atPlaylists'); return { playlists: [], notes: [], removed: [] } },
-    deviceProbe: { driveId: async (m: string) => drive.get(await lstat(m).then((s) => s.ino, () => -1)) ?? null, usb: async (m: string) => { const sn = body.get(await lstat(m).then((x) => x.ino, () => -1)); return sn ? { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1205, serial: sn } : null } },
+    deviceProbe: { driveId: async (m: string) => { lookups.driveId++; return drive.get(await lstat(m).then((s) => s.ino, () => -1)) ?? null }, usb: async (m: string) => { lookups.usb++; const sn = body.get(await lstat(m).then((x) => x.ino, () => -1)); return sn ? { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1205, serial: sn } : null } },
   } as Record<string, unknown>, {
     get: (t, k: string) => k in t ? t[k] : () => { throw new Error(`host.${k} was not expected`) },
   })
-  const self = { host, hooks, fired, seen, drive, body, plainDrive: false, cleanUps: [] as string[], setMount: (m: string | null) => { mount = m } }
+  const self = { host, hooks, fired, seen, drive, body, lookups, plainDrive: false, cleanUps: [] as string[], setMount: (m: string | null) => { mount = m } }
   return self
 }
 
@@ -263,6 +265,30 @@ describe('Full Sync’s clean-up of songs the list doesn’t name (simulated): n
   })
 })
 
+describe('a hardware lookup that fails mid-sync is never taken as "still the same iPod" (simulated)', () => {
+  for (const mode of ['activity', 'full'] as const) {
+    test(`${mode === 'activity' ? 'Activity Sync' : 'Full Sync'}: no drive id, and the body’s serial stops answering: the sync stops, nothing more is written`, async () => {
+      const r = await run(mode, (w) => {
+        w.drive.clear()
+        w.body.set(lstatSync(A).ino, 'SIMBODY0001')
+        w.hooks.atPlaylists = async () => { w.body.clear() }   // the lookup now answers nothing
+      })
+      assert.equal(r.result.ok, false)
+      assert.equal(r.result.error, IPOD_UNSURE_LINE)
+      const changes = treeChanges(r.beforeA, await treeSnapshot(A))
+      assert.equal(changes.filter((c) => /Music\/F00/.test(c)).length, 0, `no song was copied: ${changes.join('; ')}`)
+    })
+    test(`${mode === 'activity' ? 'Activity Sync' : 'Full Sync'}: the drive id still answers and matches, the USB lookup fails: the sync goes on`, async () => {
+      const r = await run(mode, (w) => {
+        w.body.set(lstatSync(A).ino, 'SIMBODY0001')
+        w.hooks.atPlaylists = async () => { w.body.clear() }
+      })
+      assert.notEqual(r.result.error, IPOD_UNSURE_LINE)
+      assert.notEqual(r.result.error, IPOD_SWAPPED_LINE)
+    })
+  }
+})
+
 describe('a cloned card in another iPod body, on a card macOS gives no drive id (simulated): caught by the body’s USB serial', () => {
   for (const mode of ['activity', 'full'] as const) {
     test(`${mode === 'activity' ? 'Activity Sync' : 'Full Sync'}: neither one is touched`, async () => {
@@ -306,6 +332,8 @@ describe('controls: the same syncs with no swap do write to the simulated iPod',
       assert.notEqual(r.result.error, IPOD_SWAPPED_LINE)
       assert.notEqual(r.result.error, IPOD_GONE_LINE)
       assert.deepEqual(treeChanges(r.beforeB, await treeSnapshot(B_PARKED)), [], 'the other iPod was never plugged in')
+      // One look at the drive and one at USB per boundary, not per song (3 songs here).
+      assert.ok(r.w.lookups.driveId <= 12 && r.w.lookups.usb <= 14, JSON.stringify(r.w.lookups))
     })
   }
 })

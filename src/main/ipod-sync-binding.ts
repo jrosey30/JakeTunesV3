@@ -40,8 +40,14 @@ export interface BindDeps {
   usb?: (mount: string) => Promise<IpodUsbFacts | null>
 }
 
-const usbSerialOf = (mount: string, deps: BindDeps): Promise<string | null> =>
+/** Said when the Mac can't tell which physical iPod this is: nothing is written on a guess. */
+export const IPOD_UNSURE_LINE = 'Couldn’t confirm which iPod this is. Unplug it, plug it back in, and sync again.'
+
+const usbSerialOnce = (mount: string, deps: BindDeps): Promise<string | null> =>
   deps.usb ? deps.usb(mount).then((u) => ipodUsb(u)?.serial?.trim().toUpperCase() || null, () => null) : Promise.resolve(null)
+/** One more try when a serial was expected and none came back: a failed lookup is not an answer. */
+const usbSerialOf = async (mount: string, deps: BindDeps, expected: boolean): Promise<string | null> =>
+  (await usbSerialOnce(mount, deps)) ?? (deps.usb && expected ? usbSerialOnce(mount, deps) : null)
 
 export const IPOD_GONE_LINE = 'The iPod isn’t there any more. Plug it in and sync again.'
 export const IPOD_SWAPPED_LINE = 'This isn’t the iPod JakeTunes checked. Nothing was changed.'
@@ -54,9 +60,12 @@ const totalBytesOf = (mount: string): Promise<number> =>
 /** Note the iPod at `mount`. A refusal when it can't be told apart from another one. */
 export async function bindIpod(mount: string, deps: BindDeps): Promise<{ ok: true; bound: BoundIpod } | { ok: false; refusal: string }> {
   const [marker, totalBytes, driveId, card, usbSerial] = await Promise.all([
-    readDeviceMarker(mount), totalBytesOf(mount), deps.driveId(mount).catch(() => null), readCardIdentity(mount), usbSerialOf(mount, deps),
+    readDeviceMarker(mount), totalBytesOf(mount), deps.driveId(mount).catch(() => null), readCardIdentity(mount), usbSerialOf(mount, deps, true),
   ])
   if (!marker) return { ok: false, refusal: IPOD_GONE_LINE }
+  // Nothing physical to hold it to: no USB serial, no drive id, no serial in its SysInfo. An ID
+  // file and a size can both be copied, so every later "is it still this iPod?" would be a guess.
+  if (!usbSerial && !driveId && !card.serial && !card.firewireGuid) return { ok: false, refusal: IPOD_UNSURE_LINE }
   return { ok: true, bound: { mount, markerId: marker.id, markerCreatedAt: marker.createdAt ?? null, totalBytes, serial: card.serial, firewireGuid: card.firewireGuid, driveId, usbSerial } }
 }
 
@@ -68,7 +77,7 @@ export async function boundIpodRefusal(bound: BoundIpod, mount: string | null, d
   // id, which costs a diskutil run. The full question is asked at every step boundary.
   const [marker, totalBytes, driveId, card, usbSerial] = await Promise.all([
     readDeviceMarker(mount), totalBytesOf(mount), quick ? Promise.resolve(bound.driveId) : deps.driveId(mount).catch(() => null), readCardIdentity(mount),
-    quick ? Promise.resolve(bound.usbSerial) : usbSerialOf(mount, deps),
+    quick ? Promise.resolve(bound.usbSerial) : usbSerialOf(mount, deps, bound.usbSerial !== null),
   ])
   if (!marker) return IPOD_SWAPPED_LINE
   if (card.serial !== bound.serial || card.firewireGuid !== bound.firewireGuid) return IPOD_SWAPPED_LINE
@@ -81,5 +90,9 @@ export async function boundIpodRefusal(bound: BoundIpod, mount: string | null, d
   // serial that was read both times and differs says so; the USB lookup failing once mid-sync
   // is not taken for a swap.
   if (bound.usbSerial !== null && usbSerial !== null && usbSerial !== bound.usbSerial) return IPOD_SWAPPED_LINE
+  // The body's serial was read at the start and can't be read now (after a second try). With a
+  // drive id that still matches, the drive is proven the same. With none, nothing physical says
+  // this is still that iPod: stop here.
+  if (bound.usbSerial !== null && usbSerial === null && bound.driveId === null) return IPOD_UNSURE_LINE
   return null
 }

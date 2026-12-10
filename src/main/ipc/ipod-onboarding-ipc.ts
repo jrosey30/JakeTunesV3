@@ -59,7 +59,9 @@ import {
   STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck, ipodModelDecision, noteUsbIdentity,
   onboardingActionRefusal, onboardingStep, rebindRecord, replacedLabel, sameIpodOffer,
   type IpodDeviceFacts, type OnboardingAction, type OnboardingProgress, type OnboardingStep, type OnboardingTarget,
+  deviceSerials,
 } from '../../common/ipod-onboarding.ts'
+import { IPOD_UNSURE_LINE } from '../ipod-sync-binding.ts'
 import {
   adoptExistingIpod, currentDriveId, gatherIpodFacts, guard, noteLastSync, prepareIpod, readLastSync, readOnboardingRecords,
   runCardTest, sealOnboarding, stableReads, updateOnboardingRecord, type WriteGuard,
@@ -530,6 +532,10 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
     const record = (await readOnboardingRecords(host.stateDir)).find((r) => r.listId === device.id) ?? null
     const blind = healthBlindRefusal(facts, record)
     if (blind) return blind
+    // This iPod's body serial is on record and the Mac can't read one now (asked twice). The ID
+    // file alone can be copied onto another iPod, so a failed lookup is never taken as a yes.
+    if (record?.usbSerial && !record.released && !deviceSerials(facts).usb
+      && !deviceSerials({ sysInfo: null, usb: await host.system.usb(mount).catch(() => null) }).usb) return IPOD_UNSURE_LINE
     const last = await readLastSync(ipodStateDirFor(host.stateDir, device))
     const report = ipodHealthCheck({ facts, record, list: null, lastSync: last })
     // What the sync is about to repair is said, not hidden.
