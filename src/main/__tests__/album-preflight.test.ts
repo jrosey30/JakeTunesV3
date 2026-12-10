@@ -100,13 +100,36 @@ describe('does Qobuz have this edition?', () => {
     assert.deepEqual(v, { answer: 'unknown', why: 'unsure' })
   })
 
-  it('partial: a smaller edition whose every song is on this one', () => {
+  it('a smaller copy of the same record is taken, as a pasted link would be; the songs it lacks are fetched after (2026-12-09)', () => {
     const v = judgeQobuzAlbum(reqOf(), { listings: [listing('a', 'Manning Fireworks', nine.slice(0, 6))] })
-    assert.equal(v.answer, 'no')
-    assert.equal(v.answer === 'no' && v.why, 'partial')
-    assert.equal(v.answer === 'no' && `${v.have}/${v.of}`, '6/9')
-    // the refused listing rides along, as the walk's alternatives do
-    assert.equal(v.answer === 'no' && v.alternatives?.[0]?.trackCount, 6)
+    assert.equal(v.answer, 'found')
+    assert.equal(v.answer === 'found' && v.id, 'a')
+    assert.equal(v.answer === 'found' && v.loose, true)
+    assert.deepEqual(v.answer === 'found' && v.missing?.map((t) => t.title), nine.slice(6))
+  })
+
+  it('Boards of Canada "Inferno": Apple lists 19, Qobuz 18 (17 of them Apple\'s): taken, the 2 fetched after', () => {
+    const apple = Array.from({ length: 19 }, (_, i) => `Song ${i + 1}`)
+    const qobuz = ['Intro On Qobuz', ...apple.slice(1, 18)]
+    const req = buildRequestedAlbum({ artist: 'Boards of Canada', title: 'Inferno', tracks: apple.map((t, i) => ({ title: t, trackNumber: i + 1, durationSec: 200 })) })
+    const v = judgeQobuzAlbum(req, { listings: [listingCandidate({ id: 'boc', desc: 'Inferno by Boards of Canada' }, { title: 'Inferno', artist: 'Boards of Canada', version: null, tracksCount: 18, tracks: qobuz.map((t, i) => ({ title: t, trackNumber: i + 1, durationSec: 200, streamable: true })) })] })
+    assert.equal(v.answer === 'found' && v.id, 'boc')
+    assert.deepEqual(v.answer === 'found' && v.missing?.map((t) => t.title), ['Song 1', 'Song 19'])
+  })
+
+  it('still refused: a live copy of a song, another recording (its length), another artist', () => {
+    const live = judgeQobuzAlbum(reqOf(), { listings: [listing('l', 'Manning Fireworks', [...nine.slice(0, 8), 'Bark At The Moon (Live)', 'Bonus'])] })
+    assert.equal(live.answer, 'no')
+    const longer = listingCandidate({ id: 'r', desc: 'Manning Fireworks by MJ Lenderman' }, { title: 'Manning Fireworks', artist: 'MJ Lenderman', version: null, tracksCount: 10,
+      tracks: [...nine, 'Bonus'].map((t, i) => ({ title: t, trackNumber: i + 1, durationSec: i === 0 ? 320 : 200, streamable: true })) })
+    assert.equal(judgeQobuzAlbum(reqOf(), { listings: [longer] }).answer, 'no')
+  })
+
+  it('a Super Deluxe with a disc of demos or live takes, or twice the songs, is not taken whole (review, 2026-12-09)', () => {
+    const demos = judgeQobuzAlbum(reqOf(), { listings: [listing('sd', 'Manning Fireworks (Super Deluxe)', [...nine, 'Rudolph (Demo)', 'Joker Lips (Demo)'])] })
+    assert.notEqual(demos.answer === 'found' && demos.loose, true)
+    const big = judgeQobuzAlbum(reqOf(), { listings: [listing('bx', 'Manning Fireworks (Expanded)', [...nine, ...Array.from({ length: 6 }, (_, i) => `Outtake ${i + 1}`)])] })
+    assert.notEqual(big.answer === 'found' && big.loose, true)
   })
 
   it('a single of the title track is not part of the album', () => {
@@ -117,21 +140,25 @@ describe('does Qobuz have this edition?', () => {
     assert.equal(preflightLine({ ...v, otherCount: 11 } as typeof v), 'Qobuz has an 11-song edition, not this one')
   })
 
-  it('edition differs: only the Deluxe', () => {
+  it('only the Deluxe: it holds the whole record, so it is taken (2026-12-09); the words for a refused one stand', () => {
     const v = judgeQobuzAlbum(reqOf(), { listings: [listing('d', 'Manning Fireworks (Deluxe Edition)', [...nine, 'Bonus One', 'Bonus Two'])] })
-    assert.equal(preflightLine(v), 'Only the Deluxe is on Qobuz')
-    assert.match(preflightDetail(v) || '', /Qobuz has the Deluxe \(11 songs\), not this edition\. Nothing was downloaded\./)
+    assert.equal(v.answer === 'found' && v.id, 'd')
+    assert.equal(v.answer === 'found' && v.missing, undefined)
+    const no: AlbumPreflight = { answer: 'no', why: 'edition-differs', other: 'Deluxe', otherCount: 11 }
+    assert.equal(preflightLine(no), 'Only the Deluxe is on Qobuz')
+    assert.match(preflightDetail(no) || '', /Qobuz has the Deluxe \(11 songs\), not this edition\. Nothing was downloaded\./)
   })
 
   it('same size as this edition but Apple lists fewer songs: Qobuz has this record, not "only the anniversary"', () => {
     const req = buildRequestedAlbum({ artist: 'MJ Lenderman', title: 'Manning Fireworks', trackCount: 11, tracks: nine.map((t, i) => ({ title: t, trackNumber: i + 1 })) })
     const v = judgeQobuzAlbum(req, { listings: [listing('a', 'Manning Fireworks', [...nine, 'Skit 1', 'Skit 2']), listing('b', 'Manning Fireworks (Anniversary Edition)', [...nine, 'A', 'B', 'C', 'D'])] })
-    assert.equal(preflightLine(v), 'Qobuz’s copy differs from this edition')
+    assert.equal(v.answer === 'found' && v.id, 'a', 'the same record, first in rank, is taken')
+    assert.equal(preflightLine({ answer: 'no', why: 'edition-differs', near: true }), 'Qobuz’s copy differs from this edition')
   })
 
   it('edition differs: a different count with no label, and a near edition (one song reads differently)', () => {
-    const other = [...nine.slice(0, 8), 'Something Else', 'And Another']
-    assert.equal(preflightLine(judgeQobuzAlbum(reqOf(), { listings: [listing('x', 'Manning Fireworks', other)] })), 'Qobuz has a 10-song edition, not this one')
+    const other = [...nine.slice(0, 3), 'Something Else', 'And Another', 'A', 'B', 'C', 'D', 'E']
+    assert.equal(preflightLine(judgeQobuzAlbum(reqOf(), { listings: [listing('x', 'Manning Fireworks', other)] })), 'Qobuz has a 10-song edition, not this one', 'fewer than half of the songs: not taken')
     const near = judgeQobuzAlbum(reqOf(), { listings: [listing('n', 'Manning Fireworks', [...nine.slice(0, 8), 'Bark at the Moon (Demo)'])] })
     assert.equal(near.answer === 'no' && near.near, true)
     assert.equal(preflightLine(near), 'Qobuz’s copy differs from this edition')

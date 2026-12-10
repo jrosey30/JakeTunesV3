@@ -41,7 +41,7 @@ export const SAVED_FIELDS = [
   // a not-found memory answer. An offer's songs (one by one, or the ones that
   // exist) are song jobs whose album group rides in `result.origin.group`, and
   // `result.offerOf` / `result.lossyOk` ride in `result`: saved with it.
-  'preflightAnswer', 'offerTaken', 'fromMemory',
+  'preflightAnswer', 'offerTaken', 'fromMemory', 'missingFetched',
   // When the job was last queued: the newest job for a Listen List row is picked
   // by it, since a restart moves an interrupted job to the head of its lane.
   'enqueuedAt',
@@ -62,6 +62,8 @@ export interface FinishedJob {
   dupes?: number
   matchDesc?: string
   completion?: string
+  /** It landed as the same record in another edition: the songs Apple lists that it lacked are still to fetch. */
+  loose?: boolean
 }
 
 /** How a job ended, as main tells a window that re-attached to it after a reload. */
@@ -76,6 +78,7 @@ export interface JobEndResult {
   detail?: string
   matchDesc?: string
   completion?: string
+  loose?: boolean
 }
 
 export interface SavedQueueDoc {
@@ -155,7 +158,7 @@ export function restoreJobs(doc: SavedQueueDoc, now: number): RestoredJob[] {
   for (const j of doc.jobs) {
     const fin = j.armId ? doc.finished[j.armId] : undefined
     if (fin && (j.status === 'queued' || j.status === 'downloading')) {
-      out.push({ ...j, status: 'done', imported: fin.imported ?? 0, dupes: fin.dupes ?? 0, matchDesc: fin.matchDesc, completion: fin.completion, endedAt: fin.at, error: undefined, outcome: undefined, primary: undefined, detail: undefined, alternatives: undefined })
+      out.push({ ...j, status: 'done', imported: fin.imported ?? 0, dupes: fin.dupes ?? 0, matchDesc: fin.matchDesc, completion: fin.completion, ...(fin.loose ? { loose: true } : {}), endedAt: fin.at, error: undefined, outcome: undefined, primary: undefined, detail: undefined, alternatives: undefined })
       continue
     }
     if (j.status === 'downloading') { out.push({ ...j, status: 'queued', interrupted: true, startedAt: undefined }); continue }

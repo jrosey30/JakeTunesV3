@@ -243,6 +243,23 @@ describe('an album by id', () => {
     assert.ok(!calls().some((c) => c.endsWith('id qobuz album alb1')))
   })
 
+  test('the preflight\'s same-record answer: a copy short of Apple\'s edition downloads by id, as a pasted link would (2026-12-09)', async () => {
+    const extra = { wrapperType: 'track', kind: 'song', trackName: 'Other Song', artistName: 'Feedback Revival', collectionName: 'Money', trackNumber: 2, discNumber: 1, discCount: 1, trackTimeMillis: 120_000, trackExplicitness: 'notExplicit' }
+    APPLE_ALBUM.results.push(extra as never)
+    try {
+      const strict = await store().save({ ...RECORD, trackCount: 2, qobuz: { id: 'alb1', how: 'preflight' } })
+      assert.equal(strict.fellBack, 'listing', 'without the same-record answer: refused as before')
+      const { save, imported } = store()
+      const r = await save({ ...RECORD, trackCount: 2, qobuz: { id: 'alb1', how: 'preflight', loose: true } })
+      assert.equal(r.ok, true, r.error)
+      assert.equal(r.via, 'id')
+      assert.equal(imported.length, 1)
+      // Only the preflight may say so: a catalogue plan with the flag is held to the edition.
+      const other = await store().save({ ...RECORD, trackCount: 2, qobuz: { id: 'alb1', how: 'upc', loose: true } })
+      assert.equal(other.fellBack, 'listing')
+    } finally { APPLE_ALBUM.results.pop() }
+  })
+
   test('an explicit record and a clean listing walks', async () => {
     const r = await store().save({ ...RECORD, explicitSource: true, qobuz: { id: 'alb1', how: 'catalog' } })
     assert.equal(r.fellBack, 'explicit')

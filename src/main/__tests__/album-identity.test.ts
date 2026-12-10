@@ -451,3 +451,18 @@ describe('a clean edition holds the explicit album to no length', () => {
     assert.equal(v.verdict, 'exact', JSON.stringify(v))
   })
 })
+
+describe('matchLibraryOwnership: a "Various Artists" album (GTA VI deluxe, 2026-12-09)', () => {
+  it('finds its songs already in the library on the same album, under any credit; nothing elsewhere', async () => {
+    const { buildRequestedAlbum, matchLibraryOwnership } = await import('../album-identity.ts')
+    const req = buildRequestedAlbum({ artist: 'Various Artists', title: 'Grand Theft Auto VI: The Album', tracks: [
+      { title: 'Largate', trackNumber: 30, durationSec: 200 }, { title: 'Cookin', trackNumber: 41, durationSec: 162 }] })
+    const lib = [
+      { title: 'Largate (feat. Kali Uchis)', artist: 'Helado Negro', album: 'Grand Theft Auto VI: The Album', durationSec: 200 },
+      { title: 'Cookin', artist: '21 Savage', album: 'Some Other Record', durationSec: 162 },
+    ]
+    const o = matchLibraryOwnership(req, lib)
+    assert.deepEqual(o.owned.map((x) => x.index), [0])
+    assert.deepEqual(o.missing, [1])
+  })
+})

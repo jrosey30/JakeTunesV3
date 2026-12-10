@@ -145,6 +145,8 @@ export interface QItem {
   /** The album preflight (Brief 255): still asking, or what Qobuz answered. */
   preflight?: 'asking' | AlbumPreflight['answer']
   preflightAnswer?: AlbumPreflight
+  /** The same-record album's missing songs were queued (once). */
+  missingFetched?: boolean
   /** When this arm of the job began (the click, for the first), and whether its usage line is written. */
   armedAt?: number
   logged?: boolean
@@ -265,6 +267,9 @@ function applySaved(d: SavedQueueDoc | null | undefined): void {
       it.startedAt = it.startedAt ?? Date.now()
       applyEnd(it, early)
       it.endedAt = Date.now()
+    } else if (it.status === 'done' && (j as { loose?: boolean }).loose) {
+      // It landed while the window was away: its missing songs are still to fetch (once: missingFetched is saved).
+      fetchMissingSongs(it)
     } else if (it.status === 'queued' && it.armId && live.has(it.armId)) {
       // Main is still on it (mid-rip or mid-import): follow it.
       it.status = 'downloading'
@@ -293,6 +298,8 @@ function applyEnd(it: QItem, r: JobEndResult | undefined): void {
     it.dupes = r.dupes ?? 0
     it.matchDesc = r.matchDesc
     it.completion = r.completion
+    // Only when Qobuz's other edition is what landed: a fallback that found the exact edition has them all.
+    if (r.loose) fetchMissingSongs(it)
   } else {
     it.status = 'failed'
     it.error = r?.error || 'Download failed.'
@@ -301,6 +308,19 @@ function applyEnd(it: QItem, r: JobEndResult | undefined): void {
     it.primary = r?.primary || primaryFor(r?.outcome, it.error)
     it.detail = r?.detail || it.error
   }
+}
+
+/** An album saved as the same record but not Apple's exact edition (2026-12-09): the songs
+ *  Apple lists that its copy lacked are fetched one at a time, under the album, each verified. */
+function fetchMissingSongs(it: QItem): void {
+  const p = it.preflightAnswer
+  if (it.result.mediaType !== 'album' || p?.answer !== 'found' || !p.loose || !p.missing?.length || it.missingFetched) return
+  it.missingFetched = true
+  const missing = p.missing
+  const of = Math.max(it.result.trackCount ?? 0, missing.length)
+  void import('./shopOffers.ts').then((m) => {
+    for (const j of m.offerSongJobs(it, missing, { of, skippedOwned: of - missing.length })) enqueue(j)
+  }).catch(() => { /* the album itself landed */ })
 }
 
 /** A followed job's end arrived from main. */
@@ -633,11 +653,11 @@ export function clearFinished(): void {
 
 // ── By id (Brief 261) ───────────────────────────────────────────────────
 /** The Qobuz id a job may download by: an album's preflight found its listing; otherwise the plan the shop resolved for the row. */
-export function qobuzPlanOf(it: QItem): { id: string; how: PlanHow } | null {
+export function qobuzPlanOf(it: QItem): { id: string; how: PlanHow; loose?: boolean } | null {
   const r = it.result
   if (r.kind !== 'query' || r.sourceEdition || r.lossyOk) return null
   const p = it.preflightAnswer
-  if (r.mediaType === 'album' && p?.answer === 'found' && isQobuzId(p.id)) return { id: p.id, how: 'preflight' }
+  if (r.mediaType === 'album' && p?.answer === 'found' && isQobuzId(p.id)) return { id: p.id, how: 'preflight', ...(p.loose ? { loose: true } : {}) }
   const plan = planForJob(r)
   return plan ? { id: plan.id, how: plan.how } : null
 }
@@ -685,7 +705,7 @@ async function pumpLane(lane: Lane): Promise<void> {
         // Brief 261: the Qobuz id the shop resolved, if any: main downloads by it and walks on any doubt.
         const plan = it.result.kind === 'query' ? qobuzPlanOf(it) : null
         const r: { ok: boolean; imported?: number; dupes?: number; error?: string; outcome?: string; alternatives?: Array<{ provider: string; desc: string; reason: string; tracks?: Array<{ title: string; trackNumber?: number; discNumber?: number; durationSec?: number | null }>; trackCount?: number; url?: string }>; primary?: string; detail?: string; matchDesc?: string; completion?: string; via?: 'id' | 'walk'; how?: PlanHow; fellBack?: ByIdFallback } | undefined = it.result.kind === 'query'
-          ? await window.electronAPI.streamripDownloadByQuery?.({ artist: it.result.artist, askedArtist: it.result.askedArtist, title: it.result.title, album: it.result.album, durationMs: it.result.durationMs, cleanedSource: it.result.cleanedSource, explicitSource: it.result.explicitSource, releaseYear: it.result.releaseYear, collectionId: it.result.collectionId, trackCount: it.result.trackCount, sourceEdition: it.result.sourceEdition, addedVia: it.result.origin?.addedVia, forIpodList: it.result.origin?.forIpodList, jobId: it.armId, ...(plan ? { qobuz: { id: plan.id, how: plan.how } } : {}) })
+          ? await window.electronAPI.streamripDownloadByQuery?.({ artist: it.result.artist, askedArtist: it.result.askedArtist, title: it.result.title, album: it.result.album, durationMs: it.result.durationMs, cleanedSource: it.result.cleanedSource, explicitSource: it.result.explicitSource, releaseYear: it.result.releaseYear, collectionId: it.result.collectionId, trackCount: it.result.trackCount, sourceEdition: it.result.sourceEdition, addedVia: it.result.origin?.addedVia, forIpodList: it.result.origin?.forIpodList, jobId: it.armId, ...(plan ? { qobuz: { id: plan.id, how: plan.how, ...(plan.loose ? { loose: true } : {}) } } : {}) })
           : await window.electronAPI.streamripDownloadId?.(it.result.source, it.result.mediaType, it.result.id, it.result.origin?.addedVia, it.armId)
         path = it.result.kind === 'query' ? { via: r?.via ?? 'walk', how: r?.how ?? plan?.how, fellBack: r?.fellBack } : null
         // Read through a widened alias. TypeScript narrows it.status to
