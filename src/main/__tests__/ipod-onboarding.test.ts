@@ -5,7 +5,7 @@ import {
   QUICK_TEST_BYTES, STABLE_READS_NEEDED, bpmLine, healthSyncRefusal, looksLikeOriginal, onboardingActionRefusal, buildOnboardingRecord, cardTestPlan, compareFirmware, confirmationMatches,
   confirmationPhrase, coverMismatch, detectHardware, deviceSerial, firmwareFromBuildId, firstSyncEstimate, ipodHealthCheck,
   isModdedStorage, onboardedLine, onboardingChecks, onboardingStep, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo,
-  proofChecklist, recordForWipedIpod, suggestedIpodName,
+  recordForWipedIpod, suggestedIpodName,
   ARTWORK_FAMILIES_BY_HARDWARE, artworkFamilyFor, coverModelFor, hardwareForUsb, hardwareName, isIdentifiable, needsArtworkAnswer,
   type IpodDeviceFacts, type IpodOnboardingRecord, type OnboardingInput, type OnboardingProgress, type OnboardingTarget,
 } from '../../common/ipod-onboarding.ts'
@@ -284,7 +284,7 @@ describe('the steps, in order', () => {
     assert.equal(s.step === 'confirm' && s.phrase, 'replace Y2K')
     assert.deepEqual(s.step === 'confirm' && s.onIt.slice(0, 2), ['It’s Y2K.', '352 songs on it.'])
   })
-  test('after set-up: first sync, then the checklist on the iPod, then done', () => {
+  test('after set-up: first sync, then done, with nothing to confirm', () => {
     const mine = facts({ marker: marker({ name: 'Eighties' }), catalog: { present: true, readable: true, songs: 0 } })
     const first = onboardingStep(input({ facts: mine, target: list({ listName: 'Eighties' }) }))
     assert.equal(first.step, 'first-sync')
@@ -292,10 +292,9 @@ describe('the steps, in order', () => {
     assert.match(first.step === 'first-sync' ? first.estimate ?? '' : '', /^It takes about [\d½–]+ (min|hours)\. Keep the Mac awake\.$/)
 
     const synced = { ...noProgress, firstSync: { songs: 193, at: '2026-11-20T16:00:00.000Z' } }
-    const proof = onboardingStep(input({ facts: mine, records: [record({ name: 'Eighties' })], progress: synced }))
-    assert.equal(proof.step, 'proof')
-    assert.equal(proof.step === 'proof' ? proof.line : '', 'Synced 193 songs. On the iPod, Settings › About should say 193.')
-    assert.deepEqual(proof.step === 'proof' && proof.checklist, ['Settings › About should say 193.'])
+    // Its card check hasn't run yet (`sealedAt` null): still nothing to press (2026-12-09).
+    const unchecked = onboardingStep(input({ facts: mine, records: [record({ name: 'Eighties' })], progress: synced }))
+    assert.deepEqual(unchecked, { step: 'done', lines: ['Eighties is set up.'] })
 
     const sealed = record({ name: 'Eighties', sealedAt: '2026-11-20T17:00:00.000Z', lastSyncedAt: '2026-11-20T16:00:00.000Z' })
     const done = onboardingStep(input({ facts: mine, records: [sealed], progress: { ...synced, bpm: { checked: 183, total: 193 } } }))
@@ -455,7 +454,7 @@ describe('one gate for every handler that writes', () => {
     assert.equal(onboardingActionRefusal('test', at({})), 'This iPod isn’t being set up.')
     assert.equal(onboardingActionRefusal('test', at({ target: list() })), 'This iPod isn’t being set up.', 'already at set-up: nothing left to test')
   })
-  test('set-up: only when the step is "prepare"; checking off: only at the proof', () => {
+  test('set-up: only when the step is "prepare"; an answer about the test songs: only at the listen step', () => {
     assert.equal(onboardingActionRefusal('prepare', at({ target: list() })), null)
     assert.match(onboardingActionRefusal('prepare', at({ facts: facts({ musicFiles: 5 }), target: list() })) ?? '', /Type “replace IPOD” to go on/)
     // Still at the checks: refused, in words that read as an answer on their own.
@@ -463,10 +462,10 @@ describe('one gate for every handler that writes', () => {
     assert.equal(onboardingActionRefusal('prepare', at({ facts: facts({ fs: 'exfat' }), target: list() })), 'Fix the problems above first.')
     assert.equal(onboardingActionRefusal('prepare', at({})), 'This iPod isn’t ready to set up.')
     const original = marker({ id: 'original-1a2b3c4d', name: 'Original', primary: true })
-    for (const a of ['test', 'prepare', 'seal'] as const) assert.match(onboardingActionRefusal(a, at({ facts: facts({ marker: original }), target: list() })) ?? '', /your Original/)
+    for (const a of ['test', 'prepare', 'listened'] as const) assert.match(onboardingActionRefusal(a, at({ facts: facts({ marker: original }), target: list() })) ?? '', /your Original/)
     const mine = facts({ marker: marker(), catalog: { present: true, readable: true, songs: 0 } })
-    assert.match(onboardingActionRefusal('seal', at({ facts: mine })) ?? '', /Press Sync/)
-    assert.equal(onboardingActionRefusal('seal', at({ facts: mine, records: [record()], progress: { ...noProgress, firstSync: { songs: 193, at: 'x' } } })), null)
+    assert.match(onboardingActionRefusal('listened', at({ facts: mine })) ?? '', /no test on this iPod/)
+    assert.equal(onboardingActionRefusal('listened', at({ facts: mine, progress: { ...noProgress, listen: { kind: 'listen', songs: 5, format: 'MP3' } } })), null)
   })
   test('a health stop is a sync refusal with its reason; warnings are not', () => {
     const mine = facts({ marker: marker(), usb: { vendor: 'Apple Inc.', productId: 0x1205, serial: 'AAAA0000BBBB1111' } })
@@ -518,9 +517,7 @@ describe('the record and the words', () => {
     assert.equal(onboardedLine(record({ lastSyncedAt: '2026-11-21T10:00:00.000Z' })), 'Set up Nov 20, 2026 · last synced Nov 21, 2026')
     assert.equal(onboardedLine(record({ released: true })), 'No iPod carries this list yet')
   })
-  test('the checklist, the estimate, the BPM line', () => {
-    const c = proofChecklist('Eighties', 1193, 'on-the-ipod')
-    assert.deepEqual(c, ['Settings › About should say 1,193.'], 'one check: the count the iPod shows')
+  test('the estimate, the BPM line', () => {
     assert.equal(firstSyncEstimate(0, 5), null)
     assert.equal(firstSyncEstimate(10, null), null)
     // Copy only (nothing to convert): 28 GB at 12 to 4 MB/s, plus the finish.

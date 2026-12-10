@@ -7,7 +7,7 @@
  *
  *   mode 'setup' — an iPod with no ID file: list → name → checks → confirm → set up
  *   mode 'tail'  — an iPod already set up: first sync (five test songs first when its songs are
- *                  converted: Jake listens and answers here), the on-device checklist,
+ *                  converted: Jake listens and answers here),
  *                  and anything the plug-in check says must be looked at
  */
 import { useEscape } from '../hooks/useKeyboard'
@@ -77,16 +77,16 @@ export default function IpodSetupSheet({ mode, onClose }: { mode: 'setup' | 'tai
     }
   }, [refresh, listId, name])
 
-  // The card check runs by itself at the proof step; it says something only when Jake must act.
-  const [proof, setProof] = useState<{ status: 'pass' | 'fail' | 'waiting' | 'none'; line: string } | null>(null)
+  // After the first sync the card check runs by itself, and says something only when the card is bad.
+  const [cardFault, setCardFault] = useState<string | null>(null)
   const [same, setSame] = useState('')
-  const atProof = look?.step.step === 'proof'
+  const synced = mode === 'tail' && look?.step.step === 'done'
   useEffect(() => {
-    if (!atProof) return
+    if (!synced) return
     let live = true
-    void window.electronAPI.ipodSetupCardProof?.().then((r) => { if (live && r?.ok && r.cardProof) setProof(r.cardProof) })
+    void window.electronAPI.ipodSetupCardProof?.().then((r) => { if (live && r?.ok && r.cardProof) setCardFault(r.cardProof.status === 'fail' ? r.cardProof.line : null) }).catch((err) => console.warn('[ipod-setup]', err))
     return () => { live = false }
-  }, [atProof])
+  }, [synced])
 
   useEffect(() => {
     void refresh()
@@ -108,9 +108,9 @@ export default function IpodSetupSheet({ mode, onClose }: { mode: 'setup' | 'tai
   const stops = look.health?.checks.filter((c) => c.status === 'stop' || (c.status === 'warn' && c.id === 'database' && /can’t be read/.test(c.line))) ?? []
 
   if (mode === 'tail') {
-    // An iPod that is set up, synced and checked says nothing here unless the plug-in check found something.
-    if (step.step === 'done' && stops.length === 0) return null
-    if (step.step !== 'first-sync' && step.step !== 'listen' && step.step !== 'proof' && step.step !== 'done') return null
+    // An iPod that is set up and synced says nothing here unless a check found something.
+    if (step.step === 'done' && stops.length === 0 && !cardFault) return null
+    if (step.step !== 'first-sync' && step.step !== 'listen' && step.step !== 'done') return null
   }
 
   const pick = (id: string) => {
@@ -321,25 +321,8 @@ export default function IpodSetupSheet({ mode, onClose }: { mode: 'setup' | 'tai
         </>
       )}
 
-      {step.step === 'proof' && (
-        <>
-          <span className="ipod-id-note ipod-id-note--strong">{step.line}</span>
-          {/* The check is in the line; the card check speaks only when Jake must act. */}
-          {proof && proof.line && <span className={proof.status === 'fail' ? 'ipod-id-error' : 'ipod-id-note'}>{proof.line}</span>}
-          <div className="ipod-id-actions">
-            <button
-              type="button" className="device-itunes-btn" disabled={!!busy || proof?.status === 'fail' || proof?.status === 'waiting'}
-              onClick={() => { void run('Saving…', async () => {
-                const r = await window.electronAPI.ipodSetupChecked?.()
-                if (r && !r.ok) setError(r.error ?? 'Couldn’t save that. Try again.')
-                await refresh()
-              }) }}
-            >Looks right</button>
-          </div>
-        </>
-      )}
-
-      {step.step === 'done' && step.lines.map((l) => <span key={l} className="ipod-id-note">{l}</span>)}
+      {cardFault && <span className="ipod-id-error">{cardFault}</span>}
+      {step.step === 'done' && !cardFault && step.lines.map((l) => <span key={l} className="ipod-id-note">{l}</span>)}
 
       {notes.map((n) => <span key={n} className="ipod-id-note">{n}</span>)}
       {busy && <span className="ipod-id-note">{busy}</span>}

@@ -178,7 +178,7 @@ describe('finding 1 + 7 + 9: one gate, and only the MacBook', () => {
       assert.equal(seenStep.step.step === 'refused' && seenStep.step.why, 'not-the-hub')
       for (const [ch, arg] of [
         ['ipod-setup:test', { listId: EIGHTIES }], ['ipod-setup:prepare', { listId: EIGHTIES, name: null, color: null, typed: null, matchCover: false }],
-        ['ipod-setup:checked', undefined], ['ipod-setup:readopt-original', undefined], ['register-ipod-device', { asOriginal: true }],
+        ['ipod-setup:card-proof', undefined], ['ipod-setup:readopt-original', undefined], ['register-ipod-device', { asOriginal: true }],
       ] as const) {
         const r = await t.call(ch, arg)
         assert.equal(r.ok, false, ch)
@@ -379,7 +379,7 @@ describe('finding 4: the Original without its ID file, and what a confirmation s
     assert.equal((await t.call('register-ipod-device', { asOriginal: true })).ok, true)
     await writeFile(join(t.stateDir, 'last-sync-manifest.json'), JSON.stringify({ sealed: true, syncedAt: '2026-11-10T00:00:00.000Z', tracks: [{ id: 1, destPath: ':x' }] }))
     const before = await snapshot(t.mount)
-    for (const [ch, arg] of [['ipod-setup:checked', undefined], ['ipod-setup:test', { listId: EIGHTIES }], ['ipod-setup:prepare', { listId: EIGHTIES, name: null, color: null, typed: 'replace Original', matchCover: false }]] as const) {
+    for (const [ch, arg] of [['ipod-setup:test', { listId: EIGHTIES }], ['ipod-setup:prepare', { listId: EIGHTIES, name: null, color: null, typed: 'replace Original', matchCover: false }]] as const) {
       const r = await t.call(ch, arg)
       assert.equal(r.ok, false, ch)
       assert.match(String(r.error), /your Original/, ch)
@@ -555,11 +555,11 @@ describe('re-review: a look never writes; a drive with no ID of its own; the car
     }
     await mkdir(join(t.stateDir, 'ipod-pools', EIGHTIES), { recursive: true })
     await writeFile(join(t.stateDir, 'ipod-pools', EIGHTIES, 'last-sync-manifest.json'), JSON.stringify({ sealed: true, syncedAt: '2026-11-20T16:30:00.000Z', tracks: dsts.map((_, id) => ({ id })) }))
-    assert.equal((await t.look()).step.step, 'proof')
-    // Not replugged yet: it says so, and the set-up can't be sealed on it.
+    assert.equal((await t.look()).step.step, 'done', 'nothing to press')
+    // Not replugged yet: the set-up can't be sealed on it.
     const waiting = await t.call<{ cardProof: { status: string; line: string } }>('ipod-setup:card-proof')
     assert.equal(waiting.cardProof.status, 'waiting')
-    assert.match(String((await t.call('ipod-setup:checked')).error), /Unplug the iPod and plug it back in/)
+    assert.equal((await readOnboardingRecords(t.stateDir))[0].sealedAt, null)
     cardPlugged()
     // A card that wrapped: an EARLY song now holds a late song's bytes (same length).
     const good = await readFile(dsts[2])
@@ -570,19 +570,19 @@ describe('re-review: a look never writes; a drive with no ID of its own; the car
     assert.equal(failed.cardProof.checked, 30)
     assert.equal(failed.cardProof.bad, 1)
     assert.equal(failed.cardProof.line, 'This iPod’s card didn’t keep the songs. Replace the card before you use it.')
-    const refused = await t.call('ipod-setup:checked')
-    assert.equal(refused.ok, false)
     assert.equal((await readOnboardingRecords(t.stateDir))[0].sealedAt, null)
-    // Sound again: it passes, and only now does "Both are right" seal the set-up.
+    // Sound again: it passes, and that alone seals the set-up.
     await writeFile(dsts[2], good)
     const passed = (await t.call<{ cardProof: { status: string; line: string } }>('ipod-setup:card-proof')).cardProof
     assert.equal(passed.status, 'pass')
     assert.equal(passed.line, '', 'a pass says nothing')
-    assert.equal((await t.call('ipod-setup:checked')).ok, true)
     assert.notEqual((await readOnboardingRecords(t.stateDir))[0].sealedAt, null)
+    // Sealed: never read for it again.
+    await writeFile(dsts[2], Buffer.from(good.toString().replace(/song 2 /g, 'song 9 ')))
+    assert.equal((await t.call<{ cardProof: { status: string } }>('ipod-setup:card-proof')).cardProof.status, 'pass')
     resetCardProof()
   })
-  test('no record of the copy: the card check can’t run (it does not pass), says nothing, and the seal stands on the play test', async () => {
+  test('no record of the copy: the card check can’t run, it does not pass, and the set-up stays unsealed', async () => {
     resetCardProof()
     const t = await rig()
     assert.equal((await t.pick(EIGHTIES)).step.step, 'prepare')
@@ -591,8 +591,7 @@ describe('re-review: a look never writes; a drive with no ID of its own; the car
     await writeFile(join(t.stateDir, 'ipod-pools', EIGHTIES, 'last-sync-manifest.json'), JSON.stringify({ sealed: true, syncedAt: '2026-11-20T16:30:00.000Z', tracks: [{ id: 1 }] }))
     const r = await t.call<{ cardProof: { status: string; line: string } }>('ipod-setup:card-proof')
     assert.equal(r.cardProof.status, 'none')
-    assert.equal(r.cardProof.line, 'Play the last song on the iPod to check it.', 'no card check: the play test is the check')
-    assert.equal((await t.call('ipod-setup:checked')).ok, true)
+    assert.equal((await readOnboardingRecords(t.stateDir))[0].sealedAt, null)
     resetCardProof()
   })
   test('a sealed iPod’s ordinary syncs are not sampled', async () => {
@@ -751,11 +750,9 @@ describe('Gen 1 (2026-12-04): sized in its own format, and five test songs befor
     assert.equal(rest.step.step, 'first-sync', 'the five test songs are not the first sync')
     assert.match(rest.step.step === 'first-sync' ? rest.step.line : '', /The test songs sound right\. Press Sync Gen 1 to put the rest on\./)
 
-    // The whole list goes on: now the checklist.
+    // The whole list goes on: that is the whole set-up.
     await sealedManifest(t.stateDir, 8, '2026-12-04T21:00:00.000Z')
-    const proof = await t.look()
-    assert.equal(proof.step.step, 'proof')
-    assert.match(proof.step.step === 'proof' ? proof.step.line : '', /Synced 8 songs/)
+    assert.equal((await t.look()).step.step, 'done')
   })
 
   test('a pending record (the sync sealed, its tie did not save): asked as the test; "right" ties it, and the list goes on next', async () => {
@@ -769,7 +766,7 @@ describe('Gen 1 (2026-12-04): sized in its own format, and five test songs befor
     assert.equal((await readListenTest(dir))?.syncedAt, '2026-12-04T20:00:00.000Z')
     assert.equal((await t.look()).step.step, 'first-sync')
     await sealedManifest(t.stateDir, 8, '2026-12-04T21:00:00.000Z')
-    assert.equal((await t.look()).step.step, 'proof')
+    assert.equal((await t.look()).step.step, 'done')
   })
 
   test('the sync engine notes the test before the card is touched, and stops if it can’t', async () => {

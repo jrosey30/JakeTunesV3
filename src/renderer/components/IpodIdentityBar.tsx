@@ -8,7 +8,7 @@
  *   • an iPod with no ID yet: set it up, either as the original (only when no
  *     original is registered on this Mac) or through the guided set-up
  *     (IpodSetupSheet, 2026-11-13): which list it carries, the checks, the ID file
- *   • an iPod that was just set up: its first sync and the checklist on the iPod
+ *   • an iPod that was just set up: its first sync
  */
 import { useCallback, useEffect, useState } from 'react'
 import type { IpodIdentity } from '../../common/ipod-identity'
@@ -76,8 +76,7 @@ export default function IpodIdentityBar() {
 
   // A known iPod's name and colour sit in the Device page's Sync area, beside
   // its one Sync button (2026-11-07). This strip is for setting one up, and for
-  // the end of a set-up: the first sync and the checklist on the iPod itself
-  // (2026-11-13). The Original has no set-up.
+  // the end of a set-up: the first sync (2026-11-13). The Original has no set-up.
   if (identity.status === 'known') {
     if (identity.device.primary) return null
     return <div className="ipod-id-bar ipod-id-bar--setup"><IpodSetupSheet key={identity.device.id} mode="tail" /></div>

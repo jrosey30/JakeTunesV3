@@ -6,7 +6,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { IDLE_TIMELINE, applySyncResult, finishedSyncResult, reduceSyncEvent, resultLine, startTimeline, timelinePercent, type SyncEvent } from '../../common/sync-progress-model.ts'
+import { IDLE_TIMELINE, applySyncResult, finishedSyncResult, reduceSyncEvent, resultLine, startTimeline, timelineForIpod, timelinePercent, isAboutIpod, UNKNOWN_IPOD, type SyncEvent } from '../../common/sync-progress-model.ts'
 import { syncFailureCopy, syncOutcome, stoppedLabel, outcomeLine } from '../../common/sync-failure-copy.ts'
 import { ipodCountLabel } from '../../common/sync-progress-model.ts'
 import { leftOffLine, withLastSyncLeftOff, type OneSyncPlan } from '../../common/ipod-one-sync-plan.ts'
@@ -33,6 +33,24 @@ describe('sync timeline', () => {
     t = applySyncResult(t, { ok: true, landed: 100, target: 100, sealedOk: true, copied: 100 }, T0 + 60_000)
     assert.equal(t.status, 'done'); assert.equal(timelinePercent(t), 100)
     assert.equal(resultLine(t), 'Synced 100 songs. On the iPod, Settings › About should say 100.')
+  })
+  it('a result is shown on its own iPod’s page and no other’s (2026-12-09: the nano’s 217 on iBANDCAMP)', () => {
+    const nano = applySyncResult(startTimeline(T0, 217, 'Syncing', 'nano'), { ok: true, landed: 217, target: 217, sealedOk: true }, T0 + 1)
+    assert.equal(timelineForIpod(nano, 'ibandcamp'), IDLE_TIMELINE)
+    assert.equal(resultLine(timelineForIpod(nano, 'ibandcamp')), null)
+    assert.equal(timelineForIpod(nano, 'nano'), nano, 'plugged back in: its own result')
+    assert.equal(timelineForIpod(nano, undefined), IDLE_TIMELINE, 'not known yet which iPod: nothing')
+    assert.equal(timelineForIpod(nano, UNKNOWN_IPOD), IDLE_TIMELINE, 'a new iPod, not set up yet: not its result')
+    const pulled = applySyncResult(startTimeline(T0, 217, 'Syncing', 'nano'), { ok: false, error: 'The iPod was unplugged.' }, T0 + 1)
+    assert.equal(timelineForIpod(pulled, 'ibandcamp'), IDLE_TIMELINE)
+    assert.equal(timelineForIpod(pulled, null), pulled, 'nothing plugged in: the reason it stopped still shows')
+    const going = startTimeline(T0, 5714, 'Syncing', 'ibandcamp')
+    for (const id of ['ibandcamp', null, undefined]) assert.equal(timelineForIpod(going, id), going, 'a run is always shown')
+    // A failure before the engine started, with no run to belong to, takes the iPod that was plugged in.
+    const early = applySyncResult(IDLE_TIMELINE, { ok: false, error: 'x' }, T0, 'nano')
+    assert.equal(early.ipodId, 'nano')
+    assert.equal(applySyncResult(startTimeline(T0, 1, '', 'nano'), { ok: true }, T0, 'ibandcamp').ipodId, 'nano', 'the run’s own iPod wins')
+    assert.equal(isAboutIpod('nano', 'ibandcamp'), false)
   })
   it('percent climbs within a step from the engine’s counts', () => {
     let t = startTimeline(T0, 100)
@@ -79,9 +97,18 @@ describe('sync timeline', () => {
   })
   it('the device page hands the engine’s target to the timeline, and shows the last sync’s left-off songs', () => {
     const device = readFileSync(new URL('../../renderer/views/DeviceView.tsx', import.meta.url), 'utf8')
-    assert.match(device, /finishSyncTimeline\(finishedSyncResult\(next, t\.target\)\)/)
+    assert.match(device, /finishSyncTimeline\(finishedSyncResult\(next, t\.target\), ipodIdRef\.current\)/)
     assert.match(device, /total: landed,\s*target,/)
     assert.match(device, /withLastSyncLeftOff\(plan, lastSync\?\.leftOff\)/)
+  })
+  it('the device page notes which iPod each run is for, and only shows that iPod’s (2026-12-09)', () => {
+    const device = readFileSync(new URL('../../renderer/views/DeviceView.tsx', import.meta.url), 'utf8')
+    assert.match(device, /const timeline = timelineForIpod\(useSyncExternalStore\(subscribeSyncTimeline, getSyncTimeline\), ipodId\)/)
+    assert.match(device, /startSyncTimeline\(target, next\.step, ipodIdRef\.current\)/)
+    for (const call of device.matchAll(/(?:finish|start)SyncTimeline\(.*\)/g)) assert.match(call[0], /ipodIdRef\.current\)/)
+    assert.match(device, /if \(timelineForIpod\(getSyncTimeline\(\), ipodIdRef\.current\) === IDLE_TIMELINE\) clearSyncTimeline\(\)\n    const t = getSyncTimeline\(\)/, 'another iPod’s result never swallows this one’s')
+    const strip = readFileSync(new URL('../../renderer/components/IpodSetupSheet.tsx', import.meta.url), 'utf8')
+    assert.doesNotMatch(strip, /Looks right/)
   })
   it('the left-off line adds what the last sealed sync left off, only songs still on the list', () => {
     const plan: Extract<OneSyncPlan, { ok: true }> = { ok: true, kind: 'list', ipodName: 'punkPod', color: null, setName: 'punkPod', trackIds: [1, 2, 3], leftOff: [{ id: 9, title: 'Gone', artist: 'X', why: 'it isn’t in this library' }], note: null } as Extract<OneSyncPlan, { ok: true }>
