@@ -25,7 +25,8 @@ process.env.JT_USER_DATA = userData
 process.env.JT_APP_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 register('./sync-engine-test-hooks.mjs', import.meta.url)
 const { createSyncEngine } = await import('../sync-engine/index.ts')
-const { registerIpod } = await import('../ipod-identity.ts')
+const { registerIpod, setIpodSyncHealthGate } = await import('../ipod-identity.ts')
+const { registerIpodOnboardingIpc } = await import('../ipc/ipod-onboarding-ipc.ts')
 const { registerIpodIpc } = await import('../ipc/ipod-ipc.ts')
 const { createLibrarySaver } = await import('../library-save.ts')
 const { createInProcessSaveWorker } = await import('../library-save-worker-client.ts')
@@ -160,6 +161,89 @@ describe('sync (handleSyncToIpod, simulated iPods): the six working iPods’ sha
         assert.doesNotMatch(r.error ?? '', /Classic|can’t sync|hasn’t been tested|can’t tell which iPod|isn’t the iPod JakeTunes checked|isn’t there any more/)
       })
     }
+  }
+})
+
+describe('the six shapes through the real health gate and the real sync gate, with the Mac reading USB (Brief 270 B)', () => {
+  // The health gate the app installs (registerIpodOnboardingIpc), on a made-up system whose USB
+  // answers for whichever simulated iPod is being synced. Each record is as it stands after a
+  // sync on a build that reads USB: a last sync, and the body's USB serial noted.
+  const SIX: Array<{ name: string; ipod: SimIpodOpts; recorded: IpodHardware | 'original'; serial: string | null; product: number | null }> = [
+    { name: 'Original', ipod: { sysInfo: SYSINFO.mini1g, fixture: 'original' }, recorded: 'original', serial: null, product: 0x1205 },
+    { name: 'punkPod', ipod: { sysInfo: SYSINFO.mini2g, fixture: 'punkpod' }, recorded: 'mini-2g', serial: '000A27001A2B3C4E', product: 0x1205 },
+    { name: 'Y2KPod', ipod: { sysInfo: SYSINFO.third, fixture: 'y2kpod' }, recorded: '3g', serial: '000A27001A2B3C4F', product: 0x1201 },
+    { name: 'IndieSleaze', ipod: { sysInfo: null, fixture: 'indiesleaze' }, recorded: 'unknown', serial: null, product: 0x1260 },
+    { name: 'iBANDCAMP', ipod: { sysInfo: null, fixture: 'ibandcamp' }, recorded: 'unknown', serial: null, product: 0x1209 },
+    { name: 'Gen 1', ipod: { sysInfo: SYSINFO.first, fixture: 'gen1' }, recorded: '1g', serial: '000A27001A2B3C50', product: null },
+  ]
+  let now: Sim | null = null
+  const gateOn = () => registerIpodOnboardingIpc({ handle: () => undefined } as never, {
+    stateDir: userData, getMount: () => now?.mount ?? null, followMount: () => undefined, isSyncInFlight: () => false, onDeviceChanged: () => undefined,
+    baseUrl: () => 'http://homemini.test:3000', libraryTracks: async () => TRACKS, isReplica: async () => false, sleep: async () => undefined,
+    system: {
+      mountTable: async () => `/dev/disk9s2 on ${now?.mount} (msdos, local, nodev)\n`,
+      driveId: async (m: string) => `SIM-DRIVE|${m}`, usb: async () => now?.usb ?? null, otherIpods: async () => 0, renameVolume: async () => null,
+    },
+  } as never)
+  /** The record as a USB-reading build leaves it after a sync. */
+  async function synced(sim: Sim, body: string | null) {
+    const file = join(userData, 'ipod-onboarding.json')
+    const doc = JSON.parse(await readFile(file, 'utf-8').catch(() => '{"version":1,"devices":[]}')) as { devices: Array<Record<string, unknown>> }
+    const marker = JSON.parse(await readFile(join(sim.mount, 'iPod_Control', 'jaketunes-device.json'), 'utf-8')) as { id?: string }
+    const rec = doc.devices.find((d) => d.listId === marker.id)
+    if (!rec) return false
+    { rec.lastSyncedAt = '2026-11-24T15:00:00.000Z'; rec.lastSyncSongs = 3; if (body) rec.usbSerial = body }
+    await writeFile(file, JSON.stringify(doc))
+    return true
+  }
+  const NOT_A_REFUSAL = /Classic|can’t sync|hasn’t been tested|can’t tell which iPod|isn’t the iPod|isn’t there any more|Couldn’t confirm|different iPod|changed/
+  const body = (product: number | null, serial: string): IpodUsbFacts | null => product === null ? null : { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: product, serial }
+
+  for (const d of SIX) {
+    test(`${d.name}: the health gate and the sync gate let it through and its songs are copied`, async () => {
+      gateOn()
+      try {
+        const sim = await marked(`Usb ${d.name}`, d.ipod, body(d.product, `SIMBODY${d.name}`), d.recorded, d.serial)
+        await synced(sim, d.product === null ? null : `SIMBODY${d.name}`.toUpperCase())
+        now = sim
+        const before = await treeSnapshot(sim.mount)
+        const r = await sync(sim, 'activity')
+        const changes = treeChanges(before, await treeSnapshot(sim.mount))
+        for (const t of TRACKS) assert.ok(changes.includes(`created iPod_Control/Music/F00/t${t.id}.m4a`), `song ${t.id} copied (${r.error}): ${changes.join('; ')}`)
+        assert.doesNotMatch(r.error ?? '', NOT_A_REFUSAL)
+      } finally { setIpodSyncHealthGate(null); now = null }
+    })
+    if (d.product === null) continue
+    test(`${d.name}: its body serial is on record and the USB lookup fails: stopped with one plain line, nothing written`, async () => {
+      gateOn()
+      try {
+        const sim = await marked(`Quiet ${d.name}`, d.ipod, null, d.recorded, d.serial)
+        const noted = await synced(sim, `SIMBODY${d.name}`.toUpperCase())
+        now = sim
+        const before = await treeSnapshot(sim.mount)
+        const r = await sync(sim, 'activity')
+        const changes = treeChanges(before, await treeSnapshot(sim.mount))
+        if (!noted) {
+          for (const t of TRACKS) assert.ok(changes.includes(`created iPod_Control/Music/F00/t${t.id}.m4a`), `song ${t.id} copied (${r.error})`)
+        } else {
+          assert.equal(r.error, 'Couldn’t confirm which iPod this is. Unplug it, plug it back in, and sync again.')
+          assert.deepEqual(changes, [])
+        }
+      } finally { setIpodSyncHealthGate(null); now = null }
+    })
+    test(`${d.name}: another body under its ID file is stopped, nothing written`, async () => {
+      gateOn()
+      try {
+        const sim = await marked(`Other ${d.name}`, d.ipod, body(d.product, 'ANOTHERBODY'), d.recorded, d.serial)
+        const noted = await synced(sim, `SIMBODY${d.name}`.toUpperCase())
+        now = sim
+        const before = await treeSnapshot(sim.mount)
+        const r = await sync(sim, 'activity')
+        if (!noted) return // the Original keeps no set-up record in this rig: nothing to hold it to
+        assert.equal(r.ok, false, r.error)
+        assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+      } finally { setIpodSyncHealthGate(null); now = null }
+    })
   }
 })
 

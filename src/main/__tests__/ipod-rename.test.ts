@@ -110,6 +110,12 @@ function deps(marker: IpodDeviceMarker | null, over: Partial<RenameIpodDeps> = {
 }
 
 describe('one rename, everywhere', () => {
+  it('a kind JakeTunes doesn’t sync is not renamed: nothing is written anywhere (Brief 270 B)', async () => {
+    const { d, log } = deps(punk, { refusal: async () => 'JakeTunes can’t sync an iPod Classic yet.' })
+    const r = await renameIpod(d, 'punkPod')
+    assert.deepEqual(r, { ok: false, error: 'JakeTunes can’t sync an iPod Classic yet.' })
+    assert.deepEqual(log, [])
+  })
   it('a list-only iPod: marker, then drive, the mount followed, then homemini', async () => {
     const { d, log } = deps(punk)
     const r = await renameIpod(d, 'punkPod')

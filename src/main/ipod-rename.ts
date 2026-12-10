@@ -37,6 +37,12 @@ export interface RenameIpodDeps {
   queueHomeminiName: (deviceId: string, name: string) => Promise<void>
   /** The mount moved: follow it without calling it a new plug-in. */
   followMount: (newMount: string) => void
+  /**
+   * Why nothing may be written to this iPod, or null (Brief 270 B): the same model decision a
+   * sync makes. A rename writes the ID file and the drive's label, so a kind JakeTunes doesn't
+   * sync is not renamed either. Absent = not asked (the tests of the steps below).
+   */
+  refusal?: (mount: string) => Promise<string | null>
 }
 
 export type RenameIpodResult =
@@ -58,6 +64,8 @@ export async function renameIpod(deps: RenameIpodDeps, raw: unknown): Promise<Re
   if (deps.syncing()) return { ok: false, error: 'Wait for the sync to finish, then rename the iPod.' }
   const mount = deps.mount()
   if (!mount) return { ok: false, error: 'No iPod is plugged in.' }
+  const no = deps.refusal ? await deps.refusal(mount) : null
+  if (no) return { ok: false, error: no }
 
   const marked = await deps.renameMarker(mount, check.name)
   if (!marked.ok) return marked

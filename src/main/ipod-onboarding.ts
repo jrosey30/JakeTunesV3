@@ -17,7 +17,7 @@ import { lstat, mkdir, open, readFile, readdir, realpath, rename, rmdir, stat, s
 import { join, sep } from 'path'
 import { IPOD_MARKER_REL, parseDeviceMarker, type IpodDeviceMarker } from '../common/ipod-identity.ts'
 import {
-  ONBOARDING_FILE, buildOnboardingRecord, cardTestPlan, deviceSerial, looksLikeOriginal, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo, syncHardwareRefusal,
+  ONBOARDING_FILE, buildOnboardingRecord, cardTestPlan, deviceSerials, looksLikeOriginal, recordSerials, sameBodyAsNoted, onboardingWriteRefusal, parseOnboardingDoc, parseSysInfo, syncHardwareRefusal,
   type IpodDeviceFacts, type IpodFs, type IpodOnboardingRecord, type IpodUsbFacts, type OnboardingEvent,
 } from '../common/ipod-onboarding.ts'
 import { forgetIpod, ipodStateDirFor, loadIpodRegistry, registerIpod } from './ipod-identity.ts'
@@ -82,6 +82,87 @@ export function usbFactsFromProfile(raw: unknown, wholeDisk: string): IpodUsbFac
     return null
   }
   return walk(raw, 0)
+}
+
+/**
+ * The USB side of a disk from `ioreg -r -c IOUSBHostDevice -l -w0` (Brief 270 B). On macOS 26
+ * `system_profiler SPUSBDataType` is empty and SPUSBHostDataType doesn't say which disk a device
+ * is; the registry does: the disk's "BSD Name" sits under the USB device that carries it.
+ * Returns the facts of the nearest USB device above `wholeDisk` ("disk9"), or null.
+ */
+export function usbFactsFromIoreg(text: string, wholeDisk: string): IpodUsbFacts | null {
+  type Node = { depth: number; usb: boolean; props: Map<string, string> }
+  const stack: Node[] = []
+  const num = (v: string | undefined): number | null => (v && /^\d+$/.test(v) ? Number(v) : null)
+  const str = (v: string | undefined): string | null => {
+    const m = v ? /^"(.*)"$/.exec(v) : null
+    return m && m[1].trim() ? m[1].trim() : null
+  }
+  for (const line of text.split('\n')) {
+    const head = /^([ |]*)\+-o .*<class ([A-Za-z0-9_]+)[,>]/.exec(line)
+    if (head) {
+      const depth = head[1].length
+      while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop()
+      stack.push({ depth, usb: head[2] === 'IOUSBHostDevice' || head[2] === 'IOUSBDevice', props: new Map() })
+      continue
+    }
+    const prop = /^[ |]*"([^"]+)" = (.*)$/.exec(line)
+    const top = stack[stack.length - 1]
+    if (!prop || !top) continue
+    top.props.set(prop[1], prop[2].trim())
+    if (prop[1] === 'BSD Name' && str(prop[2].trim()) === wholeDisk) {
+      for (let i = stack.length - 1; i >= 0; i--) {
+        const n = stack[i]
+        if (!n.usb) continue
+        return {
+          vendor: str(n.props.get('USB Vendor Name')) ?? str(n.props.get('kUSBVendorString')),
+          vendorId: num(n.props.get('idVendor')),
+          productId: num(n.props.get('idProduct')),
+          serial: str(n.props.get('USB Serial Number')) ?? str(n.props.get('kUSBSerialNumberString')),
+        }
+      }
+      return null
+    }
+  }
+  return null
+}
+
+/**
+ * The same from `system_profiler SPUSBHostDataType -json` (macOS 26's shape: USBDeviceKey*
+ * names, no media list). It doesn't name the disk, so the device is matched by where it is
+ * plugged in: its USBKeyLocationID must appear in diskutil's DeviceTreePath for the disk.
+ * No match, or two, is null.
+ */
+export function usbFactsFromHostProfile(raw: unknown, deviceTreePath: string | null): IpodUsbFacts | null {
+  if (!deviceTreePath) return null
+  const hex = (v: unknown): number | null => {
+    const m = typeof v === 'string' ? /^\s*0x([0-9a-f]{1,8})/i.exec(v) : null
+    return m ? parseInt(m[1], 16) : null
+  }
+  const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
+  const here = [...deviceTreePath.toLowerCase().matchAll(/@([0-9a-f]{8})(?![0-9a-f])/g)].pop()?.[1] ?? null
+  if (!here) return null
+  const hits: IpodUsbFacts[] = []
+  const walk = (node: unknown, depth: number): void => {
+    if (!node || typeof node !== 'object' || depth > 12) return
+    if (Array.isArray(node)) { for (const n of node) walk(n, depth + 1); return }
+    const n = node as Record<string, unknown>
+    const loc = hex(n.USBKeyLocationID)
+    // The disk's own place is the LAST one in its path (a hub's comes before it), and only an
+    // Apple device in the iPod range of product ids is taken: never a hub, never a card reader.
+    const product = hex(n.USBDeviceKeyProductID)
+    if (loc != null && here === loc.toString(16).padStart(8, '0') && hex(n.USBDeviceKeyVendorID) === 0x05ac && product != null && product >= 0x1200 && product <= 0x12ff) {
+      hits.push({
+        vendor: text(n.USBDeviceKeyVendorName) ?? text(n._name),
+        vendorId: hex(n.USBDeviceKeyVendorID),
+        productId: hex(n.USBDeviceKeyProductID),
+        serial: text(n.USBDeviceKeySerialNumber),
+      })
+    }
+    for (const v of Object.values(n)) if (v && typeof v === 'object') walk(v, depth + 1)
+  }
+  walk(raw, 0)
+  return hits.length === 1 ? hits[0] : null
 }
 
 export interface FactsDeps {
@@ -173,10 +254,10 @@ export async function gatherIpodFacts(
   const summary = dbBuf ? readCatalogSummary(dbBuf) : null
   const firmwareFiles = (await exists(join(itunes, 'iTunesPrefs'))) || (await exists(join(itunes, 'iTunesControl')))
   const rockbox = (await exists(join(mount, '.rockbox'))) || /rockbox/i.test(usb?.vendor ?? '')
-  const serial = deviceSerial({ usb, sysInfo: sysText === null ? null : parseSysInfo(sysText) })?.serial ?? null
+  const serials = deviceSerials({ usb, sysInfo: sysText === null ? null : parseSysInfo(sysText) })
   const total = space && space.total > 0 ? space.total : null
   const originalEvidence = deps.stateDir && !marker
-    ? await originalEvidenceFor(deps.stateDir, { serial, totalBytes: total, catalogName: summary?.name ?? null, cardPaths: (dbBuf && parseCatalogPaths(dbBuf)) || [] })
+    ? await originalEvidenceFor(deps.stateDir, { serials, totalBytes: total, catalogName: summary?.name ?? null, cardPaths: (dbBuf && parseCatalogPaths(dbBuf)) || [] })
     : null
   return {
     driveId,
@@ -203,7 +284,7 @@ export async function gatherIpodFacts(
 /** Is this unmarked card the Original? (common's looksLikeOriginal, fed from this Mac's own files.) */
 async function originalEvidenceFor(
   stateDir: string,
-  card: { serial: string | null; totalBytes: number | null; catalogName: string | null; cardPaths: string[] },
+  card: { serials: { usb: string | null; card: string | null }; totalBytes: number | null; catalogName: string | null; cardPaths: string[] },
 ): Promise<string | null> {
   try {
     const original = (await loadIpodRegistry(stateDir)).devices.find((d) => d.primary)
@@ -217,7 +298,10 @@ async function originalEvidenceFor(
     return looksLikeOriginal({
       marker: null,
       original: { name: original.name, serial: rec?.serial ?? null, capacityBytes: rec?.capacityBytes ?? null },
-      ...card,
+      // The serial of the same kind as the record's: its SysInfo serial is still what it is known
+      // by on the day the Mac starts reading a USB serial as well.
+      serial: rec?.serial && ((card.serials.usb && recordSerials(rec).usb === card.serials.usb) || (card.serials.card && recordSerials(rec).card === card.serials.card)) ? rec.serial : null,
+      totalBytes: card.totalBytes, catalogName: card.catalogName, cardPaths: card.cardPaths,
       lastSyncPaths,
     })
   } catch (err) {
@@ -478,14 +562,14 @@ export type PrepareResult =
  * lookup) and what its set-up record says it was. A lookup that fails counts as no answer.
  */
 export async function ipodModelRefusal(
-  mount: string, record: Pick<IpodOnboardingRecord, 'hardware'> | null, name: string,
+  mount: string, record: Pick<IpodOnboardingRecord, 'hardware' | 'lastSyncedAt' | 'serial' | 'serialSource' | 'usbSerial'> | null, name: string,
   usb: ((mount: string) => Promise<IpodUsbFacts | null>) | null = null,
 ): Promise<string | null> {
   const [sysInfo, usbFacts] = await Promise.all([
     readFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), 'utf-8').then(parseSysInfo, () => null),
     usb ? usb(mount).catch(() => null) : Promise.resolve(null),
   ])
-  return syncHardwareRefusal(sysInfo, usbFacts, record?.hardware, name)
+  return syncHardwareRefusal(sysInfo, usbFacts, record?.hardware, name, !!record?.lastSyncedAt && sameBodyAsNoted({ usb: usbFacts, sysInfo }, record))
 }
 
 /**

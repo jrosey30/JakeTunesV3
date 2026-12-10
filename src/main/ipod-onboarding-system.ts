@@ -9,7 +9,7 @@ import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { IS_MAC, isIpodMount, listMountPoints } from './platform.ts'
 import { renameMacVolume } from './ipod-rename.ts'
-import { usbFactsFromProfile } from './ipod-onboarding.ts'
+import { usbFactsFromHostProfile, usbFactsFromIoreg, usbFactsFromProfile } from './ipod-onboarding.ts'
 import type { IpodUsbFacts } from '../common/ipod-onboarding.ts'
 
 const execP = promisify(execFile)
@@ -38,20 +38,43 @@ export function driveIdFromDiskutil(xml: string): string | null {
   return uuid && /[1-9a-f]/i.test(uuid) ? `${uuid}|${size ?? ''}` : null
 }
 
+/**
+ * `diskutil info` for a mount, shared between callers that ask at the same moment (a sync's
+ * check asks for the drive id and the USB side together: one run, not two). Nothing is kept
+ * once it has answered, so no later question gets an old answer.
+ */
+const diskInfoInFlight = new Map<string, Promise<string>>()
+function diskInfo(mount: string): Promise<string> {
+  const running = diskInfoInFlight.get(mount)
+  if (running) return running
+  const p = execP('diskutil', ['info', '-plist', mount], { timeout: 10_000 }).then((r) => r.stdout).finally(() => diskInfoInFlight.delete(mount))
+  diskInfoInFlight.set(mount, p)
+  return p
+}
+
 export const realIpodSetupSystem: IpodSetupSystem = {
   mountTable: async () => (IS_MAC ? (await execP('/sbin/mount', [], { timeout: 5000 })).stdout : ''),
   driveId: async (mount) => {
     if (!IS_MAC) return null
-    return driveIdFromDiskutil((await execP('diskutil', ['info', '-plist', mount], { timeout: 10_000 })).stdout)
+    return driveIdFromDiskutil(await diskInfo(mount))
   },
   usb: async (mount) => {
     if (!IS_MAC) return null
-    const info = await execP('diskutil', ['info', '-plist', mount], { timeout: 10_000 })
+    const info = { stdout: await diskInfo(mount) }
     const whole = plist(info.stdout, 'ParentWholeDisk', 'string')
     if (!whole) return null
+    // 1. The registry: it says which USB device carries this disk (works on macOS 26).
+    const reg = await execP('ioreg', ['-r', '-c', 'IOUSBHostDevice', '-l', '-w0'], { timeout: 15_000, maxBuffer: 64 * 1024 * 1024 }).catch(() => null)
+    const byReg = reg ? usbFactsFromIoreg(reg.stdout, whole) : null
+    if (byReg) return byReg
+    // 2. system_profiler, old shape (names the disk) and new shape (matched by where it is plugged in).
+    const tree = plist(info.stdout, 'DeviceTreePath', 'string')
     for (const type of ['SPUSBDataType', 'SPUSBHostDataType']) {
       const out = await execP('system_profiler', [type, '-json'], { timeout: 20_000, maxBuffer: 16 * 1024 * 1024 }).catch(() => null)
-      const hit = out ? usbFactsFromProfile(JSON.parse(out.stdout), whole) : null
+      if (!out) continue
+      let parsed: unknown = null
+      try { parsed = JSON.parse(out.stdout) } catch { continue }
+      const hit = usbFactsFromProfile(parsed, whole) ?? usbFactsFromHostProfile(parsed, tree)
       if (hit) return hit
     }
     return null

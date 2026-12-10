@@ -62,7 +62,7 @@ import { applyDevicePlaylists, type ForSyncInput, type ForSyncResult } from '../
 import { promotePlannedPlaylists } from '../ipod-playlist-rule.ts'
 import type { IpodDeviceMarker } from '../../common/ipod-identity.ts'
 import type { IpodUsbFacts } from '../../common/ipod-onboarding.ts'
-import { IPOD_CHANGED_LINE, IPOD_GONE_LINE, IPOD_SWAPPED_LINE, bindIpod, boundIpodRefusal, type BoundIpod } from '../ipod-sync-binding.ts'
+import { IPOD_CHANGED_LINE, IPOD_GONE_LINE, IPOD_SWAPPED_LINE, IPOD_UNSURE_LINE, bindIpod, boundIpodRefusal, type BoundIpod } from '../ipod-sync-binding.ts'
 import {
   tsaActivityOk, tsaAllClear, tsaBoardPassenger, tsaDestCollisions,
   tsaNormalizeColonPath, tsaRelFromColon, tsaScreen, tsaSealFromScreen,
@@ -400,6 +400,7 @@ export function createSyncEngine(host: SyncEngineHost) {
       if (!bound) return null
       const no = await boundIpodRefusal(bound, mount, deviceProbe, quick)
       if (no === IPOD_SWAPPED_LINE) return IPOD_CHANGED_LINE
+      if (no === IPOD_UNSURE_LINE) return IPOD_UNSURE_LINE
       // No iPod at the path, but the path is there: another drive took its place. (A path that
       // is gone is a drop.) Nothing is written into it: mkdir would make an iPod's folders there.
       if (no === IPOD_GONE_LINE && await stat(mount).then((st) => st.isDirectory(), () => false)) return IPOD_CHANGED_LINE

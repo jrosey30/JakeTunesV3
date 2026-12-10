@@ -14,7 +14,8 @@ import { REFUSED_SENDER } from '../ipc-register.ts'
 import { safeIpcError } from '../safe-ipc-error.ts'
 import { findIpodMount, isIpodMount, volumeNameFromMount, ejectVolume, noteIpodEjectStarted, noteIpodEjectEnded, IS_MAC } from '../platform.ts'
 import { STATE_DIR } from '../state-dir.ts'
-import { identifyIpod, renameIpodMarker, loadIpodRegistry } from '../ipod-identity.ts'
+import { identifyIpod, readDeviceMarker, renameIpodMarker, loadIpodRegistry } from '../ipod-identity.ts'
+import { ipodModelRefusal, readOnboardingRecords } from '../ipod-onboarding.ts'
 import { renameIpod, renameMacVolume, queueHomeminiName } from '../ipod-rename.ts'
 import { registerIpodOnboardingIpc, type IpodOnboardingHost } from './ipod-onboarding-ipc.ts'
 import { realIpodSetupSystem } from '../ipod-onboarding-system.ts'
@@ -176,6 +177,11 @@ export function registerIpodIpc(ipc: IpcRegistrar, host: IpodIpcHost): void {
         queueHomeminiName: (id, next) => queueHomeminiName(STATE_DIR, id, next),
         // Same iPod at a new path: not an unplug, not a new plug-in (no second round trip).
         followMount: (mount) => host.setMount({ mount, volume: volumeNameFromMount(mount), missStreak: 0 }),
+        refusal: async (mount) => {
+          const marker = await readDeviceMarker(mount)
+          const record = marker ? (await readOnboardingRecords(STATE_DIR)).find((x) => x.listId === marker.id && !x.released) ?? null : null
+          return ipodModelRefusal(mount, record, marker?.name ?? 'This iPod', realIpodSetupSystem.usb)
+        },
       }, name)
       if (r.ok) host.onDeviceChanged?.()
       return r

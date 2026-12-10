@@ -13,7 +13,7 @@
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tempDir } from './temp-dirs.ts'
 import { SYSINFO, makeSimIpod, treeChanges, treeSnapshot, type SimIpodOpts } from './sim-ipod.ts'
@@ -28,7 +28,7 @@ const LIST = { punkPod: 'sim-list-punkpod', Y2KPod: 'sim-list-y2kpod', IndieSlea
 const LISTS = Object.entries(LIST).map(([name, id]) => ({ id, name, purpose: null, cap: 1000, ids: [1, 2, 3], adds: [], removed: [], updatedAt: '2026-12-01T00:00:00.000Z', brain: { enabled: false, perDay: 0 } }))
 const USB = (productId: number | null, serial: string | null = null): IpodUsbFacts => ({ vendor: 'Apple Inc.', productId, serial })
 type Look = Extract<IpodSetupLook, { ok: true }>
-interface RecordSeed { listId: string; name: string; hardware: IpodHardware; serial: string | null }
+interface RecordSeed { listId: string; name: string; hardware: IpodHardware; serial: string | null; usbSerial?: string | null }
 
 async function rig(opts: { ipod: SimIpodOpts; usb: IpodUsbFacts | null; records?: RecordSeed[]; marker?: { id: string; name: string } | 'original'; original?: 'registered-elsewhere' }) {
   const root = await tempDir('jt-setup-evidence-')
@@ -282,5 +282,40 @@ describe('after a wipe (simulated iPods): what ties the iPod to its record', () 
     const before = await treeSnapshot(t.mount)
     refusedEverything(await t.tryEverything(LIST.spare))
     assert.deepEqual(treeChanges(before, await treeSnapshot(t.mount)), [])
+  })
+})
+
+describe('after a complete wipe, with the Mac reading USB (simulated iPods; Brief 270 B)', () => {
+  const INDIE = { listId: LIST.IndieSleaze, name: 'IndieSleaze', hardware: 'unknown' as const, serial: null }
+  const wipe = async (mount: string): Promise<void> => {
+    await rm(join(mount, 'iPod_Control'), { recursive: true })
+    await mkdir(join(mount, 'iPod_Control'))
+  }
+  test('IndieSleaze’s shape: its body’s serial is noted at a plug-in, and after a complete wipe that serial brings it back', async () => {
+    const t = await rig({ ipod: { sysInfo: null, fixture: 'indiesleaze' }, usb: USB(0x1209, '000A2700SIMB0001'), marker: { id: LIST.IndieSleaze, name: 'IndieSleaze' }, records: [INDIE] })
+    await t.look({ recheck: true })
+    const noted = JSON.parse(await readFile(join(t.stateDir, 'ipod-onboarding.json'), 'utf-8')).devices[0]
+    assert.equal(noted.usbSerial, '000A2700SIMB0001')
+    await wipe(t.mount)
+    const l = await t.look({ recheck: true })
+    assert.equal(l.step.step === 'choose-list' && l.step.suggestListId, LIST.IndieSleaze, JSON.stringify(l.step))
+    const done = await t.setUp(LIST.IndieSleaze)
+    assert.equal(done.ok, true, JSON.stringify(done))
+    assert.ok((await readFile(join(t.mount, 'iPod_Control', 'jaketunes-device.json'), 'utf-8')).includes(LIST.IndieSleaze))
+  })
+  test('another iPod of the same kind, wiped, with IndieSleaze’s list picked: not taken for IndieSleaze; it must be confirmed by name', async () => {
+    const t = await rig({ ipod: { sysInfo: null, fixture: null, files: {} }, usb: USB(0x1209, '000A2700SIMB0002'), records: [{ ...INDIE, usbSerial: '000A2700SIMB0001' }] })
+    await wipe(t.mount)
+    const first = await t.look({ recheck: true })
+    assert.notEqual(first.step.step === 'choose-list' && first.step.suggestListId, LIST.IndieSleaze, 'not offered as IndieSleaze, erased')
+    await t.call('ipod-setup:test', { listId: LIST.IndieSleaze })
+    await t.call('ipod-setup:covers', { family: 'none' })
+    const l = await t.look({ listId: LIST.IndieSleaze })
+    assert.equal(l.step.step, 'confirm', JSON.stringify(l.step))
+    assert.ok(l.step.step === 'confirm' && l.step.why.includes('IndieSleaze stops being IndieSleaze.'))
+    for (const typed of [null, 'yes', 'replace IPOD']) {
+      assert.equal((await t.call('ipod-setup:prepare', { listId: LIST.IndieSleaze, name: null, color: null, typed, matchCover: false })).ok, false, String(typed))
+    }
+    assert.equal(await readFile(join(t.mount, 'iPod_Control', 'jaketunes-device.json'), 'utf-8').catch(() => null), null, 'no ID file was written')
   })
 })

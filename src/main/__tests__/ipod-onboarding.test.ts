@@ -45,6 +45,8 @@ const marker = (over: Partial<IpodDeviceMarker> = {}): IpodDeviceMarker =>
   ({ version: 1, id: EIGHTIES, name: "1980's", color: null, purpose: null, primary: false, createdAt: '2026-11-20T15:00:00.000Z', ...over })
 const record = (over: Partial<IpodOnboardingRecord> = {}): IpodOnboardingRecord => ({
   ...buildOnboardingRecord({ listId: EIGHTIES, name: "1980's", facts: facts(), now: '2026-11-20T15:00:00.000Z' }), ...over,
+  // A record's USB serial is its `serial` when that came over USB: a test that changes one means both.
+  ...(over.serial !== undefined && over.usbSerial === undefined ? { usbSerial: (over.serialSource ?? 'usb') === 'usb' ? over.serial : null } : {}),
 })
 
 describe('which iPod is this', () => {
