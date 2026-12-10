@@ -501,7 +501,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         ...(testRow ? { capabilities: testRow } : {}),
         // Asked only of an iPod nothing names (ipod-song-list-finish.ts unnamedIpodRefusal).
         unnamed: {
-          syncedBefore: model.syncedBefore === true || (await readLastSync(ipod.stateDir))?.sealed === true,
+          syncedBefore: model.syncedBefore === true || (await readLastSync(ipod.stateDir))?.finished === true,
           listOnIpod: () => readSongListHead(join(gateMount, 'iPod_Control', 'iTunes', 'iTunesDB')),
         },
       }

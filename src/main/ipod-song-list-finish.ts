@@ -256,7 +256,7 @@ export function songListLooksSigned(head: Uint8Array): boolean {
 export interface UnnamedIpodEvidence {
   /** JakeTunes has finished a sync on this iPod: its set-up record says so, or its last sync is sealed. */
   syncedBefore: boolean
-  /** The start of the song list on the iPod now (readSongListHead). */
+  /** The start of the song list on the iPod now (readSongListHead): null when it has none. One that is there and can't be read throws. */
   listOnIpod: () => Promise<Uint8Array | null>
 }
 
@@ -267,9 +267,13 @@ export interface UnnamedIpodEvidence {
  * iPod has neither, so it gets nothing. Asked only of the kind 'unknown'; a kind that is named
  * is never asked.
  */
-export async function unnamedIpodRefusal(evidence: UnnamedIpodEvidence | undefined): Promise<Refused<'kind-not-known' | 'signed-list-on-ipod'> | null> {
+export async function unnamedIpodRefusal(evidence: UnnamedIpodEvidence | undefined): Promise<Refused<'kind-not-known' | 'signed-list-on-ipod' | 'not-checked'> | null> {
   if (!evidence?.syncedBefore) return refused('kind-not-known', UNNAMED_IPOD_LINE, 'nothing names this iPod’s kind and no finished sync is on record for it')
-  const head = await evidence.listOnIpod().catch(() => null)
+  let head: Uint8Array | null
+  try { head = await evidence.listOnIpod() } catch (err) {
+    // A list that is there and can't be read is not "unsigned".
+    return refused('not-checked', NOT_CHECKED_LINE, `the song list on the iPod could not be read (${err instanceof Error ? err.message : String(err)})`)
+  }
   if (head && songListLooksSigned(head)) return refused('signed-list-on-ipod', UNSUPPORTED_IPOD_LINE, 'nothing names this iPod’s kind and the song list on it is signed')
   return null
 }
@@ -472,7 +476,9 @@ export async function readSongListHead(path: string): Promise<Uint8Array | null>
       const { bytesRead } = await fh.read(buf, 0, buf.length, 0)
       return buf.subarray(0, bytesRead)
     } finally { await fh.close() }
-  } catch {
-    return null
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null
+    throw err
   }
 }

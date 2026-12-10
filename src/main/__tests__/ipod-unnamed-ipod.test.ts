@@ -59,10 +59,16 @@ describe('is the song list on the iPod a signed one?', () => {
 })
 
 describe('reading the start of a song list', () => {
-  test('no file, or a folder where the file should be: null', async () => {
+  test('no file, or no folder for it: null', async () => {
     const dir = await tempDir('jt-list-head-')
     assert.equal(await readSongListHead(join(dir, 'iTunesDB')), null)
-    assert.equal(await readSongListHead(dir), null)
+    assert.equal(await readSongListHead(join(dir, 'iTunes', 'iTunesDB')), null)
+    await writeFile(join(dir, 'file'), 'x')
+    assert.equal(await readSongListHead(join(dir, 'file', 'iTunesDB')), null, 'a file where its folder should be')
+  })
+  test('something is there and can’t be read: thrown, never "no list"', async () => {
+    const dir = await tempDir('jt-list-head-')
+    await assert.rejects(readSongListHead(dir), 'a folder where the file should be')
   })
   test('the first 0x6C bytes, and the file is left exactly as it was', async () => {
     const dir = await tempDir('jt-list-head-')
@@ -89,10 +95,14 @@ describe('an iPod nothing names: written to only on evidence', () => {
   test('nobody says what is known of it: refused', async () => {
     assert.deepEqual(said(await unnamedIpodRefusal(undefined)), ['kind-not-known', UNNAMED_IPOD_LINE])
   })
-  test('synced before, and the list on it is unsigned (or there is none, or it can’t be read): it goes on', async () => {
+  test('synced before, and the list on it is unsigned (or there is none): it goes on', async () => {
     assert.equal(await unnamedIpodRefusal({ syncedBefore: true, listOnIpod: async () => UNSIGNED }), null)
     assert.equal(await unnamedIpodRefusal({ syncedBefore: true, listOnIpod: async () => null }), null)
-    assert.equal(await unnamedIpodRefusal({ syncedBefore: true, listOnIpod: async () => { throw new Error('made-up failure') } }), null)
+  })
+  test('synced before, but the list on it can’t be read: refused, because "couldn’t read it" is not "unsigned"', async () => {
+    const r = await unnamedIpodRefusal({ syncedBefore: true, listOnIpod: async () => { throw new Error('made-up failure') } })
+    assert.deepEqual(said(r), ['not-checked', 'Couldn’t check the songs for this iPod, so nothing was put on it. Sync again.'])
+    assert.match(r?.detail ?? '', /made-up failure/)
   })
   test('synced before, but the list on it now is a signed one: refused', async () => {
     for (const signed of [SCHEME_SET, SIGNATURE_SET]) {

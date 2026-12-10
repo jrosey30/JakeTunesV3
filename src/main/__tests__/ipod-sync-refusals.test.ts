@@ -203,6 +203,33 @@ describe('sync: an iPod nothing names gets an unsigned song list only on evidenc
     const r = await sync(sim, 'activity')
     assert.doesNotMatch(r.error ?? '', /can’t tell which iPod|can’t sync this kind/)
   })
+  test('a Full Sync that ran to its end is evidence too (it marks its record "shipped", never sealed)', async () => {
+    const sim = await marked('Sim Shipped', UNNAMED, null, 'unknown', null, false)
+    const dir = await stateOf(sim)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'last-sync-manifest.json'), JSON.stringify({ sealed: false, status: 'shipped', syncedAt: '2026-11-20T15:00:00.000Z', tracks: [{ id: 1 }] }))
+    const r = await sync(sim, 'activity')
+    assert.doesNotMatch(r.error ?? '', /can’t tell which iPod|can’t sync this kind/)
+  })
+  test('moved here from another list, where it had finished a sync: not stopped by this rule', async () => {
+    const sim = await marked('Sim Moved', UNNAMED, null, 'unknown', null, false)
+    Object.assign(records.at(-1) as object, { provenAt: '2026-11-20T15:00:00.000Z' })
+    await writeFile(join(userData, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: records }))
+    const r = await sync(sim, 'activity')
+    assert.doesNotMatch(r.error ?? '', /can’t tell which iPod|can’t sync this kind/)
+  })
+  for (const mode of ['activity', 'full'] as const) {
+    test(`its record’s finished sync was on another body (${mode}): refused, nothing touched`, async () => {
+      // The record noted one body's USB number; the iPod plugged in answers with another, and names no model.
+      const sim = await marked('Sim Other Body', UNNAMED, { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: null, serial: '000A2700AAAA0002' }, 'unknown', null, true)
+      Object.assign(records.at(-1) as object, { usbSerial: '000A2700AAAA0001' })
+      await writeFile(join(userData, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: records }))
+      const before = await treeSnapshot(sim.mount)
+      const r = await sync(sim, mode)
+      assert.equal(r.ok, false)
+      assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+    })
+  }
   test('…and one that was never sealed is not evidence', async () => {
     const sim = await marked('Sim Unsealed', UNNAMED, null, 'unknown', null, false)
     const dir = await stateOf(sim)
