@@ -80,6 +80,12 @@ export interface IpodCapabilities {
   }
   /** What the iPod itself says it can hold. Absent: nothing on record for this kind. */
   limits?: IpodLimits
+  /**
+   * false: only the everyday Sync may put songs on this kind, never Full Sync. Full Sync
+   * converts a song while it copies it, so it cannot know the copy's size before it has
+   * started writing, and this kind holds every file to a size. Absent: both, as always.
+   */
+  fullSync?: false
 }
 
 /** Limits an iPod states in its own report (the answer it gives when asked what it supports). */
@@ -196,6 +202,7 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     // MaxFileSizeInGB 4. Recorded as the device states them; how many songs it holds in
     // practice is not known.
     limits: { maxSongs: 65534, maxFileGb: 4 },
+    fullSync: false,
   },
   photo: {
     name: 'iPod photo',
@@ -319,6 +326,20 @@ export function songListRequirementUnmet(hw: IpodHardware): boolean {
  */
 export function fileTooBigFor(caps: Pick<IpodCapabilities, 'limits'>, bytes: number): boolean {
   return caps.limits != null && bytes >= caps.limits.maxFileGb * 1e9
+}
+
+/** Is Full Sync kept from this kind of iPod? False for every kind with nothing on record. */
+export function fullSyncKeptFrom(caps: Pick<IpodCapabilities, 'fullSync'>): boolean {
+  return caps.fullSync === false
+}
+
+/**
+ * Can nothing be said about this file's size on this kind of iPod? True when the kind holds
+ * files to a size and this size is not a whole count of bytes above zero. An unknown size is
+ * never read as a small one.
+ */
+export function fileSizeUnknownFor(caps: Pick<IpodCapabilities, 'limits'>, bytes: unknown): boolean {
+  return caps.limits != null && !(typeof bytes === 'number' && Number.isFinite(bytes) && bytes > 0)
 }
 
 /** Is this many songs more than this kind's song list may name? False with no limit on record. */

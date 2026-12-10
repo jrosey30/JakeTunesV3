@@ -34,7 +34,7 @@
 import { spawn } from 'node:child_process'
 import { access, readFile, readdir, rename, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { fileTooBigFor, ipodCapabilities, tooManySongsFor, type IpodCapabilities, type IpodHardware } from '../common/ipod-capabilities.ts'
+import { fileSizeUnknownFor, fileTooBigFor, fullSyncKeptFrom, ipodCapabilities, tooManySongsFor, type IpodCapabilities, type IpodHardware } from '../common/ipod-capabilities.ts'
 import { UNSUPPORTED_IPOD_LINE, type IpodDeviceFacts } from '../common/ipod-onboarding.ts'
 import { firewireGuid16, signingKeyFor } from '../common/ipod-signing-key.ts'
 import { HASH58_LAYOUT, checkSongListSignature } from './ipod-hash58.ts'
@@ -48,6 +48,8 @@ export type SongListFinishRefusal =
   /** The writer's file can't be read as a song list. */
   | 'unreadable'
   | 'too-many-songs'
+  /** Full Sync, for a kind that takes songs from the everyday Sync only. */
+  | 'full-sync-kept-from'
   /** The signer didn't run, failed, or left no copy. */
   | 'signer-failed'
   /** The independent check refused the signed copy. */
@@ -80,6 +82,8 @@ export interface FinishSongListInput {
    * never signs the list for another.
    */
   boundUsbSerial?: string | null
+  /** True when this is Full Sync (see SongListPreflightInput). */
+  fullSync?: boolean
   /** The kind's row of the table. Tests pass a row that says the signature is written. */
   capabilities?: IpodCapabilities
   /** The Python to start, and core/ipod_hash58.py as this build ships it. */
@@ -97,6 +101,10 @@ export type SongListPreflightRefusal =
   | 'cannot-sign-yet' | 'no-key' | 'bad-key' | 'sources-disagree' | 'too-many-songs'
   /** A file this sync would put on the iPod is at or over the size the iPod says it takes. */
   | 'file-too-big'
+  /** Full Sync was asked for, and this kind takes songs from the everyday Sync only. */
+  | 'full-sync-kept-from'
+  /** A file's size could not be read, and this kind holds every file to a size. */
+  | 'size-unknown'
   /** The sizes of the files couldn't be worked out, so nothing can be said about them. */
   | 'not-checked'
 
@@ -119,6 +127,8 @@ export interface SongListPreflightInput {
   songCount?: number
   /** The files the sync means to put on the iPod. Absent: not known yet, and not asked about. */
   files?: readonly PreflightFile[]
+  /** True when this is Full Sync (the whole library), false for the everyday Sync. */
+  fullSync?: boolean
   /** The kind's row of the table. Tests pass a row that says the signature is written. */
   capabilities?: IpodCapabilities
 }
@@ -168,6 +178,13 @@ function keyFor(facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb'>, boundUsbSerial:
   return key
 }
 
+/** Full Sync, for a kind that takes songs from the everyday Sync only. */
+function fullSyncKept(kind: IpodHardware, caps: IpodCapabilities, fullSync: boolean | undefined): Refused<'full-sync-kept-from'> | null {
+  if (fullSync !== true || !fullSyncKeptFrom(caps)) return null
+  return refused('full-sync-kept-from', kind === 'classic' ? 'Full Sync isn’t ready for an iPod Classic yet. Use the Sync button instead.' : 'Full Sync isn’t ready for this iPod yet. Use the Sync button instead.',
+    `${caps.name}: Full Sync cannot size a converted copy before it writes, and this kind holds files to a size`)
+}
+
 /** More songs than the iPod says its list may name. */
 function tooManySongs(caps: IpodCapabilities, songs: number): Refused<'too-many-songs'> | null {
   if (!tooManySongsFor(caps, songs)) return null
@@ -177,7 +194,14 @@ function tooManySongs(caps: IpodCapabilities, songs: number): Refused<'too-many-
 }
 
 /** Files at or over the size the iPod says it takes: how many, in one line. The ids go to the log. */
-function filesTooBig(caps: IpodCapabilities, files: readonly PreflightFile[]): Refused<'file-too-big'> | null {
+function filesTooBig(caps: IpodCapabilities, files: readonly PreflightFile[]): Refused<'file-too-big' | 'size-unknown'> | null {
+  // An unknown size is not a pass: said first, so a file of no known size is never counted as small.
+  const unknown = files.filter((f) => fileSizeUnknownFor(caps, f?.bytes))
+  if (unknown.length > 0) {
+    const n = unknown.length.toLocaleString('en-US')
+    return refused('size-unknown', unknown.length === 1 ? 'Couldn’t read the size of 1 song, so nothing was put on this iPod.' : `Couldn’t read the size of ${n} songs, so nothing was put on this iPod.`,
+      `${unknown.length} file(s) of unknown size: ids ${unknown.slice(0, 20).map((f) => f?.id).join(', ')}${unknown.length > 20 ? ', …' : ''}`)
+  }
   const big = files.filter((f) => fileTooBigFor(caps, Number(f.bytes)))
   if (big.length === 0) return null
   const n = big.length.toLocaleString('en-US')
@@ -198,6 +222,8 @@ export function songListPreflight(input: SongListPreflightInput): SongListPrefli
   const asks = whatTheListAsks(input.kind, caps)
   if (asks === 'nothing') return { ok: true }
   if (asks !== 'sign') return asks
+  const kept = fullSyncKept(input.kind, caps, input.fullSync)
+  if (kept) return kept
   const key = keyFor(input.facts, input.boundUsbSerial)
   if (!key.ok) return key
   if (input.songCount !== undefined) {
@@ -217,7 +243,7 @@ export function songListPreflight(input: SongListPreflightInput): SongListPrefli
  * The preflight with one sync's iPod bound in. The answer never throws: a `files` that fails is
  * a refusal, because for a kind that holds files to a size an unknown size is not a pass.
  */
-export function songListPreflightForSync(ipod: Pick<SongListPreflightInput, 'kind' | 'facts' | 'boundUsbSerial' | 'capabilities'>): PreflightSongListForSync {
+export function songListPreflightForSync(ipod: Pick<SongListPreflightInput, 'kind' | 'facts' | 'boundUsbSerial' | 'capabilities' | 'fullSync'>): PreflightSongListForSync {
   const caps = ipod.capabilities ?? ipodCapabilities(ipod.kind)
   const nothing = whatTheListAsks(ipod.kind, caps) === 'nothing'
   return async (ask = {}) => {
@@ -346,6 +372,9 @@ async function finish(input: FinishSongListInput): Promise<FinishSongListResult>
 
   const refuse = (why: SongListFinishRefusal, error: string, detail: string): FinishSongListResult => ({ ok: false, why, error, detail })
   if (asks !== 'sign') return asks
+  // Asked before the sync began (the preflight); asked again here, where the list would be signed.
+  const kept = fullSyncKept(input.kind, caps, input.fullSync)
+  if (kept) return kept
 
   const key = keyFor(input.facts, input.boundUsbSerial)
   if (!key.ok) return key
