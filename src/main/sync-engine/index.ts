@@ -35,7 +35,7 @@ import type { IpodModel } from '../../common/ipod-covers.ts'
 import type { SyncConvertOptions } from '../ipc/sync-ipc.ts'
 import { bindActivityReplacements, runActivitySync } from '../ipod-activity-engine.ts'
 import { ensureContiguousDb } from '../ipod-db-contiguity.ts'
-import { artworkFamilyByUsb, clearLocalArtwork, installArtworkOnIpod, prepareArtworkArgs } from '../ipod-artwork.ts'
+import { artworkFamilyByUsb, clearLocalArtwork, coversFollowSongList, installArtworkOnIpod, prepareArtworkArgs, retireCoversIndex } from '../ipod-artwork.ts'
 import { realIpodSetupSystem } from '../ipod-onboarding-system.ts'
 import { resolveArtworkFile } from '../artwork-engine.ts'
 import { orderForIpodCatalog, conformCatalogIdOrder } from '../ipod-catalog-order.ts'
@@ -2216,14 +2216,18 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
           }
           // Covers onto the card before the catalog (a no-op for a mini).
           // Never fails the sync: see ipod-artwork.ts.
+          // Except a Classic's: it finds each cover by a number in the song's own record,
+          // handed out afresh each sync, so its covers and its song list must be the same
+          // sync's. Its old index comes off now; its new covers go on once the list is proven.
+          const coversAfterList = artArgs.length > 0 && coversFollowSongList(stdout)
           try {
             if (await differentIpodNow(IPOD_MOUNT)) throw new Error(IPOD_CHANGED_LINE)
-            const art = await installArtworkOnIpod(localArt, IPOD_MOUNT)
+            const art = coversAfterList ? await retireCoversIndex(IPOD_MOUNT) : await installArtworkOnIpod(localArt, IPOD_MOUNT)
             console.log(`sync-to-ipod: ${art.summary}`)
           } catch (artErr) {
             console.warn('sync-to-ipod: artwork install failed (non-fatal):', artErr)
           }
-          await clearLocalArtwork(localArt)
+          if (!coversAfterList) await clearLocalArtwork(localArt)
           sendToRenderer('sync-progress', {
             phase: 'db', current: 1, total: 1, title: 'iTunesDB written',
           })
@@ -2406,6 +2410,21 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
               copied, copyErrors, target: syncTarget, landed: 0, shortfall: syncTarget, verifyAttempts,
             })
             return
+          }
+          if (coversAfterList) {
+            // The song list these covers were numbered for is on the card: now the covers. If
+            // they don't all land, no index is left: no covers rather than wrong ones.
+            try {
+              if (await differentIpodNow(IPOD_MOUNT)) throw new Error(IPOD_CHANGED_LINE)
+              const art = await installArtworkOnIpod(localArt, IPOD_MOUNT)
+              console.log(`sync-to-ipod: ${art.summary}`)
+              if (!art.installed) console.log(`sync-to-ipod: ${(await retireCoversIndex(IPOD_MOUNT)).summary}`)
+              // These went on after the song list's last remount: push them to the card now.
+              else await flushCardCaches()
+            } catch (artErr) {
+              console.warn('sync-to-ipod: artwork install failed (non-fatal):', artErr)
+            }
+            await clearLocalArtwork(localArt)
           }
 
           // ── DEVICE-TRUTH READBACK — catalog bytes already proven on the CF.

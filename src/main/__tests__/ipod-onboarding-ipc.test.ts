@@ -813,6 +813,8 @@ describe('album covers: which iPod, before the first sync', () => {
     const early = await t.call('ipod-setup:prepare', { listId: EIGHTIES, name: null, color: null, typed: null, matchCover: false })
     assert.equal(early.ok, false, 'no set-up while the question is open')
     assert.equal((await t.call('ipod-setup:covers', { family: 'zune' })).ok, false, 'only a family the table knows')
+    // The Classic is in the table but is never an answer: only an iPod's own USB id names one.
+    assert.deepEqual(await t.call('ipod-setup:covers', { family: 'classic' }), { ok: false, error: 'Pick one of these.' })
     const answered = await t.call('ipod-setup:covers', { family: 'nano-2g' })
     assert.equal(answered.ok, true, String(answered.error))
     assert.equal((await t.pick(EIGHTIES)).step.step, 'prepare')
@@ -1129,22 +1131,22 @@ describe('the one iPod Classic being tried (Brief 270 F): set-up', () => {
     assert.ok(first.step.step === 'checks' && !first.step.blocked && first.step.checks.some((c) => c.id === 'model' && c.status === 'warn' && c.line === 'This is an iPod Classic. JakeTunes is trying one for the first time.'), JSON.stringify(first.step))
   })
 
-  test('no cover answer is taken for a Classic, on trial or not: it gets no covers yet', async () => {
+  test('no cover answer is taken for a Classic, on trial or not: its USB id names its covers', async () => {
     for (const trial of [GUID, null] as const) {
       const t = await classic(trial)
       await t.look({ listId: EIGHTIES })
       for (const family of ['nano-2g', 'none']) {
-        assert.deepEqual(await t.call('ipod-setup:covers', { family }), { ok: false, error: 'JakeTunes doesn’t put covers on an iPod Classic yet.' }, `trial ${trial}, ${family}`)
+        assert.deepEqual(await t.call('ipod-setup:covers', { family }), { ok: false, error: 'An iPod Classic gets its own covers. There is nothing to pick.' }, `trial ${trial}, ${family}`)
       }
     }
   })
 
-  test('set-up of the Classic being tried keeps no cover answer for it', async () => {
+  test('set-up of the Classic being tried keeps the Classic’s own cover family for it', async () => {
     const t = await classic(GUID)
     await t.pick(EIGHTIES)
     assert.equal((await prepare(t)).ok, true)
     const id = await identifyIpod(t.mount, t.stateDir)
-    assert.equal(await rememberedArtworkFamily(ipodStateDirFor(t.stateDir, id.status === 'known' ? id.device : null)), null)
+    assert.equal(await rememberedArtworkFamily(ipodStateDirFor(t.stateDir, id.status === 'known' ? id.device : null)), 'classic')
   })
 
   test('the Classic can never be taken for the Original, trial or not', async () => {

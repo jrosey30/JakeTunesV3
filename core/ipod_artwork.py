@@ -44,6 +44,25 @@ The reference that works on real hardware is ~/bin/guest_ipod_sync.py (nano
 3G); the records here are its records with the Video's formats and the
 non-sparse id rule.
 
+The Classic (2026-12-10) is the table's first sparse-artwork family
+(SPARSE_FAMILIES): four formats, 1061 56x56, 1055 128x128, 1068 128x128 and
+1060 320x320 (itdb_device.c ipod_classic_1_cover_art_info, also the nano 3G's,
+which ~/bin/guest_ipod_sync.py writes on real hardware). Sparse means
+db-artwork-writer.c's other branch of ipod_artwork_db_set_ids: one artwork id
+per distinct cover, from 0x64 in song order; the image's song_id is the first
+song that wears it; and EVERY song with that cover carries the id in its own
+record at +0x160 (mhii_link). db_reader's records are 0xD4 bytes of header,
+which stops before +0x160, so for this family alone each record's header is
+grown to 0x184 (grow_mhit_header) and the new part filled as libgpod fills it
+(stamp_grown_fields: the album's id, the song list's id, the file size again,
+two constants). No other family's records change length. The song list is
+signed after this (ipod-song-list-finish.ts), so the signature covers it.
+
+The ids are handed out afresh each sync, so a Classic's covers and its song
+list must come from the same sync: ipod-artwork.ts takes the old ArtworkDB off
+before the new list goes on, and puts the new covers on only once that list is
+proven on the iPod. In between it shows no covers, never another album's.
+
 What libgpod does NOT settle, and only a real iPod Video will: whether its
 firmware is happy with several mhii records pointing at the SAME ithmb offset.
 JakeTunes keys covers by album, so the pixels are written once per cover and
@@ -70,6 +89,11 @@ MHIT_ARTWORK_COUNT = 0x7C        # u16
 MHIT_ARTWORK_SIZE = 0x80         # u32
 MHIT_HAS_ARTWORK = 0xA4          # u8: 1 = has, 2 = none
 MHIT_MHII_LINK = 0x160           # u32, only when the header reaches it
+# The header length from which libgpod's reader takes mhii_link
+# (itdb_itunesdb.c:2580, "if (header_len >= 0x184)"). A sparse-artwork iPod's
+# records are grown to it with zeros: db_reader's own records are 0xD4 long
+# and stop before the link.
+MHIT_HLEN_WITH_LINK = 0x184
 
 # --------------------------------------------------------------------------
 # the model table (DATA: core/ipod_artwork_models.json, every value cited
@@ -111,6 +135,18 @@ def cover_formats_of(entry):
 
 # {family: formats} for every family that gets artwork.
 COVER_FORMATS = {k: cover_formats_of(e) for k, e in MODELS.items() if e.get('artwork')}
+
+# Families whose firmware finds a song's cover through the song's own record
+# (mhit +0x160, mhii_link) and takes one image for many songs: libgpod's
+# "sparse artwork" (itdb_device.c itdb_device_supports_sparse_artwork). Today
+# the Classic. Every other family keeps one image per song, matched by song id.
+SPARSE_FAMILIES = frozenset(k for k, e in MODELS.items() if e.get('artwork') and e.get('sparseArtwork') is True)
+
+# Families only the iPod's USB id may name (the table's `pickable: false`): never
+# an answer to "Which iPod is this?", never guessed from thumbnail files, and
+# db_reader gives one its covers only when its caller names it too (the app does
+# that after asking the USB id, every sync).
+USB_ONLY_FAMILIES = frozenset(k for k, e in MODELS.items() if e.get('pickable') is False)
 
 # Kept for callers and tests that name the Video directly.
 VIDEO_COVER_FORMATS = COVER_FORMATS.get('video', ())
@@ -207,6 +243,8 @@ def model_from_artwork_folder(ipod_root):
     write the same bytes, so the first in table order is as good as any."""
     folder = os.path.join(ipod_root, 'iPod_Control', 'Artwork')
     for fam, formats in COVER_FORMATS.items():
+        if fam in USB_ONLY_FAMILIES:
+            continue   # the Classic's files are a nano 3G's too: never guessed from them
         names = ['F%d_1.ithmb' % _fmt(f)['formatId'] for f in formats]
         if names and all(os.path.isfile(os.path.join(folder, n)) for n in names):
             return fam
@@ -525,10 +563,36 @@ def song_id_of(mhit):
     return struct.unpack_from('<Q', mhit, MHIT_DBID)[0]
 
 
-def patch_mhit_artwork(mhit, image_id, artwork_size):
+def grow_mhit_header(mhit, want=MHIT_HLEN_WITH_LINK):
+    """One mhit record with its header at least `want` bytes long. The new
+    bytes are zeros, put between the header and the record's mhods: a field
+    the short header didn't reach reads as 0 either way, so the firmware is
+    told nothing new. The header length (+4) and the record's total length
+    (+8) are the only other bytes that change. A header already that long,
+    or a record that isn't a whole mhit, is returned as it came."""
+    if len(mhit) < 12 or mhit[:4] != b'mhit':
+        return bytes(mhit)
+    hlen, total = struct.unpack_from('<II', mhit, 4)
+    if hlen >= want or hlen < 12 or hlen > len(mhit) or total != len(mhit):
+        return bytes(mhit)
+    add = want - hlen
+    rec = bytearray(mhit[:hlen]) + bytes(add) + bytearray(mhit[hlen:])
+    struct.pack_into('<I', rec, 4, want)
+    struct.pack_into('<I', rec, 8, total + add)
+    return bytes(rec)
+
+
+def patch_mhit_artwork(mhit, image_id, artwork_size, sparse=False):
     """Set the artwork fields of one built mhit record. image_id 0 = none.
     Touches only +0x7C, +0x80, +0xA4 and (when the header reaches it)
-    +0x160; nothing else in the record moves."""
+    +0x160; nothing else in the record moves.
+
+    sparse=True (a SPARSE_FAMILIES iPod, the Classic): the record's header is
+    first grown to hold +0x160 (grow_mhit_header), and mhii_link is the image
+    id, 0 for a song with no cover. That link is how the firmware finds the
+    cover (libgpod mk_mhit: "mhii_link is needed on fat nanos/ipod classic")."""
+    if sparse:
+        mhit = grow_mhit_header(mhit)
     rec = bytearray(mhit)
     hlen = struct.unpack_from('<I', rec, 4)[0]
     if hlen < MHIT_HAS_ARTWORK + 1:
@@ -544,8 +608,58 @@ def patch_mhit_artwork(mhit, image_id, artwork_size):
     if hlen >= MHIT_MHII_LINK + 4:
         # libgpod's non-sparse (iPod Video) writer sets mhii_link = 0 for
         # every track; the Video matches covers by song id (+0x70).
-        struct.pack_into('<I', rec, MHIT_MHII_LINK, 0)
+        struct.pack_into('<I', rec, MHIT_MHII_LINK, image_id if sparse else 0)
     return bytes(rec)
+
+
+# What libgpod's mk_mhit writes between +0xD4 and +0x184 for a song
+# (itdb_itunesdb.c:4047-4090): zeros, but for these.
+MHIT_ALBUM_ID = 0x120            # u32: the song's album in the album list (mhia +0x10)
+MHIT_DB_ID = 0x124               # u64: the same number as mhbd +0x24
+MHIT_SIZE_AGAIN = 0x12C          # u32: the file size, as at +0x24
+MHIT_UNK_134 = 0x134             # u64: always 0x808080808080
+MHIT_UNK_168 = 0x168             # u32: always 1
+MHIT_FILE_SIZE = 0x24
+
+
+def stamp_grown_fields(mhit, album_id, db_id):
+    """A sparse-artwork iPod's record with the rest of what libgpod writes in
+    the part of the header grow_mhit_header added: the song's album id, the
+    song list's own id, the file size again and two constants. With these a
+    record's first 0x184 bytes say what a libgpod-written one says there.
+    A record whose header stops before 0x184 comes back as it came."""
+    if len(mhit) < 12 or mhit[:4] != b'mhit' or struct.unpack_from('<I', mhit, 4)[0] < MHIT_HLEN_WITH_LINK:
+        return bytes(mhit)
+    rec = bytearray(mhit)
+    struct.pack_into('<I', rec, MHIT_ALBUM_ID, album_id or 0)
+    struct.pack_into('<Q', rec, MHIT_DB_ID, db_id or 0)
+    struct.pack_into('<I', rec, MHIT_SIZE_AGAIN, struct.unpack_from('<I', rec, MHIT_FILE_SIZE)[0])
+    struct.pack_into('<Q', rec, MHIT_UNK_134, 0x808080808080)
+    struct.pack_into('<I', rec, MHIT_UNK_168, 1)
+    return bytes(rec)
+
+
+def clear_inherited_link(mhit):
+    """A NEW song's record with its mhii_link set to 0, when its header
+    reaches one. db_reader builds a new record on a copy of another song's
+    header; on a sparse-artwork iPod that copy carries the other song's
+    link, and so its cover. Used when a sync writes no covers at all (the
+    cover lookup failed), where patch_mhit_artwork never runs. A record
+    whose header stops before +0x160 (every iPod but a Classic that has
+    covers) comes back as it came."""
+    if len(mhit) < 12 or mhit[:4] != b'mhit':
+        return bytes(mhit)
+    if struct.unpack_from('<I', mhit, 4)[0] < MHIT_MHII_LINK + 4 or len(mhit) < MHIT_MHII_LINK + 4:
+        return bytes(mhit)
+    rec = bytearray(mhit)
+    struct.pack_into('<I', rec, MHIT_MHII_LINK, 0)
+    return bytes(rec)
+
+
+def mhii_link_of(mhit):
+    """The record's mhii_link, or None when its header stops before it."""
+    hlen = struct.unpack_from('<I', mhit, 4)[0]
+    return struct.unpack_from('<I', mhit, MHIT_MHII_LINK)[0] if hlen >= MHIT_MHII_LINK + 4 else None
 
 
 # --------------------------------------------------------------------------
@@ -582,7 +696,12 @@ def _mhod_container(th):
 def build_artwork_db(entries, formats, now=None):
     """entries: [{'id', 'song_id', 'cover'}] in id order, cover as from
     prepare_covers. Each distinct cover's pixels go into the .ithmb once.
-    Returns (artworkdb_bytes, {filename: ithmb_bytes})."""
+    Returns (artworkdb_bytes, {filename: ithmb_bytes}).
+
+    One entry per song with a cover (the Video), or one per distinct cover
+    (a sparse-artwork iPod, the Classic: song_id is then the first song that
+    wears it, and every song names the image by its mhii_link). The records
+    are the same either way."""
     now = int(time.time()) if now is None else now
     files = {}                       # name -> bytearray
     current = {_fmt(f)['formatId']: 1 for f in formats}
@@ -595,6 +714,8 @@ def build_artwork_db(entries, formats, now=None):
             if k not in placed:
                 name = 'F%d_%d.ithmb' % (fid, current[fid])
                 buf = files.setdefault(name, bytearray())
+                # ithumb-writer.c:1035: the next file opens once this one has
+                # reached the limit, so a thumbnail may end past it.
                 if len(buf) >= ITHUMB_MAX_SIZE:
                     current[fid] += 1
                     name = 'F%d_%d.ithmb' % (fid, current[fid])

@@ -38,14 +38,15 @@ test('the drawing and the cover family for each kind, as before', () => {
     photo: null, video: null, 'nano-1g': null, 'nano-2g': null, other: null, unknown: null,
   }
   const family: Record<IpodHardware, string | null> = {
-    '1g': 'none', 'mini-1g': 'none', 'mini-2g': 'none', mini: 'none', '3g': 'none', '4g': 'none', classic: null,
+    '1g': 'none', 'mini-1g': 'none', 'mini-2g': 'none', mini: 'none', '3g': 'none', '4g': 'none', classic: 'classic',
     photo: 'photo', video: 'video', 'nano-1g': 'nano-1g', 'nano-2g': 'nano-2g', other: null, unknown: null,
   }
   for (const hw of ALL) {
     assert.equal(coverModelFor(hw), drawing[hw], `drawing ${hw}`)
     assert.equal(artworkFamilyFor(hw), family[hw], `family ${hw}`)
   }
-  assert.deepEqual([...ARTWORK_FAMILIES_BY_HARDWARE], ['photo', 'video', 'nano-1g', 'nano-2g'])
+  // The Classic's covers came on 2026-12-10; the other four are as before.
+  assert.deepEqual([...ARTWORK_FAMILIES_BY_HARDWARE], ['classic', 'photo', 'video', 'nano-1g', 'nano-2g'])
 })
 
 test('the biggest stock disk for each kind, as before', () => {

@@ -57,7 +57,7 @@ import {
   type TsaSeal,
 } from './ipod-sync-tsa.ts'
 import { ensureContiguousDb as platformEnsureContiguousDb } from './ipod-db-contiguity.ts'
-import { artworkOutcome, clearLocalArtwork, installArtworkOnIpod, prepareArtworkArgs, type ArtworkOutcome } from './ipod-artwork.ts'
+import { artworkOutcome, clearLocalArtwork, coversFollowSongList, installArtworkOnIpod, prepareArtworkArgs, retireCoversIndex, type ArtworkOutcome } from './ipod-artwork.ts'
 import {
   confirmWriteOnCard,
   flushCardCaches,
@@ -1750,6 +1750,7 @@ async function runActivitySyncHolding(
     }
     console.log('activity-sync stderr:', written.stderr)
     if (artArgs.length > 0) artwork = artworkOutcome(written.stdout)
+    const coversAfterList = artArgs.length > 0 && coversFollowSongList(written.stdout)
     // Firmware finds songs by binary search on mhit id — ids must ascend in
     // record order or songs silently vanish from About (the 819 saga).
     const conform = await conformCatalogIdOrder(localDb)
@@ -1788,7 +1789,17 @@ async function runActivitySyncHolding(
         error: `The catalog was written but could not be laid down as one piece (${contig.error}). Previous catalog is untouched. Sync again.`,
       })
     }
-    if (artArgs.length > 0) {
+    if (coversAfterList) {
+      // A Classic finds each cover by a number in the song's own record, handed out afresh
+      // each sync, so its covers and its song list must be the same sync's (ipod-artwork.ts).
+      // The old index comes off now; the new covers go on once the list is proven on the card.
+      try {
+        if (await differentIpod(IPOD_MOUNT)) throw new Error('another iPod is there')
+        console.log(`activity-sync: ${(await retireCoversIndex(IPOD_MOUNT)).summary}`)
+      } catch (artErr) {
+        console.warn('activity-sync: old cover index not taken off (non-fatal):', artErr)
+      }
+    } else if (artArgs.length > 0) {
       try {
         if (await differentIpod(IPOD_MOUNT)) throw new Error('another iPod is there')
         console.log(`activity-sync: ${(await installArtworkOnIpod(localArt, IPOD_MOUNT)).summary}`)
@@ -1916,6 +1927,21 @@ async function runActivitySyncHolding(
         copied, copyErrors, target, landed: 0, shortfall: target, verifyAttempts,
         error: `The ${target}-song catalog never committed to the card. Mac cache is not the Mini — that is how Songs became 450. Not calling this done. Sync again without unplugging.`,
       })
+    }
+    if (coversAfterList) {
+      // The song list these covers were numbered for is on the card: now the covers. If they
+      // don't all land, no index is left, so the iPod shows no covers rather than wrong ones.
+      try {
+        if (await differentIpod(IPOD_MOUNT)) throw new Error('another iPod is there')
+        const art = await installArtworkOnIpod(localArt, IPOD_MOUNT)
+        console.log(`activity-sync: ${art.summary}`)
+        if (!art.installed) console.log(`activity-sync: ${(await retireCoversIndex(IPOD_MOUNT)).summary}`)
+        // These went on after the song list's last remount: push them to the card now.
+        else await flushCardCaches()
+      } catch (artErr) {
+        console.warn('activity-sync: artwork install failed (non-fatal):', artErr)
+      }
+      await clearLocalArtwork(localArt)
     }
 
     const onDevice = readback.tracks.length
