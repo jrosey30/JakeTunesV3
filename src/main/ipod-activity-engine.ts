@@ -1936,6 +1936,8 @@ async function runActivitySyncHolding(
         const art = await installArtworkOnIpod(localArt, IPOD_MOUNT)
         console.log(`activity-sync: ${art.summary}`)
         if (!art.installed) console.log(`activity-sync: ${(await retireCoversIndex(IPOD_MOUNT)).summary}`)
+        // These went on after the song list's last remount: push them to the card now.
+        else await flushCardCaches()
       } catch (artErr) {
         console.warn('activity-sync: artwork install failed (non-fatal):', artErr)
       }

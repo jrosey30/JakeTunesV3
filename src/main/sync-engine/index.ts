@@ -2419,6 +2419,8 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
               const art = await installArtworkOnIpod(localArt, IPOD_MOUNT)
               console.log(`sync-to-ipod: ${art.summary}`)
               if (!art.installed) console.log(`sync-to-ipod: ${(await retireCoversIndex(IPOD_MOUNT)).summary}`)
+              // These went on after the song list's last remount: push them to the card now.
+              else await flushCardCaches()
             } catch (artErr) {
               console.warn('sync-to-ipod: artwork install failed (non-fatal):', artErr)
             }
