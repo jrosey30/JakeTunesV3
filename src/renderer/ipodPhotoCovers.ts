@@ -3,50 +3,21 @@
 // this photo". The Top 1000 and any iPod list can wear a photo over its drawn
 // iPod: "Use a photo…" / "Use the drawing" on its sidebar row and its header.
 //
-// Same module-store idiom as ipodLists.ts: one answer per key from main, kept
-// here so a remount never flashes the drawing first.
+// One answer per key from main, kept in ipodPhotoStore.ts so a remount never
+// flashes the drawing first; a photo main's sync changes is asked for again.
 import { useEffect, useSyncExternalStore } from 'react'
 import { photoKeyForPlaylist } from '../common/ipod-photo-covers'
+import { createIpodPhotoStore } from './ipodPhotoStore'
 import top1000Photo from './assets/playlist-covers/top-1000-photo.jpg'
 
-type Shown = 'kept' | 'bundled' | 'drawing'
-interface Entry { shown: Shown; url: string | null }
-
-let snap: Record<string, Entry> = {}
-const listeners = new Set<() => void>()
-const asked = new Set<string>()
-let synced: Promise<void> | null = null
-
-const emit = () => { for (const l of listeners) l() }
-const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
-const getSnapshot = () => snap
-
-async function ask(key: string): Promise<void> {
-  const r = await window.electronAPI.ipodPhotoGet?.(key).catch(() => null)
-  if (!r?.ok) return
-  snap = { ...snap, [key]: { shown: r.shown, url: r.url } }
-  emit()
-}
-
-/** Follow homemini's photos once per launch (and after the 5-minute retry main runs on its own). */
-function syncOnce(): Promise<void> {
-  if (!synced) {
-    synced = (async () => {
-      await window.electronAPI.ipodPhotoSync?.().catch(() => null)
-      await Promise.all([...asked].map(ask))
-    })()
-  }
-  return synced
-}
+const { ask, getSnapshot, subscribe, want } = createIpodPhotoStore(() => window.electronAPI)
 
 /** The photo an iPODS playlist wears, or null (it wears its drawn iPod). */
 export function useIpodPhotoCover(playlistId: string | null | undefined): string | null {
   const key = photoKeyForPlaylist(playlistId)
   const all = useSyncExternalStore(subscribe, getSnapshot)
   useEffect(() => {
-    if (!key || asked.has(key)) return
-    asked.add(key)
-    void ask(key).then(() => syncOnce())
+    if (key) want(key)
   }, [key])
   if (!key) return null
   const e = all[key]

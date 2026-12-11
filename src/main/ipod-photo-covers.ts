@@ -19,7 +19,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import {
-  isPhotoKey, parsePhotoIndex, photoKind, photoProblem, photoShown, type PhotoIndexEntry, type PhotoShown,
+  isPhotoKey, parsePhotoIndex, photoKind, photoProblem, photoShown, TOP1000_PHOTO_KEY, type PhotoIndexEntry, type PhotoShown,
 } from '../common/ipod-photo-covers.ts'
 
 export const PHOTO_DIR = 'ipod-photo-covers'
@@ -63,9 +63,17 @@ export interface PhotoCovers {
   view(key: unknown): Promise<PhotoCoverView>
 }
 
-export function createPhotoCovers(deps: { stateDir: string; client: PhotoCoverClient; log?: (line: string) => void }): PhotoCovers {
+export function createPhotoCovers(deps: {
+  stateDir: string
+  client: PhotoCoverClient
+  log?: (line: string) => void
+  /** A sync replaced or removed these keys' photos (said once it is done). */
+  onChanged?: (keys: string[]) => void
+}): PhotoCovers {
   const dir = join(deps.stateDir, PHOTO_DIR)
   const log = deps.log ?? ((line: string) => console.warn(line))
+  /** The keys whose cover the running sync changed. */
+  const touched = new Set<string>()
   // One change at a time: a pick, a flush and a sync never interleave.
   let chain: Promise<unknown> = Promise.resolve()
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -107,10 +115,12 @@ export function createPhotoCovers(deps: { stateDir: string; client: PhotoCoverCl
   async function keep(key: string, bytes: Uint8Array): Promise<void> {
     const ext = photoKind(bytes) === 'png' ? 'png' : 'jpg'
     await writeAtomic(join(dir, `${key}.${ext}`), bytes)
+    touched.add(key)
     await rm(join(dir, `${key}.${ext === 'png' ? 'jpg' : 'png'}`), { force: true })
   }
 
   async function drop(key: string): Promise<void> {
+    touched.add(key)
     await rm(join(dir, `${key}.jpg`), { force: true })
     await rm(join(dir, `${key}.png`), { force: true })
   }
@@ -162,6 +172,8 @@ export function createPhotoCovers(deps: { stateDir: string; client: PhotoCoverCl
     const state = await readState()
     const listed = new Map(index.map((e) => [e.key, e.version]))
     let changed = !state.indexSeen
+    // The bundled Top 1000 photo shows only until homemini's list was read (photoShown).
+    if (!state.indexSeen) touched.add(TOP1000_PHOTO_KEY)
     state.indexSeen = true
     for (const [key, version] of listed) {
       if (state.pending[key]) continue
@@ -213,8 +225,16 @@ export function createPhotoCovers(deps: { stateDir: string; client: PhotoCoverCl
     },
     sync() {
       return serial(async () => {
-        await flushAll()
-        await follow()
+        touched.clear()
+        try {
+          await flushAll()
+          await follow()
+        } finally {
+          // Also after a failure halfway: what was swapped before it is on disk.
+          if (touched.size) {
+            try { deps.onChanged?.([...touched]) } catch (err) { log(`[photo-covers] onChanged: ${(err as Error)?.message ?? err}`) }
+          }
+        }
       })
     },
     async view(key) {

@@ -1359,6 +1359,7 @@ declare global {
       // 2026-11-09 — photo covers (src/main/ipod-photo-covers.ts)
       ipodPhotoGet?: (key: string) => Promise<{ ok: boolean; shown: 'kept' | 'bundled' | 'drawing'; url: string | null }>
       ipodPhotoSync?: () => Promise<{ ok: boolean }>
+      onIpodPhotosChanged?: (callback: (keys: string[]) => void) => () => void
       ipodPhotoChoose?: (key: string) => Promise<{ ok: true; homemini: 'saved' | 'later' } | { ok: false; error?: string; cancelled?: boolean }>
       ipodPhotoDrawing?: (key: string) => Promise<{ ok: true; homemini: 'saved' | 'later' } | { ok: false; error: string }>
       top1000Ties?: () => Promise<{ ok: true; value: number | null } | { ok: false; error: string }>
