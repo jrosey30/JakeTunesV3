@@ -1335,6 +1335,11 @@ const electronAPI = {
   // Photo covers (2026-11-09): the Top 1000's or an iPod list's photo over its drawn iPod.
   ipodPhotoGet: (key: string): Promise<unknown> => ipcRenderer.invoke('ipod-photo:get', key),
   ipodPhotoSync: (): Promise<unknown> => ipcRenderer.invoke('ipod-photo:sync'),
+  onIpodPhotosChanged: (callback: (keys: string[]) => void) => {
+    const handler = (_e: unknown, keys: string[]) => callback(keys)
+    ipcRenderer.on('ipod-photos-changed', handler)
+    return () => { ipcRenderer.removeListener('ipod-photos-changed', handler) }
+  },
   ipodPhotoChoose: (key: string): Promise<unknown> => ipcRenderer.invoke('ipod-photo:choose', key),
   ipodPhotoDrawing: (key: string): Promise<unknown> => ipcRenderer.invoke('ipod-photo:drawing', key),
   homeShelvesGet: (): Promise<unknown> => ipcRenderer.invoke('home-shelves:get'),

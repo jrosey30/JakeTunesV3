@@ -42,6 +42,7 @@
  * copy homemini's list into the iPod's pool file first (ipod-list-pool.ts).
  * Kept out of index.ts, which is ratcheted.
  */
+import { BrowserWindow } from 'electron'
 import type { IpcRegistrar } from '../ipc-register.ts'
 import type { IpodDeviceMarker } from '../../common/ipod-identity.ts'
 import type { IpodList } from '../../common/ipod-list-doc.ts'
@@ -317,6 +318,12 @@ export function registerIpodListsIpc(ipc: IpcRegistrar, host: IpodListsHost): Ip
       warn: host.warn,
     }),
     log: host.warn,
+    // An open window asks again for these (renderer/ipodPhotoStore.ts).
+    onChanged: (keys) => {
+      for (const w of BrowserWindow.getAllWindows()) {
+        if (!w.isDestroyed()) w.webContents.send('ipod-photos-changed', keys)
+      }
+    },
   })
   ipc.handle('ipod-photo:get', async (_e, key: unknown) => {
     const v = await photos.view(key).catch(() => ({ shown: 'drawing' as const, url: null }))

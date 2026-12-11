@@ -188,6 +188,73 @@ describe('"Use a photo…" and "Use the drawing"', () => {
   })
 })
 
+describe('a sync says which covers changed, so an open window asks again', () => {
+  function setUp(onChanged?: (keys: string[]) => void) {
+    const h = fakeHomemini()
+    const told: string[][] = []
+    const covers = createPhotoCovers({ stateDir: tmp(), client: h.client, log: () => {}, onChanged: onChanged ?? ((keys) => told.push([...keys].sort())) })
+    return { h, told, covers }
+  }
+
+  it('a new photo, a replaced one and a removed one are each named; the rest are not', async () => {
+    const { h, told, covers } = setUp()
+    h.photos.set(TOP1000_PHOTO_KEY, { bytes: MADE, version: 'a1' })
+    h.photos.set(LIST, { bytes: MADE, version: 'b1' })
+    await covers.sync()
+    assert.deepEqual(told.splice(0), [[LIST, TOP1000_PHOTO_KEY]])
+    h.photos.set(LIST, { bytes: PNG, version: 'b2' })
+    await covers.sync()
+    assert.deepEqual(told.splice(0), [[LIST]])
+    h.photos.delete(LIST)
+    await covers.sync()
+    assert.deepEqual(told.splice(0), [[LIST]])
+  })
+
+  it('nothing new, or homemini away: not a word', async () => {
+    const { h, told, covers } = setUp()
+    h.photos.set(LIST, { bytes: MADE, version: 'b1' })
+    await covers.sync()
+    told.length = 0
+    await covers.sync()
+    h.up = false
+    await covers.sync()
+    assert.deepEqual(told, [])
+  })
+
+  it('the first list homemini ever answers names the Top 1000: its bundled photo may give way to the drawing', async () => {
+    const { told, covers } = setUp()
+    await covers.sync()
+    assert.deepEqual(told, [[TOP1000_PHOTO_KEY]])
+  })
+
+  it('a waiting pick that goes out is named: homemini\'s square, or its refusal, replaced the picked file', async () => {
+    const { h, told, covers } = setUp()
+    await covers.sync()
+    h.up = false
+    await covers.choose(LIST, JPEG)
+    told.length = 0
+    h.up = true
+    await covers.sync()
+    assert.deepEqual(told.splice(0), [[LIST]])
+    h.up = false
+    await covers.choose(LIST, JPEG)
+    h.up = true
+    h.photos.delete(LIST)
+    h.refuse = { status: 422, error: 'too small' }
+    await covers.sync()
+    assert.deepEqual(told, [[LIST]])
+  })
+
+  it('by the time it is said, the new picture is what a window gets; a listener that throws breaks nothing', async () => {
+    let seen: Promise<{ url: string | null }> | null = null
+    const { h, covers } = setUp((keys) => { seen = covers.view(keys[0]); throw new Error('window gone') })
+    await covers.sync()
+    h.photos.set(LIST, { bytes: MADE, version: 'b1' })
+    await covers.sync()
+    assert.deepEqual(dataOf((await seen!).url), MADE)
+  })
+})
+
 describe('the client (homemini\'s /api/photo-covers)', () => {
   type Reply = { status: number; body?: unknown; bytes?: Buffer; headers?: Record<string, string> }
   const clientFor = (reply: Reply | Error, seen: Array<{ url: string; init?: Record<string, unknown> }> = []) => createPhotoCoverClient({
