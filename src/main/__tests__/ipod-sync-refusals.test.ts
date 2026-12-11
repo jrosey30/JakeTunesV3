@@ -15,6 +15,7 @@ import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { join } from 'node:path'
 import { cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tempDir } from './temp-dirs.ts'
 import { SYSINFO, makeSimIpod, treeChanges, treeSnapshot, type SimIpodOpts } from './sim-ipod.ts'
@@ -286,21 +287,62 @@ describe('sync: the one iPod Classic being tried (Brief 270 F)', () => {
     assert.equal(checkSongListSignature(db, OTHER).ok, false)
   })
 
-  // The everyday Sync says how many songs have a cover whenever it prepares covers. For a Classic
-  // it prepares none, so nothing its list remembers from another iPod can reach the cover writer.
-  test('the Classic being tried gets no covers; an iPod that is not a Classic still has them prepared', async () => {
-    const coverLines = async (run: () => Promise<unknown>): Promise<string[]> => {
-      const lines: string[] = []
-      const log = console.log
-      console.log = (...a: unknown[]) => { lines.push(a.join(' ')) }
-      try { await run() } finally { console.log = log }
-      return lines.filter((l) => /have a cover in the app/.test(l))
+  // The whole way through the real engine, the real cover writer and the real signer (2026-12-11:
+  // the cover writer was ready and a switch here still gave a Classic no covers; only a sync
+  // could show it). The Classic's covers land, its song list carries their numbers and is still
+  // its own signature.
+  test('the Classic being tried, the everyday Sync: its covers go on with its songs', async (t) => {
+    const cover = join(userData, 'temp', 'made-up-cover.png')
+    const made = spawnSync('python3', ['-c', 'import sys\nfrom PIL import Image\nImage.new("RGB", (64, 64), (200, 30, 30)).save(sys.argv[1])', cover])
+    if (made.status !== 0) return t.skip('no python3 with Pillow on this runner')
+    const lines: string[] = []
+    const log = console.log
+    console.log = (...a: unknown[]) => { lines.push(a.join(' ')) }
+    const sim = await classic()
+    // The app's own reader of the iPod's song list (index.ts readIpodDatabase), so the sync can
+    // prove the list it put on: the covers only go on after that.
+    const host = hostFor(sim, async () => GUID)
+    host.readIpodDatabase = async () => {
+      const read = spawnSync('python3', [join(import.meta.dirname, '..', '..', '..', 'core', 'db_reader.py'), '--json', join(sim.mount, 'iPod_Control', 'iTunes', 'iTunesDB')], { encoding: 'utf8' })
+      if (read.status !== 0) throw new Error(read.stderr)
+      return JSON.parse(read.stdout)
     }
-    const tried = await classic()
-    assert.deepEqual(await coverLines(() => trialSync(tried, 'activity', async () => GUID)), [])
-    assert.deepEqual(await readdir(join(tried.mount, 'iPod_Control')).then((n) => n.includes('Artwork')), false)
+    let r: { ok: boolean; error?: string }
+    try {
+      r = await (createSyncEngine(host as never, { resolveArtworkFile: async () => cover })
+        .handleSyncToIpod(TRACKS, [], undefined, OPTS.activity as never) as Promise<{ ok: boolean; error?: string }>)
+    } finally { console.log = log }
+    const said = lines.filter((l) => /artwork|cover/i.test(l)).join(' | ')
+    assert.equal(lines.filter((l) => /have a cover in the app/.test(l)).length, 1, said)
+    const art = await readdir(join(sim.mount, 'iPod_Control', 'Artwork')).catch(() => [] as string[])
+    assert.deepEqual(art.sort(), ['ArtworkDB', 'F1055_1.ithmb', 'F1060_1.ithmb', 'F1061_1.ithmb', 'F1068_1.ithmb'], `${r.error} | ${said}`)
+    const db = await readFile(join(sim.mount, 'iPod_Control', 'iTunes', 'iTunesDB'))
+    assert.deepEqual(checkSongListSignature(db, GUID), { ok: true }, 'signed after the covers went into the list')
+    // Every song's record is long enough to carry its cover's number, and carries one.
+    let pos = db.indexOf('mhlt')
+    const songs = db.readUInt32LE(pos + 8)
+    pos += db.readUInt32LE(pos + 4)
+    const links: number[] = []
+    for (let i = 0; i < songs; i++) {
+      assert.equal(db.toString('latin1', pos, pos + 4), 'mhit')
+      assert.equal(db.readUInt32LE(pos + 4), 0x184)
+      links.push(db.readUInt32LE(pos + 0x160))
+      pos += db.readUInt32LE(pos + 8)
+    }
+    assert.equal(songs, TRACKS.length)
+    assert.ok(links.every((l) => l >= 0x64), `every song names a cover: ${links.join(',')}`)
+    // The old index came off before the list went on, and the covers went on after it was proven.
+    const at = (re: RegExp) => lines.findIndex((l) => re.test(l))
+    assert.ok(at(/no cover index on the iPod yet|old cover index taken off/) >= 0 && at(/artwork: .*ArtworkDB.* on the iPod/) > at(/no cover index on the iPod yet|old cover index taken off/), said)
+  })
+
+  test('an iPod that is not a Classic still has its covers prepared', async () => {
+    const lines: string[] = []
+    const log = console.log
+    console.log = (...a: unknown[]) => { lines.push(a.join(' ')) }
     const mini = await marked('Sim Mini', { sysInfo: SYSINFO.mini2g }, null, 'mini-2g', '000A27001A2B3C4D')
-    assert.equal((await coverLines(() => trialSync(mini, 'activity', async () => GUID))).length, 1)
+    try { await trialSync(mini, 'activity', async () => GUID) } finally { console.log = log }
+    assert.equal(lines.filter((l) => /have a cover in the app/.test(l)).length, 1)
   })
 
   test('the file names this Classic, Full Sync: kept from it, nothing written', async () => {

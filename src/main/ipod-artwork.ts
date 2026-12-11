@@ -83,6 +83,9 @@ export async function prepareArtworkArgs(
     /** The family the plugged-in iPod's USB id names (artworkFamilyByUsb), asked only when
      *  nothing is remembered for it; the answer is then remembered. */
     usbFamily?: () => Promise<string | null>
+    /** The USB id is the only answer (an iPod Classic): what is remembered for the list is not
+     *  read, and with no USB answer there are no covers this sync. */
+    usbDecides?: boolean
   } = {},
 ): Promise<string[]> {
   try {
@@ -94,7 +97,7 @@ export async function prepareArtworkArgs(
     const args = ['--artwork-out', localDir, '--artwork-map', mapFile]
     if (opts.ipodStateDir) {
       args.push('--artwork-cache', join(opts.ipodStateDir, ARTWORK_CACHE_DIR))
-      let family = await rememberedArtworkFamily(opts.ipodStateDir)
+      let family = opts.usbDecides ? null : await rememberedArtworkFamily(opts.ipodStateDir)
       let askedUsb: string | null | undefined
       if (!family && opts.usbFamily) {
         // An iPod set up before set-up settled this (Indie Sleaze, 2026-11-23): its USB id.
@@ -103,6 +106,11 @@ export async function prepareArtworkArgs(
           family = byUsb
           log(`this iPod is ${byUsb} by its USB id; remembered`)
         }
+      }
+      if (opts.usbDecides && !family) {
+        log('this iPod\'s USB id names no cover family: no covers this sync')
+        await clearLocalArtwork(localDir)
+        return []
       }
       if (family && USB_ONLY_COVER_FAMILIES.includes(family)) {
         // What is remembered is not enough for these (a card can move to another iPod): the
