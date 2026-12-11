@@ -1,8 +1,13 @@
 /* The iPod ad page (2026-11-14, components/IpodAd.tsx). Jake approved the
    second mock: a white field, one iPod, one headline, one line, one small grey
-   line. The numbers are the mock's at its 1052px pane (headline 62px at 86%
-   width, text from 84px, the iPod 260x276 from 640px, the grey line 18px off
-   the floor); under that width they shrink with the pane, never with content. */
+   line. The type is the mock's at its 1052px pane (headline 62px at 86% width,
+   text from 84px, the iPod from 640px); under that width it shrinks with the
+   pane, never with content.
+
+   2026-12-11, Jake: "those ipod pages had way too much dead space". The field
+   is 252px tall (it was 340), the iPod 216px (it was 276), and the story under
+   it runs in two columns across the page, so the songs start about 250px
+   higher. Still fixed numbers: nothing moves when data arrives. */
 
 .ipod-ad {
   --ipod-ad-paper: #fff;
@@ -13,7 +18,7 @@
   --ipod-ad-floor: 1;
   --ipod-ad-serif: "Hoefler Text", Georgia, serif;
   flex: none;
-  height: 340px;
+  height: 252px;
   overflow: hidden;
   background: var(--ipod-ad-paper);
   color: var(--ipod-ad-ink);
@@ -43,7 +48,7 @@
 .ipod-ad-text {
   position: absolute;
   left: min(84px, 8cqw);
-  top: 86px;
+  top: 32px;
   /* 86% wide: the narrowed serif of the mock. The box is wider by the same
      amount so the text still reaches where it should. */
   width: calc((61cqw - min(84px, 8cqw) - 16px) / 0.86);
@@ -69,7 +74,7 @@
 .ipod-ad-headline-line { display: block; }
 
 .ipod-ad-copy {
-  margin: 22px 0 0;
+  margin: 14px 0 0;
   font-size: 18px;
   line-height: 1.36;
   color: var(--ipod-ad-ink2);
@@ -79,11 +84,11 @@
 .ipod-ad-pod {
   position: absolute;
   left: 61cqw;
-  top: 28px;
-  width: 260px;
-  height: 276px;
+  top: 18px;
+  width: 212px;
+  height: 216px;
 }
-.ipod-ad--photo .ipod-ad-pod { top: 34px; height: 262px; }
+.ipod-ad--photo .ipod-ad-pod { top: 22px; height: 208px; }
 
 .ipod-drawing { display: block; height: 100%; width: auto; margin: 0 auto; }
 .ipod-drawing-rim { stroke: var(--ipod-ad-rim); stroke-width: 0.8; }
@@ -96,7 +101,7 @@
 .ipod-ad-legal {
   position: absolute;
   left: min(84px, 8cqw);
-  bottom: 18px;
+  bottom: 14px;
   margin: 0;
   font-size: 11px;
   color: var(--ipod-ad-ink3);
@@ -108,8 +113,9 @@
 /* ── The story under the ad (2026-11-24) ─────────────────────────────────
    Jake's story for the iPod, when it has one. The field's paper and ink, its
    serif at a reading size (not narrowed: long text reads better at full
-   width), the left edge of the headline, a column no wider than reads
-   comfortably. It scrolls away with the ad; it stays put when the table
+   width), from the left edge of the headline, in two columns across the page
+   (one where the pane is too narrow for two of 380px), each no wider than
+   reads comfortably. It scrolls away with the ad; it stays put when the table
    scrolls sideways. Unlike the ad, its text can be selected. */
 
 .ipod-ad-story {
@@ -120,7 +126,7 @@
   left: 0;
   width: 100cqw;
   box-sizing: border-box;
-  padding: 6px min(84px, 8cqw) 40px;
+  padding: 2px min(84px, 8cqw) 26px;
   background: var(--ipod-ad-paper);
   color: var(--ipod-ad-ink);
   font-family: "Hoefler Text", Georgia, serif;
@@ -130,11 +136,11 @@
   --ipod-ad-paper: #000;
   --ipod-ad-ink: #f5f5f7;
 }
-.ipod-ad-story-text { max-width: 620px; }
+.ipod-ad-story-text { max-width: 1180px; columns: 2 380px; column-gap: 56px; }
 .ipod-ad-story-p {
   margin: 0;
-  font-size: 17px;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.5;
   white-space: pre-line;
 }
 .ipod-ad-story-p + .ipod-ad-story-p { margin-top: 14px; }

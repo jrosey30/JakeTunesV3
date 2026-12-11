@@ -4,13 +4,13 @@
 // small grey line. No props, tilts, glows, badges or emoji, and nothing moves.
 //
 // Everything is placed by CSS from fixed numbers (styles/ipod-ad.css): the
-// field is 340px tall whatever is in it, the headline's size comes from its
+// field is 252px tall whatever is in it, the headline's size comes from its
 // length (common/ipod-ad.ts headlineSizePx), and the iPod's box is the same
 // for a drawing and a photo. So the page under it never moves when data arrives.
 //
 // Under the field, Jake's story for the iPod when it has one (2026-11-24,
 // homemini's `story`; common/ipod-ad.ts storyParagraphs): the ad's serif at a
-// reading size, in a column no wider than reads comfortably. It is part of
+// reading size, in two columns across the page (2026-12-11: less empty page). It is part of
 // the same scroller, so it scrolls away with the ad. None: nothing at all.
 import { memo, useEffect, useState } from 'react'
 import { headlineLines, headlineSizePx, HEADLINE_FULL_PX, storyParagraphs } from '../../common/ipod-ad'

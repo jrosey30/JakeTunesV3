@@ -596,10 +596,17 @@ describe('the page is wired', () => {
     // never a native dialog (V3 CLAUDE.md): the box is the app's own
     assert.doesNotMatch(view, /window\.(prompt|alert|confirm)\(/)
   })
-  it('the ad is Hoefler Text with a Georgia fallback, 340px tall, and nothing in it tilts, glows or moves', () => {
+  it('the ad is Hoefler Text with a Georgia fallback, 252px tall, and nothing in it tilts, glows or moves', () => {
     const css = read('../../renderer/styles/ipod-ad.css')
     assert.match(css, /--ipod-ad-serif: "Hoefler Text", Georgia, serif;/)
-    assert.match(css, /\.ipod-ad \{[\s\S]*?height: 340px;/)
+    // 2026-12-11, Jake: "way too much dead space": the field is a fixed 252px (it was 340) and
+    // everything in it fits inside that: the iPod, and two headline lines, the copy and the grey line.
+    assert.match(css, /\.ipod-ad \{[\s\S]*?height: 252px;/)
+    const px = (re: RegExp) => Number(css.match(re)![1])
+    const field = 252
+    assert.ok(px(/\.ipod-ad-pod \{[\s\S]*?top: (\d+)px;/) + px(/\.ipod-ad-pod \{[\s\S]*?height: (\d+)px;/) <= field)
+    const textEnd = px(/\.ipod-ad-text \{[\s\S]*?top: (\d+)px;/) + 62 * 2.04 + px(/\.ipod-ad-copy \{\s*margin: (\d+)px 0 0;/) + 2 * 18 * 1.36
+    assert.ok(textEnd <= field - px(/\.ipod-ad-legal \{[\s\S]*?bottom: (\d+)px;/) - 11, `two lines of copy end at ${textEnd}px, over the grey line`)
     const ad = css.split('/* ── The page under the ad')[0]
     assert.doesNotMatch(ad, /rotate|skew|animation|transition|box-shadow|text-shadow|filter:/)
     const drawing = read('../../renderer/components/IpodDrawing.tsx')
@@ -670,6 +677,7 @@ describe('the story under the ad (2026-11-24)', () => {
     assert.match(ad, /<\/section>\s*<IpodAdStory story=\{story\} dark=\{dark\} \/>/)
     assert.match(ad, /if \(!paragraphs\.length\) return null/)
     const css = read('../../renderer/styles/ipod-ad.css')
-    assert.match(css, /\.ipod-ad-story-text \{ max-width: 620px; \}/)
+    // two columns across the page (one in a narrow pane), not one 620px column beside empty page
+    assert.match(css, /\.ipod-ad-story-text \{ max-width: 1180px; columns: 2 380px; column-gap: 56px; \}/)
   })
 })
