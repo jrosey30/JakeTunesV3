@@ -58,7 +58,7 @@ import { LISTEN_TEST_SONGS, isTestSync, listenTestState, lossyFormatName } from 
 import { planSync, type SyncPlan } from '../../common/sync-time-left.ts'
 import { answerListenTest, readListenTest } from '../ipod-listen-test-store.ts'
 import {
-  ARTWORK_FAMILIES_BY_HARDWARE, STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck, ipodModelDecision, noteUsbIdentity,
+  STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, USB_ONLY_COVER_FAMILIES, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck, ipodModelDecision, noteUsbIdentity,
   onboardingActionRefusal, onboardingStep, rebindRecord, replacedLabel, sameIpodOffer,
   type IpodDeviceFacts, type OnboardingAction, type OnboardingProgress, type OnboardingStep, type OnboardingTarget,
   deviceSerials,
@@ -333,7 +333,11 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       const list = target.kind === 'list' ? s.lists.find((l) => l.id === target.listId) ?? null : null
       // Covers: the answer or the USB id, read before the write (the checks above already
       // stopped an iPod with neither).
-      const coverFamily = f.artworkFamily ?? artworkFamilyFor(detectHardware(f.sysInfo, f.usb))
+      // A family only a USB id may name (the Classic) is never taken from an answer or from what
+      // is remembered for the list: only from the iPod plugged in.
+      const byHardware = artworkFamilyFor(detectHardware(f.sysInfo, f.usb))
+      const answered = f.artworkFamily && !USB_ONLY_COVER_FAMILIES.includes(f.artworkFamily) ? f.artworkFamily : null
+      const coverFamily = answered ?? byHardware
       const done = await prepareIpod(mount, host.stateDir, guardFor(f, mount), {
         listId: target.kind === 'list' ? target.listId : null,
         name: checked.name, color, purpose: list?.purpose ?? null, facts: f, now: new Date().toISOString(),
@@ -350,8 +354,8 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       const notes: string[] = []
       // Which iPod this is, for its covers: kept with the iPod before its first sync (2026-11-23).
       if (coverFamily) {
-        // What Jake may answer, and what a USB id may name (the Classic is only ever the second).
-        const known = [...new Set([...(await knownFamilies()), ...ARTWORK_FAMILIES_BY_HARDWARE])]
+        // What Jake may answer, and what this iPod's own hardware names (the Classic is only ever the second).
+        const known = [...new Set([...(await knownFamilies()), ...(byHardware ? [byHardware] : [])])]
         const saved = await rememberArtworkFamily(ipodStateDirFor(host.stateDir, done.device), coverFamily, known).catch((err) => {
           console.warn('[ipod-setup] covers:', message(err))
           return false

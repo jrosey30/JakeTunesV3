@@ -19,10 +19,19 @@
  * when all of them are there are they renamed into place, thumbnails first,
  * ArtworkDB last. A rename that fails part-way removes ArtworkDB, so the iPod
  * shows no covers rather than wrong ones.
+ *
+ * An iPod Classic (2026-12-10) takes one picture per album and finds it by a
+ * number in each song's own record, handed out afresh every sync. Its covers
+ * and its song list must therefore be the same sync's. The sync engines call
+ * retireCoversIndex before the new song list goes on, and installArtworkOnIpod
+ * only once that list is proven on the iPod (coversFollowSongList). A sync
+ * that stops in between leaves a Classic with no covers until the next one,
+ * never with another album's.
  */
 import { copyFile, mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'fs/promises'
 import { join } from 'path'
-import { ARTWORK_FAMILIES_BY_HARDWARE, artworkFamilyFor, hardwareForUsb, parseSysInfo, type IpodUsbFacts } from '../common/ipod-onboarding.ts'
+import { ARTWORK_FAMILIES_BY_HARDWARE, USB_ONLY_COVER_FAMILIES, artworkFamilyFor, hardwareForUsb, ipodUsb, parseSysInfo, type IpodUsbFacts } from '../common/ipod-onboarding.ts'
+import { hardwareForModelNumber } from '../common/ipod-capabilities.ts'
 
 type Row = Record<string, unknown>
 
@@ -86,12 +95,23 @@ export async function prepareArtworkArgs(
     if (opts.ipodStateDir) {
       args.push('--artwork-cache', join(opts.ipodStateDir, ARTWORK_CACHE_DIR))
       let family = await rememberedArtworkFamily(opts.ipodStateDir)
+      let askedUsb: string | null | undefined
       if (!family && opts.usbFamily) {
         // An iPod set up before set-up settled this (Indie Sleaze, 2026-11-23): its USB id.
-        const byUsb = await opts.usbFamily().catch(() => null)
+        const byUsb = askedUsb = await opts.usbFamily().catch(() => null)
         if (byUsb && (await rememberArtworkFamily(opts.ipodStateDir, byUsb, ARTWORK_FAMILIES_BY_HARDWARE).catch(() => false))) {
           family = byUsb
           log(`this iPod is ${byUsb} by its USB id; remembered`)
+        }
+      }
+      if (family && USB_ONLY_COVER_FAMILIES.includes(family)) {
+        // What is remembered is not enough for these (a card can move to another iPod): the
+        // iPod plugged in now must say so itself.
+        if (askedUsb === undefined) askedUsb = opts.usbFamily ? await opts.usbFamily().catch(() => null) : null
+        if (askedUsb !== family) {
+          log(`remembered as ${family}, but the iPod plugged in does not say so by its USB id: no covers this sync`)
+          await clearLocalArtwork(localDir)
+          return []
         }
       }
       if (family) args.push('--artwork-family', family)
@@ -131,13 +151,18 @@ export async function rememberArtworkFamily(ipodStateDir: string, family: string
 /**
  * The cover family the plugged-in iPod's USB product id names (common artworkFamilyFor), or
  * null. Not asked when SysInfo names a model: core/ipod_artwork.py reads that first, and the
- * USB look (system_profiler) costs seconds. Never throws.
+ * USB look (system_profiler) costs seconds. Asked all the same when that model is a Classic,
+ * which only its USB id may vouch for. Never throws.
  */
 export async function artworkFamilyByUsb(mount: string, usb: (mount: string) => Promise<IpodUsbFacts | null>): Promise<string | null> {
   try {
     const sys = parseSysInfo(await readFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), 'utf-8').catch(() => ''))
-    if (sys.modelNumStr) return null
-    const hw = hardwareForUsb((await usb(mount))?.productId)
+    // ...unless the model it names is one only a USB id may vouch for (the Classic).
+    const num = sys.modelNumStr?.trim().replace(/^[MP]/i, '')
+    const named = num ? hardwareForModelNumber(num) : null
+    if (num && !USB_ONLY_COVER_FAMILIES.includes((named && artworkFamilyFor(named)) ?? '')) return null
+    // An id from a device that isn't Apple's names no iPod (as detectHardware reads it).
+    const hw = hardwareForUsb(ipodUsb(await usb(mount))?.productId)
     return hw ? artworkFamilyFor(hw) : null
   } catch (err) {
     console.warn(`ipod-artwork: no USB answer (${errText(err)})`)
@@ -155,6 +180,35 @@ export interface ArtworkOutcome {
   ask: boolean
   /** Why there are no covers, in plain words, or null. */
   skipped: string | null
+}
+
+/**
+ * Do this iPod's covers go on AFTER its song list (db_reader's `artwork.sparse`: one picture
+ * per album, found by a number in each song's record)? Then the old ArtworkDB comes off before
+ * the list goes on (retireCoversIndex) and the new covers follow the proven list. False for
+ * every iPod whose covers are matched by the song's own id, which may go on first as always.
+ */
+export function coversFollowSongList(stdout: string): boolean {
+  try {
+    return (JSON.parse(stdout) as { artwork?: { sparse?: unknown } }).artwork?.sparse === true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Take the cover index off the iPod (iPod_Control/Artwork/ArtworkDB), leaving the thumbnail
+ * files. With no index the iPod shows no covers. Never throws; says what it did.
+ */
+export async function retireCoversIndex(mount: string): Promise<{ ok: boolean; summary: string }> {
+  const index = join(mount, 'iPod_Control', 'Artwork', 'ArtworkDB')
+  try {
+    await unlink(index)
+    return { ok: true, summary: 'artwork: old cover index taken off until the new song list is on the iPod' }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return { ok: true, summary: 'artwork: no cover index on the iPod yet' }
+    return { ok: false, summary: `artwork: the old cover index could not be taken off (${errText(err)})` }
+  }
 }
 
 export function artworkOutcome(stdout: string): ArtworkOutcome | null {

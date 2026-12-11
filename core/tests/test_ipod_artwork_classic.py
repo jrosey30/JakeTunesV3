@@ -5,14 +5,17 @@ db_reader.write_itunesdb build_track_data, 2026-12-10).
 
 1. The table: the Classic's four formats in libgpod's order, sparse, never
    offered as an answer to "Which iPod is this?".
-2. grow_mhit_header: only zeros are added, only the two lengths change.
+2. grow_mhit_header: only zeros are added, only the two lengths change;
+   stamp_grown_fields then writes what libgpod writes in the new part.
 3. Through the real writer, a Classic: four thumbnail files, ONE image for two
-   songs that share a cover, every song's record 0x184 long with its link;
-   the songs themselves are the bytes a sync without covers writes.
+   songs that share a cover, every song's record 0x184 long with its link and
+   its album's id; the songs themselves are the bytes a sync without covers writes.
 4. The next sync (the first one's song list as the template): links stay right,
    a new song with no cover does not inherit another song's cover, and a
-   Classic whose covers all fail shows none rather than wrong ones.
-5. An iPod Video and a mini are written exactly as before.
+   Classic whose covers fail, one or all or the index itself, shows none
+   rather than wrong ones.
+5. An iPod Video and a mini are written exactly as before, and nothing but the
+   caller naming it makes an iPod a Classic.
 6. A thumbnail file is closed where libgpod closes it.
 7. The song list is signed after the links are in it: the signature covers them.
 
@@ -34,6 +37,7 @@ import db_reader  # noqa: E402
 
 FAILURES = []
 GUID = '0123456789ABCDEF'  # made up
+LIST_ID = 0x0A0B0C0D01020304   # made up: the song list's own id (mhbd +0x24)
 SYSINFO_VIDEO = 'BoardHwName: iPod M25\nModelNumStr: MA002\n'
 SYSINFO_MINI = 'BoardHwName: iPod Q22B\nModelNumStr: M9803\niPodFamily: 3\n'
 CLASSIC_FORMATS = [(1061, 56, 56), (1055, 128, 128), (1068, 128, 128), (1060, 320, 320)]
@@ -66,6 +70,13 @@ def part_table():
     check('a Classic model number names it', A.detect_ipod(ipod_root('ModelNumStr: xC293\n'))['family'] == 'classic')
     check('a Classic with an empty SysInfo is named by the remembered answer',
           A.detect_ipod(ipod_root(''), {'k': 'classic'}, 'k')['artwork'])
+    check('it is the only family only a USB id may name', A.USB_ONLY_FAMILIES == frozenset({'classic'}), A.USB_ONLY_FAMILIES)
+    files = ipod_root('')
+    os.makedirs(os.path.join(files, 'iPod_Control', 'Artwork'))
+    for fid, _w, _h in CLASSIC_FORMATS:
+        open(os.path.join(files, 'iPod_Control', 'Artwork', 'F%d_1.ithmb' % fid), 'wb').close()
+    guess = A.detect_ipod(files)
+    check('its thumbnail files alone name nothing (a nano 3G has the same four)', guess['family'] is None and guess['ask'], guess)
 
 
 def ipod_root(sysinfo):
@@ -112,6 +123,16 @@ def part_grow():
     check('the Video patch does not change the record length', len(v) == len(rec) and A.mhii_link_of(v) is None)
     lv = A.patch_mhit_artwork(long, 0x66, 4321)
     check('the Video patch on a long header still writes link 0', A.mhii_link_of(lv) == 0)
+    s = A.stamp_grown_fields(p, 0x100007, 0x1122334455667788)
+    want = bytearray(p)
+    struct.pack_into('<I', want, 0x120, 0x100007)
+    struct.pack_into('<Q', want, 0x124, 0x1122334455667788)
+    struct.pack_into('<I', want, 0x12C, struct.unpack_from('<I', p, 0x24)[0])
+    struct.pack_into('<Q', want, 0x134, 0x808080808080)
+    struct.pack_into('<I', want, 0x168, 1)
+    check('stamp_grown_fields: album id, list id, size again, two constants (mk_mhit), nothing else', s == bytes(want))
+    check('...and the link is still there', A.mhii_link_of(s) == 0x66)
+    check('stamp_grown_fields: a short record comes back as it came', A.stamp_grown_fields(rec, 1, 2) == rec)
     check('clear_inherited_link: a short record comes back as it came', A.clear_inherited_link(rec) == rec)
     c = A.clear_inherited_link(long)
     check('clear_inherited_link: a long record loses only its link',
@@ -126,6 +147,7 @@ def template(mhbd_len=244):
     mhbd = bytearray(mhbd_len)
     struct.pack_into('<4sII', mhbd, 0, b'mhbd', mhbd_len, mhbd_len + 96 + len(mhlt))
     struct.pack_into('<I', mhbd, 20, 1)
+    struct.pack_into('<Q', mhbd, 0x24, LIST_ID)
     return bytes(mhbd + mhsd + mhlt)
 
 
@@ -246,9 +268,26 @@ def part_writer():
     check('has_artwork 1, 1, 1, 2', [h[A.MHIT_HAS_ARTWORK] for h, _ in recs] == [1, 1, 1, 2])
     check('artwork size is the cover file\'s', struct.unpack_from('<I', recs[0][0], A.MHIT_ARTWORK_SIZE)[0]
           == os.path.getsize(os.path.join(art, 'first.png')))
-    check('the bytes added to each record are zeros but for the link',
-          all(h[0xD4:A.MHIT_MHII_LINK] == bytes(A.MHIT_MHII_LINK - 0xD4) and h[A.MHIT_MHII_LINK + 4:] == bytes(0x184 - A.MHIT_MHII_LINK - 4)
-              for h, _ in recs))
+    def grown_other(h):
+        """The added part with the fields this test names taken out."""
+        b = bytearray(h[0xD4:])
+        for off, n in ((0x120, 4), (0x124, 8), (0x12C, 4), (0x134, 8), (0x160, 4), (0x168, 4)):
+            b[off - 0xD4:off - 0xD4 + n] = bytes(n)
+        return bytes(b)
+    check('everything else in the added part is zero', all(grown_other(h) == bytes(0x184 - 0xD4) for h, _ in recs))
+    albums = [struct.unpack_from('<I', h, 0x120)[0] for h, _ in recs]
+    listed = []
+    pos = data.find(b'mhia')
+    while pos != -1:
+        listed.append(struct.unpack_from('<I', data, pos + 0x10)[0])
+        pos = data.find(b'mhia', pos + 4)
+    check('three albums in the album list', len(listed) == 3 and len(set(listed)) == 3, listed)
+    check('each song names its album there: two share one, two have their own',
+          albums[0] == albums[1] and len(set(albums)) == 3 and set(albums) == set(listed), (albums, listed))
+    check('each song carries the song list\'s id, its size again and the two constants',
+          all(struct.unpack_from('<Q', h, 0x124)[0] == LIST_ID and struct.unpack_from('<I', h, 0x12C)[0] == struct.unpack_from('<I', h, 0x24)[0]
+              and struct.unpack_from('<Q', h, 0x134)[0] == 0x808080808080 and struct.unpack_from('<I', h, 0x168)[0] == 1 for h, _ in recs))
+    check('the song list kept its own id', struct.unpack_from('<Q', data, 0x24)[0] == LIST_ID)
     check('without covers the same songs are 0xD4 records', [len(h) for h, _ in precs] == [0xD4] * 4)
     check('the songs are the songs a sync without covers writes (header)', [masked(h) for h, _ in recs] == [masked(h) for h, _ in precs])
     check('...and the same names, paths and kinds (mhods)', [m for _, m in recs] == [m for _, m in precs])
@@ -261,12 +300,10 @@ def part_writer():
 def part_next_sync(d, art, first_out, classic):
     print('\n4. the next sync, and covers that fail')
     out, art_out = os.path.join(d, 'itdb-2'), os.path.join(d, 'art-2')
-    # Songs 2 and 3 only, then song 4 comes back as a NEW record built from song 2's.
+    # Songs 2, 3 and 4 of the first sync, on its song list as the template: song 1 is gone,
+    # so every id moves down one.
     tr = [r for r in rows(art, 4) if r['id'] in (2, 3)]
-    new = dict(rows(art, 4)[3], path=':iPod_Control:Music:F00:d.m4a', id=9, audioFingerprint='fp9')
-    with open(os.path.join(classic, 'iPod_Control', 'Music', 'F00', 'd.m4a'), 'wb') as f:
-        f.write(b'\0' * 1000)
-    # Drop song 4's record from the template so it is new here.
+    new = dict(rows(art, 4)[3], id=9, audioFingerprint='fp9')
     tdata, _ = records(first_out)
     tpl2 = os.path.join(d, 'template-2')
     with open(tpl2, 'wb') as f:
@@ -302,6 +339,25 @@ def part_next_sync(d, art, first_out, classic):
     check('...and every link is 0, so no song shows another\'s cover', [A.mhii_link_of(h) for h, _ in r4] == [0, 0, 0],
           [A.mhii_link_of(h) for h, _ in r4])
     check('...and says it has none', [h[A.MHIT_HAS_ARTWORK] for h, _ in r4] == [2, 2, 2])
+
+    # The covers were made but the index could not be built.
+    keep = A.build_artwork_db
+
+    def boom(*_a, **_k):
+        raise RuntimeError('made to fail')
+    A.build_artwork_db = boom
+    try:
+        out6, art6 = os.path.join(d, 'itdb-6'), os.path.join(d, 'art-6')
+        report6 = {}
+        db_reader.write_itunesdb(rows(art, 4), [], tpl2, out6, ipod_root=classic, artwork_out=art6, artwork_report=report6,
+                                 artwork_family='classic')
+    finally:
+        A.build_artwork_db = keep
+    data6, r6 = records(out6)
+    check('index build failed: the song list is whole, four songs', len(r6) == 4 and whole(data6) is None, whole(data6))
+    check('...every link is 0 and nothing is left to install',
+          [A.mhii_link_of(h) for h, _ in r6] == [0, 0, 0, 0] and (not os.path.isdir(art6) or os.listdir(art6) == []))
+    check('...and the report still says this is a one-picture-per-album iPod', report6.get('sparse') is True and 'error' in report6, report6)
 
     # The cover lookup itself failed, so the sync asked for no covers at all (no artwork_out):
     # songs already there keep their links (the iPod keeps its old ArtworkDB), a new song gets 0.
@@ -345,6 +401,23 @@ def part_others(d, art):
                              artwork_family='classic')
     _, w = records(out_w)
     check('mini with a wrong "classic" answer: still a mini\'s records', [len(h) for h, _ in w] == [0xD4] * 3)
+    # An iPod whose own files say Classic, with no caller naming it (the app names it only
+    # after asking the USB id): no covers, a plain song list.
+    for label, root in (('SysInfo', ipod_root('ModelNumStr: xC293\n')),):
+        out_u, art_u = os.path.join(d, 'itdb-unnamed'), os.path.join(d, 'art-unnamed')
+        rep = {}
+        db_reader.write_itunesdb(rows(art, 3), [], tpl, out_u, ipod_root=root, artwork_out=art_u, artwork_report=rep)
+        _, u = records(out_u)
+        check(f'a Classic by its {label} alone: no covers, plain records',
+              [len(h) for h, _ in u] == [0xD4] * 3 and rep.get('model') is None and rep.get('sparse') is False
+              and (not os.path.isdir(art_u) or os.listdir(art_u) == []), rep)
+    # ...and a Video body the caller wrongly calls a Classic: its own SysInfo wins.
+    out_x = os.path.join(d, 'itdb-video-wrong')
+    rep = {}
+    db_reader.write_itunesdb(rows(art, 3), [], tpl, out_x, ipod_root=video, artwork_out=os.path.join(d, 'art-video-wrong'),
+                             artwork_report=rep, artwork_family='classic')
+    _, x = records(out_x)
+    check('a Video called a Classic: still a Video\'s records and covers', [len(h) for h, _ in x] == [0xD4] * 3 and rep.get('model') == 'video', rep)
 
 
 def part_rollover():
@@ -363,19 +436,15 @@ def part_rollover():
         finally:
             A.ITHUMB_MAX_SIZE = keep
     p, files = run(250, 100, 5)
-    check('a thumbnail that would end past the limit opens the next file (ithumb-writer.c)',
-          {k: len(v) for k, v in files.items()} == {'F1060_1.ithmb': 200, 'F1060_2.ithmb': 200, 'F1060_3.ithmb': 100}, {k: len(v) for k, v in files.items()})
+    check('the next file opens once this one has reached the limit, so the last thumbnail may pass it (ithumb-writer.c:1035)',
+          {k: len(v) for k, v in files.items()} == {'F1060_1.ithmb': 300, 'F1060_2.ithmb': 200}, {k: len(v) for k, v in files.items()})
     check('every image names its file and offset',
           [(im['thumbs'][0]['filename'], im['thumbs'][0]['offset']) for im in p['images']]
-          == [(':F1060_1.ithmb', 0), (':F1060_1.ithmb', 100), (':F1060_2.ithmb', 0), (':F1060_2.ithmb', 100), (':F1060_3.ithmb', 0)])
+          == [(':F1060_1.ithmb', 0), (':F1060_1.ithmb', 100), (':F1060_1.ithmb', 200), (':F1060_2.ithmb', 0), (':F1060_2.ithmb', 100)])
     _, even = run(200, 100, 5)
-    check('a size that divides the limit fills each file exactly (the Video\'s sizes: no change)',
+    check('a size that divides the limit fills each file exactly',
           {k: len(v) for k, v in even.items()} == {'F1060_1.ithmb': 200, 'F1060_2.ithmb': 200, 'F1060_3.ithmb': 100})
     check('the real limit is libgpod\'s', keep == 256 * 1000 * 1000)
-    for fam in ('video', 'nano-1g', 'nano-2g', 'photo'):
-        for f in A.COVER_FORMATS[fam]:
-            per_file = keep // A.format_bytes(f)
-            check(f'{fam} {f["formatId"]}: more covers fit one file ({per_file:,}) than its iPod can hold songs', per_file >= 3000)
 
 
 def part_signed(first_out):

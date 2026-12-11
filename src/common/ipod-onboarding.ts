@@ -157,6 +157,13 @@ export function artworkFamilyFor(hw: IpodHardware): string | null {
 }
 /** Every colour family artworkFamilyFor can answer (the test holds them to the cover table). */
 export const ARTWORK_FAMILIES_BY_HARDWARE: readonly string[] = COLOUR_COVER_FAMILIES
+/**
+ * Cover families only the iPod's own USB id may name (the cover table's `pickable: false`; a
+ * test holds this list to it). The Classic: its covers change every song's record, so no
+ * answer, no remembered file and no leftover on the drive may give them to another iPod. A
+ * sync asks the USB id again each time before it passes one of these on.
+ */
+export const USB_ONLY_COVER_FAMILIES: readonly string[] = ['classic']
 
 /**
  * Must Jake say which iPod this is before its first sync? Only when nothing else will: the

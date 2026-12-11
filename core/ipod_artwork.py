@@ -53,9 +53,15 @@ per distinct cover, from 0x64 in song order; the image's song_id is the first
 song that wears it; and EVERY song with that cover carries the id in its own
 record at +0x160 (mhii_link). db_reader's records are 0xD4 bytes of header,
 which stops before +0x160, so for this family alone each record's header is
-grown with zeros to 0x184 (grow_mhit_header). No other family's records change
-length. The song list is signed after this (ipod-song-list-finish.ts), so the
-signature covers the links.
+grown to 0x184 (grow_mhit_header) and the new part filled as libgpod fills it
+(stamp_grown_fields: the album's id, the song list's id, the file size again,
+two constants). No other family's records change length. The song list is
+signed after this (ipod-song-list-finish.ts), so the signature covers it.
+
+The ids are handed out afresh each sync, so a Classic's covers and its song
+list must come from the same sync: ipod-artwork.ts takes the old ArtworkDB off
+before the new list goes on, and puts the new covers on only once that list is
+proven on the iPod. In between it shows no covers, never another album's.
 
 What libgpod does NOT settle, and only a real iPod Video will: whether its
 firmware is happy with several mhii records pointing at the SAME ithmb offset.
@@ -135,6 +141,12 @@ COVER_FORMATS = {k: cover_formats_of(e) for k, e in MODELS.items() if e.get('art
 # "sparse artwork" (itdb_device.c itdb_device_supports_sparse_artwork). Today
 # the Classic. Every other family keeps one image per song, matched by song id.
 SPARSE_FAMILIES = frozenset(k for k, e in MODELS.items() if e.get('artwork') and e.get('sparseArtwork') is True)
+
+# Families only the iPod's USB id may name (the table's `pickable: false`): never
+# an answer to "Which iPod is this?", never guessed from thumbnail files, and
+# db_reader gives one its covers only when its caller names it too (the app does
+# that after asking the USB id, every sync).
+USB_ONLY_FAMILIES = frozenset(k for k, e in MODELS.items() if e.get('pickable') is False)
 
 # Kept for callers and tests that name the Video directly.
 VIDEO_COVER_FORMATS = COVER_FORMATS.get('video', ())
@@ -231,6 +243,8 @@ def model_from_artwork_folder(ipod_root):
     write the same bytes, so the first in table order is as good as any."""
     folder = os.path.join(ipod_root, 'iPod_Control', 'Artwork')
     for fam, formats in COVER_FORMATS.items():
+        if fam in USB_ONLY_FAMILIES:
+            continue   # the Classic's files are a nano 3G's too: never guessed from them
         names = ['F%d_1.ithmb' % _fmt(f)['formatId'] for f in formats]
         if names and all(os.path.isfile(os.path.join(folder, n)) for n in names):
             return fam
@@ -598,6 +612,33 @@ def patch_mhit_artwork(mhit, image_id, artwork_size, sparse=False):
     return bytes(rec)
 
 
+# What libgpod's mk_mhit writes between +0xD4 and +0x184 for a song
+# (itdb_itunesdb.c:4047-4090): zeros, but for these.
+MHIT_ALBUM_ID = 0x120            # u32: the song's album in the album list (mhia +0x10)
+MHIT_DB_ID = 0x124               # u64: the same number as mhbd +0x24
+MHIT_SIZE_AGAIN = 0x12C          # u32: the file size, as at +0x24
+MHIT_UNK_134 = 0x134             # u64: always 0x808080808080
+MHIT_UNK_168 = 0x168             # u32: always 1
+MHIT_FILE_SIZE = 0x24
+
+
+def stamp_grown_fields(mhit, album_id, db_id):
+    """A sparse-artwork iPod's record with the rest of what libgpod writes in
+    the part of the header grow_mhit_header added: the song's album id, the
+    song list's own id, the file size again and two constants. With these a
+    record's first 0x184 bytes say what a libgpod-written one says there.
+    A record whose header stops before 0x184 comes back as it came."""
+    if len(mhit) < 12 or mhit[:4] != b'mhit' or struct.unpack_from('<I', mhit, 4)[0] < MHIT_HLEN_WITH_LINK:
+        return bytes(mhit)
+    rec = bytearray(mhit)
+    struct.pack_into('<I', rec, MHIT_ALBUM_ID, album_id or 0)
+    struct.pack_into('<Q', rec, MHIT_DB_ID, db_id or 0)
+    struct.pack_into('<I', rec, MHIT_SIZE_AGAIN, struct.unpack_from('<I', rec, MHIT_FILE_SIZE)[0])
+    struct.pack_into('<Q', rec, MHIT_UNK_134, 0x808080808080)
+    struct.pack_into('<I', rec, MHIT_UNK_168, 1)
+    return bytes(rec)
+
+
 def clear_inherited_link(mhit):
     """A NEW song's record with its mhii_link set to 0, when its header
     reaches one. db_reader builds a new record on a copy of another song's
@@ -673,11 +714,9 @@ def build_artwork_db(entries, formats, now=None):
             if k not in placed:
                 name = 'F%d_%d.ithmb' % (fid, current[fid])
                 buf = files.setdefault(name, bytearray())
-                # ithumb-writer.c: a thumbnail that would end past the limit
-                # opens the next file. (Until the Classic this asked only
-                # "is the file already full?", which is the same answer for
-                # every size that divides the limit: the Video's two do.)
-                if len(buf) + len(th['data']) > ITHUMB_MAX_SIZE:
+                # ithumb-writer.c:1035: the next file opens once this one has
+                # reached the limit, so a thumbnail may end past it.
+                if len(buf) >= ITHUMB_MAX_SIZE:
                     current[fid] += 1
                     name = 'F%d_%d.ithmb' % (fid, current[fid])
                     buf = files.setdefault(name, bytearray())

@@ -813,6 +813,8 @@ describe('album covers: which iPod, before the first sync', () => {
     const early = await t.call('ipod-setup:prepare', { listId: EIGHTIES, name: null, color: null, typed: null, matchCover: false })
     assert.equal(early.ok, false, 'no set-up while the question is open')
     assert.equal((await t.call('ipod-setup:covers', { family: 'zune' })).ok, false, 'only a family the table knows')
+    // The Classic is in the table but is never an answer: only an iPod's own USB id names one.
+    assert.deepEqual(await t.call('ipod-setup:covers', { family: 'classic' }), { ok: false, error: 'Pick one of these.' })
     const answered = await t.call('ipod-setup:covers', { family: 'nano-2g' })
     assert.equal(answered.ok, true, String(answered.error))
     assert.equal((await t.pick(EIGHTIES)).step.step, 'prepare')
