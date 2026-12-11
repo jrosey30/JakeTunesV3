@@ -153,6 +153,8 @@ export interface SyncEngineTesting {
    * the preflight and to the finishing step alike.
    */
   capabilitiesFor?: (kind: IpodHardware) => IpodCapabilities | undefined
+  /** In place of the app's own cover lookup (artwork-engine.ts resolveArtworkFile). */
+  resolveArtworkFile?: typeof resolveArtworkFile
 }
 
 export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTesting = {}) {
@@ -439,8 +441,9 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
     // The same questions, asked before this sync touches the iPod (slice 3, songListPreflight):
     // a refusal the finishing step would give is given while nothing has been changed.
     let preflightThisSongList: PreflightSongListForSync | null = null
-    // An iPod Classic gets no covers yet (Brief 270): set once the model is known.
-    let noCoversThisSync = false
+    // An iPod Classic's cover family comes from its USB id alone, never from an answer its list
+    // remembers from another iPod (Brief 270): set once the model is known.
+    let classicThisSync = false
     const notTheCheckedIpod = (mount: string | null, quick = false): Promise<string | null> =>
       bound ? boundIpodRefusal(bound, mount, deviceProbe, quick) : Promise.resolve(IPOD_GONE_LINE)
     // Once the sync is writing: is ANOTHER iPod at this path now? Asked before every song and
@@ -513,7 +516,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         signerScript: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_hash58.py'),
       })
       preflightThisSongList = songListPreflightForSync(songListIpod)
-      noCoversThisSync = model.hardware === 'classic'
+      classicThisSync = model.hardware === 'classic'
       const resolved = await profileForSync(profileStorePath(STATE_DIR),
         { serial: setupRecord?.serial ?? null, deviceId: ipod.device?.id, primary: !!ipod.device?.primary })
       if (!resolved.ok) {
@@ -669,10 +672,9 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         // #47 (fill-to-N): next eligible library songs when a boarded one cannot copy.
         // A list-only iPod gets no library loader at all — its set is its list.
         loadReplacementTracks: listOnlyIpod ? undefined : bindActivityReplacements(getLibraryTracks, getConcertOwnedTrackIds),
-        // No covers for an iPod Classic yet (Brief 270): not from a cover answer its list
-        // remembers from another iPod either. With no resolver the sync builds none.
-        resolveArtworkFile: noCoversThisSync ? undefined : resolveArtworkFile,
-        artworkFamilyByUsb: () => { const m = host.getMount(); return m ? artworkFamilyByUsb(m, realIpodSetupSystem.usb) : Promise.resolve(null) },
+        resolveArtworkFile: testing.resolveArtworkFile ?? resolveArtworkFile,
+        artworkUsbDecides: classicThisSync,
+        artworkFamilyByUsb: () => { const m = host.getMount(); return m ? artworkFamilyByUsb(m, deviceProbe.usb) : Promise.resolve(null) },
         finishSongList: finishThisSongList ?? undefined,
         preflightSongList: preflightThisSongList ?? undefined,
       }, { tracks, playlists, convertOptions, listOnly: listOnlyIpod, ipodName, ipodModel })
@@ -2109,9 +2111,9 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
     const localArt = join(app.getPath('temp'), `jaketunes-artwork-${process.pid}`)
     // This iPod's own state folder, as the activity engine passes it: its thumbnail cache and the
     // model remembered for it (a list iPod syncs here too, so a colour one did get no covers).
-    const artArgs = await prepareArtworkArgs(tracks, resolveArtworkFile, localArt,
+    const artArgs = await prepareArtworkArgs(tracks, testing.resolveArtworkFile ?? resolveArtworkFile, localArt,
       (line) => console.log(`sync-to-ipod: ${line}`),
-      { ipodStateDir: syncStateDir, usbFamily: () => artworkFamilyByUsb(IPOD_MOUNT, realIpodSetupSystem.usb) })
+      { ipodStateDir: syncStateDir, usbFamily: () => artworkFamilyByUsb(IPOD_MOUNT, deviceProbe.usb) })
     return await new Promise((resolve) => {
       const input = JSON.stringify({ tracks, playlists, masterName: ipodName })
       const py = spawn(PYTHON_CMD ?? 'python3', [

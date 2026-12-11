@@ -206,6 +206,8 @@ export interface ActivitySyncHost {
   /** The cover family the plugged-in iPod's USB id names, when its SysInfo names no model
    *  (ipod-artwork.ts artworkFamilyByUsb). Unset: only what is remembered for the iPod. */
   artworkFamilyByUsb?: () => Promise<string | null>
+  /** An iPod Classic: its cover family is what its USB id says, and nothing remembered counts. */
+  artworkUsbDecides?: boolean
   /** Tests only: a fake card has no device node to unmount. Production leaves it unset. */
   remountVolume?: typeof platformRemountVolume
   /** Tests only: force the contiguity step to fail. Production leaves it unset. */
@@ -1731,7 +1733,7 @@ async function runActivitySyncHolding(
     // Album covers for a colour iPod (ipod-artwork.ts); nothing for a mini.
     const localArt = join(host.tempDir, `jaketunes-artwork-${host.pid}`)
     const artArgs = host.resolveArtworkFile
-      ? await prepareArtworkArgs(tracks, host.resolveArtworkFile, localArt, (line) => console.log(`activity-sync: ${line}`), { ipodStateDir: host.stateDir, usbFamily: host.artworkFamilyByUsb })
+      ? await prepareArtworkArgs(tracks, host.resolveArtworkFile, localArt, (line) => console.log(`activity-sync: ${line}`), { ipodStateDir: host.stateDir, usbFamily: host.artworkFamilyByUsb, usbDecides: host.artworkUsbDecides === true })
       : []
     const written = await spawnPythonJson(
       python,

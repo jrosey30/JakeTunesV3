@@ -215,8 +215,8 @@ describe('the sync path: the USB id when nothing is remembered', () => {
 
   test('both sync engines hand the iPod’s state folder and the USB fallback to prepareArtworkArgs', () => {
     const src = (rel: string) => readFileSync(join(import.meta.dirname, '..', rel), 'utf-8')
-    assert.match(src('ipod-activity-engine.ts'), /\{ ipodStateDir: host\.stateDir, usbFamily: host\.artworkFamilyByUsb \}/)
-    assert.match(src('sync-engine/index.ts'), /\{ ipodStateDir: syncStateDir, usbFamily: \(\) => artworkFamilyByUsb\(IPOD_MOUNT, realIpodSetupSystem\.usb\) \}/)
+    assert.match(src('ipod-activity-engine.ts'), /\{ ipodStateDir: host\.stateDir, usbFamily: host\.artworkFamilyByUsb, usbDecides: host\.artworkUsbDecides === true \}/)
+    assert.match(src('sync-engine/index.ts'), /\{ ipodStateDir: syncStateDir, usbFamily: \(\) => artworkFamilyByUsb\(IPOD_MOUNT, deviceProbe\.usb\) \}/)
     assert.match(src('sync-engine/index.ts'), /artworkFamilyByUsb: \(\) =>/)
   })
 })
@@ -265,6 +265,28 @@ describe('the Classic', () => {
       assert.ok(lines.some((l) => /does not say so by its USB id/.test(l)))
       assert.equal(existsSync(join(root, 'art.map.json')), false, 'and nothing is left behind')
     }
+  })
+
+  test('a Classic\'s sync (usbDecides): the USB id is the only answer, whatever the list remembers', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'jt-art-'))
+    const ipod = join(root, 'ipod-pools', 'list-from-a-video')
+    await rememberArtworkFamily(ipod, 'video', ['video'])
+    const args = await prepareArtworkArgs(row, async () => '/art/b.jpg', join(root, 'art'), () => {}, { ipodStateDir: ipod, usbFamily: async () => 'classic', usbDecides: true })
+    assert.deepEqual(args.slice(-2), ['--artwork-family', 'classic'])
+    assert.equal(await rememberedArtworkFamily(ipod), 'classic')
+    for (const usbFamily of [async () => null, undefined]) {
+      const none = await prepareArtworkArgs(row, async () => '/art/b.jpg', join(root, 'art'), () => {}, { ipodStateDir: ipod, ...(usbFamily ? { usbFamily } : {}), usbDecides: true })
+      assert.deepEqual(none, [], 'no USB answer: no covers')
+    }
+  })
+
+  test('the sync engine gives a Classic the cover resolver, and tells the sync its USB id decides', () => {
+    const engine = readFileSync(join(import.meta.dirname, '..', 'sync-engine', 'index.ts'), 'utf-8')
+    assert.match(engine, /\n\s+resolveArtworkFile: testing\.resolveArtworkFile \?\? resolveArtworkFile,\n\s+artworkUsbDecides: classicThisSync,\n/)
+    assert.match(engine, /classicThisSync = model\.hardware === 'classic'/)
+    assert.equal(/resolveArtworkFile: [^,\n]*\? undefined/.test(engine), false, 'no switch withholds covers')
+    const activity = readFileSync(join(import.meta.dirname, '..', 'ipod-activity-engine.ts'), 'utf-8')
+    assert.match(activity, /usbFamily: host\.artworkFamilyByUsb, usbDecides: host\.artworkUsbDecides === true/)
   })
 
   test('artworkFamilyByUsb: a Classic in SysInfo is still asked of the USB id; a device that isn’t Apple’s names nothing', async () => {
