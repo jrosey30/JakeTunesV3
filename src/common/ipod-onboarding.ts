@@ -148,9 +148,9 @@ export function coverModelFor(hw: IpodHardware): IpodModel | null {
 
 /**
  * The album-cover family (core/ipod_artwork_models.json `family`) for this hardware: a colour
- * family, 'none' for an iPod with no colour screen, or null when this file can't say (the
- * Classic, which the cover table doesn't know; 'other'; 'unknown'). core/ipod_artwork.py still
- * reads SysInfo first; this answers only when the iPod itself names nothing.
+ * family, 'none' for an iPod with no colour screen, or null when this file can't say ('other';
+ * 'unknown'). core/ipod_artwork.py still reads SysInfo first; this answers only when the iPod
+ * itself names nothing.
  */
 export function artworkFamilyFor(hw: IpodHardware): string | null {
   return ipodCapabilities(hw).coverFamily
@@ -161,8 +161,8 @@ export const ARTWORK_FAMILIES_BY_HARDWARE: readonly string[] = COLOUR_COVER_FAMI
 /**
  * Must Jake say which iPod this is before its first sync? Only when nothing else will: the
  * hardware gives no cover family, SysInfo names no model (core/ipod_artwork.py decides from it
- * when it does, covers or none), nothing is remembered or answered, and it isn't the Classic
- * (stopped by its own check). Jake, 2026-11-23, after a nano's first sync wrote no covers:
+ * when it does, covers or none), nothing is remembered or answered, and it isn't a kind stopped
+ * by its own check. A Classic is never asked: its USB id names its family. Jake, 2026-11-23, after a nano's first sync wrote no covers:
  * "thats the whole point of the ipod set up. to prevent things like this!!"
  */
 export function needsArtworkAnswer(facts: Pick<IpodDeviceFacts, 'sysInfo' | 'usb' | 'artworkFamily'>): boolean {

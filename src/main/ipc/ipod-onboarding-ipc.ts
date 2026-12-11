@@ -58,7 +58,7 @@ import { LISTEN_TEST_SONGS, isTestSync, listenTestState, lossyFormatName } from 
 import { planSync, type SyncPlan } from '../../common/sync-time-left.ts'
 import { answerListenTest, readListenTest } from '../ipod-listen-test-store.ts'
 import {
-  STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck, ipodModelDecision, noteUsbIdentity,
+  ARTWORK_FAMILIES_BY_HARDWARE, STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck, ipodModelDecision, noteUsbIdentity,
   onboardingActionRefusal, onboardingStep, rebindRecord, replacedLabel, sameIpodOffer,
   type IpodDeviceFacts, type OnboardingAction, type OnboardingProgress, type OnboardingStep, type OnboardingTarget,
   deviceSerials,
@@ -94,7 +94,7 @@ export interface IpodOnboardingHost {
 }
 
 const NOT_THE_HUB = 'Sync iPods on the MacBook.'
-const NO_CLASSIC_COVERS_LINE = 'JakeTunes doesn’t put covers on an iPod Classic yet.'
+const NO_CLASSIC_COVERS_LINE = 'An iPod Classic gets its own covers. There is nothing to pick.'
 const message = (err: unknown): string => (err instanceof Error ? err.message : 'something went wrong')
 
 interface Survey {
@@ -350,7 +350,8 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
       const notes: string[] = []
       // Which iPod this is, for its covers: kept with the iPod before its first sync (2026-11-23).
       if (coverFamily) {
-        const known = await knownFamilies()
+        // What Jake may answer, and what a USB id may name (the Classic is only ever the second).
+        const known = [...new Set([...(await knownFamilies()), ...ARTWORK_FAMILIES_BY_HARDWARE])]
         const saved = await rememberArtworkFamily(ipodStateDirFor(host.stateDir, done.device), coverFamily, known).catch((err) => {
           console.warn('[ipod-setup] covers:', message(err))
           return false

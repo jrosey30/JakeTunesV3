@@ -53,7 +53,7 @@ test('a colour family is the kind’s own key, and the list of them comes from t
     const f = ipodCapabilities(hw).coverFamily
     if (f !== null && f !== 'none') assert.equal(f, hw)
   }
-  assert.deepEqual([...COLOUR_COVER_FAMILIES], ['photo', 'video', 'nano-1g', 'nano-2g'])
+  assert.deepEqual([...COLOUR_COVER_FAMILIES], ['classic', 'photo', 'video', 'nano-1g', 'nano-2g'])
 })
 
 test('the Classic’s song list must be signed, and JakeTunes can’t yet', () => {

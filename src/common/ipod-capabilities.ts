@@ -193,7 +193,8 @@ export const IPOD_CAPABILITIES: Readonly<Record<IpodHardware, IpodCapabilities>>
     support: 'unsupported',
     recognisedBy: { boards: [], modelNumbers: [/^(B029|B147|B145|B150|B562|B565|C293|C297)/i], usbProductIds: [0x1261] },
     coverDrawing: 'classic',
-    coverFamily: null, // the cover table doesn't know the Classic
+    // Covers since 2026-12-10: four sizes, one picture per album (core/ipod_artwork.py SPARSE_FAMILIES).
+    coverFamily: 'classic',
     stockMaxGb: null,
     pacesWrites: false,
     firmware: {},

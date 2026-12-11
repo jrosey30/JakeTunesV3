@@ -174,12 +174,17 @@ export function artworkOutcome(stdout: string): ArtworkOutcome | null {
   return { images, model, ask, skipped }
 }
 
-/** The colour iPods the table knows, for "Which iPod is this?" (core/ipod_artwork_models.json). */
+/**
+ * The colour iPods Jake may name in "Which iPod is this?" (core/ipod_artwork_models.json).
+ * A family the table marks `pickable: false` (the Classic) is left out: it is only ever named by
+ * the iPod's own USB id, because its covers change each song's record, which a wrong answer
+ * must never do to another iPod.
+ */
 export async function artworkFamilies(modelsFile: string): Promise<Array<{ family: string; name: string }>> {
   try {
-    const doc = JSON.parse(await readFile(modelsFile, 'utf-8')) as { families?: Array<{ family?: unknown; name?: unknown; artwork?: unknown }> }
+    const doc = JSON.parse(await readFile(modelsFile, 'utf-8')) as { families?: Array<{ family?: unknown; name?: unknown; artwork?: unknown; pickable?: unknown }> }
     return (doc.families ?? [])
-      .filter((f) => f.artwork === true && typeof f.family === 'string' && typeof f.name === 'string')
+      .filter((f) => f.artwork === true && f.pickable !== false && typeof f.family === 'string' && typeof f.name === 'string')
       .map((f) => ({ family: f.family as string, name: f.name as string }))
   } catch {
     return []

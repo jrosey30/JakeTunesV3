@@ -565,7 +565,7 @@ describe('album covers: which iPod, settled at set-up', () => {
     assert.equal(artworkFamilyFor('video'), 'video')
     assert.equal(artworkFamilyFor('mini-2g'), 'none')
     assert.equal(artworkFamilyFor('3g'), 'none')
-    assert.equal(artworkFamilyFor('classic'), null)
+    assert.equal(artworkFamilyFor('classic'), 'classic')
     assert.equal(artworkFamilyFor('other'), null)
     assert.equal(artworkFamilyFor('unknown'), null)
   })

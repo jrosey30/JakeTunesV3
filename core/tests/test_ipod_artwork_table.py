@@ -53,11 +53,13 @@ def part_table():
         doc = json.load(f)
     check('libgpod commit pinned', len(doc['libgpod']['commit']) == 40)
     fams = {e['family']: e for e in doc['families']}
-    for want in ('video', 'nano-1g', 'nano-2g', 'photo', 'mini', 'classic-mono'):
+    for want in ('video', 'nano-1g', 'nano-2g', 'photo', 'classic', 'mini', 'classic-mono'):
         check(f'family {want} present', want in fams)
     for k, e in fams.items():
         check(f'{k}: model numbers cited one for one', len(e['modelNumbers']) == len(e['modelNumberSources']))
-        check(f'{k}: sparse artwork false and cited', e['sparseArtwork'] is False and 'itdb_device.c' in e['sparseArtworkSource'])
+        # The Classic is the one sparse family (one image for every song of an album).
+        check(f"{k}: sparse artwork {'true' if k == 'classic' else 'false'} and cited",
+              e['sparseArtwork'] is (k == 'classic') and 'itdb_device.c' in e['sparseArtworkSource'])
         if e['artwork']:
             check(f'{k}: format table cited', 'itdb_device.c' in e['formatTableSource'])
             for f in e['coverFormats']:
@@ -73,7 +75,10 @@ def part_table():
           [(f['formatId'], f['width'], f['height']) for f in A.COVER_FORMATS['nano-2g']] == [(1031, 42, 42), (1027, 100, 100)])
     check('Photo formats are 1017 56x56 then 1016 140x140 (itdb_device.c:442-446)',
           [(f['formatId'], f['width'], f['height']) for f in A.COVER_FORMATS['photo']] == [(1017, 56, 56), (1016, 140, 140)])
-    check('only colour families get artwork', set(A.COVER_FORMATS) == {'video', 'nano-1g', 'nano-2g', 'photo'})
+    check('Classic formats are 1061 56x56, 1055 128x128, 1068 128x128, 1060 320x320 (itdb_device.c:564-567)',
+          [(f['formatId'], f['width'], f['height']) for f in A.COVER_FORMATS['classic']]
+          == [(1061, 56, 56), (1055, 128, 128), (1068, 128, 128), (1060, 320, 320)])
+    check('only colour families get artwork', set(A.COVER_FORMATS) == {'video', 'nano-1g', 'nano-2g', 'photo', 'classic'})
 
 
 def cover(w, h, colour=(200, 30, 30)):
@@ -132,10 +137,14 @@ def part_detect():
           not d(ipod('ModelNumStr: M9800\n', {'SerialNumber': 'XX' + vsuffix}))['artwork'])
     unk = d(ipod(''))
     check('empty SysInfo, nothing else -> ask', unk['family'] is None and unk['ask'] and not unk['artwork'])
-    unk2 = d(ipod('ModelNumStr: xB029\n'))
-    check('a model the table lacks (classic) -> no covers, no question', not unk2['ask'] and not unk2['artwork'])
+    cl = d(ipod('ModelNumStr: xB029\n'))
+    check('a Classic model number -> classic, covers, no question', cl['family'] == 'classic' and cl['artwork'] and not cl['ask'])
+    check('...and a remembered answer cannot give it another iPod\'s format',
+          d(ipod('ModelNumStr: xB029\n'), {'k': 'video'}, 'k')['family'] == 'classic')
+    unk2 = d(ipod('ModelNumStr: xC086\n'))   # an iPod touch: a real model the table lacks
+    check('a model the table lacks -> no covers, no question', not unk2['ask'] and not unk2['artwork'])
     check('...and a remembered answer cannot give it the wrong format',
-          not d(ipod('ModelNumStr: xB029\n'), {'k': 'video'}, 'k')['artwork'])
+          not d(ipod('ModelNumStr: xC086\n'), {'k': 'video'}, 'k')['artwork'])
     check('remembered answer used when nothing names the model',
           d(ipod(''), {'k': 'nano-2g'}, 'k')['family'] == 'nano-2g')
     check('remembered "none" -> no artwork, no question',

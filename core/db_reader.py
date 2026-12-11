@@ -1411,11 +1411,17 @@ def write_itunesdb(tracks, playlists, template_path, output_path, ipod_root=None
     struct.pack_into('<I', mhlt, 4, 92)
     struct.pack_into('<I', mhlt, 8, len(tracks))
 
-    def build_track_data(art_covers):
+    def build_track_data(art_covers, sparse=False):
         """art_covers None = artwork off (every mhit byte as before this
-        feature); a dict = colour iPod: every mhit gets its artwork fields."""
+        feature); a dict = colour iPod: every mhit gets its artwork fields.
+        sparse = this iPod takes one image for every song that shares a cover
+        and finds it by the song's mhii_link (the Classic). A sparse iPod
+        whose covers could not be made (art_covers None) still gets every
+        link set to 0: a new song's record starts as a copy of another
+        song's, and would otherwise carry that song's link, and its cover."""
         data = bytearray(mhlt)
         entries = []
+        image_of_cover = {}   # sparse only: cover key -> its artwork id
         for t in tracks:
             # Use track's own existing mhit header if available (preserves codec, bitrate, etc.)
             path = t.get('path', '')
@@ -1424,16 +1430,34 @@ def write_itunesdb(tracks, playlists, template_path, output_path, ipod_root=None
             extra_mhods = path_to_extra_mhods.get(path)
             rec = build_mhit_record(t, track_dbids[t['id']], per_track_hdr,
                                     extra_mhods=extra_mhods, is_new=is_new)
-            if art_covers is not None:
-                cover = art_covers.get(t['id'])
-                if cover:
+            if art_covers is not None or sparse:
+                cover = art_covers.get(t['id']) if art_covers is not None else None
+                if cover and sparse:
+                    # Sparse (the Classic): one artwork id per distinct cover, in
+                    # the order the covers first appear; the image names the first
+                    # song that wears it, and every such song links to the image.
+                    image_id = image_of_cover.get(cover['key'])
+                    first = image_id is None
+                    if first:
+                        image_id = ipod_artwork.ARTWORK_MIN_ID + len(entries)
+                        image_of_cover[cover['key']] = image_id
+                    rec = ipod_artwork.patch_mhit_artwork(rec, image_id, cover['size'], sparse=True)
+                    if first:
+                        entries.append({'id': image_id, 'song_id': ipod_artwork.song_id_of(rec),
+                                        'cover': cover})
+                elif cover:
                     # Non-sparse (iPod Video): one artwork id per song, in order.
                     image_id = ipod_artwork.ARTWORK_MIN_ID + len(entries)
                     rec = ipod_artwork.patch_mhit_artwork(rec, image_id, cover['size'])
                     entries.append({'id': image_id, 'song_id': ipod_artwork.song_id_of(rec),
                                     'cover': cover})
                 else:
-                    rec = ipod_artwork.patch_mhit_artwork(rec, 0, 0)
+                    rec = ipod_artwork.patch_mhit_artwork(rec, 0, 0, sparse=sparse)
+            elif is_new:
+                # No covers written this sync: a new song must not keep the link
+                # (and so the cover) of the song its header was copied from. A
+                # no-op for every record that stops before +0x160.
+                rec = ipod_artwork.clear_inherited_link(rec)
             data += rec
         return data, entries
 
@@ -1467,16 +1491,21 @@ def write_itunesdb(tracks, playlists, template_path, output_path, ipod_root=None
             print(f"artwork: skipped ({type(e).__name__}: {e})", file=sys.stderr)
         ipod_artwork.clear_artwork_dir(artwork_out)
 
-    track_data, art_entries = build_track_data(art_covers)
+    # Known from the family alone, so it holds when the covers themselves failed.
+    art_sparse = art_model in ipod_artwork.SPARSE_FAMILIES
+    track_data, art_entries = build_track_data(art_covers, art_sparse)
     if art_covers is not None:
         try:
             art_db, art_files = ipod_artwork.build_artwork_db(
                 art_entries, ipod_artwork.COVER_FORMATS[art_model])
             ipod_artwork.parse_artworkdb(art_db)   # never hand over a DB we can't read back
             ipod_artwork.write_artwork_dir(artwork_out, art_db, art_files)
-            art_report.update({'images': len(art_entries), 'bytes': len(art_db),
+            art_songs = sum(1 for t in tracks if art_covers.get(t['id']))
+            art_report.update({'images': art_songs, 'covers': len(art_entries), 'bytes': len(art_db),
+                               'sparse': art_sparse,
                                'ithmb': {k: len(v) for k, v in art_files.items()}})
-            print(f"artwork: ArtworkDB {len(art_db):,} bytes, {len(art_entries)} song(s) with a cover, "
+            print(f"artwork: ArtworkDB {len(art_db):,} bytes, {art_songs} song(s) with a cover"
+                  + (f" ({len(art_entries)} cover(s), one image each)" if art_sparse else '') + ', '
                   + ', '.join(f"{k} {len(v):,}" for k, v in sorted(art_files.items())), file=sys.stderr)
         except Exception as e:  # noqa: BLE001 — rebuild the songs without art
             ipod_artwork.clear_artwork_dir(artwork_out)
@@ -1484,7 +1513,7 @@ def write_itunesdb(tracks, playlists, template_path, output_path, ipod_root=None
             art_report.pop('images', None)
             print(f"artwork: could not build ArtworkDB ({type(e).__name__}: {e}); writing songs without art",
                   file=sys.stderr)
-            track_data, _ = build_track_data(None)
+            track_data, _ = build_track_data(None, art_sparse)
 
     type1_mhsd = bytearray(96)
     struct.pack_into('<4s', type1_mhsd, 0, b'mhsd')

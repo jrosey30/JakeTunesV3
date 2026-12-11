@@ -140,10 +140,15 @@ describe('artwork table: remembered model, outcome, cache folder (2026-11-19)', 
     assert.equal(artworkOutcome('not json'), null)
   })
 
-  test('artworkFamilies lists the colour iPods in the shipped table', async () => {
+  test('artworkFamilies lists the colour iPods Jake may name, and never the Classic', async () => {
     const file = join(import.meta.dirname, '..', '..', '..', 'core', 'ipod_artwork_models.json')
     const fams = (await artworkFamilies(file)).map((f) => f.family)
     assert.deepEqual(fams, ['video', 'nano-1g', 'nano-2g', 'photo'])
+    // The Classic is in the table (it gets covers) but only its USB id may name it.
+    const table = JSON.parse(readFileSync(file, 'utf-8')) as { families: Array<{ family: string; artwork: boolean; pickable?: boolean }> }
+    const classic = table.families.find((f) => f.family === 'classic')
+    assert.equal(classic?.artwork, true)
+    assert.equal(classic?.pickable, false)
   })
 })
 
@@ -212,5 +217,63 @@ describe('the sync path: the USB id when nothing is remembered', () => {
     assert.match(src('ipod-activity-engine.ts'), /\{ ipodStateDir: host\.stateDir, usbFamily: host\.artworkFamilyByUsb \}/)
     assert.match(src('sync-engine/index.ts'), /\{ ipodStateDir: syncStateDir, usbFamily: \(\) => artworkFamilyByUsb\(IPOD_MOUNT, realIpodSetupSystem\.usb\) \}/)
     assert.match(src('sync-engine/index.ts'), /artworkFamilyByUsb: \(\) =>/)
+  })
+})
+
+// 2026-12-10: covers on an iPod Classic. One picture per album, found through each song's own
+// record, so the song list is signed only after the covers are in it.
+describe('the Classic', () => {
+  const classicUsb = async () => ({ vendor: 'Apple Inc.', productId: 0x1261, serial: 'S' })
+
+  test('its USB id names its cover family, and a sync remembers and passes it', async () => {
+    const mount = await mkdtemp(join(tmpdir(), 'jt-art-classic-'))
+    await mkdir(join(mount, 'iPod_Control', 'Device'), { recursive: true })
+    await writeFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), '')   // a Classic's is often empty
+    assert.equal(await artworkFamilyByUsb(mount, classicUsb), 'classic')
+    const root = await mkdtemp(join(tmpdir(), 'jt-art-'))
+    const ipod = join(root, 'ipod-pools', 'classic')
+    const args = await prepareArtworkArgs([{ id: 7, artist: 'A', album: 'B' }], async () => '/art/b.jpg', join(root, 'art'), () => {},
+      { ipodStateDir: ipod, usbFamily: () => artworkFamilyByUsb(mount, classicUsb) })
+    assert.deepEqual(args.slice(-2), ['--artwork-family', 'classic'])
+    assert.equal(await rememberedArtworkFamily(ipod), 'classic')
+  })
+
+  test('the renderer can never name an iPod a Classic', async () => {
+    const file = join(import.meta.dirname, '..', '..', '..', 'core', 'ipod_artwork_models.json')
+    const pickable = (await artworkFamilies(file)).map((f) => f.family)
+    const root = await mkdtemp(join(tmpdir(), 'jt-art-'))
+    // What the 'ipod-artwork-remember' handler does with an answer: only a pickable family is kept.
+    assert.equal(await rememberArtworkFamily(join(root, 'x'), 'classic', pickable), false)
+    assert.equal(await rememberedArtworkFamily(join(root, 'x')), null)
+  })
+
+  test('both sync engines: covers into the song list, then the signature, then the cover files', () => {
+    const src = (rel: string) => readFileSync(join(import.meta.dirname, '..', rel), 'utf-8')
+    for (const [rel, sign] of [['ipod-activity-engine.ts', 'host.finishSongList(localDb'], ['sync-engine/index.ts', 'finishThisSongList(localDb']] as const) {
+      const text = src(rel)
+      const at = (needle: string): number => {
+        const i = text.indexOf(needle)
+        assert.ok(i > 0, `${rel}: ${needle}`)
+        assert.equal(text.indexOf(needle, i + 1), -1, `${rel}: ${needle} appears once`)
+        return i
+      }
+      const covers = at('await prepareArtworkArgs(')
+      const write = at("'--write', localDb, '--template', ipodDb")
+      const ids = at('await conformCatalogIdOrder(localDb)')
+      const signed = at(sign)
+      const files = at('installArtworkOnIpod(localArt, IPOD_MOUNT)')
+      assert.ok(covers < write && write < ids && ids < signed && signed < files, `${rel}: ${[covers, write, ids, signed, files].join(' < ')}`)
+      // Nothing rewrites the song list between the signature and the cover files.
+      const between = text.slice(signed, files)
+      assert.equal(/writeFile\(localDb|'--write', localDb/.test(between), false, `${rel}: the song list is not written again after it is signed`)
+    }
+  })
+
+  test('core/tests/test_ipod_artwork_classic.py', () => {
+    const script = join(import.meta.dirname, '..', '..', '..', 'core', 'tests', 'test_ipod_artwork_classic.py')
+    const r = spawnSync('python3', [script], { encoding: 'utf8', timeout: 120_000 })
+    if (r.error && (r.error as NodeJS.ErrnoException).code === 'ENOENT') return // no python3 on this runner
+    assert.equal(r.status, 0, `${r.stdout.slice(-3000)}\n${r.stderr.slice(-2000)}`)
+    assert.match(r.stdout, /all ok/)
   })
 })
