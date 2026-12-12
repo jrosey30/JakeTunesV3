@@ -51,7 +51,8 @@ export function registerPreviewRefreshIpc(ipc: IpcRegistrar): void {
       // matcher below is what keeps a plain query honest: wrong preview is
       // still worse than no preview.
       const q = `${String(artist || '').trim()} ${String(title || '').trim()}`.trim()
-      const res = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=12`)
+      // 6 s at most: the music is paused while a preview is looked up.
+      const res = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=12`, { signal: AbortSignal.timeout(6_000) })
       if (!res.ok) return { ok: false }
       const data = await res.json() as { data?: DeezerTrackRow[] }
       const url = pickDeezerPreview(data.data || [], artist, title)

@@ -75,19 +75,19 @@ export function playPreview(id: string, url: string, title: string, artist: stri
         if (state.playingId !== id) return  // user moved on mid-refresh
         a.src = (r.ok && r.previewUrl) ? r.previewUrl : url
         a.currentTime = 0
-        a.play().catch(() => stopPreview())
+        a.play().catch(() => { if (state.playingId === id) stopPreview() })
       })
       .catch(() => {
         if (state.playingId !== id) return
         a.src = url
         a.currentTime = 0
-        a.play().catch(() => stopPreview())
+        a.play().catch(() => { if (state.playingId === id) stopPreview() })
       })
     return
   }
   a.src = url
   a.currentTime = 0
-  a.play().catch(() => stopPreview())
+  a.play().catch(() => { if (state.playingId === id) stopPreview() })
 }
 
 /** ▶ on a reco: start it, or stop it if it's already the playing one. */
@@ -126,7 +126,7 @@ export function togglePreviewByName(id: string, title: string, artist: string): 
       }
       a.src = r.previewUrl
       a.currentTime = 0
-      a.play().catch(() => stopPreview())
+      a.play().catch(() => { if (state.playingId === id) stopPreview() })
     })
     .catch(() => { if (state.playingId === id) stopPreview() })
 }

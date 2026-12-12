@@ -101,6 +101,28 @@ describe('▶ on a library suggestion', () => {
     assert.equal(audio.played, 0)
   })
 
+  it("a quick second press is not cancelled by the first clip's load being cut off", async () => {
+    // A real <audio>: pausing it while play() is still loading rejects that play().
+    let rejectFirst: (() => void) | undefined
+    ;(globalThis as Record<string, unknown>).Audio = class {
+      src = ''; currentTime = 0; played = 0; paused = 0
+      constructor() { audio = this as unknown as Fake }
+      addEventListener() {}
+      play() {
+        this.played++
+        return this.played === 1 ? new Promise<void>((_, rej) => { rejectFirst = () => rej(new Error('AbortError')) }) : Promise.resolve()
+      }
+      pause() { this.paused++; rejectFirst?.() }
+    }
+    mod = await import(`../../renderer/previewPlayer.ts?fresh=${Math.random()}`)
+    mod.togglePreviewByName('lib:1', 'One', 'A')
+    await settle()
+    mod.togglePreviewByName('lib:2', 'Two', 'B')
+    await settle()
+    assert.equal(mod.getPreviewSnapshot().playingId, 'lib:2')
+    assert.equal(audio.played, 2)
+  })
+
   it('pressing another song while the first is still being looked up plays only the second', async () => {
     mod.togglePreviewByName('lib:1', 'One', 'A')
     mod.togglePreviewByName('lib:2', 'Two', 'B')
