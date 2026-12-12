@@ -4,6 +4,7 @@
  *
  * Each band answers one question, top to bottom:
  *   1. For Your iPods      — what my iPod lists are missing
+ *   1b. Dark Helmet's Picks — one Friday batch, in the curator's order
  *   2. Out This Year       — what's really new (this year's releases only)
  *   3. The Crates          — what I should own, by genre (new to me)
  *   4. The Hosts' Picks    — already in my library (the WJLR personas)
@@ -28,13 +29,14 @@ import { CRITIC_LANE } from './critic-picks.ts'
 
 /** The page's bands, in the order they are drawn. */
 export const SHOP_PAGE_SECTIONS = [
-  'for-your-ipods', 'out-this-year', 'crates', 'hosts-picks', 'behind-the-counter', 'what-ive-learned',
+  'for-your-ipods', 'rocksurgence', 'out-this-year', 'crates', 'hosts-picks', 'behind-the-counter', 'what-ive-learned',
 ] as const
 export type ShopPageSection = typeof SHOP_PAGE_SECTIONS[number]
 
 /** What each band is called on the page, and the line under it. */
 export const SHOP_SECTION_TITLES: Record<ShopPageSection, { title: string; sub: string }> = {
   'for-your-ipods': { title: 'For Your iPods', sub: 'What your iPod lists are missing' },
+  rocksurgence: { title: "Dark Helmet’s Picks", sub: 'Rocksurgence Weekly' },
   'out-this-year': { title: 'Out This Year', sub: 'Released this year' },
   crates: { title: 'The Crates', sub: 'New to you, filed by genre' },
   'hosts-picks': { title: "The Hosts' Picks", sub: 'Already in your library' },
@@ -61,6 +63,7 @@ export interface WantedShelfOut<C> { listId: string; listName: string; title: st
 export interface CrateShelf<C> { id: CrateId; label: string; cards: ShelfCard<C>[] }
 
 export interface ShopPage<C> {
+  weekly: ShelfCard<C>[]
   ipods: WantedShelfOut<C>[]
   outThisYear: ShelfCard<C>[]
   crates: CrateShelf<C>[]
@@ -129,6 +132,7 @@ export function spreadArtists<T>(items: T[], artistOf: (t: T) => string): T[] {
 export function buildShopPage<C extends PageCard>(input: {
   lanes: Array<{ id: string; cards: C[] }>
   wanted: Array<WantedRow<C>>
+  weekly?: C[]
   /** This year, as "2026". */
   year: string
   perArtist?: number
@@ -149,6 +153,14 @@ export function buildShopPage<C extends PageCard>(input: {
       cards.push({ card: c })
     }
     if (cards.length) ipods.push({ listId: row.listId, listName: row.listName, title: row.title, cards: spreadArtists(cards, (s) => s.card.artist) })
+  }
+
+  // Keep iPod assignment priority. Claim weekly songs before generic lanes.
+  const weekly: ShelfCard<C>[] = []
+  for (const c of input.weekly ?? []) {
+    if (claimed.has(pageKey(c)) || !room(c)) continue
+    seat(c)
+    weekly.push({ card: c, label: 'Rocksurgence' })
   }
 
   // Every new-to-you card, once. The same record in two lanes is one card,
@@ -185,6 +197,7 @@ export function buildShopPage<C extends PageCard>(input: {
   const ipodCards = ipods.reduce((n, r) => n + r.cards.length, 0)
   return {
     ipods,
+    weekly,
     outThisYear: spreadArtists(oty, (s) => s.card.artist),
     crates: crates.filter((sh) => sh.cards.length > 0),
     counts: {
@@ -194,7 +207,7 @@ export function buildShopPage<C extends PageCard>(input: {
       other: shown.filter((c) => !quota.has(c.lane)).length,
       outThisYear: oty.length,
       ipods: ipodCards,
-      total: ipodCards + shown.length,
+      total: ipodCards + weekly.length + shown.length,
     },
   }
 }
@@ -223,6 +236,7 @@ export const LANE_CHIPS: Record<string, string> = {
 }
 /** A lane's name in "What I've learned". */
 export const LANE_NAMES: Record<string, string> = {
+  rocksurgence: 'Rocksurgence Weekly',
   'brand-new': 'Brand new', scene: 'Scene', missing: 'Gaps', 'time-machine': 'Time machine', songs: 'Songs to try',
   'fresh-albums': 'Daily records', 'fresh-songs': 'Daily songs', [CRITIC_LANE]: 'Critic picks', 'ipod-wanted': 'For your iPods',
 }

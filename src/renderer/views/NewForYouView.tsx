@@ -65,6 +65,7 @@ function fromControl(e: React.MouseEvent): boolean {
 }
 
 interface FeedCard {
+  sourceUrl?: string
   lane: string
   type: 'song' | 'album' | 'artist'
   artist: string
@@ -123,6 +124,22 @@ export default function NewForYouView() {
   const dlMap = useSyncExternalStore(subscribeLtlDownload, getLtlDownloadSnapshot)
   const [owned, setOwned] = useState<RediscoveryPick[]>(rediscCache ?? [])
   const [wantedShelves, setWantedShelves] = useState<WantedShelf[]>(wantedCache ?? [])
+  const [weekly, setWeekly] = useState<{ week: string; weeks: string[]; cards: FeedCard[] } | null>(null)
+  const [weeklyError, setWeeklyError] = useState(false)
+  const weeklyRequest = useRef(0)
+  const rejectedHere = useRef(new Set<string>())
+  const loadWeekly = useCallback(async (week?: string) => {
+    const ticket = ++weeklyRequest.current
+    const result = await window.electronAPI.rocksurgenceWeek?.(week).catch(() => null)
+    if (ticket !== weeklyRequest.current) return
+    setWeeklyError(!result)
+    if (result) setWeekly({ ...result, cards: result.cards.filter(c =>
+      !listedIds.has(cardId(c)) && !rejectedHere.current.has(c.artist)) })
+  }, [])
+  useEffect(() => {
+    void loadWeekly()
+    return () => { weeklyRequest.current++ }
+  }, [loadWeekly])
   // Real artist photos for the Overlooked lane. Jake, twice: "that's an
   // album picture not an artist". Keyed by artist name; null = looked up,
   // none available (fall back to initials, never to a cover in a circle).
@@ -273,6 +290,8 @@ export default function NewForYouView() {
   })
 
   const notForMe = (c: FeedCard) => {
+    rejectedHere.current.add(c.artist)
+    setWeekly(prev => prev && ({ ...prev, cards: prev.cards.filter(x => x.artist !== c.artist) }))
     void window.electronAPI.discoveryNotForMe?.(c.artist, cardId(c))
     window.setTimeout(loadLearned, 300)   // the number must visibly move
     void window.electronAPI.tasteLedgerAppend?.([{
@@ -343,7 +362,7 @@ export default function NewForYouView() {
   // hosts' picks and Behind the Counter, both already in the library →
   // What I've learned. buildShopPage decides; this only draws.
   const year = String(new Date().getFullYear())
-  const page = useMemo(() => buildShopPage({ lanes, wanted: wantedShelves, year }), [lanes, wantedShelves, year])
+  const page = useMemo(() => buildShopPage({ lanes, wanted: wantedShelves, weekly: weekly?.cards, year }), [lanes, wantedShelves, weekly, year])
   // Which iPod shelf each wanted card sits on (the first, if two lists want one song): a Save there joins that list.
   const wantedListOf = useMemo(() => {
     const m = new Map<string, string>()
@@ -436,7 +455,9 @@ export default function NewForYouView() {
         {c.because
           ? <div className="store-because">Because you play <b>{c.because}</b></div>
           : laneReason(c) ? <div className="store-because store-because--lane">{laneReason(c)}</div> : null}
-        {c.why && c.lane !== 'ipod-wanted' && !/^Neighbors with /.test(c.why) && <div className="store-pitch">{c.why}</div>}
+        {c.why && c.lane !== 'ipod-wanted' && !/^Neighbors with /.test(c.why) && <div className="store-pitch" title={c.why}>{c.why}</div>}
+        {c.lane === 'rocksurgence' && c.sourceUrl &&
+          <button type="button" className="store-btn" onClick={() => void window.electronAPI.openExternalUrl(c.sourceUrl!)}>Source ↗</button>}
         {(() => {
           if (!isAdded) {
             return (
@@ -499,6 +520,19 @@ export default function NewForYouView() {
 
   // Every band, drawn in SHOP_PAGE_SECTIONS order (the order is data, tested).
   const bands: Record<ShopPageSection, JSX.Element | null> = {
+    rocksurgence: !weekly ? null : (
+      <section key="rocksurgence" className="store-section" data-section="rocksurgence">
+        {sectionHead('rocksurgence', weeklyError ? 'Could not refresh — showing last selection' : undefined)}
+        <div className="store-shelf-head">
+          <select className="store-btn" aria-label="Rocksurgence week" value={weekly.week}
+            onChange={e => void loadWeekly(e.currentTarget.value)}>
+            {weekly.weeks.map(w => <option key={w} value={w}>{w}</option>)}
+          </select>
+          {!page.weekly.length && <span className="store-shelf-count">No new picks left this week</span>}
+        </div>
+        <div className="store-row">{shelfCards(page.weekly)}</div>
+      </section>
+    ),
     'for-your-ipods': page.ipods.length === 0 ? null : (
       <section key="for-your-ipods" className="store-section" data-section="for-your-ipods">
         {sectionHead('for-your-ipods')}
@@ -663,7 +697,7 @@ export default function NewForYouView() {
           <span className="store-sub">WJLR Records · Greenpoint{generatedAt ? ` · restocked ${new Date(generatedAt).toLocaleDateString()}` : ''}</span>
         </div>
         <div className="store-head-right">
-          <button type="button" className="store-btn" onClick={() => { void load(true); loadWanted(true) }} disabled={loading}>
+          <button type="button" className="store-btn" onClick={() => { void load(true); loadWanted(true); void loadWeekly() }} disabled={loading}>
             {loading ? 'Restocking…' : '↻ Restock'}
           </button>
         </div>
