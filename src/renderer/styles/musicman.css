@@ -2058,8 +2058,10 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 36px;
-  padding: 0 5px 0 4px;
+  /* 36px for a one-line name; a long title wraps and the item grows to hold it
+     (2026-12-12: a three-line title spilled out of a fixed 36px, cut top and bottom). */
+  min-height: 36px;
+  padding: 4px 5px 4px 4px;
   box-sizing: border-box;
   background: var(--surface-content);
   border: 1px solid #c6c6c6;
