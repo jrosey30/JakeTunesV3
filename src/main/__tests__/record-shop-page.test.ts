@@ -28,6 +28,7 @@ const card = (over: Partial<PageCard> & { artist: string; title: string }): Page
 const lane = (id: string, cards: PageCard[]) => ({ id, cards })
 const allCards = <C>(p: ReturnType<typeof buildShopPage<C & PageCard>>): Array<C & PageCard> => [
   ...p.ipods.flatMap((r) => r.cards.map((s) => s.card)),
+  ...p.weekly.map((s) => s.card),
   ...p.outThisYear.map((s) => s.card),
   ...p.crates.flatMap((c) => c.cards.map((s) => s.card)),
 ]
@@ -323,13 +324,13 @@ describe('labels', () => {
 })
 
 describe('the page, top to bottom', () => {
-  it('iPods, this year, the crates, then what you already own, then the report', () => {
-    assert.deepEqual([...SHOP_PAGE_SECTIONS], ['for-your-ipods', 'out-this-year', 'crates', 'hosts-picks', 'behind-the-counter', 'what-ive-learned'])
+  it('iPods, weekly picks, this year, crates, owned music, then the report', () => {
+    assert.deepEqual([...SHOP_PAGE_SECTIONS], ['for-your-ipods', 'rocksurgence', 'out-this-year', 'crates', 'hosts-picks', 'behind-the-counter', 'what-ive-learned'])
   })
   it('the view draws the bands in that order and nowhere else', () => {
     const view = src('renderer/views/NewForYouView.tsx')
     assert.match(view, /\{SHOP_PAGE_SECTIONS\.map\(\(id\) => bands\[id\]\)\}/)
-    assert.match(view, /buildShopPage\(\{ lanes, wanted: wantedShelves, year \}\)/)
+    assert.match(view, /buildShopPage\(\{ lanes, wanted: wantedShelves, weekly: weekly\?\.cards, year \}\)/)
     assert.doesNotMatch(view, /applyBinQuotas|binForGenre/)
   })
   it('the tabs are For You, Search, Listening List and Bandcamp (shop-names.test.ts); Rock DNA has its own page, linked from the strip', () => {

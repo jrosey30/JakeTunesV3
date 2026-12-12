@@ -76,6 +76,8 @@ localAudioDropRefused,   libraryRootFromMusicDir, OFFLOAD_CONVERT_BATCH, serveHu
 import { bootHubOffload, keepWindowStore, registerOffloadIpc, returnedHold, returnRecentToDisk } from './ipc/offload-ipc.ts'
 import { createServePin } from './play-cache-serve-pin.ts'
 import { createIpcRegistrar, REFUSED_SENDER } from './ipc-register.ts'
+import { weeklySource } from './rocksurgence-shelf.ts'
+import { NAS_ROCKSURGENCE_DIR } from './rocksurgence-reader.ts'
 import { startUsageLog } from './usage-log-start.ts'
 import { registerUiStateIpc, readSavedSidebarOrder } from './ipc/ui-state-ipc.ts'
 import { createSidebarOrderPublisher } from './sidebar-order-publish.ts'
@@ -2142,11 +2144,14 @@ async function countFeedServed(lanes: Array<{ id: string; title: string; cards: 
   } catch (err) { console.warn('[discover] serve-count failed (rotation may repeat a card):', err) }
 }
 
-// Discover is where the radar lives now (its Brand New lanes), and it never
-// checked the Listen List: a pick Jake added came back as "+ List" on the
-// next visit. The radar's guard runs on every feed that leaves main.
-// Same door for "Not for me" (2026-10-20): the cached feed was filtered when it
-// was built, and a verdict from the other Mac arrives after that.
+// Rocksurgence Weekly: Cloud Sync puts the Drive folder on the NAS; a valid
+// Friday is copied here while the NAS answers, and the shelf reads only the copy.
+const weeklyPicks = weeklySource({ library: async () => (await libraryCache.get()).tracks,
+  feedback: sharedDiscoveryFeedback, listed: async () => listenListPredicate(await readRecommendationsFile()),
+  directory: join(STATE_DIR, 'rocksurgence'),
+  source: async () => (await nasAvailable()) ? NAS_ROCKSURGENCE_DIR : undefined })
+ipc.handle('rocksurgence:week', (_e, week?: unknown) => weeklyPicks(week), { refuse: null })
+// Recheck the Listen List and other Macs' vetoes on every serve, even cached feeds.
 async function withoutListed<L extends { cards: unknown[] }>(lanes: L[]): Promise<L[]> {
   try {
     const df = await import('./discover-feed.ts'), { dropListed, dropVetoed } = df

@@ -1,5 +1,13 @@
 # What the desktop app keeps on disk, labelled (Project Fluidity Step 5, P4-4)
 
+Rocksurgence: AUTHORITATIVE, owned by the private Google Drive feed; one dated
+JSON per Friday, pulled download-only by Synology Cloud Sync into the NAS's
+JakeShared/JakeTunes Rocksurgence. JakeTunes never writes or trims it there.
+`rocksurgence/` here: DISPOSABLE mirror, each valid Friday copied once from the
+NAS while it answers (main/rocksurgence-reader.ts mirrorRocksurgence); the shelf
+reads only this copy. DISPOSABLE metadata: main/rocksurgence-shelf.ts, RAM only,
+50 lookups FIFO, 30 minute reuse window including misses, cleared on exit.
+
 The MacBook's `~/Library/Application Support/JakeTunes`, 2026-12-03 (321 entries). Every store is
 one of three kinds:
 

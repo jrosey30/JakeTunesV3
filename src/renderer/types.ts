@@ -1266,6 +1266,7 @@ declare global {
       // 4.4.28 — Home view: music news + notable releases.
       getMusicNews: () => Promise<{ ok: boolean; items: MusicNewsItem[] }>
       getNotableReleases: () => Promise<{ ok: boolean; items: MusicNewsItem[] }>
+      rocksurgenceWeek?: (week?: string) => Promise<{ week: string; weeks: string[]; cards: Array<{ lane: string; type: 'song'; artist: string; title: string; year: string; why: string; sourceUrl: string; artUrl?: string; previewUrl?: string; brainPct?: number }> } | null>
       openExternalUrl: (url: string) => Promise<{ ok: boolean; error?: string }>
       // 4.4.29 — Brooklyn weather for the Home view greeting.
       getBrooklynWeather: () => Promise<{ ok: boolean; weather: { tempF: number; condition: string; description: string } | null }>
