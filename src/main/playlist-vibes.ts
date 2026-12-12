@@ -141,6 +141,101 @@ const NEG_MARGIN = 0.02
  * produce real matches, return the per-cluster top pools (cluster-tagged
  * for the renderer's round-robin).
  */
+interface CandidateRow {
+  trackId: number
+  /** Final once `vec` is null; until then, the score before the negative penalty. */
+  score: number
+  rawSim: number
+  hs: number
+  gpen: number
+  /** bs − gpen: where the score starts before the penalty and the name bonus. */
+  base: number
+  /** The score with no negative penalty: never below the final score. Fixed once set. */
+  bound: number
+  /** Kept only while the negative penalty is still to be worked out. */
+  vec: Float32Array | null
+  /** Arrival order: the tie-break a stable sort would have used. */
+  order: number
+}
+
+/**
+ * One sub-vibe's songs in score order (best first, ties in arrival order),
+ * exactly as sorting every song by its final score would give, with the
+ * NEGATIVE penalty worked out only for songs that reach the front
+ * (2026-12-12, Jake: "i am seeing the pinwheel an awful lot"). Rocksurgence
+ * had 136 negatives; checking all 15,000 songs against each of them held the
+ * desktop's main thread 2.7 s on every add. The penalty only lowers a score,
+ * so songs are taken in order of their score without it, and a song is
+ * settled once nothing still unchecked could beat it. Songs under the cut are
+ * never checked: they are never served. The pools read only the front.
+ *
+ * Returns servable(cut): the songs with rawSim ≥ cut, in that order. A song's
+ * penalty is worked out once, so the backfill's relaxed cuts pay only for
+ * songs they reach that the earlier cuts did not.
+ */
+function rankedByScore(list: CandidateRow[], negatives: Float32Array[], hintOn: boolean): (cut: number) => Iterable<CandidateRow> {
+  // Score before the penalty, best first: an upper bound on every final score.
+  for (const h of list) h.bound = h.score
+  const byBound = [...list].sort((a, b) => b.bound - a.bound || a.order - b.order)
+  const better = (a: CandidateRow, b: CandidateRow): boolean => a.score > b.score || (a.score === b.score && a.order < b.order)
+  const check = (h: CandidateRow): void => {
+    if (!h.vec) return
+    let ns = -2
+    for (const n of negatives) { const s = cosine(h.vec, n); if (s > ns) ns = s }
+    const npen = ns + NEG_MARGIN > h.rawSim ? NEG_W * (ns + NEG_MARGIN - h.rawSim) : 0
+    // The same sums in the same order as scoring every song would do them.
+    h.score = h.base - npen
+    if (hintOn) h.score += HINT_W * h.hs
+    h.vec = null
+  }
+  return (cut: number) => ({
+    *[Symbol.iterator]() {
+      const waiting: CandidateRow[] = []   // checked, not yet served: a heap, best first
+      const push = (h: CandidateRow): void => {
+        waiting.push(h)
+        let i = waiting.length - 1
+        while (i > 0) {
+          const p = (i - 1) >> 1
+          if (!better(waiting[i], waiting[p])) break
+          ;[waiting[i], waiting[p]] = [waiting[p], waiting[i]]
+          i = p
+        }
+      }
+      const pop = (): CandidateRow => {
+        const top = waiting[0]
+        const last = waiting.pop()!
+        if (waiting.length > 0) {
+          waiting[0] = last
+          let i = 0
+          for (;;) {
+            const l = 2 * i + 1, r = l + 1
+            let b = i
+            if (l < waiting.length && better(waiting[l], waiting[b])) b = l
+            if (r < waiting.length && better(waiting[r], waiting[b])) b = r
+            if (b === i) break
+            ;[waiting[i], waiting[b]] = [waiting[b], waiting[i]]
+            i = b
+          }
+        }
+        return top
+      }
+      let next = 0
+      for (;;) {
+        // Strictly better than every unchecked song's bound: nothing left can pass it.
+        // (Against the BOUND: an earlier cut may have settled that song's score already.)
+        while (next < byBound.length && (waiting.length === 0 || !(waiting[0].score > byBound[next].bound))) {
+          const h = byBound[next++]
+          if (h.rawSim < cut) continue
+          check(h)
+          push(h)
+        }
+        if (waiting.length === 0) return
+        yield pop()
+      }
+    },
+  })
+}
+
 export function scorePlaylistCandidates(
   seeds: Float32Array[],
   candidates: Iterable<[number, Float32Array]>,
@@ -163,21 +258,19 @@ export function scorePlaylistCandidates(
     for (let c = 0; c < cents.length; c++) { const sim = cosine(s, cents[c]); if (sim > bs) { bs = sim; bi = c } }
     clusterSeeds[bi]++
   }
-  const perCluster: Array<Array<{ trackId: number; score: number; rawSim: number; hs: number; gpen: number }>> = cents.map(() => [])
+  // `score` starts as what the song scores with no negative penalty (an upper
+  // bound: the penalty only ever lowers it); `vec` stays until the penalty is
+  // settled. See rankedByScore below.
+  const perCluster: Array<CandidateRow[]> = cents.map(() => [])
   let hsSum = 0, hsSq = 0, hsN = 0
+  let order = 0
   for (const [tid, vec] of candidates) {
     let bi = 0, bs = -2
     for (let c = 0; c < cents.length; c++) { const s = cosine(vec, cents[c]); if (s > bs) { bs = s; bi = c } }
     const gpen = globalCentroid ? LAMBDA * cosine(vec, globalCentroid) : 0
     const hs = hint ? cosine(vec, hint) : 0
     if (hint) { hsSum += hs; hsSq += hs * hs; hsN++ }
-    let npen = 0
-    if (negatives.length) {
-      let ns = -2
-      for (const n of negatives) { const s = cosine(vec, n); if (s > ns) ns = s }
-      if (ns + NEG_MARGIN > bs) npen = NEG_W * (ns + NEG_MARGIN - bs)
-    }
-    perCluster[bi].push({ trackId: tid, score: bs - gpen - npen, rawSim: bs, hs, gpen })
+    perCluster[bi].push({ trackId: tid, score: bs - gpen, rawSim: bs, hs, gpen, base: bs - gpen, bound: 0, vec: negatives.length ? vec : null, order: order++ })
   }
   // Does the music agree with the name? (see HINT_MIN_Z)
   let hintOn = false
@@ -188,6 +281,9 @@ export function scorePlaylistCandidates(
     hintOn = (smean - cmean) / csd >= HINT_MIN_Z
   }
   if (hintOn) for (const list of perCluster) for (const h of list) h.score += HINT_W * h.hs
+  // Each sub-vibe's songs best-first, the negative penalty worked out only for
+  // songs that reach the front (see rankedByScore).
+  const ranked = perCluster.map((list) => rankedByScore(list, negatives, hintOn))
 
   // The floor: what does a GOOD match look like for this playlist? Median
   // of each cluster's 10th-best raw similarity, minus the margin. By
@@ -211,11 +307,15 @@ export function scorePlaylistCandidates(
   const plCap = Math.max(6, Math.floor(PER_CLUSTER_POOL * PLAYLIST_ARTIST_SHARE))
   const collect = (cut: number): VibeHit[] => {
     const out: VibeHit[] = []
-    perCluster.forEach((list, c) => {
-      const servable = list.filter((h) => h.rawSim >= cut)
-      servable.sort((a, b) => b.score - a.score)
+    ranked.forEach((servableOf, c) => {
+      const servable = servableOf(cut)
       if (!diversity) {
-        for (const h of servable.slice(0, PER_CLUSTER_POOL)) out.push({ trackId: h.trackId, score: h.score, cluster: c })
+        let taken = 0
+        for (const h of servable) {
+          if (taken >= PER_CLUSTER_POOL) break
+          out.push({ trackId: h.trackId, score: h.score, cluster: c })
+          taken++
+        }
         return
       }
       // Exclusions and artist caps FIRST, then the pool size — see PoolDiversity.
