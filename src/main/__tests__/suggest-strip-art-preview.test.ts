@@ -51,7 +51,7 @@ describe('the suggestion strip asks for covers it does not have', () => {
 })
 
 describe('▶ on a library suggestion', () => {
-  type Fake = { src: string; currentTime: number; played: number; paused: number }
+  type Fake = { src: string; currentTime: number; played: number; paused: number; volume: number; volumeAtPlay: number }
   let audio: Fake
   let lookups: Array<[string, string]>
   let answer: { ok: boolean; previewUrl?: string }
@@ -61,10 +61,10 @@ describe('▶ on a library suggestion', () => {
     lookups = []
     answer = { ok: true, previewUrl: 'https://cdnt-preview.dzcdn.net/x.mp3' }
     ;(globalThis as Record<string, unknown>).Audio = class {
-      src = ''; currentTime = 0; played = 0; paused = 0
+      src = ''; currentTime = 0; played = 0; paused = 0; volume = 1; volumeAtPlay = -1
       constructor() { audio = this as unknown as Fake }
       addEventListener() {}
-      play() { this.played++; return Promise.resolve() }
+      play() { this.played++; this.volumeAtPlay = this.volume; return Promise.resolve() }
       pause() { this.paused++ }
     }
     ;(globalThis as Record<string, unknown>).window = {
@@ -129,5 +129,52 @@ describe('▶ on a library suggestion', () => {
     await settle()
     assert.equal(mod.getPreviewSnapshot().playingId, 'lib:2')
     assert.equal(audio.played, 1, 'the first answer arrived too late and was dropped')
+  })
+})
+
+describe('a preview fades in (2026-12-12: "a slight audio glitch before it does play correctly")', () => {
+  // Deezer's clips are cut from the middle of a song: about 30 ms of silence,
+  // then the music at full level mid-note, which pops. Measured on three clips.
+  let audio: { volume: number; volumeAtPlay: number }
+  let mod: typeof import('../../renderer/previewPlayer.ts')
+
+  beforeEach(async () => {
+    ;(globalThis as Record<string, unknown>).Audio = class {
+      src = ''; currentTime = 0; volume = 1; volumeAtPlay = -1
+      constructor() { audio = this }
+      addEventListener() {}
+      play() { this.volumeAtPlay = this.volume; return Promise.resolve() }
+      pause() {}
+    }
+    ;(globalThis as Record<string, unknown>).window = {
+      electronAPI: { refreshDeezerPreview: async () => ({ ok: true, previewUrl: 'https://x.test/a.mp3' }) },
+    }
+    mod = await import(`../../renderer/previewPlayer.ts?fade=${Math.random()}`)
+  })
+
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+  it('starts silent and is at full level shortly after', async () => {
+    mod.playPreview('r:1', 'https://x.test/a.mp3', 'A', 'B')
+    assert.equal(audio.volumeAtPlay, 0, 'silent when play starts')
+    await wait(mod.PREVIEW_FADE_IN_MS / 2)
+    assert.ok(audio.volume > 0 && audio.volume < 1, `rising halfway (${audio.volume})`)
+    await wait(mod.PREVIEW_FADE_IN_MS + 60)
+    assert.equal(audio.volume, 1)
+  })
+
+  it('the by-name preview fades in too', async () => {
+    mod.togglePreviewByName('lib:1', 'A', 'B')
+    await wait(0)
+    assert.equal(audio.volumeAtPlay, 0)
+    await wait(mod.PREVIEW_FADE_IN_MS + 60)
+    assert.equal(audio.volume, 1)
+  })
+
+  it('a second preview restarts the fade from silence', async () => {
+    mod.playPreview('r:1', 'https://x.test/a.mp3', 'A', 'B')
+    await wait(mod.PREVIEW_FADE_IN_MS + 60)
+    mod.playPreview('r:2', 'https://x.test/b.mp3', 'C', 'D')
+    assert.equal(audio.volumeAtPlay, 0)
   })
 })

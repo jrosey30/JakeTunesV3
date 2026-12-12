@@ -52,6 +52,30 @@ function ensureAudio(): HTMLAudioElement {
   return a
 }
 
+/** A preview comes up from silence over this long (2026-12-12). Deezer's clips are
+ *  cut from the middle of a song: about 30 ms of silence, then the music at full
+ *  level mid-note, which pops ("a slight audio glitch before it does play
+ *  correctly"; measured on three clips). */
+export const PREVIEW_FADE_IN_MS = 200
+let fade: ReturnType<typeof setInterval> | null = null
+
+function stopFade(): void {
+  if (fade) { clearInterval(fade); fade = null }
+}
+
+/** Play from silence and bring the level up (eased), so the cut-in never pops. */
+function startFadedIn(a: HTMLAudioElement, id: string): void {
+  stopFade()
+  a.volume = 0
+  const t0 = Date.now()
+  fade = setInterval(() => {
+    const x = Math.min(1, (Date.now() - t0) / PREVIEW_FADE_IN_MS)
+    a.volume = x * x
+    if (x >= 1) stopFade()
+  }, 10)
+  a.play().catch(() => { if (state.playingId === id) stopPreview() })
+}
+
 export function subscribePreview(cb: () => void): () => void {
   listeners.add(cb)
   return () => { listeners.delete(cb) }
@@ -75,19 +99,19 @@ export function playPreview(id: string, url: string, title: string, artist: stri
         if (state.playingId !== id) return  // user moved on mid-refresh
         a.src = (r.ok && r.previewUrl) ? r.previewUrl : url
         a.currentTime = 0
-        a.play().catch(() => { if (state.playingId === id) stopPreview() })
+        startFadedIn(a, id)
       })
       .catch(() => {
         if (state.playingId !== id) return
         a.src = url
         a.currentTime = 0
-        a.play().catch(() => { if (state.playingId === id) stopPreview() })
+        startFadedIn(a, id)
       })
     return
   }
   a.src = url
   a.currentTime = 0
-  a.play().catch(() => { if (state.playingId === id) stopPreview() })
+  startFadedIn(a, id)
 }
 
 /** ▶ on a reco: start it, or stop it if it's already the playing one. */
@@ -126,12 +150,13 @@ export function togglePreviewByName(id: string, title: string, artist: string): 
       }
       a.src = r.previewUrl
       a.currentTime = 0
-      a.play().catch(() => { if (state.playingId === id) stopPreview() })
+      startFadedIn(a, id)
     })
     .catch(() => { if (state.playingId === id) stopPreview() })
 }
 
 export function stopPreview(): void {
+  stopFade()
   if (audio) {
     try { audio.pause() } catch { /* ignore */ }
   }
