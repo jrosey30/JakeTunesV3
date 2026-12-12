@@ -328,6 +328,25 @@ describe('playlist-vibes — negatives cost only what can reach the strip (2026-
     assert.ok(relaxed > 0, 'the fixture reaches the backfill')
   })
 
+  // The same recording on its album and on a compilation has the same vector,
+  // so exact ties are real: they must keep arrival order, as the old stable sort did.
+  it('keeps arrival order for songs that score exactly the same', () => {
+    for (const seed of [21, 22, 23, 24, 25, 26]) {
+      const L = library(seed, 300, 20)
+      const round = (v: Float32Array) => v.map((x) => Math.round(x * 4) / 4) as Float32Array
+      const doubled: Array<[number, Float32Array]> = []
+      L.candidates.forEach(([id, v], i) => { const r = round(v); doubled.push([id, r]); if (i % 2 === 0) doubled.push([id + 100000, r]) })
+      const negs = L.negatives.map(round)
+      for (const hint of [null, L.hint]) for (const div of [null, L.diversity]) {
+        assert.deepEqual(
+          scorePlaylistCandidates(L.seeds, doubled, L.g, 5, hint, div, negs),
+          everySongScored(L.seeds, doubled, L.g, 5, hint, div, negs),
+          `seed ${seed}, hint ${!!hint}, diversity ${!!div}`,
+        )
+      }
+    }
+  })
+
   it('checks the negatives only for songs that could still reach a pool', () => {
     const L = library(42, 6000, 40)
     let looks = 0
