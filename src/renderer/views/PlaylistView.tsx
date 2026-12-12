@@ -14,8 +14,11 @@ import {
 import { suggestForPlaylist, suggestFromVibeHits, nextStrip, suggestableOn } from '../utils/playlistSuggest'
 import { useRegularLibraryTracks } from '../hooks/useRegularLibraryTracks'
 import AlbumArtImage from '../components/AlbumArtImage'
-import { CloseIcon } from '../components/TransportIcons'
-import { buildNormalizedArtworkIndex, lookupArtwork } from '../utils/artworkLookup'
+import { CloseIcon, PauseIcon, PlayIcon } from '../components/TransportIcons'
+import { buildNormalizedArtworkIndex, lookupArtwork, queueArtworkResolutions } from '../utils/artworkLookup'
+import { stripArtMisses } from '../utils/playlistSuggestArt'
+import { albumKeyOf } from '../utils/albumKey'
+import { getPreviewSnapshot, subscribePreview, togglePreviewByName } from '../previewPlayer'
 import ConfirmDialog from '../components/ConfirmDialog'
 import TrackGridView from '../components/TrackGridView'
 import CoverFlowView from './CoverFlowView'
@@ -279,6 +282,16 @@ export default function PlaylistView() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [suggestBatch, shownIds])
   const suggestArtIndex = useMemo(() => buildNormalizedArtworkIndex(state.artworkMap), [state.artworkMap])
+  // A suggestion's cover: the album's own key first, then the tolerant lookup
+  // (as Home's shelves do); a miss is asked for below, never left a ♪ for good.
+  const suggestArtFor = useCallback((t: Track): string | undefined =>
+    state.artworkMap[albumKeyOf(t)] ?? lookupArtwork(state.artworkMap, suggestArtIndex, t.albumArtist || t.artist, t.album),
+  [state.artworkMap, suggestArtIndex])
+  const preview = useSyncExternalStore(subscribePreview, getPreviewSnapshot)
+  useEffect(() => {
+    const missing = stripArtMisses(suggestions, suggestArtFor)
+    if (missing.length) queueArtworkResolutions(missing, dispatch)
+  }, [suggestions, suggestArtFor, dispatch])
   const quickAddExclude = useMemo(() => new Set(playlist?.trackIds ?? []), [plMembershipKey])
 
   // The column sort, remembered per playlist (null = the playlist's own order).
@@ -479,7 +492,9 @@ export default function PlaylistView() {
           </div>
           {suggestions.length > 0 && <div className="pl-suggest-row">
             {suggestions.map((s, rank) => {
-              const hash = lookupArtwork(state.artworkMap, suggestArtIndex, s.albumArtist || s.artist, s.album)
+              const hash = suggestArtFor(s)
+              const previewId = `pl-suggest:${s.id}`
+              const previewing = preview.playingId === previewId
               return (
                 <div key={s.id} className="pl-suggest-chip" title={`${s.title} — ${s.artist}`}>
                   <div className="pl-suggest-art">
@@ -501,6 +516,13 @@ export default function PlaylistView() {
                     <div className="pl-suggest-song">{s.title}</div>
                     <div className="pl-suggest-artist">{s.artist}</div>
                   </div>
+                  <button
+                    type="button"
+                    className={`pl-suggest-play${previewing ? ' pl-suggest-play--on' : ''}`}
+                    onClick={() => togglePreviewByName(previewId, s.title, s.artist)}
+                    title={previewing ? 'Stop preview' : `Preview "${s.title}"`}
+                    aria-label={previewing ? `Stop preview of ${s.title}` : `Preview ${s.title}`}
+                  >{previewing ? <PauseIcon size={10} /> : <PlayIcon size={10} />}</button>
                   <button
                     className="pl-suggest-add"
                     onClick={() => {

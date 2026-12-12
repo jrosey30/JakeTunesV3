@@ -99,6 +99,38 @@ export function togglePreview(id: string, url: string, title: string, artist: st
   playPreview(id, url, title, artist)
 }
 
+/**
+ * ▶ on a song with no preview link of its own (a library song suggested for a
+ * playlist, 2026-12-12): shown as playing at once, looked up by artist and title
+ * (main's strict Deezer match; a wrong preview is worse than none), played if
+ * found. Nothing found: it stops showing as playing. A press on another song
+ * while this one is being looked up wins.
+ */
+export function togglePreviewByName(id: string, title: string, artist: string): void {
+  if (state.playingId === id) {
+    stopPreview()
+    return
+  }
+  const a = ensureAudio()
+  try { a.pause() } catch { /* ignore */ }
+  setState({ playingId: id, title, artist, position: 0, duration: 0 })
+  const lookup = window.electronAPI?.refreshDeezerPreview
+  if (!lookup) { stopPreview(); return }
+  void lookup(artist, title)
+    .then((r) => {
+      if (state.playingId !== id) return
+      if (!r.ok || !r.previewUrl) {
+        console.warn(`[preview] none found for ${artist} - ${title}`.slice(0, 120))
+        stopPreview()
+        return
+      }
+      a.src = r.previewUrl
+      a.currentTime = 0
+      a.play().catch(() => stopPreview())
+    })
+    .catch(() => { if (state.playingId === id) stopPreview() })
+}
+
 export function stopPreview(): void {
   if (audio) {
     try { audio.pause() } catch { /* ignore */ }
