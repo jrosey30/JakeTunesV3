@@ -75,19 +75,19 @@ export function playPreview(id: string, url: string, title: string, artist: stri
         if (state.playingId !== id) return  // user moved on mid-refresh
         a.src = (r.ok && r.previewUrl) ? r.previewUrl : url
         a.currentTime = 0
-        a.play().catch(() => stopPreview())
+        a.play().catch(() => { if (state.playingId === id) stopPreview() })
       })
       .catch(() => {
         if (state.playingId !== id) return
         a.src = url
         a.currentTime = 0
-        a.play().catch(() => stopPreview())
+        a.play().catch(() => { if (state.playingId === id) stopPreview() })
       })
     return
   }
   a.src = url
   a.currentTime = 0
-  a.play().catch(() => stopPreview())
+  a.play().catch(() => { if (state.playingId === id) stopPreview() })
 }
 
 /** ▶ on a reco: start it, or stop it if it's already the playing one. */
@@ -97,6 +97,38 @@ export function togglePreview(id: string, url: string, title: string, artist: st
     return
   }
   playPreview(id, url, title, artist)
+}
+
+/**
+ * ▶ on a song with no preview link of its own (a library song suggested for a
+ * playlist, 2026-12-12): shown as playing at once, looked up by artist and title
+ * (main's strict Deezer match; a wrong preview is worse than none), played if
+ * found. Nothing found: it stops showing as playing. A press on another song
+ * while this one is being looked up wins.
+ */
+export function togglePreviewByName(id: string, title: string, artist: string): void {
+  if (state.playingId === id) {
+    stopPreview()
+    return
+  }
+  const a = ensureAudio()
+  try { a.pause() } catch { /* ignore */ }
+  setState({ playingId: id, title, artist, position: 0, duration: 0 })
+  const lookup = window.electronAPI?.refreshDeezerPreview
+  if (!lookup) { stopPreview(); return }
+  void lookup(artist, title)
+    .then((r) => {
+      if (state.playingId !== id) return
+      if (!r.ok || !r.previewUrl) {
+        console.warn(`[preview] none found for ${artist} - ${title}`.slice(0, 120))
+        stopPreview()
+        return
+      }
+      a.src = r.previewUrl
+      a.currentTime = 0
+      a.play().catch(() => { if (state.playingId === id) stopPreview() })
+    })
+    .catch(() => { if (state.playingId === id) stopPreview() })
 }
 
 export function stopPreview(): void {

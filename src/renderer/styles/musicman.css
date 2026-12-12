@@ -2144,6 +2144,26 @@
 .pl-suggest-add:active { background: linear-gradient(180deg, #d6d6d6, #c6c6c6); box-shadow: var(--shadow-press); }
 .pl-suggest-add:focus-visible { outline: none; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6), var(--ring-focus); }
 .pl-suggest-add:disabled { opacity: 0.45; cursor: default; }
+/* Preview — the same 22px square as Add, grey until it plays (2026-12-12). */
+.pl-suggest-play {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #a3a3a3;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #fcfcfc, #e6e6e6);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.pl-suggest-play:hover { background: linear-gradient(180deg, #ffffff, #dedede); color: var(--text-primary); }
+.pl-suggest-play:active { background: linear-gradient(180deg, #d6d6d6, #c6c6c6); box-shadow: var(--shadow-press); }
+.pl-suggest-play:focus-visible { outline: none; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6), var(--ring-focus); }
+.pl-suggest-play--on, .pl-suggest-play--on:hover { color: var(--brand-orange); }
 
 /* Quick Add — a recessed iTunes search field in the shelf head. 240px on a
    wide window; it is the first thing to give way when the head gets tight,
