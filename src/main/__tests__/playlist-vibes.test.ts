@@ -203,3 +203,138 @@ describe('playlist-vibes — negative examples (2026-10-19)', () => {
     assert.equal(score(withNeg, 2), score(plain, 2), 'a candidate nearer its sub-vibe is untouched')
   })
 })
+
+// 2026-12-12, Jake: "i am seeing the pinwheel an awful lot". Rocksurgence
+// remembered 136 turned-down songs, and every refresh of the strip compared
+// all 15,000 songs with each of them on the main thread: 2.7 s frozen per add.
+// The penalty only ever LOWERS a score, so a song is only worth that check
+// when it could still reach a pool. Same picks, same order, same scores.
+describe('playlist-vibes — negatives cost only what can reach the strip (2026-12-12)', () => {
+  /** Seeded generator: the same "random" library every run. */
+  function rng(seed: number): () => number {
+    let s = seed >>> 0
+    return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32 }
+  }
+  function unit(r: () => number, dim: number, around?: Float32Array, spread = 1): Float32Array {
+    const v = new Float32Array(dim)
+    let n = 0
+    for (let i = 0; i < dim; i++) { v[i] = (around ? around[i] : 0) + (r() - 0.5) * spread; n += v[i] * v[i] }
+    n = Math.sqrt(n) || 1
+    for (let i = 0; i < dim; i++) v[i] /= n
+    return v
+  }
+  function library(seed: number, size: number, negCount: number, spread = 1.4) {
+    const r = rng(seed)
+    const dim = 16
+    const centers = [unit(r, dim), unit(r, dim), unit(r, dim)]
+    const seeds = Array.from({ length: 18 }, (_, i) => unit(r, dim, centers[i % 3], 0.6))
+    const candidates: Array<[number, Float32Array]> = Array.from({ length: size }, (_, i) => [1000 + i, unit(r, dim, centers[i % 3], spread)])
+    const negatives = Array.from({ length: negCount }, (_, i) => unit(r, dim, centers[i % 3], 0.9))
+    const g = unit(r, dim)
+    const hint = unit(r, dim, centers[0], 0.5)
+    const artistOf = (id: number) => `artist-${id % 37}`
+    const diversity = { admit: (id: number) => (id % 11 === 0 ? null : artistOf(id)), playlistArtists: new Set(['artist-3', 'artist-4']) }
+    return { seeds, candidates, negatives, g, hint, diversity }
+  }
+  /** Did everySongScored's last run walk the sub-vibes again with a lower cut? */
+  let lastRelaxed = false
+  /** Every song scored against every negative, then sorted: the rule as written before. */
+  function everySongScored(seeds: Float32Array[], candidates: Array<[number, Float32Array]>, g: Float32Array | null, k: number, hint: Float32Array | null, diversity: { admit: (id: number) => string | null; playlistArtists: Set<string> } | null, negatives: Float32Array[]) {
+    const cents = kmeansCentroids(seeds, Math.max(1, Math.min(k, seeds.length)))
+    const clusterSeeds = new Array<number>(cents.length).fill(0)
+    for (const s of seeds) { let bi = 0, bs = -2; for (let c = 0; c < cents.length; c++) { const x = cosine(s, cents[c]); if (x > bs) { bs = x; bi = c } } clusterSeeds[bi]++ }
+    const per: Array<Array<{ trackId: number; score: number; rawSim: number; hs: number; gpen: number }>> = cents.map(() => [])
+    let hsSum = 0, hsSq = 0, hsN = 0
+    for (const [tid, v] of candidates) {
+      let bi = 0, bs = -2
+      for (let c = 0; c < cents.length; c++) { const x = cosine(v, cents[c]); if (x > bs) { bs = x; bi = c } }
+      const gpen = g ? 0.3 * cosine(v, g) : 0
+      const hs = hint ? cosine(v, hint) : 0
+      if (hint) { hsSum += hs; hsSq += hs * hs; hsN++ }
+      let npen = 0
+      if (negatives.length) { let ns = -2; for (const n of negatives) { const x = cosine(v, n); if (x > ns) ns = x } if (ns + 0.02 > bs) npen = ns + 0.02 - bs }
+      per[bi].push({ trackId: tid, score: bs - gpen - npen, rawSim: bs, hs, gpen })
+    }
+    let hintOn = false
+    if (hint && hsN > 1) {
+      const cmean = hsSum / hsN
+      const csd = Math.sqrt(Math.max(0, hsSq / hsN - cmean * cmean)) || 1
+      const smean = seeds.reduce((a, v) => a + cosine(v, hint), 0) / seeds.length
+      hintOn = (smean - cmean) / csd >= 0.5
+    }
+    if (hintOn) for (const l of per) for (const h of l) h.score += 0.15 * h.hs
+    const depths = per.map((l) => [...l].sort((a, b) => b.rawSim - a.rawSim)[Math.min(9, Math.max(0, l.length - 1))]?.rawSim).filter((d): d is number => typeof d === 'number').sort((a, b) => a - b)
+    const floor = depths.length ? depths[depths.length >> 1] - 0.08 : -Infinity
+    const plCap = Math.max(6, Math.floor(60 * 0.25))
+    const collect = (cut: number) => {
+      const out: Array<{ trackId: number; score: number; cluster: number }> = []
+      per.forEach((l, c) => {
+        const servable = l.filter((h) => h.rawSim >= cut).sort((a, b) => b.score - a.score)
+        if (!diversity) { for (const h of servable.slice(0, 60)) out.push({ trackId: h.trackId, score: h.score, cluster: c }); return }
+        const perArtist = new Map<string, number>()
+        let fromPl = 0, taken = 0
+        for (const h of servable) {
+          if (taken >= 60) break
+          const a = diversity.admit(h.trackId)
+          if (a === null || (perArtist.get(a) || 0) >= 2) continue
+          const isPl = diversity.playlistArtists.has(a)
+          if (isPl && fromPl >= plCap) continue
+          perArtist.set(a, (perArtist.get(a) || 0) + 1)
+          if (isPl) fromPl++
+          out.push({ trackId: h.trackId, score: h.score, cluster: c })
+          taken++
+        }
+      })
+      return out
+    }
+    let hits = collect(floor)
+    lastRelaxed = false
+    const total = clusterSeeds.reduce((a, b) => a + b, 0)
+    if (!(total > 0 && Math.max(...clusterSeeds) / total >= 0.5)) for (const relax of [0.05, 0.12, 0.25]) { if (hits.length >= 40) break; hits = collect(floor - relax); lastRelaxed = true }
+    if (hintOn) {
+      const K = cents.length
+      const pool = per.flat().filter((h) => h.rawSim >= floor).map((h) => ({ trackId: h.trackId, score: h.hs - h.gpen })).sort((a, b) => b.score - a.score)
+      for (const h of pool.slice(0, 60)) hits.push({ trackId: h.trackId, score: h.score, cluster: K })
+      clusterSeeds.push(Math.max(2, Math.round(seeds.length * 0.2)))
+    }
+    return { hits, clusterSeeds }
+  }
+
+  it('gives exactly the picks, order and scores of scoring every song against every negative', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const L = library(seed, 1500, 25)
+      for (const withHint of [false, true]) for (const withDiversity of [false, true]) for (const negs of [[], L.negatives]) {
+        const hint = withHint ? L.hint : null
+        const div = withDiversity ? L.diversity : null
+        const got = scorePlaylistCandidates(L.seeds, L.candidates, L.g, 5, hint, div, negs)
+        const want = everySongScored(L.seeds, L.candidates, L.g, 5, hint, div, negs)
+        assert.deepEqual(got, want, `seed ${seed}, hint ${withHint}, diversity ${withDiversity}, negatives ${negs.length}`)
+      }
+    }
+  })
+
+  // A thin, eclectic library: the floor leaves too few songs, so the backfill
+  // walks the same sub-vibes again with lower cuts. A song settled by an
+  // earlier cut must not let the next walk serve anything early (Y2K Burnt CD,
+  // caught on the real library before this shipped).
+  it('stays identical when the backfill walks the sub-vibes again with lower cuts', () => {
+    let relaxed = 0
+    for (const seed of [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) {
+      const L = library(seed, 45, 30, 2.4)
+      const want = everySongScored(L.seeds, L.candidates, L.g, 5, null, L.diversity, L.negatives)
+      if (lastRelaxed) relaxed++
+      assert.deepEqual(scorePlaylistCandidates(L.seeds, L.candidates, L.g, 5, null, L.diversity, L.negatives), want, `seed ${seed}`)
+    }
+    assert.ok(relaxed > 0, 'the fixture reaches the backfill')
+  })
+
+  it('checks the negatives only for songs that could still reach a pool', () => {
+    const L = library(42, 6000, 40)
+    let looks = 0
+    const counted = Object.assign([...L.negatives], {
+      [Symbol.iterator]() { looks++; return Array.prototype[Symbol.iterator].call(this) },
+    })
+    scorePlaylistCandidates(L.seeds, L.candidates, L.g, 5, null, L.diversity, counted)
+    assert.ok(looks < L.candidates.length / 4, `negatives were checked for ${looks} of ${L.candidates.length} songs`)
+  })
+})
