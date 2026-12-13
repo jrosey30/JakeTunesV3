@@ -160,7 +160,8 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
     const purpose = r?.status === 200 ? (r.body as { purpose?: unknown } | null)?.purpose : undefined
     if (typeof purpose === 'string') {
       const yes = purpose.trim().toLowerCase() === 'everything'
-      if (!preview) await writeJson(cachePath, { everything: yes }).catch(() => {})
+      // A cache that can't be written only means the next offline sync asks homemini again; said once.
+      if (!preview) await writeJson(cachePath, { everything: yes }).catch((e) => console.warn(`[ipod-playlists] everything cache not saved: ${e instanceof Error ? e.message : String(e)}`))
       return yes
     }
     return (await readJson<{ everything?: unknown }>(cachePath))?.everything === true
