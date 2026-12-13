@@ -15,7 +15,7 @@
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, lstatSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { register } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -573,6 +573,75 @@ describe('mergeLiveSet, the same show twice', { skip: SKIP }, () => {
         const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=title', '-of', 'json', f], { encoding: 'utf8' })) as { format?: { tags?: { title?: string } } }
         assert.equal(probe.format?.tags?.title, 'Test Show — Full Set')
       }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+// 2026-12-13, the GTA VI score: one song's library path was a link to the offload's empty
+// `.jt-streamed`, ffmpeg decoded an empty file, and the declare said "tool-failed".
+describe('mergeLiveSet, a show with an offloaded song', { skip: SKIP }, () => {
+  test('the song is fetched to the scratch dir and merged from there; the library link stays', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jt-merge-offloaded-'))
+    try {
+      const frames = 20 * RATE
+      const a = encode(dir, 'a.flac', bed(frames, 321, 0.1), FLAC)
+      const homeminis = encode(dir, 'homeminis-b.flac', bed(frames, 322, 0.1), FLAC)
+      const sentinel = join(dir, '.jt-streamed')
+      writeFileSync(sentinel, '')
+      const b = join(dir, 'b.flac')
+      symlinkSync(sentinel, b)
+      const inputs = [a, b].map((path, i) => ({ id: i + 1, title: `Song ${i + 1}`, artist: 'Test Band', absPath: path, durationMs: (frames / RATE) * 1000 }))
+      const asked: number[] = []
+      const result = await mergeLiveSet(inputs, { name: 'Test Show', artist: 'Test Band' }, join(dir, 'scratch'), () => undefined, {
+        fetchSong: async (song, dest) => { asked.push(song.id); copyFileSync(homeminis, dest); return { ok: true } },
+      })
+      assert.deepEqual(asked, [2])
+      assertSameBytes(decode(result.mergedPath), Buffer.concat([decode(a), decode(homeminis)]), 'merged audio')
+      assert.ok(lstatSync(b).isSymbolicLink(), 'the library entry is still a link')
+      assert.equal(readlinkSync(b), sentinel)
+      assert.equal(readFileSync(sentinel).length, 0)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a song that can\'t be fetched fails the merge naming it, and leaves nothing behind', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jt-merge-offloaded-fail-'))
+    try {
+      const frames = 20 * RATE
+      const a = encode(dir, 'a.flac', bed(frames, 331, 0.1), FLAC)
+      const sentinel = join(dir, '.jt-streamed')
+      writeFileSync(sentinel, '')
+      const b = join(dir, 'b.flac')
+      symlinkSync(sentinel, b)
+      const inputs = [a, b].map((path, i) => ({ id: i + 1, title: `Song ${i + 1}`, artist: 'Test Band', absPath: path, durationMs: (frames / RATE) * 1000 }))
+      const scratch = join(dir, 'scratch')
+      await assert.rejects(
+        mergeLiveSet(inputs, { name: 'Test Show', artist: 'Test Band' }, scratch, () => undefined, { fetchSong: async () => ({ ok: false, error: 'homemini doesn’t have the file' }) }),
+        (err: Error) => { assert.equal(err.name, 'LiveSetMergeError'); assert.match(err.message, /"Song 2".*homemini doesn’t have the file/); return true },
+      )
+      assert.equal(spawnSync('test', ['-e', scratch]).status, 1, 'the scratch dir is gone')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a song ffmpeg can\'t read fails naming the song, not "tool-failed"', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jt-merge-unreadable-'))
+    try {
+      const frames = 20 * RATE
+      const a = encode(dir, 'a.flac', bed(frames, 341, 0.1), FLAC)
+      const b = join(dir, 'b.m4a')
+      writeFileSync(b, 'this is not audio at all')
+      const inputs = [a, b].map((path, i) => ({ id: i + 1, title: `Song ${i + 1}`, artist: 'Test Band', absPath: path, durationMs: (frames / RATE) * 1000 }))
+      await assert.rejects(mergeLiveSet(inputs, { name: 'Test Show', artist: 'Test Band' }, join(dir, 'scratch'), () => undefined), (err: Error) => {
+        assert.equal(err.name, 'LiveSetMergeError')
+        assert.match(err.message, /"Song 2"/)
+        assert.doesNotMatch(err.message, /\//)
+        return true
+      })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
