@@ -42,6 +42,7 @@ export default function IpodMenuView() {
   const open = (row: KnownIpodRow | undefined): void => {
     if (!row) return
     rememberMenuIpod(row.device)
+    if (row.everything) { dispatch({ type: 'SET_VIEW', view: 'songs' }); return }
     dispatch({ type: 'VIEW_SMART_PLAYLIST', id: row.playlistId as SmartPlaylistId })
   }
 

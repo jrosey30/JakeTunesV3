@@ -21,6 +21,8 @@ export interface KnownIpodRow {
   setName: string
   /** Its songs, in its list's order. */
   ipodIds: readonly number[]
+  /** It holds everything (the Classic): the menu opens Songs (common/ipod-everything.ts). */
+  everything: boolean
 }
 
 let rows: KnownIpodRow[] = []
@@ -30,7 +32,7 @@ const same = (a: readonly KnownIpodRow[], b: readonly KnownIpodRow[]): boolean =
   a.length === b.length && a.every((r, i) => {
     const o = b[i]
     return r.device === o.device && r.playlistId === o.playlistId && r.name === o.name && r.detail === o.detail
-      && r.count === o.count && r.planned === o.planned && r.ipodName === o.ipodName && r.setName === o.setName && r.ipodIds === o.ipodIds
+      && r.count === o.count && r.planned === o.planned && r.ipodName === o.ipodName && r.setName === o.setName && r.ipodIds === o.ipodIds && r.everything === o.everything
   })
 
 /** The sidebar says which iPods there are, Top 1000 first. */

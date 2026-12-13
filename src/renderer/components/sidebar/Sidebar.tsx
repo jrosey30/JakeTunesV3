@@ -1,4 +1,5 @@
 import { Fragment, useState, useEffect, useCallback, useRef, useSyncExternalStore, useMemo } from 'react'
+import { holdsEverything } from '../../../common/ipod-everything'
 import { SMART_PLAYLIST_NAMES } from '../../utils/playlistMenu'
 import { BEST_OF_YEAR_NAME } from '../../utils/smartPlaylists'
 import { smartPlaylistCover } from '../../utils/playlistCovers'
@@ -408,6 +409,7 @@ export default function Sidebar() {
       ipodName: w.ipodName,
       setName: w.setName,
       ipodIds: device === 'top1000' ? (top1000Ids ?? NO_IPOD_IDS) : (ipodLists.find((l) => l.id === device)?.ids ?? NO_IPOD_IDS),
+      everything: holdsEverything(ipodLists.find((l) => l.id === device) ?? {}),
     }
   }), [ipodRows, ipodRegistry, top1000Ids, ipodLists])
   useEffect(() => {
