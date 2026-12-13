@@ -116,6 +116,7 @@ import { registerPreviewRefreshIpc } from './ipc/preview-refresh-ipc.ts'
 import { registerSyncHistoryIpc } from './ipc/sync-history-ipc.ts'
 import { registerActivityPoolIpc } from './ipc/activity-pool-ipc.ts'
 import { registerIpodListsIpc } from './ipc/ipod-lists-ipc.ts'
+import { registerIpodMenuPhotoIpc } from './ipod-menu-photo.ts'
 import { queueShelfSave } from './ipod-shelf-joins.ts'
 import { startIpodSyncReady } from './ipod-sync-ready-start.ts'
 import { startIpodLocal } from './ipod-local-start.ts'; import { keepsColon } from './ipod-keep-local.ts'
@@ -8242,6 +8243,8 @@ async function pickIpodPhoto(): Promise<string | null> {
   const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
   return res.canceled ? null : res.filePaths[0] ?? null
 }
+// The iPod menu's photo (2026-12-13): Jake's own copy in userData, never in the repo.
+registerIpodMenuPhotoIpc(ipc, app.getPath('userData'))
 const ipodLists = registerIpodListsIpc(ipc, { stateDir: STATE_DIR, baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''), isReplica: isHomeminiPlaybackClientCached, libraryTracks: async () => (await libraryCache.get()).tracks, warn: (m) => quietWarn('ipod-list', m), pickPhoto: pickIpodPhoto, onListRead: (d, ids, everyDays) => ipodSyncReady.listRead(d, ids, everyDays) })
 // Activity sync (Cursor branch) — builds the ≤1000-track iPod set from a brief
 registerWorkoutSyncIpc({

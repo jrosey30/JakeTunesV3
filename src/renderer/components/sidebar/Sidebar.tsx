@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef, useSyncExternalStore, useMemo } from 'react'
+import { Fragment, useState, useEffect, useCallback, useRef, useSyncExternalStore, useMemo } from 'react'
+import { holdsEverything } from '../../../common/ipod-everything'
 import { SMART_PLAYLIST_NAMES } from '../../utils/playlistMenu'
 import { BEST_OF_YEAR_NAME } from '../../utils/smartPlaylists'
 import { smartPlaylistCover } from '../../utils/playlistCovers'
@@ -42,9 +43,10 @@ import { useNameTicker } from '../playback/lcdTicker'
 import { quizDoorShown } from '../../../common/top1000-doc'
 import { autoNavBlocked } from '../../utils/autoNavGuard'
 import NewMixtapeSheet from '../NewMixtapeSheet'
-import IpodPlaylistsTree, { IpodDisclosure, ipodOpenNow, useIpodOpenVersion } from './IpodPlaylistsTree'
 import IpodPlaylistQuestion from '../IpodPlaylistQuestion'
-import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from '../../ipodPlaylists'
+import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist, rememberIpod, useIpodPlaylists } from '../../ipodPlaylists'
+import { ipodDeviceOf, ipodWords } from '../../../common/ipod-menu'
+import { publishIpods, type KnownIpodRow } from '../../ipodMenu'
 import { STORE_ROWS } from '../../../common/shop-names'
 import { shuffle as shuffled } from '../../../common/shuffle'
 
@@ -68,6 +70,14 @@ const LIBRARY_ICONS: Record<string, JSX.Element> = {
     </svg>
   ),
   genres: <GenresIcon />,
+  // The iPod menu (2026-12-13): an iPod, its screen and its wheel.
+  'ipod-menu': (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+      <rect x="3.5" y="1.5" width="9" height="13" rx="1.6" />
+      <rect x="5" y="3" width="6" height="4.2" rx="0.5" />
+      <circle cx="8" cy="10.6" r="2" />
+    </svg>
+  ),
   // Top 1000 Quiz: two bars facing off (this or that).
   top1000: (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -103,6 +113,8 @@ const libraryItems: { label: string; view: ViewName; highlight?: string }[] = [
   { label: 'Artists', view: 'artists' },
   { label: 'Albums', view: 'albums' },
   { label: 'Full Sets', view: 'concerts' },
+  // The iPod menu (2026-12-13, common/ipod-menu.ts): every iPod's page. The Top 1000 is drawn right after it.
+  { label: 'iPod', view: 'ipod-menu' },
   { label: 'Genres', view: 'genres' },
   { label: 'Top 1000 Quiz', view: 'top1000' },
   // Backlog 2026-06-06: "Listen to the List" + "New for You" merged into one
@@ -131,7 +143,8 @@ const smartPlaylists: { label: string; id: SmartPlaylistId }[] = [
   { label: 'Recently Played', id: 'recently-played' },
   { label: 'Top 25 Most Played', id: 'top-25' },
   // Top 1000 (homemini's quiz ranking) moved to the iPODS section on 2026-11-07:
-  // it is the Original iPod's list. Each other iPod's list sits there too.
+  // it is the Original iPod's list. Since 2026-12-13 it is its own LIBRARY row,
+  // after "iPod", whose menu has every other iPod's list.
   { label: 'Starred', id: 'top-rated' },
   // Where a song came from (2026-11-01): TikTok / Savant (Bandcamp retired 2026-12-13: iBandcamp is that list), newest
   // import first (src/common/source-playlists.ts). Sidebar only — never to
@@ -301,6 +314,13 @@ function CdIcon() {
   )
 }
 
+/** Keeps one iPod's own playlists read (focus, every 5 minutes, the library poll; ipodPlaylists.ts)
+ *  for "Add to iPod Playlist" and its page. Draws nothing. */
+function IpodWatch({ device, ipodName }: { device: string; ipodName: string }): null {
+  useIpodPlaylists(device, ipodName)
+  return null
+}
+
 /** The sidebar's one-line names: every row's label but a wrapping one's. */
 export const SIDEBAR_NAME_LINES = '.sidebar-item:not(.sidebar-item--wrap) > .sidebar-item-label'
 const SIDEBAR_TICKER = { fadeOnChange: false, still: 'wrap', refitOnClass: true } as const
@@ -327,7 +347,9 @@ export default function Sidebar() {
   // iPODS (2026-11-07, Jake: "the ipod pool for each ipod is in the playlists area...they should
   // have their own section"). One row per iPod this Mac has met: the Original opens its Top 1000,
   // every other iPod opens its list on homemini (src/renderer/ipodLists.ts) — what each one's Sync
-  // button puts on it (PR #372). common/sidebar-ipods.ts builds the rows.
+  // button puts on it (PR #372). common/sidebar-ipods.ts builds the rows. Since 2026-12-13 the
+  // section is one "iPod" row opening the iPod menu (views/IpodMenuView.tsx), and the Top 1000
+  // its own row after it (common/ipod-menu.ts).
   // One place (2026-11-09): every list homemini keeps, on every Mac, and nowhere else in the
   // sidebar. On a replica (homemini's, workmini's app) they are plain playlists; only the hub
   // (the MacBook, which syncs iPods) shows the registry's dots and "planned".
@@ -376,36 +398,38 @@ export default function Sidebar() {
     pinned,
     top1000Name,
   }), [ipodListsRole, ipodRegistry, ipodLists, top1000Ids, libraryIds, pinned, top1000Name])
-  // The playlists on each iPod (2026-11-14): the key homemini keeps them under, the
-  // name the iPod's own list is written under, and its songs (IpodPlaylistsTree.tsx).
-  const openIpodKey = useSyncExternalStore(subscribeOpenIpodPlaylist, getOpenIpodPlaylistKey)
-  useIpodOpenVersion()
-  const ipodDeviceOf = (r: (typeof ipodRows)[number]): string => (r.playlistId === TOP_1000_PLAYLIST_ID ? 'top1000' : parseIpodListPlaylistId(r.playlistId) ?? r.key)
-  // Its own list or one of its playlists is the page showing.
-  const ipodActive = (r: (typeof ipodRows)[number]): boolean => {
+  // Which iPods there are (2026-12-13): the iPod menu, each iPod's page and "Add to iPod
+  // Playlist" read them (ipodMenu.ts, ipodPlaylists.ts knownIpod). The sidebar is always
+  // mounted, so it says, and keeps each iPod's playlists read (IpodWatch below).
+  const knownIpods = useMemo((): KnownIpodRow[] => ipodRows.map((r) => {
     const device = ipodDeviceOf(r)
-    const onOwnList = state.currentView === 'smart-playlist' && state.activeSmartPlaylist === r.playlistId
-    return onOwnList || (state.currentView === 'ipod-playlist' && (openIpodKey ?? '').startsWith(`${device}/`))
-  }
-  const ipodTreeProps = (r: (typeof ipodRows)[number]) => {
-    const device = ipodDeviceOf(r)
-    const original = device === 'top1000'
-    const onPage = state.currentView === 'ipod-playlist'
+    const w = ipodWords(r, ipodRegistry.find((d) => d.id === device)?.name)
     return {
       device,
-      ipodName: original ? (r.primary && r.detail ? r.name : 'The Original') : r.name,
-      // The sync writes the Original's list as "Top 1000" and any other iPod's under the iPod's own name.
-      setName: original ? 'Top 1000' : (ipodRegistry.find((d) => d.id === device)?.name?.trim() || r.name),
-      ipodIds: original ? (top1000Ids ?? NO_IPOD_IDS) : (ipodLists.find((l) => l.id === device)?.ids ?? NO_IPOD_IDS),
-      library: state.tracks,
-      open: ipodOpenNow(device, ipodActive(r)),
-      onPage,
-      openOwnList: () => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: r.playlistId as SmartPlaylistId }),
-      openPage: () => dispatch({ type: 'SET_VIEW', view: 'ipod-playlist' }),
+      playlistId: r.playlistId,
+      name: r.name,
+      detail: r.detail,
+      count: r.count,
+      planned: r.planned,
+      ipodName: w.ipodName,
+      setName: w.setName,
+      ipodIds: device === 'top1000' ? (top1000Ids ?? NO_IPOD_IDS) : (ipodLists.find((l) => l.id === device)?.ids ?? NO_IPOD_IDS),
+      everything: holdsEverything(ipodLists.find((l) => l.id === device) ?? {}),
     }
-  }
-  // A pin on an iPod list (Top 1000 included) moves that row up inside iPODS; it is never drawn
-  // a second time under PLAYLISTS (isIpodPlaylistId). Jake: "why are there 2 places".
+  }), [ipodRows, ipodRegistry, top1000Ids, ipodLists])
+  useEffect(() => {
+    publishIpods(knownIpods)
+    for (const k of knownIpods) rememberIpod({ device: k.device, ipodName: k.ipodName, setName: k.setName, ipodIds: k.ipodIds, defaultNames: null })
+  }, [knownIpods])
+  // A playlist on one iPod is showing ('ipod-playlist'): which iPod's.
+  const openIpodKey = useSyncExternalStore(subscribeOpenIpodPlaylist, getOpenIpodPlaylistKey)
+  const onIpodPlaylistOf = (device: string): boolean => state.currentView === 'ipod-playlist' && (openIpodKey ?? '').startsWith(`${device}/`)
+  // The iPod row is lit on the menu, on any iPod's page but the Top 1000's, and on their playlists.
+  const ipodMenuLit = state.currentView === 'ipod-menu'
+    || (state.currentView === 'smart-playlist' && parseIpodListPlaylistId(state.activeSmartPlaylist) !== null)
+    || (state.currentView === 'ipod-playlist' && !!openIpodKey && !onIpodPlaylistOf('top1000'))
+  // A pin on an iPod list moves it up in the iPod menu; it is never drawn under PLAYLISTS
+  // (isIpodPlaylistId). Jake: "why are there 2 places".
   useEffect(() => {
     void window.electronAPI.loadPlaylistPins().then((r) => {
       if (r?.ok && r.pins) setPinned(r.pins.pinnedPlaylists.slice(0, 3))
@@ -718,18 +742,35 @@ export default function Sidebar() {
   }
   const nudge = (key: string, step: -1 | 1) => persistOrder(nudgeSection(drawnSections, savedOrder, key, step))
   const openSectionMenu = (e: React.MouseEvent, key: string) => setSectionCtxMenu({ x: e.clientX, y: e.clientY, key })
+  // The Top 1000 is the exception (Jake, 2026-12-13: "the top 1000....however. should be the
+  // exception to the rule"): its own row, right after "iPod", opening its page; not in the menu.
+  // No count on it (Jake: "no shit this has 1000 songs").
+  const top1000Row = ipodRows.filter((r) => r.playlistId === TOP_1000_PLAYLIST_ID).map((r) => renamingIpodRow === r.playlistId ? (
+    <div key={`${r.key}-rename`}>{ipodRenameField(r.playlistId)}</div>
+  ) : (
+    <div key={r.key} onContextMenu={(e) => handlePlaylistContextMenu(e, r.playlistId, top1000Name, 'smart')}>
+      <SidebarItem
+        label={top1000Name}
+        icon={<SmartIcon id={r.playlistId as SmartPlaylistId} />}
+        selected={(state.currentView === 'smart-playlist' && state.activeSmartPlaylist === r.playlistId) || onIpodPlaylistOf('top1000')}
+        onClick={() => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: r.playlistId as SmartPlaylistId })}
+      />
+    </div>
+  ))[0] ?? null
   const sectionNodes: Array<[string, JSX.Element | null]> = [
     ['library', (
       <SidebarSection key={'library'} {...sectionProps('library')} title="LIBRARY">
         {libraryItems.filter((item) => item.view !== 'top1000' || quizDoorShown(quizTies, onQuiz)).map((item) => (
-          <SidebarItem
-            key={item.view}
-            label={item.label}
-            icon={LIBRARY_ICONS[item.view]}
-            highlight={item.highlight}
-            selected={state.currentView === item.view}
-            onClick={() => dispatch({ type: 'SET_VIEW', view: item.view })}
-          />
+          <Fragment key={item.view}>
+            <SidebarItem
+              label={item.label}
+              icon={LIBRARY_ICONS[item.view]}
+              highlight={item.highlight}
+              selected={item.view === 'ipod-menu' ? ipodMenuLit : state.currentView === item.view}
+              onClick={() => dispatch({ type: 'SET_VIEW', view: item.view })}
+            />
+            {item.view === 'ipod-menu' && top1000Row}
+          </Fragment>
         ))}
       </SidebarSection>
     )],
@@ -860,29 +901,6 @@ export default function Sidebar() {
         )}
       </SidebarSection>
     ) : null],
-    // iPODS (2026-11-07): one row per iPod, opening the list its Sync button puts on it.
-    ['ipods', (
-      <SidebarSection key={'ipods'} {...sectionProps('ipods')} title="iPODS">
-        {ipodRows.map((r) => renamingIpodRow === r.playlistId ? (
-          <div key={r.key}>{ipodRenameField(r.playlistId)}</div>
-        ) : (
-          <div key={r.key} className="sidebar-ipod-group" onContextMenu={(e) => handlePlaylistContextMenu(e, r.playlistId, r.detail && !r.planned ? `${r.name} · ${r.detail}` : r.name, 'smart')}>
-            <SidebarItem
-              label={r.name}
-              detail={r.detail ?? undefined}
-              wrap
-              icon={<SmartIcon id={r.playlistId as SmartPlaylistId} planned={r.planned} />}
-              badge={r.count === null ? undefined : r.count.toLocaleString()}
-              selected={state.currentView === 'smart-playlist' && state.activeSmartPlaylist === r.playlistId}
-              onClick={() => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: r.playlistId as SmartPlaylistId })}
-            />
-            <IpodDisclosure device={ipodDeviceOf(r)} ipodName={r.name} active={ipodActive(r)} />
-            {/* The playlists on this iPod (2026-11-14, IpodPlaylistsTree.tsx). */}
-            <IpodPlaylistsTree {...ipodTreeProps(r)} />
-          </div>
-        ))}
-      </SidebarSection>
-    )],
     // 2026-07-18 — mixtapes: real cassettes made from a song
     // selection. Module store (mixtapes.ts) mirrors concertNav;
     // detail view routes via generic SET_VIEW.
@@ -1031,6 +1049,7 @@ export default function Sidebar() {
       </div>
 
       <AlbumArtPanel onNewPlaylist={handleNewPlaylist} />
+      {knownIpods.map((k) => <IpodWatch key={k.device} device={k.device} ipodName={k.ipodName} />)}
 
       {sectionCtxMenu && (() => {
         const i = drawnSections.indexOf(sectionCtxMenu.key)

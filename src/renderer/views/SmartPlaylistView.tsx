@@ -22,6 +22,9 @@ import { chooseIpodPhoto, backToIpodDrawing, useIpodPhotoCover } from '../ipodPh
 import { photoKeyForPlaylist } from '../../common/ipod-photo-covers'
 import { parseIpodListPlaylistId } from '../../common/ipod-list-doc'
 import IpodProposalsPanel from '../components/IpodProposalsPanel'
+import IpodPlaylistLine from '../components/IpodPlaylistLine'
+import { useKnownIpods } from '../ipodMenu'
+import { useIpodMenuBack } from '../hooks/useIpodMenuBack'
 import EventCoverPanel from '../components/EventCoverPanel'
 import { useHomeShelves } from '../homeShelves'
 import { useRegularLibraryTracks } from '../hooks/useRegularLibraryTracks'
@@ -135,6 +138,12 @@ export default function SmartPlaylistView() {
   const photoKey = photoKeyForPlaylist(playlistId)
   const ipodPhoto = useIpodPhotoCover(playlistId)
   const hasPhoto = ipodPhoto !== null
+  // The iPod this page is (2026-12-13): its playlists' line, and ← / Delete / Escape back to the
+  // iPod menu when it was opened from there (the Top 1000 isn't in the menu).
+  const pageIpodDevice = playlistId === 'top-1000' ? 'top1000' : ipodListDevice
+  const knownIpods = useKnownIpods()
+  const pageIpod = pageIpodDevice ? knownIpods.find((k) => k.device === pageIpodDevice) ?? null : null
+  useIpodMenuBack(ipodListDevice !== null, viewMode === 'list')
   const title = playlistId === 'top-1000' ? top1000Name : playlistId ? TITLES[playlistId] || (monthYm ? monthPlaylistName(monthYm) : ipodList ? ipodList.name : playlistId) : ''
 
   // 4.2.18: per-persona weekly picks state. Both Music Man and Larry
@@ -886,6 +895,8 @@ export default function SmartPlaylistView() {
   )
   const panelsEl = (
     <>
+      {/* The playlists on this iPod, one quiet line (2026-12-13, IpodPlaylistLine.tsx) */}
+      {pageIpod && <IpodPlaylistLine ipod={pageIpod} />}
       {/* The brain's picks waiting for Jake's OK (2026-11-09) */}
       {ipodListDevice && <IpodProposalsPanel deviceId={ipodListDevice} ipodName={ipodList?.name ?? title} />}
       {/* An event cover proposed for this month, and "This month's cover is…" (2026-11-13) */}

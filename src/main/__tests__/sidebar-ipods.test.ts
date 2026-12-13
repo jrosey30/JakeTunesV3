@@ -136,9 +136,13 @@ describe('iPODS: one place, on every Mac (2026-11-09)', () => {
     assert.doesNotMatch(sidebar, /allSmart/)
     const smart = sidebar.slice(sidebar.indexOf('const smartPlaylists'), sidebar.indexOf(']', sidebar.indexOf('const smartPlaylists')))
     assert.doesNotMatch(smart, /id: 'top-1000'|ipod-list-/)
-    const library = sidebar.slice(sidebar.indexOf('const libraryItems'), sidebar.indexOf(']', sidebar.indexOf('const libraryItems')))
+    // To the list's own closing bracket (the type annotation has a `[]` of its own).
+    const library = sidebar.slice(sidebar.indexOf('const libraryItems'), sidebar.indexOf('\n]', sidebar.indexOf('const libraryItems')))
+    assert.match(library, /label: 'Songs'/)
     assert.doesNotMatch(library, /'top-1000'|ipod-list-/)
-    assert.equal((sidebar.match(/ipodRows\.map\(/g) ?? []).length, 1, 'iPod rows are drawn in one place')
+    // 2026-12-13: the iPod lists are drawn in one place, the iPod menu page; the Top 1000 keeps one sidebar row.
+    assert.doesNotMatch(sidebar, /title="iPODS"/)
+    assert.match(read('renderer/views/IpodMenuView.tsx'), /rows\.map\(/)
   })
   it('the sidebar knows hub from replica from main, never from the registry', () => {
     const sidebar = read('renderer/components/sidebar/Sidebar.tsx')
@@ -210,10 +214,26 @@ describe('section order: saved, merged with what is showing', () => {
     assert.ok(!DEFAULT_SECTION_ORDER.includes('synced-sets'))
     assert.ok(RETIRED_SECTION_KEYS.has('synced-sets'))
   })
+  it('iPODS left the desktop (2026-12-13) but the phone still draws it: its key stays known, and a saved place for it is kept', () => {
+    const sidebar = read('renderer/components/sidebar/Sidebar.tsx')
+    assert.doesNotMatch(sidebar, /\['ipods', \(/, 'the desktop draws no iPODS section')
+    assert.ok(DEFAULT_SECTION_ORDER.includes('ipods'), 'the phone\'s default slot (ios PlaylistGroups.defaultSectionOrder)')
+    assert.ok(!RETIRED_SECTION_KEYS.has('ipods'), 'not retired: the MacBook keeps sending where Jake put it')
+    const DESKTOP = ['library', 'store', 'archive', 'mixtapes', 'year:2026', 'playlists']
+    const saved = ['playlists', 'ipods', 'library', 'store', 'archive', 'mixtapes', 'year:2026']
+    assert.deepEqual(parseSavedOrder(saved), saved)
+    assert.deepEqual(orderSections(DESKTOP, saved), ['playlists', 'library', 'store', 'archive', 'mixtapes', 'year:2026'])
+    // A move on the desktop keeps 'ipods' where it was in the save, so the phone's iPODS doesn't jump.
+    const next = moveSection(orderSections(DESKTOP, saved), saved, 'mixtapes', 'library')
+    assert.deepEqual(next, ['playlists', 'ipods', 'mixtapes', 'library', 'store', 'archive', 'year:2026'])
+    // Nothing saved: the phone puts iPODS in its default slot, first of its sections.
+    assert.deepEqual(orderSections(['ipods', 'year:2026', 'playlists'], []), ['ipods', 'year:2026', 'playlists'])
+  })
   it('the default list names every section the sidebar draws', () => {
     const sidebar = read('renderer/components/sidebar/Sidebar.tsx')
     const keys = [...sidebar.matchAll(/^ {4}\['([a-z-]+)', /gm)].map((m) => m[1])
-    assert.ok(keys.length >= 7, `found ${keys.join(',')}`)
+    // Six since iPODS left the desktop (2026-12-13), plus the years.
+    assert.ok(keys.length >= 6, `found ${keys.join(',')}`)
     for (const k of keys) assert.ok(DEFAULT_SECTION_ORDER.includes(k), `${k} missing from DEFAULT_SECTION_ORDER`)
     assert.match(sidebar, /`\$\{YEAR_PREFIX\}\$\{year\}`/)
   })
@@ -221,8 +241,8 @@ describe('section order: saved, merged with what is showing', () => {
 
 describe('the sidebar after #372', () => {
   const sidebar = read('renderer/components/sidebar/Sidebar.tsx')
-  it('has an iPODS section built from the registry, and no ACTIVITY SYNC / iPod Pool row', () => {
-    assert.match(sidebar, /title="iPODS"/)
+  it('has an iPod row (2026-12-13: the iPODS section became the iPod menu) built from the registry, and no ACTIVITY SYNC / iPod Pool row', () => {
+    assert.match(sidebar, /\{ label: 'iPod', view: 'ipod-menu' \}/)
     assert.match(sidebar, /ipodSidebarRows\(\{/)
     assert.match(sidebar, /useIpodRegistry\(\)/)
     assert.doesNotMatch(sidebar, /ACTIVITY SYNC/)
