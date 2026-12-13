@@ -23,7 +23,7 @@ import { pythonEnv } from '../python-env.ts'
 import { createHash } from 'crypto'
 import { copyFile, lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'fs/promises'
 import { join } from 'path'
-import { IS_MAC, IS_WINDOWS, PYTHON_CMD, PYTHON_INSTALL_HINT, findIpodMount, isIpodMount, remountVolume } from '../platform'
+import { IS_MAC, IS_WINDOWS, PYTHON_CMD, PYTHON_INSTALL_HINT, TAG_PYTHON_CMD, findIpodMount, isIpodMount, remountVolume } from '../platform'
 import { STATE_DIR } from '../state-dir'
 import { writeJsonAtomic } from '../atomic-write'
 import { safeIpcError } from '../safe-ipc-error'
@@ -1153,7 +1153,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
       try {
         const tagReaderScript = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/tag_reader.py')
         const read = await new Promise<string>((resolve, reject) => {
-          const py = spawn(PYTHON_CMD ?? 'python3', [tagReaderScript], { env: pythonEnv() })
+          const py = spawn(TAG_PYTHON_CMD, [tagReaderScript], { env: pythonEnv() })
           let stdout = ''
           let stderr = ''
           py.stdout.on('data', (d: Buffer) => { stdout += d.toString() })

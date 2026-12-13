@@ -275,6 +275,7 @@ import {
   IS_MAC,
   IS_WINDOWS,
   PYTHON_CMD,
+  TAG_PYTHON_CMD,
   PYTHON_INSTALL_HINT,
   listMountPoints,
   volumeNameFromMount,
@@ -6775,7 +6776,7 @@ async function readEmbeddedTagsForCynthia(trackIds: number[]): Promise<string> {
     if (wanted.size === 0) return JSON.stringify({ error: 'no file paths resolved for those ids' })
     const tagReaderScript = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/tag_reader.py')
     const read = await new Promise<string>((resolve, reject) => {
-      const py = spawn(PYTHON_CMD ?? 'python3', [tagReaderScript], { env: pythonEnv() })
+      const py = spawn(TAG_PYTHON_CMD, [tagReaderScript], { env: pythonEnv() })
       let stdout = ''
       let stderr = ''
       py.stdout.on('data', (d: Buffer) => { stdout += d.toString() })
