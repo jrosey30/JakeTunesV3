@@ -4,7 +4,7 @@ import { installKeyboard } from './keyboard'
 import { useEscape } from './hooks/useKeyboard'
 import GoAnywhere from './components/GoAnywhere'
 import KeyboardShortcutsSheet from './components/KeyboardShortcutsSheet'
-import { primeColumnCacheFromUiState } from './utils/columnState'
+import { primeColumnCacheFromUiState, primeScreenColumns } from './utils/columnState'
 import { savedSongsSort } from './utils/songTableRules'
 import { PlaybackProvider, usePlayback } from './context/PlaybackContext'
 import { CynthiaProvider } from './context/CynthiaContext'
@@ -1097,6 +1097,8 @@ function AppInner() {
         // Priming a module-scope cache that SongsView seeds from is
         // order-independent, so it works whenever the view mounts. The event
         // stays for live updates.
+        // Each list's own columns (2026-12-13), before any table mounts.
+        if (ui.columnsByScreen) primeScreenColumns(ui.columnsByScreen)
         if (ui.colWidthMap || ui.hiddenCols || ui.columnOrder) {
           primeColumnCacheFromUiState({
             colWidthMap: ui.colWidthMap, hiddenCols: ui.hiddenCols, columnOrder: ui.columnOrder, colsV: ui.colsV,

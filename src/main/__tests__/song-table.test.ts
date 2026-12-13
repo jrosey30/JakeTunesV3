@@ -67,7 +67,7 @@ describe('sorting: ascending, descending, then the list\'s own order', () => {
   })
 })
 
-describe('columns: one set for every page', () => {
+describe('columns: one set to choose from on every page', () => {
   test('every column but the speaker sorts — Time included; BPM, Key, Subgenre exist', () => {
     for (const c of SONG_COLUMNS) assert.equal(c.sortable, c.key !== 'playing', c.key)
     const keys = SONG_COLUMNS.map((c) => c.key)
@@ -79,12 +79,15 @@ describe('columns: one set for every page', () => {
       assert.doesNotMatch(read('views', f), /ALL_COLUMN_DEFS|const GRID = |gridCols\(/, f)
     }
   })
-  test('the layout is saved once and shared (useColumnLayout over columnState)', () => {
+  // Every page has the same columns to choose from; since 2026-12-13 each list keeps its
+  // own choice (columns-per-screen.test.ts), starting from the shared layout.
+  test('the shared layout is saved once; each list starts from it (useColumnLayout over columnState)', () => {
     const hook = read('hooks', 'useColumnLayout.ts')
-    assert.match(hook, /useSyncExternalStore\(subscribeColumnCache, read\)/)
+    assert.match(hook, /useSyncExternalStore\(subscribeColumnCache, readScreen\)/)
+    assert.match(hook, /layoutForScreen\(read\(\), getScreenColumns\(\), screen\)/)
     assert.match(hook, /'jaketunes-save-columns'/)
     assert.match(hook, /'jaketunes-restore-columns'/)
-    assert.match(read('components', 'SongTable.tsx'), /useColumnLayout\(fixedColumns\)/)
+    assert.match(read('components', 'SongTable.tsx'), /useColumnLayout\(fixedColumns, scrollKey\)/)
   })
 })
 
