@@ -145,43 +145,7 @@ export function songMenuEntries(o: SongMenuOptions): MenuEntry[] {
     },
   ] : []
 
-  // Artist Radio: filter library by this song's artist, dispatch to
-  // Toolbar so it shuffles + starts Radio Mode focused on that artist.
-  // Toolbar listens on 'jaketunes-start-artist-radio'.
-  //
-  // Brief 031 Phase 4c: match by contributingArtists overlap. For a
-  // sole-artist source track ("Lou Reed") this reduces to the
-  // previous behavior — any track contributing to "Lou Reed" gets
-  // included. For a collab source track ("JAY-Z & Linkin Park"
-  // with contributingArtists ["JAY-Z", "Linkin Park"]), Artist
-  // Radio expands to every track involving either canonical
-  // contributor — better UX than matching only the literal
-  // "JAY-Z & Linkin Park" string (which would have returned just
-  // the same 6 collab tracks). Case-insensitive match preserves
-  // the prior tolerance for casing differences.
-  //
-  // trackArtist stays as the displayed menu-label string (the
-  // right-clicked track's `artist` field is what the user sees,
-  // so that's what reads naturally in "Start X Radio").
-  const trackArtist = (track.artist || '').trim()
-  const sourceContribs = (
-    track.contributingArtists && track.contributingArtists.length > 0
-      ? track.contributingArtists
-      : [trackArtist]
-  )
-    .map(s => (s || '').trim().toLowerCase())
-    .filter(s => s.length > 0)
-  const artistTracks = sourceContribs.length
-    ? o.library.filter(t => {
-        const candidates = (t.contributingArtists && t.contributingArtists.length > 0
-          ? t.contributingArtists
-          : [(t.artist || '').trim()]
-        )
-          .map(s => (s || '').trim().toLowerCase())
-          .filter(s => s.length > 0)
-        return candidates.some(c => sourceContribs.includes(c))
-      })
-    : []
+  // "Start <artist> Radio" was archived with Radio Mode (2026-12-13).
 
   const star = ratingMenuEntries(selectedTracks, libDispatch).find((m) => !m.separator)!
   const download = (downloadMenuEntries(selectedTracks).find((m) => !m.separator)) as MenuEntry | undefined
@@ -201,14 +165,6 @@ export function songMenuEntries(o: SongMenuOptions): MenuEntry[] {
       : { label: 'Share…', disabled: true },
     getInfo: { label: 'Get Info', onClick: o.openGetInfo },
     more: [
-      ...(trackArtist && artistTracks.length > 0 ? [{
-        label: `Start ${trackArtist} Radio`,
-        onClick: () => {
-          window.dispatchEvent(new CustomEvent('jaketunes-start-artist-radio', {
-            detail: { tracks: artistTracks, label: trackArtist },
-          }))
-        },
-      }] : []),
       ...(getDeckState() ? [{
         label: `Add to Tape (${count} song${count === 1 ? '' : 's'})`,
         onClick: () => {
@@ -330,10 +286,6 @@ export function artistMenuEntries(o: ArtistMenuOptions): MenuEntry[] {
   return [
     { label: `Play "${label}"`, disabled: !ordered.length, onClick: () => { if (ordered.length) playTrack(ordered[0], ordered, 0, undefined, true, true) } },
     { label: 'Shuffle', disabled: !ordered.length, onClick: () => { const s = shuffle(ordered); if (s.length) playTrack(s[0], s, 0, undefined, true) } },
-    ...(ordered.length ? [{
-      label: `Start ${label} Radio`,
-      onClick: () => { window.dispatchEvent(new CustomEvent('jaketunes-start-artist-radio', { detail: { tracks: ordered, label: name } })) },
-    }] : []),
     { separator: true as const },
     ...queueMenuEntries(ordered, pbDispatch),
     addToPlaylistEntry(ordered, o.playlists, (pid, ids) => libDispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: pid, trackIds: ids })),

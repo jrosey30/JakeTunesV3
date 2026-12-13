@@ -71,7 +71,6 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'volume-down', label: 'Volume Down', section: 'Playback', keys: ['CmdOrCtrl+Down'], wiring: 'keymap', note: '5% a press' },
   { id: 'show-now-playing', label: 'Go to Current Song', section: 'Playback', keys: ['CmdOrCtrl+L'], wiring: 'menu', action: 'show-now-playing' },
   { id: 'star-current-song', label: 'Star Current Song', section: 'Playback', keys: ['Shift+CmdOrCtrl+S'], wiring: 'menu', action: 'star-current-song' },
-  { id: 'radio-mode', label: 'Radio Mode', section: 'Playback', keys: ['Shift+CmdOrCtrl+R'], wiring: 'menu', action: 'toggle-radio-mode' },
   { id: 'dj-mode', label: 'DJ Mode', section: 'Playback', keys: ['Shift+CmdOrCtrl+D'], wiring: 'menu', action: 'toggle-dj-mode' },
 
   // ── Go ──
