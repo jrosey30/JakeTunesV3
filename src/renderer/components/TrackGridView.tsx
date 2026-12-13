@@ -50,14 +50,11 @@ export default function TrackGridView({ tracks, emptyNoun }: TrackGridViewProps)
   // Same idle-batched artwork resolution + first-screenful prefetch
   // pattern as AlbumsView (no currentView gate — this component only
   // mounts while its host view is active).
-  useEffect(() => {
-    const missing = albums.slice(0, 32).filter(a => !findArtHash(a))
-    if (missing.length === 0) return
-    queueArtworkResolutions(
-      missing.map(a => ({ artist: a.artist || a.artists[0] || '', album: a.name })),
-      libDispatch,
-    )
-  }, [albums, findArtHash, libDispatch])
+  // A card drawn with no cover asks for it, in small idle batches, never during render.
+  // (It used to be the first 32 albums only, so a cover further down never came: 2026-12-13.)
+  const askForCover = useCallback((album: Album) => queueArtworkResolutions(
+    [{ artist: album.artist || album.artists[0] || '', album: album.name }], libDispatch,
+  ), [libDispatch])
 
   useEffect(() => {
     prefetchAlbumArtHashes(albums.slice(0, 48).map(a => findArtHash(a)), 320)
@@ -98,6 +95,7 @@ export default function TrackGridView({ tracks, emptyNoun }: TrackGridViewProps)
         onContextMenu={openMenu}
         onPlayAlbum={playAlbum}
         draggable
+        onMissingArt={askForCover}
       />
       {ctxMenu && (
         <ContextMenu x={ctxMenu.x} y={ctxMenu.y} items={albumMenuItems(ctxMenu.album)} onClose={() => setCtxMenu(null)} />
