@@ -256,11 +256,11 @@ export function albumMenuEntries(o: AlbumMenuOptions): MenuEntry[] {
   const liveSet = album.name.endsWith(' (Live Set)') ? null : liveSetFor(key, o.library)
   const mergedTrack = liveSet ? (o.library.find(t => t.id === liveSet.mergedTrackId) ?? null) : null
   const liveEntries: MenuEntry[] = liveSet && mergedTrack
-    ? [{ label: 'Play Live Album', onClick: () => playTrack(mergedTrack, [mergedTrack], 0, undefined, true) }]
+    ? [{ label: 'Play Full Set', onClick: () => playTrack(mergedTrack, [mergedTrack], 0, undefined, true) }]
     : album.name.endsWith(' (Live Set)')
       ? []
       : [{
-          label: 'Declare Live Concert Mode',
+          label: 'Declare Full Set',
           onClick: () => {
             // Jake's rule: complete album only. Pre-check here so the
             // notice explains; declareLiveSet re-verifies as the gate.
@@ -276,11 +276,11 @@ export function albumMenuEntries(o: AlbumMenuOptions): MenuEntry[] {
               libDispatch({ type: 'VIEW_ALBUM_DETAIL', albumKey: key })
               return
             }
-            if (isDeclareInFlight()) { setNotice('A live album is already merging'); return }
-            setNotice(`Merging live album — ${album.name}…`)
+            if (isDeclareInFlight()) { setNotice('A full set is already merging'); return }
+            setNotice(`Merging full set — ${album.name}…`)
             declareLiveSet({ albumKey: key, name: album.name, artist: album.artist, genre: ordered[0]?.genre, year: album.year, tracks: ordered })
-              .then(() => setNotice(`Live album ready — ${album.name}`))
-              .catch((err) => setNotice(`Live album failed: ${err instanceof Error ? err.message : String(err)}`))
+              .then(() => setNotice(`Full set ready — ${album.name}`))
+              .catch((err) => setNotice(`Full set failed: ${err instanceof Error ? err.message : String(err)}`))
           },
         }]
   const compCtx = verifyLiveSetCompleteness(ordered)
@@ -389,7 +389,7 @@ export interface ConcertMenuOptions {
 export function concertMenuEntries(o: ConcertMenuOptions): MenuEntry[] {
   const { merged, playTrack, libDispatch, pbDispatch } = o
   return [
-    { label: 'Play Live Album', onClick: () => playTrack(merged, [merged], 0, undefined, true) },
+    { label: 'Play Full Set', onClick: () => playTrack(merged, [merged], 0, undefined, true) },
     { label: 'Open', onClick: o.open },
     { separator: true as const },
     ...queueMenuEntries([merged], pbDispatch),

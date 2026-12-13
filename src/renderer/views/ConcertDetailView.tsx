@@ -95,7 +95,7 @@ export default function ConcertDetailView() {
     if (!liveSet) return { band: '', show: '', venue: undefined as string | undefined, date: undefined as string | undefined, artHash: undefined as string | undefined }
     const src = lib.tracks.find((t) => t.id === liveSet.cues[0]?.trackId)
     const band = liveSet.cues[0]?.artist || src?.artist || ''
-    const show = src?.album?.replace(/\s*\(Live Set\)\s*$/i, '') || albumKey.split('|||')[1] || 'Live Concert'
+    const show = src?.album?.replace(/\s*\(Live Set\)\s*$/i, '') || albumKey.split('|||')[1] || 'Full Set'
     const { venue, date } = parseMeta(show, liveSet.cues[0]?.title || '', liveSet.concert)
     const artHash = liveSet.concert?.poster || lookupArtwork(lib.artworkMap, normalizedArtIndex, band, show)
     return { band, show, venue, date, artHash }
@@ -204,7 +204,7 @@ export default function ConcertDetailView() {
   // the list, as before.
   const { canGoBack, goBack: navBack } = useNavigation()
   const navBackLabel = useBackLabel()
-  const backLabel = (canGoBack && navBackLabel) || '← Live Albums'
+  const backLabel = (canGoBack && navBackLabel) || '← Full Sets'
   const goBack = useCallback(() => {
     if (canGoBack) navBack()
     else libDispatch({ type: 'SET_VIEW', view: 'concerts' })
@@ -217,7 +217,7 @@ export default function ConcertDetailView() {
     return (
       <div className="concert-detail cd-stage" ref={concertPageRef}>
         <BackButton label={backLabel} onClick={goBack} className="concert-back" />
-        <div className="concerts-empty">This live album is no longer available.</div>
+        <div className="concerts-empty">This full set is no longer available.</div>
       </div>
     )
   }
@@ -275,7 +275,7 @@ export default function ConcertDetailView() {
             <div><span>{liveSet.cues.length} songs · {hms(liveSet.totalDurationMs)}</span></div>
           </div>
           <div className="cd-actions">
-            <PlayButton className="cd-btn cd-btn--play" name={setPlaying ? '' : 'Live Album'} label={setPlaying ? 'Playing' : undefined} onPlay={startShow} />
+            <PlayButton className="cd-btn cd-btn--play" name={setPlaying ? '' : 'Full Set'} label={setPlaying ? 'Playing' : undefined} onPlay={startShow} />
             <button
               className={`cd-btn cd-btn--crowd${crowdOn ? ' is-on' : ''}${crowdState === 'preparing' ? ' is-busy' : ''}`}
               onClick={() => { if (crowdState !== 'preparing') toggleCrowd() }}
