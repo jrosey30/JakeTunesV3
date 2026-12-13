@@ -29,7 +29,7 @@ import { useLibrary } from '../context/LibraryContext'
 import { usePlayback } from '../context/PlaybackContext'
 import { planConcertStart } from '../../common/concert-start'
 import { useAudio } from '../hooks/useAudio'
-import { subscribeLiveSets, getLiveSetsSnapshot, ensureLiveSetsLoaded, liveSetFor, cueAt, promoteTrackToLibrary, unregisterLiveSet, updateConcertMeta, cleanLiveTitle as cleanTitle } from '../liveSets'
+import { subscribeLiveSets, getLiveSetsSnapshot, ensureLiveSetsLoaded, liveSetFor, cueAt, promoteTrackToLibrary, keepEverySongInLibrary, unregisterLiveSet, updateConcertMeta, cleanLiveTitle as cleanTitle } from '../liveSets'
 import { attachConcert, detachConcert, subscribeConcertCrowd, isConcertCrowdEnabled, setConcertCrowdEnabled } from '../concertCrowd'
 import { useScrollPersistence } from '../hooks/useScrollPersistence'
 import { useNavigation } from '../context/NavigationContext'
@@ -39,6 +39,7 @@ import { getConcertKey, subscribeConcertKey } from '../concertNav'
 import { buildNormalizedArtworkIndex, lookupArtwork } from '../utils/artworkLookup'
 import AlbumArtImage from '../components/AlbumArtImage'
 import ContextMenu from '../components/ContextMenu'
+import { songsNotKept } from '../../common/concert-keep-songs'
 import RemoveConcertDialog, { REMOVE_CONCERT_LABEL } from '../components/RemoveConcertDialog'
 import type { LiveSetCue, Track } from '../types'
 import '../styles/concerts.css'
@@ -414,9 +415,14 @@ export default function ConcertDetailView() {
           x={cueCtx.x}
           y={cueCtx.y}
           items={
-            promoted.has(cueCtx.cue.trackId)
-              ? [{ label: 'Already in your library', onClick: () => {}, disabled: true }]
-              : [{ label: `Add "${cleanTitle(cueCtx.cue.title)}" to My Library`, onClick: () => { void promoteTrackToLibrary(albumKey, cueCtx.cue.trackId) } }]
+            [
+              ...(promoted.has(cueCtx.cue.trackId)
+                ? [{ label: 'Already in your library', onClick: () => {}, disabled: true }]
+                : [{ label: `Add "${cleanTitle(cueCtx.cue.title)}" to My Library`, onClick: () => { void promoteTrackToLibrary(albumKey, cueCtx.cue.trackId) } }]),
+              ...(songsNotKept(liveSet) > 0
+                ? [{ label: `Add All ${liveSet.cues.length} Songs to My Library`, onClick: () => { void keepEverySongInLibrary(albumKey) } }]
+                : []),
+            ]
           }
           onClose={() => setCueCtx(null)}
         />
