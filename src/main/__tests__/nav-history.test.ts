@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  recordLocation, canGoBack, canGoForward, sameLoc, locationOf, restoreActionFor, savedLocation, detailSubjectFor, legacyShopTab,
+  recordLocation, canGoBack, canGoForward, sameLoc, locationOf, restoreActionFor, savedLocation, detailSubjectFor, retiredShopView,
 } from '../../renderer/nav-history.ts'
 import { viewTransitionKey, locationKey } from '../../renderer/keptView.ts'
 import type { NavLocation, NavHistory, NavigableState, RestoreAction, DetailSubjects } from '../../renderer/nav-history.ts'
@@ -275,14 +275,16 @@ describe('savedLocation — reopening the window lands on the page you were on',
     assert.equal(savedLocation({ currentView: 'home', detailKey: 'Geese|||Live' }).detailKey, null, 'a lingering subject belongs to no other page')
     assert.deepEqual(restoreActionFor(savedLocation({ currentView: 'concert-detail' })), { type: 'SET_VIEW', view: 'concerts' }, 'an older build saved no subject: Live Albums, not a dead page')
   })
-  it('a session saved on the retired Bandcamp Store or Download page reopens in the Record Shop, on its tab (Brief 253)', () => {
-    assert.deepEqual(savedLocation({ currentView: 'store' }), L('discovery'))
-    assert.deepEqual(savedLocation({ currentView: 'download' }), L('discovery'))
-    assert.deepEqual(restoreActionFor(savedLocation({ currentView: 'download' })), { type: 'SET_VIEW', view: 'discovery' })
-    assert.equal(legacyShopTab({ currentView: 'store' }), 'bandcamp')
-    assert.equal(legacyShopTab({ currentView: 'download' }), 'browse')
-    assert.equal(legacyShopTab({ currentView: 'discovery' }), null)
-    assert.equal(legacyShopTab(null), null)
+  it('a session saved on a retired shop page reopens somewhere real (2026-12-13): Bandcamp, Qobuz, or Home', () => {
+    assert.deepEqual(savedLocation({ currentView: 'store' }), L('bandcamp'))
+    assert.deepEqual(savedLocation({ currentView: 'download' }), L('qobuz'))
+    assert.deepEqual(savedLocation({ currentView: 'discovery' }), L('home'), 'the Record Shop page is gone')
+    assert.deepEqual(savedLocation({ currentView: 'new-for-you' }), L('home'), 'For You is gone')
+    assert.deepEqual(restoreActionFor(savedLocation({ currentView: 'discovery' })), { type: 'SET_VIEW', view: 'home' })
+    assert.deepEqual(savedLocation({ currentView: 'qobuz' }), L('qobuz'))
+    assert.deepEqual(savedLocation({ currentView: 'listen-to-the-list' }), L('listen-to-the-list'))
+    assert.equal(retiredShopView('bandcamp'), null)
+    assert.equal(retiredShopView(null), null)
   })
 })
 
@@ -296,7 +298,7 @@ describe('wiring: one rule for re-entering a page, used by Back/Forward AND the 
     const app = src('App.tsx')
     assert.match(app, /const savedLoc = savedLocation\(ui\)/)
     assert.match(app, /dispatch\(restoreActionFor\(enterSubjectOf\(savedLoc\)\)\)/, 'the same subject step as Back / Forward (navSubjects.ts)')
-    assert.ok(app.indexOf('requestDiscoveryTab(shopTab)') < app.indexOf('dispatch(restoreActionFor(enterSubjectOf(savedLoc)))'), 'the tab is asked for before the restore')
+    assert.doesNotMatch(app, /requestDiscoveryTab|legacyShopTab/, 'no shop tab to ask for: the retired pages map to real ones in savedLocation')
     assert.doesNotMatch(app, /VIEW_PLAYLIST', id: ui\.activePlaylistId/)
     assert.doesNotMatch(app, /VIEW_SMART_PLAYLIST', id: ui\.activeSmartPlaylist/)
   })

@@ -4,8 +4,6 @@
  */
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { createShopFunnel, KEYSTROKE_MS } from '../../common/shop-funnel.ts'
 import { scrubEvent } from '../../common/usage-log.ts'
 
@@ -63,14 +61,5 @@ describe('shop funnel', () => {
     const clean = scrubEvent({ t: new Date(0).toISOString(), ...ev }, 0)
     assert.deepEqual(clean?.detail, ev.detail)
     assert.equal(clean?.name, 'shop.search')
-  })
-})
-
-describe('wiring', () => {
-  const view = readFileSync(join(import.meta.dirname, '../../renderer/views/DownloadStore/DownloadView.tsx'), 'utf-8')
-  test('every save from the search is counted, and the words never go in', () => {
-    assert.match(view, /funnel\.saved\(q\.mediaType === 'album' \? 'album' : 'song'\)[\s\S]{0,200}?enqueue\(withOrigin\(q\)/)
-    assert.match(view, /len: query\.trim\(\)\.length/)
-    assert.ok(!/funnel\.searched\(\{[^}]*\bquery\s*[,}]/.test(view), 'the query itself is never passed')
   })
 })

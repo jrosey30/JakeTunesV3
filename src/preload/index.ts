@@ -1023,10 +1023,27 @@ const electronAPI = {
   bandcampUnmount: (): Promise<{ ok: true }> => ipcRenderer.invoke('bandcamp:unmount'),
   // 4.5.0-47: Bandcamp in-browser nav controls so the renderer can paint
   // a real back arrow above the embedded WebContentsView.
-  bandcampNavState: (): Promise<{ ok: boolean; canGoBack: boolean; canGoForward: boolean }> =>
+  bandcampNavState: (): Promise<{ ok: boolean; canGoBack: boolean; canGoForward: boolean; url: string; title: string }> =>
     ipcRenderer.invoke('bandcamp:nav-state'),
   bandcampGoBack: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('bandcamp:go-back'),
   bandcampGoForward: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('bandcamp:go-forward'),
+  // ── The Qobuz window (2026-12-13): the same embedded window as Bandcamp ──
+  qobuzMount: (bounds: { x: number; y: number; width: number; height: number }): Promise<{ ok: true }> =>
+    ipcRenderer.invoke('qobuz:mount', bounds),
+  qobuzResize: (bounds: { x: number; y: number; width: number; height: number }): Promise<{ ok: true }> =>
+    ipcRenderer.invoke('qobuz:resize', bounds),
+  qobuzSetVisible: (visible: boolean): Promise<{ ok: true }> => ipcRenderer.invoke('qobuz:set-visible', visible),
+  qobuzUnmount: (): Promise<{ ok: true }> => ipcRenderer.invoke('qobuz:unmount'),
+  qobuzNavState: (): Promise<{ ok: boolean; canGoBack: boolean; canGoForward: boolean; url: string; title: string }> =>
+    ipcRenderer.invoke('qobuz:nav-state'),
+  qobuzGoBack: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('qobuz:go-back'),
+  qobuzGoForward: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('qobuz:go-forward'),
+  qobuzOpenUrl: (url: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('qobuz:open-url', url),
+  onQobuzUrlChanged: (callback: (p: { url: string; title: string }) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, p: { url: string; title: string }) => callback(p)
+    ipcRenderer.on('qobuz:url-changed', handler)
+    return () => { ipcRenderer.removeListener('qobuz:url-changed', handler) }
+  },
   // ── streamrip download store (paste-a-link → rip CLI → import) ──
   streamripStatus: (): Promise<{ ok: boolean; installed?: boolean; version?: string; reason?: string }> =>
     ipcRenderer.invoke('streamrip:status'),
@@ -1123,8 +1140,8 @@ const electronAPI = {
   // Fires on every page navigation inside the Bandcamp WebContentsView.
   // Artist/album slugs are null when the page isn't a per-artist URL
   // (bandcamp.com home, search, account pages, etc.).
-  onBandcampUrlChanged: (callback: (p: { url: string; artistSlug: string | null; albumSlug: string | null }) => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, p: { url: string; artistSlug: string | null; albumSlug: string | null }) => callback(p)
+  onBandcampUrlChanged: (callback: (p: { url: string; title: string; artistSlug: string | null; albumSlug: string | null }) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, p: { url: string; title: string; artistSlug: string | null; albumSlug: string | null }) => callback(p)
     ipcRenderer.on('bandcamp:url-changed', handler)
     return () => { ipcRenderer.removeListener('bandcamp:url-changed', handler) }
   },

@@ -146,7 +146,7 @@ export function buildAppMenu(d: AppMenuDeps): MenuItemConstructorOptions[] {
         i('go-albums'),
         i('go-artists'),
         i('go-concerts'),
-        i('go-record-shop'),
+        i('go-qobuz'),
         { label: 'Genres', click: () => d.send('view-genres') },
         sep,
         i('go-anywhere'),

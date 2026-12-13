@@ -76,11 +76,17 @@ const LIBRARY_ICONS: Record<string, JSX.Element> = {
       <path d="M8 4v8" strokeDasharray="1.2 1.6" />
     </svg>
   ),
-  discovery: (
+  // STORE (2026-12-13): Qobuz, a black record; Bandcamp, its blue slant.
+  qobuz: (
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="8" cy="8" r="6.5" fill="#b87333" />
+      <circle cx="8" cy="8" r="6.5" fill="#111" />
       <circle cx="8" cy="8" r="2.2" fill="#fff" />
-      <circle cx="8" cy="8" r="0.8" fill="#b87333" />
+      <circle cx="8" cy="8" r="0.8" fill="#111" />
+    </svg>
+  ),
+  bandcamp: (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M5.2 3.5h9.3l-4.7 9H0.5z" fill="#1da0c3" />
     </svg>
   ),
 }
@@ -102,8 +108,8 @@ const libraryItems: { label: string; view: ViewName; highlight?: string }[] = [
   // Backlog 2026-06-06: "Listen to the List" + "New for You" merged into one
   // teal "Discovery" entry (two-tab toggle inside). Teal is distinct from the
   // Music Man's #FC5501 below, which used to clash with New for You's orange.
-  // 2026-08-07 rebrand: Discovery is now the Record Shop — copper vinyl,
-  // same view id ('discovery') so nav history + ui-state stay valid.
+  // 2026-08-07 rebrand: Discovery became the Record Shop; on 2026-12-13 the
+  // Record Shop gave way to Qobuz and Bandcamp under STORE.
   { label: 'The Music Man', view: 'musicman', highlight: '#FC5501' },
 ]
 
@@ -729,24 +735,28 @@ export default function Sidebar() {
     )],
     ['store', (
       <SidebarSection key={'store'} {...sectionProps('store')} title="STORE">
-        {/* Placement audit P4 (Jake 2026-09-06): Record Shop lives under STORE —
-            LIBRARY is what you own, STORE is where you get more. STORE is the
-            Record Shop and Downloads, nothing else (the approved picture,
-            2026-11-24; common/shop-names.ts STORE_ROWS): Bandcamp is the
-            shop's tab, not a row of its own, and the row is lit on every tab. */}
+        {/* STORE is where you get more (LIBRARY is what you own): Qobuz,
+            Bandcamp and Downloads, nothing else (Jake, 2026-12-13;
+            common/shop-names.ts STORE_ROWS). Qobuz and Bandcamp are the real
+            sites in the embedded window; the Record Shop page is gone. */}
         <SidebarItem
           label={STORE_ROWS[0]}
-          icon={LIBRARY_ICONS['discovery']}
-          selected={state.currentView === 'discovery' || state.currentView === 'listen-to-the-list' || state.currentView === 'new-for-you' || state.currentView === 'rock-dna'}
-          highlight="#b87333"
-          onClick={() => dispatch({ type: 'SET_VIEW', view: 'discovery' })}
+          icon={LIBRARY_ICONS['qobuz']}
+          selected={state.currentView === 'qobuz'}
+          onClick={() => dispatch({ type: 'SET_VIEW', view: 'qobuz' })}
+        />
+        <SidebarItem
+          label={STORE_ROWS[1]}
+          icon={LIBRARY_ICONS['bandcamp']}
+          selected={state.currentView === 'bandcamp'}
+          onClick={() => dispatch({ type: 'SET_VIEW', view: 'bandcamp' })}
         />
         {/* Placement audit P1 (approved): the Downloads row IS the panel's door —
             the whole row toggles it; the glyph stays visible when the queue is
             empty and the count rides inside it. Brief 253: the old Download page
             is gone (the panel is the one place for progress and failures). */}
         <SidebarItem
-          label={STORE_ROWS[1]}
+          label={STORE_ROWS[2]}
           icon={(
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#7a5ca8" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
               <path d="M8 2.5v6" />
