@@ -142,6 +142,7 @@ import { createSyncClockKeeper } from './sync-clock.ts'
 import { createIpodDeleteMirror } from './ipod-delete-mirror.ts'
 import { createSyncEngine, type VerifyTrackInput, type VerifyTrackUpdate } from './sync-engine/index.ts'
 import { createDevicePlaylists } from './ipod-device-playlists-run.ts'
+import { currentReleaseMonths } from './release-months.ts'
 import { saveOtgLists } from './ipod-otg-playlists.ts'
 import { deviceKeyOf } from '../common/ipod-device-playlists.ts'
 import type { IpodDeviceMarker } from '../common/ipod-identity.ts'
@@ -5135,7 +5136,7 @@ const syncEngine = createSyncEngine({
     : args)),
   verifyAndHealTracks, walkAudioFilesUnder,
   roundTripHost: roundTripHostFor,
-  devicePlaylists: (input) => createDevicePlaylists({ baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''), warn: (m) => console.warn(m) }).forSync(input),
+  devicePlaylists: (input) => createDevicePlaylists({ baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''), warn: (m) => console.warn(m), releaseMonths: currentReleaseMonths }).forSync(input),
 })
 // The convert cache's upkeep: leftover partials swept, a size cap (off until Jake sets one), clear (Brief 265 Part 5).
 /** MUSIC_DIR has been resolved (whenReady): the convert cache's protected copies depend on it. */
@@ -8273,7 +8274,7 @@ registerWorkoutSyncIpc({
     if (!detectedIpodMount) return null
     const ipod = await resolveIpodState(detectedIpodMount, STATE_DIR)
     if (ipod.refusal || !ipod.device) return null
-    const r = await createDevicePlaylists({ baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''), timeoutMs: 3_000, warn: (m) => quietWarn('ipod-playlists-preview', m) }).preview({
+    const r = await createDevicePlaylists({ baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''), timeoutMs: 3_000, warn: (m) => quietWarn('ipod-playlists-preview', m), releaseMonths: currentReleaseMonths }).preview({
       passed, tracks, stateDir: ipod.stateDir, deviceKey: deviceKeyOf(ipod.device), ipodName: ipod.device.name, original: ipod.device.primary,
     })
     return { names: r.playlists.map((p) => p.name), notes: r.notes }
