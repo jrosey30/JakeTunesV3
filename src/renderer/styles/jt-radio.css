@@ -98,8 +98,24 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: none;
 }
+/* The song on air, in the room right of the logo: title, artist, album,
+   in the display's own lit type. Wraps, never clips. */
+.jt-rx-song {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 22px;
+  overflow-wrap: anywhere;
+}
+.jt-rx-song-title { font-size: clamp(22px, 2.6vw, 36px); line-height: 1.15; }
+.jt-rx-song-artist { font-size: clamp(16px, 1.8vw, 24px); line-height: 1.2; }
+.jt-rx-song-album { font-size: clamp(13px, 1.3vw, 17px); line-height: 1.25; opacity: 0.7; }
 .jt-rx-ch { font-size: 14px; opacity: 0.55; letter-spacing: 0.06em; }
 /* The logo's place is always the logo's height (jt-radio-logo.css), logo or
    not: passing a station between two others used to grow and shrink it by
