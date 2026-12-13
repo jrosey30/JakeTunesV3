@@ -6,20 +6,21 @@
 //  intercept downloads and route them into the library via importOneFile.
 //
 //  This module owns:
-//    - The embedded WebContentsView lifecycle (mount/resize/unmount IPC)
+//    - The embedded window, through the shared store-window.ts (Qobuz uses
+//      the same one)
 //    - The download-router attachment on the partition's session
 //
 //  Pre-v4 scrape modules (data/, personalization/) are archived under
 //  _archive/; see Brief 036 v4 §4 Phase A.
 // ════════════════════════════════════════════════════════════════════════
 
-import { WebContentsView, BrowserWindow, shell } from 'electron'
+import type { BrowserWindow } from 'electron'
 import type { IpcRegistrar } from '../ipc-register.ts'
-import { REFUSED_SENDER } from '../ipc-register.ts'
 import { BANDCAMP_PARTITION } from './partition'
 import { bandcampSession } from './acquisition/auth'
 import { attachDownloadRouter, ImportedTrackRecord, BatchSummary } from './acquisition/download-router'
 import { isAllowedBandcampNavUrl } from '../url-safety'
+import { registerStoreWindow, REAL_BROWSER_UA } from '../store-window'
 
 export interface BandcampDeps {
   ipc: IpcRegistrar
@@ -36,29 +37,6 @@ export interface BandcampDeps {
 
 const BANDCAMP_HOME = 'https://bandcamp.com'
 
-// Electron's default UA includes "Electron/X.X JakeTunes/X.X" tokens that
-// Fastly's bot-detection layer (which fronts bandcamp.com) flags as
-// automated traffic — the user hits a CAPTCHA wall instead of the normal
-// page. Override with a clean, current Chrome-on-macOS string so the
-// session looks like an ordinary browser. The underlying Chromium is
-// real, only the identifying tokens are stripped.
-const REAL_BROWSER_UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-
-interface Bounds {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-// Module-level so the view + its loaded URL + its cookies survive sidebar
-// navigation: clicking away from Store and back resumes the same Bandcamp
-// page the user left, no reload.
-let view: WebContentsView | null = null
-let viewLoaded = false
-let attached = false
-
 function send(deps: BandcampDeps, channel: string, payload: unknown): void {
   const win = deps.getMainWindow()
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
@@ -68,112 +46,18 @@ function send(deps: BandcampDeps, channel: string, payload: unknown): void {
 // renderer can match against the library. Artist subdomain → slug;
 // /album/foo or /track/foo → albumSlug (track-level URLs surface the
 // SAME album-context match — granularity is per-album in the UI).
-// Returns null for non-Bandcamp pages (bandcamp.com home, search,
-// account, etc.) where no per-artist context applies.
-function parseBandcampUrl(url: string): { artistSlug: string; albumSlug: string | null } | null {
+// Null slugs for non-artist pages (bandcamp.com home, search, account, etc.).
+function parseBandcampUrl(url: string): { artistSlug: string | null; albumSlug: string | null } {
   try {
     const u = new URL(url)
-    if (!u.hostname.endsWith('.bandcamp.com')) return null
+    if (!u.hostname.endsWith('.bandcamp.com')) return { artistSlug: null, albumSlug: null }
     const sub = u.hostname.slice(0, -'.bandcamp.com'.length)
-    if (!sub || sub === 'www') return null
-    let albumSlug: string | null = null
+    if (!sub || sub === 'www') return { artistSlug: null, albumSlug: null }
     const m = u.pathname.match(/^\/(?:album|track)\/([^/]+)/)
-    if (m) albumSlug = m[1]
-    return { artistSlug: sub, albumSlug }
+    return { artistSlug: sub, albumSlug: m ? m[1] : null }
   } catch {
-    return null
+    return { artistSlug: null, albumSlug: null }
   }
-}
-
-function ensureView(deps?: BandcampDeps): WebContentsView {
-  if (view && !view.webContents.isDestroyed()) return view
-  // Decision 2: every secure default on. No preload — bandcamp.com content
-  // has no access to JakeTunes IPC. The persist:bandcamp partition is the
-  // same one Phase 1's auth helpers used, so any pre-existing login carries.
-  view = new WebContentsView({
-    webPreferences: {
-      partition: BANDCAMP_PARTITION,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-    },
-  })
-  // Belt-and-suspenders: the session-level UA covers all requests, but
-  // also pin it on this webContents in case Electron ever decouples them
-  // (defaultURLChain edge cases).
-  view.webContents.setUserAgent(REAL_BROWSER_UA)
-
-  // Bandcamp / Fastly will fire window.open() for the bot-detection
-  // challenge (and for any target=_blank links). Electron's default
-  // handler spawns a fresh BrowserWindow with no UA override + no
-  // visual containment — exactly the "separate popup outside JakeTunes"
-  // bug the user reported. Override: deny the popup, redirect ONLY
-  // allowlisted URLs into THIS view (Bandcamp + captcha hosts). Other
-  // https links go to the system browser so a hostile page can't
-  // navigate the embedded store to an attacker origin.
-  view.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedBandcampNavUrl(url)) {
-      if (view && !view.webContents.isDestroyed()) {
-        void view.webContents.loadURL(url)
-      }
-    } else if (/^https?:\/\//i.test(url)) {
-      void shell.openExternal(url).catch(() => {})
-    }
-    return { action: 'deny' }
-  })
-
-  // Same allowlist on in-view navigations (form redirects, location.assign).
-  view.webContents.on('will-navigate', (event, url) => {
-    if (!isAllowedBandcampNavUrl(url)) {
-      event.preventDefault()
-      if (/^https?:\/\//i.test(url)) void shell.openExternal(url).catch(() => {})
-    }
-  })
-
-  // 4.5: emit library-context updates on every navigation so the
-  // renderer's StoreView header strip can show "you own X tracks by
-  // this artist" while the user browses. Both did-navigate (full
-  // page loads) and did-navigate-in-page (Bandcamp's SPA-style
-  // intra-page transitions) are needed — Bandcamp's player route
-  // change between tracks is the in-page kind. deps is optional
-  // (ensureView gets called from createView pre-register too); when
-  // missing, the parser still runs but nothing's emitted.
-  if (deps) {
-    const emit = (url: string) => {
-      const ctx = parseBandcampUrl(url)
-      send(deps, 'bandcamp:url-changed', { url, ...(ctx || { artistSlug: null, albumSlug: null }) })
-    }
-    view.webContents.on('did-navigate', (_e, url) => emit(url))
-    view.webContents.on('did-navigate-in-page', (_e, url) => emit(url))
-  }
-
-  viewLoaded = false
-  return view
-}
-
-function attachView(deps: BandcampDeps, bounds: Bounds): void {
-  const win = deps.getMainWindow()
-  if (!win || win.isDestroyed()) return
-  const v = ensureView(deps)
-  if (!attached) {
-    win.contentView.addChildView(v)
-    attached = true
-  }
-  v.setBounds(bounds)
-  if (!viewLoaded) {
-    void v.webContents.loadURL(BANDCAMP_HOME)
-    viewLoaded = true
-  }
-}
-
-function detachView(deps: BandcampDeps): void {
-  const win = deps.getMainWindow()
-  if (view && attached && win && !win.isDestroyed()) {
-    win.contentView.removeChildView(view)
-  }
-  attached = false
 }
 
 export function registerBandcampIntegration(deps: BandcampDeps): void {
@@ -196,52 +80,15 @@ export function registerBandcampIntegration(deps: BandcampDeps): void {
     onAllDuplicates: (info) => send(deps, 'bandcamp:all-duplicates', info),
   })
 
-  ipc.handle('bandcamp:mount', (_e, bounds: Bounds) => {
-    attachView(deps, bounds)
-    return { ok: true as const }
-  }, { refuse: REFUSED_SENDER })
-
-  ipc.handle('bandcamp:resize', (_e, bounds: Bounds) => {
-    if (view && !view.webContents.isDestroyed() && attached) view.setBounds(bounds)
-    return { ok: true as const }
-  }, { refuse: REFUSED_SENDER })
-
-  // Overlays (menus, sheets, dialogs) can NEVER draw over a native
-  // WebContentsView — the renderer hides the store while one is open.
-  ipc.handle('bandcamp:set-visible', (_e, visible: boolean) => {
-    try { view?.setVisible(!!visible) } catch { /* view gone */ }
-    return { ok: true as const }
-  }, { refuse: REFUSED_SENDER })
-
-  ipc.handle('bandcamp:unmount', () => {
-    detachView(deps)
-    return { ok: true as const }
-  }, { refuse: REFUSED_SENDER })
-
-  // 4.5.0-47: in-Bandcamp navigation controls so the renderer can paint
-  // a real back arrow (and forward / reload) above the embedded view.
-  // Returns canGoBack/canGoForward so the UI can disable buttons when
-  // there's no history to walk.
-  ipc.handle('bandcamp:nav-state', () => {
-    if (!view || view.webContents.isDestroyed()) {
-      return { ok: false as const, canGoBack: false, canGoForward: false }
-    }
-    return {
-      ok: true as const,
-      canGoBack: view.webContents.canGoBack(),
-      canGoForward: view.webContents.canGoForward(),
-    }
-  }, { public: true })
-
-  ipc.handle('bandcamp:go-back', () => {
-    if (!view || view.webContents.isDestroyed()) return { ok: false as const }
-    if (view.webContents.canGoBack()) view.webContents.goBack()
-    return { ok: true as const }
-  }, { refuse: REFUSED_SENDER })
-
-  ipc.handle('bandcamp:go-forward', () => {
-    if (!view || view.webContents.isDestroyed()) return { ok: false as const }
-    if (view.webContents.canGoForward()) view.webContents.goForward()
-    return { ok: true as const }
-  }, { refuse: REFUSED_SENDER })
+  // The embedded window (store-window.ts): mount/resize/unmount, overlays,
+  // back/forward, and the library-ownership header's url-changed events.
+  registerStoreWindow({
+    ipc,
+    getMainWindow: deps.getMainWindow,
+    name: 'bandcamp',
+    partition: BANDCAMP_PARTITION,
+    home: BANDCAMP_HOME,
+    allowNav: isAllowedBandcampNavUrl,
+    describe: parseBandcampUrl,
+  })
 }

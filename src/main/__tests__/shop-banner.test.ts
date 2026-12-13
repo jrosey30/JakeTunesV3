@@ -6,15 +6,11 @@
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { offerBanner, offerButton, offerLine, type ShopOffer } from '../../common/closest-edition.ts'
 import { shopBanner, bannerIsForPage, refusalKey, BANNER_WINDOW_MS } from '../../common/shop-banner.ts'
 import { recordName } from '../../common/shop-card-edition.ts'
 import { retiredNamesIn } from '../../common/shop-names.ts'
 
-const SRC = join(import.meta.dirname, '..', '..')
-const src = (p: string): string => readFileSync(join(SRC, p), 'utf-8')
 
 const standard = (n: number): Extract<ShopOffer, { kind: 'edition' }> => ({ kind: 'edition', edition: { collectionId: 77, name: 'Animals', label: 'Standard', trackCount: n, releaseYear: 1977 }, diff: { missing: [], added: [], lengths: [] } })
 const song = (title: string, trackNumber: number) => ({ title, trackNumber })
@@ -109,18 +105,6 @@ describe('review of #496', () => {
     assert.equal(bannerIsForPage({ ...b, collectionId: 33 }, { artist: 'Pink Floyd', name: 'Animals', collectionId: 3 }), false, 'another edition’s page')
     assert.equal(bannerIsForPage(b, { artist: 'Pink Floyd', name: 'Meddle' }), false)
     assert.equal(bannerIsForPage(b, null), false)
-    assert.match(src('renderer/views/DownloadStore/ShopBanner.tsx'), /if \(!b \|\| bannerIsForPage\(b, openAlbum\)\) return null/)
-    assert.match(src('renderer/views/DownloadStore/ShopBanner.tsx'), /dismissed\.add\(b\.refusal\)/)
   })
 })
 
-describe('the Search tab', () => {
-  it('draws the banner above its results, and the button takes that offer on that job', () => {
-    const view = src('renderer/views/DownloadStore/DownloadView.tsx')
-    const body = view.indexOf('<div className="dl-body">')
-    assert.ok(body > 0 && view.indexOf('<ShopBanner openAlbum=') > body && view.indexOf('<ShopBanner openAlbum=') < view.indexOf('In your library</span><span className="dl-rule"'))
-    const banner = src('renderer/views/DownloadStore/ShopBanner.tsx')
-    assert.match(banner, /takeOffer\(b\.key, b\.offer\)/)
-    assert.match(banner, /shopBanner\(queue, Date\.now\(\), dismissed, LOADED_AT\)/)
-  })
-})

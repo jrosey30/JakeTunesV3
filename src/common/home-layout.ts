@@ -78,9 +78,18 @@ export const MOVED_OFF_HOME = {
   'now-digging': { to: 'made-for-you', door: 'sidebar: Made for You', note: 'new bands you can’t stop playing, last 30 days' },
   'daily-mixes': { to: 'made-for-you', door: 'sidebar: Made for You', note: 'today’s tapes, your mixes, Make me a vibe' },
   'year-in-review': { to: 'made-for-you', door: 'sidebar: Made for You', note: 'the card, all year; on the Home too in December' },
-  'new-this-week': { to: 'discovery', door: 'Record Shop › For You, at the top', note: 'Pitchfork’s best new albums, with previews' },
-  'on-the-horizon': { to: 'discovery', door: 'Record Shop › For You, at the top', note: 'upcoming releases by your artists' },
   'music-news': { to: 'music-news', door: 'the Home’s news line › See All', note: 'headlines, your artists first' },
+} as const
+
+/**
+ * What lived at the top of the Record Shop's For You page, which has no door
+ * since the Record Shop gave way to the Qobuz and Bandcamp windows (Jake,
+ * 2026-12-13). The page and these bands (components/ShopNewReleases.tsx) are
+ * kept, unrouted, until they get a new home.
+ */
+export const HIDDEN_WITH_FOR_YOU = {
+  'new-this-week': { drawnIn: 'components/ShopNewReleases.tsx', note: 'Pitchfork’s best new albums, with previews' },
+  'on-the-horizon': { drawnIn: 'components/ShopNewReleases.tsx', note: 'upcoming releases by your artists' },
 } as const
 
 export type MovedFeature = keyof typeof MOVED_OFF_HOME

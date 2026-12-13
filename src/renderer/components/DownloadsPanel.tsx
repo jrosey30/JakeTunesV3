@@ -9,7 +9,7 @@
  */
 import { useState, useCallback, useEffect, useImperativeHandle, useRef, forwardRef, useSyncExternalStore } from 'react'
 import { useLibrary } from '../context/LibraryContext'
-import { openBrowse } from '../listen-to-the-list/ltlDownload'
+import { openQobuzSearch } from '../views/QobuzStore/qobuzOpen'
 import NearEditionTable from './NearEditionTable'
 import { planMatchingTrackGets, omittedTrackLine, type MatchingTrackPlan } from '../../common/near-edition-actions'
 import type { CompareEditionsResult } from '../../common/near-edition-types'
@@ -122,13 +122,12 @@ const DownloadsPanel = forwardRef<DownloadsPanelHandle, { onClose: () => void }>
   useImperativeHandle(ref, () => ({ requestClose }), [requestClose])
 
   const toggleDetails = (key: string) => setOpen((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n })
-  // A refused verdict re-opens Record Shop → Search on the same request so
-  // Jake picks a DIFFERENT edition or version — the job's provenance rides along.
+  // A refused verdict opens Qobuz on a search for the same record (2026-12-13;
+  // it was the Record Shop's Search) so Jake picks a DIFFERENT edition or version
+  // there and downloads it with the window's Download button.
   const chooseAgain = (row: PanelRow) => {
     if (!row.choose) return
-    const origin = queue.find((q) => q.key === row.key)?.result.origin
-    window.dispatchEvent(new CustomEvent('jaketunes-download-prefill', { detail: { ...row.choose, origin, target: 'browse' } }))
-    openBrowse(dispatch)
+    openQobuzSearch(row.choose.query, dispatch)
     requestClose()
   }
 
@@ -162,7 +161,7 @@ const DownloadsPanel = forwardRef<DownloadsPanelHandle, { onClose: () => void }>
       <div className="dlp-summary">{summaryLine}</div>
       <ul className="dlp-list" ref={listRef}>
         {sections.length === 0 && (
-          <li className="dlp-empty">Save something in the Record Shop and it shows up here.</li>
+          <li className="dlp-empty">Download something and it shows up here.</li>
         )}
         {sections.map((sec) => [
           <li key={`section-${sec.id}`} className={`dlp-section dlp-section--${sec.id}`} role="presentation">{sec.title}</li>,

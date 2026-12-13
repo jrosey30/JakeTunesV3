@@ -34,13 +34,17 @@ describe('Go anywhere', () => {
     assert.equal(first('beck')!.title, 'Beck')
     assert.equal(first('road')!.title, 'Road Trip')
   })
-  it('the pages open by name (Record Shop, Full Sets, and the old name Live Albums) and the ⌘1–⌘6 pages are all here', () => {
-    assert.deepEqual(first('record shop')!.target, { kind: 'page', view: 'discovery' })
+  it('the pages open by name (Qobuz, Bandcamp, the Listening List, Full Sets, and the old names Record Shop and Live Albums) and the ⌘1–⌘6 pages are all here', () => {
+    assert.deepEqual(first('qobuz')!.target, { kind: 'page', view: 'qobuz' })
+    assert.deepEqual(first('record shop')!.target, { kind: 'page', view: 'qobuz' })
+    assert.deepEqual(first('bandcamp')!.target, { kind: 'page', view: 'bandcamp' })
+    assert.deepEqual(first('listening list')!.target, { kind: 'page', view: 'listen-to-the-list' })
+    assert.ok(!GO_PAGES.some((p) => p.view === 'discovery' || p.view === 'new-for-you'), 'the Record Shop page and For You are gone')
     assert.deepEqual(first('full sets')!.target, { kind: 'page', view: 'concerts' })
     assert.deepEqual(first('live albums')!.target, { kind: 'page', view: 'concerts' })
     assert.deepEqual(first('live concerts')!.target, { kind: 'page', view: 'concerts' })
     assert.ok(!searchGo(items, 'shows').some((i) => i.target.kind === 'page' && i.target.view === 'concerts'), '"shows" is the tickets page, not Full Sets')
-    for (const v of ['home', 'songs', 'albums', 'artists', 'concerts', 'discovery']) assert.ok(GO_PAGES.some((p) => p.view === v), v)
+    for (const v of ['home', 'songs', 'albums', 'artists', 'concerts', 'qobuz']) assert.ok(GO_PAGES.some((p) => p.view === v), v)
   })
   it('⌘Return plays what can play; a page or a setting only opens', () => {
     assert.equal(goAction(first('abbey')!, true), 'play')

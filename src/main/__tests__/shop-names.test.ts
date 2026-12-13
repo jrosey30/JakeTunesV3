@@ -1,16 +1,15 @@
 /**
- * One shop, one name for each thing (Jake approved the Record Shop picture,
- * 2026-11-24): the sidebar's STORE is the Record Shop and Downloads, the shop
- * is a title, one search box and four tabs, and no screen says a retired name
- * ("Listen List", "The Racks", "Bandcamp Store", "Get all", "your list").
+ * One name for each thing (Jake approved the Record Shop picture, 2026-11-24;
+ * the Record Shop page gave way to the Qobuz and Bandcamp windows on
+ * 2026-12-13): the sidebar's STORE is Qobuz, Bandcamp and Downloads, and no
+ * screen says a retired name ("Listen List", "The Racks", "Bandcamp Store",
+ * "Get all", "your list", "Add by link").
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { RETIRED_SHOP_NAMES, SHOP_TAB_LABELS, STORE_ROWS, LIST_MARK, retiredNamesIn } from '../../common/shop-names.ts'
-import { SHOP_TABS } from '../../renderer/views/discoveryTab.ts'
-import { getShopQuery, setShopQuery, shopQueryHow, setShopSearching, shopSearching, subscribeShopQuery, typingOpensSearch } from '../../renderer/views/DownloadStore/shopQuery.ts'
+import { RETIRED_SHOP_NAMES, STORE_ROWS, LIST_MARK, retiredNamesIn } from '../../common/shop-names.ts'
 import { markLine } from '../../common/shop-search.ts'
 
 const SRC = join(import.meta.dirname, '..', '..')
@@ -60,6 +59,7 @@ describe('the retired names', () => {
     assert.deepEqual(retiredNamesIn('For You · The Racks'), ['The Racks'])
     assert.deepEqual(retiredNamesIn('Bandcamp Store'), ['Bandcamp Store'])
     assert.deepEqual(retiredNamesIn('Get all'), ['Get all'])
+    assert.deepEqual(retiredNamesIn('Add by link'), ['Add by link'], 'the Qobuz window says Download')
   })
   it('leave the words that only look like them alone', () => {
     assert.deepEqual(retiredNamesIn('On your Listening List'), [])
@@ -98,68 +98,26 @@ describe('no screen says a retired name', () => {
   })
 })
 
-describe('STORE is the Record Shop and Downloads', () => {
+describe('STORE is Qobuz, Bandcamp and Downloads (Jake, 2026-12-13)', () => {
   const sidebar = src('renderer/components/sidebar/Sidebar.tsx')
   const store = sidebar.slice(sidebar.indexOf("['store', ("), sidebar.indexOf(')],', sidebar.indexOf("['store', (")))
   it('the rows are STORE_ROWS, in order, and nothing else', () => {
-    assert.deepEqual([...STORE_ROWS], ['Record Shop', 'Downloads'])
+    assert.deepEqual([...STORE_ROWS], ['Qobuz', 'Bandcamp', 'Downloads'])
     assert.ok(store.length > 0, 'the STORE section is found')
     const labels = [...withoutComments(store).matchAll(/<SidebarItem\s+label=\{?([^\n}]+)\}?/g)].map((m) => m[1].trim())
-    assert.deepEqual(labels, ['STORE_ROWS[0]', 'STORE_ROWS[1]'])
+    assert.deepEqual(labels, ['STORE_ROWS[0]', 'STORE_ROWS[1]', 'STORE_ROWS[2]'])
   })
-  it('Bandcamp has no row of its own; the Record Shop row is lit on every tab', () => {
-    assert.doesNotMatch(withoutComments(store), /Bandcamp|requestDiscoveryTab/)
-    assert.match(store, /selected=\{state\.currentView === 'discovery' \|\|/)
-  })
-})
-
-describe('the shop: a title, one search box, four tabs', () => {
-  it('the tabs are For You, Search, Listening List and Bandcamp, ids unchanged', () => {
-    assert.deepEqual([...SHOP_TAB_LABELS], ['For You', 'Search', 'Listening List', 'Bandcamp'])
-    assert.deepEqual(SHOP_TABS.map((t) => t.label), [...SHOP_TAB_LABELS])
-    assert.deepEqual(SHOP_TABS.map((t) => t.id), ['new-for-you', 'browse', 'your-list', 'bandcamp'])
-  })
-  it('the shop draws its tabs from SHOP_TABS, with its name and the box above them', () => {
-    const dv = withoutComments(src('renderer/views/DiscoveryView.tsx'))
-    assert.match(dv, /SHOP_TABS\.map\(/)
-    assert.doesNotMatch(dv, />(For You|Search|Listening List|Bandcamp)</, 'no tab label written by hand')
-    assert.match(dv, /<h1 className="discovery-title">\{SHOP_WORDS\.shop\}<\/h1>/)
-    // Typing on any tab (Bandcamp too) brings Search forward: the box says what it searches.
-    assert.match(dv, /placeholder="Search the Record Shop"/)
-    assert.ok(dv.indexOf('className="dl-input"') > 0 && dv.indexOf('className="dl-input"') < dv.indexOf('SHOP_TABS.map('), 'the box is above the tabs')
-  })
-  it('there is one box: the Search tab has none of its own, and reads the shop’s', () => {
-    const view = withoutComments(src('renderer/views/DownloadStore/DownloadView.tsx'))
-    assert.doesNotMatch(view, /className="dl-input"/)
-    assert.match(view, /useSyncExternalStore\(subscribeShopQuery, getShopQuery\)/)
-    assert.doesNotMatch(view, /useState\(pageCache\.query\)/)
-    assert.doesNotMatch(withoutComments(src('renderer/views/NewForYouView.tsx')), /<h1\b/, 'one heading: For You does not say the shop’s name a second time')
+  it('Qobuz and Bandcamp each open their own page and are lit only there', () => {
+    assert.match(store, /selected=\{state\.currentView === 'qobuz'\}\s*onClick=\{\(\) => dispatch\(\{ type: 'SET_VIEW', view: 'qobuz' \}\)\}/)
+    assert.match(store, /selected=\{state\.currentView === 'bandcamp'\}\s*onClick=\{\(\) => dispatch\(\{ type: 'SET_VIEW', view: 'bandcamp' \}\)\}/)
+    assert.doesNotMatch(withoutComments(store), /'discovery'|requestDiscoveryTab|Record Shop/)
   })
 })
 
-describe('the box', () => {
-  it('typing brings Search forward; clearing the box does not', () => {
-    assert.equal(typingOpensSearch('p'), true)
-    assert.equal(typingOpensSearch('pink floyd'), true)
-    assert.equal(typingOpensSearch(''), false)
-    assert.equal(typingOpensSearch('   '), false)
-  })
-  it('keeps the words and how they came, and tells its watchers once per change', () => {
-    let told = 0
-    const stop = subscribeShopQuery(() => { told++ })
-    setShopQuery('pink floyd', 'typed')
-    assert.equal(getShopQuery(), 'pink floyd')
-    assert.equal(shopQueryHow(), 'typed')
-    setShopQuery('pink floyd', 'typed')
-    assert.equal(told, 1, 'the same words are not news')
-    setShopQuery('Animals Pink Floyd', 'list')
-    assert.equal(shopQueryHow(), 'list')
-    setShopSearching(true); setShopSearching(true)
-    assert.equal(shopSearching(), true)
-    assert.equal(told, 3)
-    setShopSearching(false)
-    stop()
-    setShopQuery('', 'typed')
-    assert.equal(told, 4, 'a watcher that left is not told')
+describe('the Record Shop page is gone', () => {
+  it('no page, no tabs, no shared search box', () => {
+    for (const gone of ['renderer/views/DiscoveryView.tsx', 'renderer/views/discoveryTab.ts', 'renderer/views/DownloadStore/DownloadView.tsx', 'renderer/views/DownloadStore/shopQuery.ts']) {
+      assert.equal(existsSync(join(SRC, gone)), false, gone)
+    }
   })
 })

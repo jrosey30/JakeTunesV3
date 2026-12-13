@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  homeSections, yearInReviewOnHome, yearInReviewHomeView, nyMonth, heroShowLine, heroByline, shortDay, MOVED_OFF_HOME, CUT_FROM_HOME,
+  homeSections, yearInReviewOnHome, yearInReviewHomeView, nyMonth, heroShowLine, heroByline, shortDay, MOVED_OFF_HOME, HIDDEN_WITH_FOR_YOU, CUT_FROM_HOME,
   heroChoice, topOnRepeatAlbum, HERO_HOLD_MS,
 } from '../../common/home-layout.ts'
 
@@ -164,18 +164,18 @@ describe('everything that left the Home is reachable', () => {
   const sidebar = src('components', 'sidebar', 'Sidebar.tsx')
   const main = src('components', 'MainContent.tsx')
   const mfy = src('views', 'MadeForYouView.tsx')
-  const shop = src('views', 'DiscoveryView.tsx')
   const news = src('views', 'NewsView.tsx')
   it('Made for You has a sidebar row and a page', () => {
     assert.match(sidebar, /\{ label: 'Made for You', view: 'made-for-you' \}/)
     assert.match(main, /case 'made-for-you': viewElement = <MadeForYouView \/>/)
   })
-  it('the shop keeps its four tabs; New This Week and On the Horizon open its For You tab', () => {
-    assert.doesNotMatch(readFileSync(join(R, 'views', 'discoveryTab.ts'), 'utf8'), /'news'/)
-    assert.doesNotMatch(shop, /NewsView/)
+  it('New This Week and On the Horizon stay drawn on the For You page, which has no door since 2026-12-13', () => {
+    assert.deepEqual(Object.keys(HIDDEN_WITH_FOR_YOU), ['new-this-week', 'on-the-horizon'])
     const forYou = src('views', 'NewForYouView.tsx')
     const first = forYou.indexOf('<ShopNewReleases />')
     assert.ok(first > 0 && first < forYou.indexOf('SHOP_PAGE_SECTIONS.map('), 'at the top, above the shop\'s own bands')
+    for (const [feature, where] of Object.entries(HIDDEN_WITH_FOR_YOU)) assert.ok(src(...where.drawnIn.split('/')).includes(drawnOn[feature]!), feature)
+    assert.doesNotMatch(main, /NewForYouView/, 'no route to it')
   })
   it('the news page has a view of its own', () => {
     assert.match(main, /case 'music-news': viewElement = <NewsView \/>/)
@@ -185,13 +185,13 @@ describe('everything that left the Home is reachable', () => {
     'now-digging': '<TonightOnJakeTunes',
     'daily-mixes': '<MadeForYou />',
     'year-in-review': '<YirHomeCard />',
+    'music-news': 'useMusicNews(',
     'new-this-week': '>New This Week<',
     'on-the-horizon': '>On the Horizon<',
-    'music-news': 'useMusicNews(',
   }
   it('each moved feature is drawn where MOVED_OFF_HOME says', () => {
-    const pages: Record<string, string> = { 'made-for-you': mfy, discovery: src('components', 'ShopNewReleases.tsx'), 'music-news': news }
-    assert.deepEqual(Object.keys(drawnOn).sort(), Object.keys(MOVED_OFF_HOME).sort(), 'every moved feature is checked')
+    const pages: Record<string, string> = { 'made-for-you': mfy, 'music-news': news }
+    assert.deepEqual(Object.keys(drawnOn).sort(), [...Object.keys(MOVED_OFF_HOME), ...Object.keys(HIDDEN_WITH_FOR_YOU)].sort(), 'every moved feature is checked')
     for (const [feature, where] of Object.entries(MOVED_OFF_HOME)) {
       const page = pages[where.to]
       assert.ok(page, `${feature}: no page for ${where.to}`)

@@ -16,7 +16,6 @@
  * catalogue selection (the Download view's tracklist), and the selection's
  * Get carries the recommendation id back so the list still sees it land.
  */
-import { requestDiscoveryTab } from '../views/discoveryTab.ts'
 import { ADD_SOURCE_LABEL, addedViaOf } from '../../common/source-playlists.ts'
 import { recoFields } from '../../common/artist-credit.ts'
 import type { Recommendation } from '../types.ts'
@@ -258,7 +257,9 @@ export function prefillQueryFor(artist: string, name: string): string {
   return [who || artist, plain || name].filter(Boolean).join(' ').trim()
 }
 
-export function prefillDownloadView(rec: Recommendation, kind: 'album' | 'song' = 'song'): void {
+/** The words a Qobuz search for a row uses (2026-12-13: the Record Shop's
+ *  Search became the Qobuz window; views/QobuzStore/qobuzOpen.ts opens it). */
+export function recoSearchWords(rec: Recommendation, kind: 'album' | 'song' = 'song'): string {
   const { artist, title, album } = recoFields(rec)
   const name = kind === 'album' ? album || title : title || album
   // Search with the jot AS WRITTEN (what the hub holds), not the iTunes
@@ -267,22 +268,5 @@ export function prefillDownloadView(rec: Recommendation, kind: 'album' | 'song' 
   // catalogue instead of the record (live, 2026-09-05).
   const rawArtist = (rec.artist || '').trim() || artist
   const rawName = kind === 'album' ? ((rec.album || '').trim() || name) : ((rec.song || '').trim() || name)
-  const query = prefillQueryFor(rawArtist, rawName)
-  // Carry WHAT this is, not just the words. Jake: album rows "just take me to
-  // the download search bar and doesnt work" — the receiver filled the box and
-  // never searched, so he landed on an empty page. It now runs the search, and
-  // for an album it opens that album's tracklist so he can take the whole
-  // thing or pick songs out of it.
-  // Record Shop → Search (tab id 'browse') takes it; the legacy Download
-  // route that once ignored it is gone (Brief 253).
-  window.dispatchEvent(new CustomEvent('jaketunes-download-prefill', {
-    detail: { query, kind, artist, title: name, origin: recoOrigin(rec), target: 'browse' },
-  }))
-}
-
-/** Open Record Shop → Search (tab id 'browse'). Call AFTER the prefill event: a mounted Browse
- *  already took it; a fresh one reads the captured prefill when it mounts. */
-export function openBrowse(dispatch: (a: { type: 'SET_VIEW'; view: 'discovery' }) => void): void {
-  requestDiscoveryTab('browse')
-  dispatch({ type: 'SET_VIEW', view: 'discovery' })
+  return prefillQueryFor(rawArtist, rawName)
 }

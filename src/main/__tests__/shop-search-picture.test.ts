@@ -92,43 +92,7 @@ describe('the facts under an album card', () => {
   })
 })
 
-describe('the Search tab draws the picture', () => {
-  const view = src('renderer/views/DownloadStore/DownloadView.tsx')
-  const between = (a: string, b: string): string => view.slice(view.indexOf(a), view.indexOf(b, view.indexOf(a)))
-  it('an artist is a row with its line and Open ›', () => {
-    const artist = between('const renderArtist', '/** One of Jake')
-    assert.match(artist, /const line = artistLine\(marks\.lib, marks\.list, a\.name\)/)
-    assert.match(artist, />Open ›</)
-    assert.match(view, /<div className="shop-artist-rows">\{ranked\.artists\.map/)
-  })
-  it('an album card: facts line, the dot on the cover, the artist only when not the one searched', () => {
-    const card = between('const renderRelease', 'const renderArtist')
-    assert.match(card, /<span className="dl-rel-facts">\{albumFactsLine\(\{ year, count, kind \}\)\}<\/span>/)
-    const frame = card.slice(card.indexOf('<span className="dl-rel-frame">'), card.indexOf('</span>\n        <span className="dl-rel-title"'))
-    assert.match(frame, /dotFor\('album'/, 'the lossless dot is on the cover')
-    assert.doesNotMatch(card.slice(card.indexOf('dl-rel-title')), /dotFor\(/, 'and only there')
-    assert.match(card, /byNamedArtist \? null : <span className="dl-rel-sub"/)
-  })
-  it('a song row: the song — its artist, length, Save; no index or cover', () => {
-    const song = between('const renderSong', '// "Save album"')
-    assert.match(song, /<span className="dl-song-name">\{s\.title\} <span className="dl-song-by">— \{s\.artist\}<\/span><\/span>/, 'the title gives way before the list mark')
-    assert.match(song, /dl-song-dur/)
-    assert.doesNotMatch(song, /dl-song-idx|dl-song-art/)
-    assert.match(song, /renderAction\(qres, item\)/)
-  })
-})
-
 describe('the words and styles left behind (review of #492)', () => {
-  it('a song you own says "In your library" on the album page too, never "In library"', () => {
-    const page = src('renderer/views/DownloadStore/ShopAlbumPage.tsx')
-    assert.doesNotMatch(page, />In library</)
-    assert.match(page, /<span className="shop-own">In your library<\/span>/)
-  })
-  it('the facts line can end in an ellipsis (a block, not a flex row), and hi-res keeps its gold ring on the cover', () => {
-    const css = src('renderer/views/DownloadStore/download-store.css')
-    assert.match(css, /\.dl-rel-facts \{ display: block;[^}]*text-overflow: ellipsis;/)
-    assert.match(src('renderer/views/DownloadStore/shop-search.css'), /\.dl-rel-frame \.shop-dot--hires \{ box-shadow: [^}]*rgba\(201, 162, 39/)
-  })
   it('no rule left for a class nothing draws', () => {
     const css = src('renderer/views/DownloadStore/download-store.css')
     for (const gone of ['dl-rel-owned', 'dl-rel-count', 'dl-rel-panel-head', 'dl-track-num', 'dl-song-idx', 'dl-song-art', 'dl-song-year', 'dl-inlib']) assert.doesNotMatch(css, new RegExp(`\\.${gone}\\b`), gone)

@@ -1,18 +1,12 @@
-import { useEffect, useMemo, useRef, useState , useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { foldAccents } from '../../../common/fold-text'
 import { useLibrary } from '../../context/LibraryContext'
-import { setNotice } from '../../activity'
-import { subscribeMixtapes, getDeckState } from '../../mixtapes'
+import { useEmbeddedStore, StoreNavButtons, type EmbeddedStoreApi } from '../EmbeddedStore/useEmbeddedStore'
 import './store-header.css'
 
-// v4 Bandcamp Store: this view is just a layout placeholder for the
-// embedded WebContentsView. The renderer draws nothing visible inside
-// the container; the native view paints over the same rectangle on the
-// main process side. We send the container's viewport-relative bounds
-// over IPC so main can size the WebContentsView correctly, and re-send
-// on any resize. Unmount detaches the view but does NOT destroy it, so
-// session state (login, scroll position, current URL) survives sidebar
-// navigation round-trips.
+// v4 Bandcamp Store: the real site in the embedded window
+// (../EmbeddedStore/useEmbeddedStore.tsx, main/store-window.ts; Qobuz uses
+// the same one). Its own sidebar row under STORE since 2026-12-13.
 //
 // 4.5: a thin "Library status" strip sits above the embedded view. As
 // the user browses, main parses each navigation URL into {artistSlug,
@@ -37,90 +31,24 @@ function normalize(s: string | undefined | null): string {
   return foldAccents(s).replace(/[^a-z0-9]/g, '')
 }
 
+const BANDCAMP_API: EmbeddedStoreApi = {
+  mount: (b) => window.electronAPI.bandcampMount(b),
+  resize: (b) => window.electronAPI.bandcampResize(b),
+  unmount: () => window.electronAPI.bandcampUnmount(),
+  setVisible: (v) => window.electronAPI.bandcampSetVisible?.(v),
+  navState: () => window.electronAPI.bandcampNavState?.(),
+  goBack: () => window.electronAPI.bandcampGoBack?.(),
+  goForward: () => window.electronAPI.bandcampGoForward?.(),
+  onUrlChanged: (cb) => window.electronAPI.onBandcampUrlChanged?.(cb),
+}
+
 export default function StoreView() {
-  const ref = useRef<HTMLDivElement>(null)
+  const store = useEmbeddedStore(BANDCAMP_API)
   const { state: lib, dispatch } = useLibrary()
   const [ctx, setCtx] = useState<StoreContext | null>(null)
-  // A tape in the deck floats the DeckBar over the content area — carve
-  // out its strip so the native store view never covers it.
-  const deckLoaded = useSyncExternalStore(subscribeMixtapes, getDeckState) != null
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-
-    const bounds = () => {
-      const r = el.getBoundingClientRect()
-      return {
-        x: Math.round(r.left),
-        y: Math.round(r.top),
-        width: Math.round(r.width),
-        height: Math.round(r.height),
-      }
-    }
-
-    void window.electronAPI.bandcampMount(bounds())
-
-    const ro = new ResizeObserver(() => {
-      void window.electronAPI.bandcampResize(bounds())
-    })
-    ro.observe(el)
-
-    const onWindowResize = () => {
-      void window.electronAPI.bandcampResize(bounds())
-    }
-    window.addEventListener('resize', onWindowResize)
-
-    // ── Overlay guard: a native WebContentsView composites ABOVE every
-    // piece of renderer DOM — context menus, sheets, dialogs all appear
-    // BEHIND the store (Jake: "options for everything appear behind
-    // bandcamp always"). Watch the document for any known overlay and
-    // hide the native view while one is up.
-    // The side drawers (Downloads, Up Next, Lyrics, the Music Man) open over the
-    // content area too, so the native Bandcamp page has to step aside for them.
-    const OVERLAYS = '.context-menu, .confirm-overlay, .activity-sheet-overlay, [class*="-overlay"], [class*="modal"], .dlp-panel, .queue-panel, .mm-drawer'
-    let hidden = false
-    const checkOverlays = () => {
-      const anyOpen = !!document.querySelector(OVERLAYS)
-      if (anyOpen !== hidden) {
-        hidden = anyOpen
-        void window.electronAPI.bandcampSetVisible?.(!anyOpen)
-      }
-    }
-    const mo = new MutationObserver(checkOverlays)
-    mo.observe(document.body, { childList: true, subtree: true })
-    checkOverlays()
-
-    return () => {
-      mo.disconnect()
-      void window.electronAPI.bandcampSetVisible?.(true)
-      ro.disconnect()
-      window.removeEventListener('resize', onWindowResize)
-      void window.electronAPI.bandcampUnmount()
-    }
-  }, [])
 
   useEffect(() => {
     return window.electronAPI.onBandcampUrlChanged?.((p) => setCtx(p)) || (() => {})
-  }, [])
-
-  // 4.5.0-47: track in-Bandcamp nav state so the back arrow correctly
-  // dims when there's no history to walk. Polls on every URL change.
-  const [navState, setNavState] = useState<{ canGoBack: boolean; canGoForward: boolean }>({ canGoBack: false, canGoForward: false })
-  useEffect(() => {
-    let cancelled = false
-    const refresh = () => {
-      window.electronAPI.bandcampNavState?.().then(r => {
-        if (!cancelled && r) setNavState({ canGoBack: !!r.canGoBack, canGoForward: !!r.canGoForward })
-      }).catch(() => { setNotice("Couldn't read Bandcamp navigation state.", { kind: 'error', durationMs: 4000 }) })
-    }
-    refresh()
-    // Re-check whenever the URL changes (navigation done) — but also a
-    // delayed poll because Bandcamp uses client-side routing that
-    // doesn't fire url-changed reliably for every history shift.
-    const onChange = () => { refresh(); setTimeout(refresh, 250) }
-    const unsub = window.electronAPI.onBandcampUrlChanged?.(() => onChange()) || (() => {})
-    return () => { cancelled = true; unsub() }
   }, [])
 
   // Compute library matches for the current Bandcamp context. The slug
@@ -187,29 +115,14 @@ export default function StoreView() {
   }
 
   return (
-    <div className="store-view-root" style={{ paddingBottom: deckLoaded ? 78 : 0 }}>
+    <div className="store-view-root" style={{ paddingBottom: store.deckLoaded ? 78 : 0 }}>
       <div className="store-library-header">
         {/* 4.5.0-47: back arrow is ALWAYS rendered. Walks the embedded
             Bandcamp WebContentsView's history (browser-style). Dimmed
             when there's nothing behind. The library-status strip lives
             to its right ONLY when we have a real match — the old
             "Browse Bandcamp..." hint was noise and is gone. */}
-        <div className="store-library-header__nav">
-          <button
-            className="store-library-header__navbtn"
-            onClick={() => window.electronAPI.bandcampGoBack?.()}
-            disabled={!navState.canGoBack}
-            title="Back"
-            aria-label="Back"
-          >‹</button>
-          <button
-            className="store-library-header__navbtn"
-            onClick={() => window.electronAPI.bandcampGoForward?.()}
-            disabled={!navState.canGoForward}
-            title="Forward"
-            aria-label="Forward"
-          >›</button>
-        </div>
+        <StoreNavButtons store={store} api={BANDCAMP_API} />
         {match && match.artistTrackCount > 0 ? (
           <button className="store-library-header__match" onClick={goToArtist} title="Jump to artist in your library">
             <span className="store-library-header__dot store-library-header__dot--own" />
@@ -233,7 +146,7 @@ export default function StoreView() {
           </span>
         ) : null}
       </div>
-      <div ref={ref} className="store-view-embed" aria-label="Bandcamp" />
+      <div ref={store.ref} className="store-view-embed" aria-label="Bandcamp" />
     </div>
   )
 }

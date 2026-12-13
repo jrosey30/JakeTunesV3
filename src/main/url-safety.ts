@@ -126,6 +126,22 @@ export function isAllowedBandcampNavUrl(raw: string): boolean {
   }
 }
 
+/**
+ * The embedded Qobuz window may go to Qobuz and its sub-sites (the web player,
+ * the store, open.qobuz.com), https only. Everything else is denied in the
+ * window (the caller may hand an https link to the system browser).
+ */
+export function isAllowedQobuzNavUrl(raw: string): boolean {
+  try {
+    const u = new URL(String(raw || '').trim())
+    if (u.protocol !== 'https:') return false
+    const h = u.hostname.toLowerCase()
+    return h === 'qobuz.com' || h.endsWith('.qobuz.com')
+  } catch {
+    return false
+  }
+}
+
 /** Simple sliding-window rate limit. Returns true when the call is allowed. */
 export function allowWithinRateLimit(
   bucket: Map<string, number[]>,

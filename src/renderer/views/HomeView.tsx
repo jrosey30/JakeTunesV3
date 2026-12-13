@@ -136,8 +136,8 @@ export default function HomeView() {
             <button type="button" className="home-featured-btn home-featured-btn--primary" onClick={openImport}>
               Import music…
             </button>
-            <button type="button" className="home-featured-btn" onClick={() => dispatch({ type: 'SET_VIEW', view: 'discovery' })}>
-              Browse the Record Shop
+            <button type="button" className="home-featured-btn" onClick={() => dispatch({ type: 'SET_VIEW', view: 'qobuz' })}>
+              Browse Qobuz
             </button>
           </div>
         </section>

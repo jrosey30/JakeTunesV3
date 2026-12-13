@@ -61,7 +61,7 @@ import { setUserAliases } from './utils/artistAlias'
 import { initDownloads } from './utils/downloadStore'
 import { ensureLiveSetsLoaded, reloadLiveSets } from './liveSets'
 import { hydrateScrollCacheFromUiState } from './hooks/useScrollPersistence'
-import { restoreActionFor, savedLocation, legacyShopTab, locationOf } from './nav-history'
+import { restoreActionFor, savedLocation, locationOf } from './nav-history'
 import { enterSubjectOf } from './navSubjects'
 import { packLibrary } from './libraryPack'
 import { saveDelay } from './librarySaveTiming'
@@ -69,7 +69,6 @@ import { getConcertKey, subscribeConcertKey } from './concertNav'
 import { getMixtapeId, subscribeMixtapes } from './mixtapes'
 import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from './ipodPlaylists'
 import { getActiveMix, getActiveMixId, subscribeActiveMix, mixFromSaved, openMix, savedMixOf } from './utils/activeMix'
-import { requestDiscoveryTab } from './views/discoveryTab'
 import { initNavDx } from './navDxDom'
 import { noteLaunch, usage } from './usageLog'
 import { AppSettings, DEFAULT_APP_SETTINGS, type Playlist, type SmartPlaylistId, type Track } from './types'
@@ -1066,10 +1065,8 @@ function AppInner() {
         // an album page therefore landed on a playlist visited earlier, behind
         // an album entry with no album under it: Back could only reach Albums.
         // Jake: "page memory sucks … no way of going back to the Perfecth page."
-        // A session saved on the retired Bandcamp Store or Download page
-        // reopens on that Record Shop tab (Brief 253).
-        const shopTab = legacyShopTab(ui)
-        if (shopTab) requestDiscoveryTab(shopTab)
+        // A session saved on a retired shop page reopens where
+        // nav-history.ts retiredShopView says (savedLocation reads it).
         // A concert, mixtape, iPod playlist or mix page reopens on its own subject
         // (Project Fluidity P0-4, 2026-12-02: a concert reopened as "This live album is no
         // longer available.", an iPod playlist as Songs, a mix as an empty page). A mix is
@@ -1735,7 +1732,7 @@ function AppInner() {
         case 'view-artists': dispatch({ type: 'SET_VIEW', view: 'artists' }); break
         case 'view-albums': dispatch({ type: 'SET_VIEW', view: 'albums' }); break
         case 'view-concerts': dispatch({ type: 'SET_VIEW', view: 'concerts' }); break
-        case 'view-record-shop': dispatch({ type: 'SET_VIEW', view: 'discovery' }); break
+        case 'view-qobuz': dispatch({ type: 'SET_VIEW', view: 'qobuz' }); break
         case 'view-genres': dispatch({ type: 'SET_VIEW', view: 'genres' }); break
         // Edit → Find… (⌘F, the menu's key): offered to the page's own find bar
         // first, as a key through the host; if none takes it, Search.
