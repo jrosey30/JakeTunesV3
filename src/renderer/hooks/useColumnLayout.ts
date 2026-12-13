@@ -13,6 +13,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import {
   getColumnCache, setColumnCache, subscribeColumnCache, primeColumnCacheFromUiState,
   widenedForDateTime, orderColumnKeys, DEFAULT_HIDDEN, type ColumnState,
+  getScreenColumns, setScreenColumns, layoutForScreen, screensWithChange,
 } from '../utils/columnState'
 import { SONG_COLUMNS, SONG_COLUMN_KEYS, type SongColumn } from '../utils/songTableRules'
 
@@ -29,10 +30,28 @@ function saveSoon(next: ColumnState): void {
   }, 500)
 }
 
-function update(change: (cur: ColumnState) => ColumnState): void {
+function update(change: (cur: ColumnState) => ColumnState, screen?: string): void {
+  if (screen) {
+    // This list's own layout (2026-12-13): every other list is left as it is.
+    const screens = screensWithChange(read(), getScreenColumns(), screen, change)
+    setScreenColumns(screens)
+    saveScreenSoon(screen, screens[screen])
+    return
+  }
   const next = change(read())
   setColumnCache(next)   // synchronously: a page opened sooner than the save must see it
   saveSoon(next)
+}
+
+const screenTimers = new Map<string, ReturnType<typeof setTimeout>>()
+function saveScreenSoon(screen: string, next: ColumnState): void {
+  const t = screenTimers.get(screen)
+  if (t) clearTimeout(t)
+  screenTimers.set(screen, setTimeout(() => {
+    screenTimers.delete(screen)
+    // One entry of the map: every other list's layout on disk is untouched.
+    void window.electronAPI.patchUiState({ entries: { columnsByScreen: { [screen]: next } } }).catch(() => undefined)
+  }, 500))
 }
 
 // The saved layout arriving after the cache was primed (App.tsx fires it once
@@ -70,8 +89,9 @@ export interface ColumnLayout {
  * picker and header drags leave it alone; widths still come from the shared
  * layout so a column sized on one page is that size on every page.
  */
-export function useColumnLayout(fixed?: readonly string[]): ColumnLayout & { fixed: boolean } {
-  const state = useSyncExternalStore(subscribeColumnCache, read)
+export function useColumnLayout(fixed?: readonly string[], screen?: string): ColumnLayout & { fixed: boolean } {
+  const readScreen = useCallback(() => layoutForScreen(read(), getScreenColumns(), screen), [screen])
+  const state = useSyncExternalStore(subscribeColumnCache, readScreen)
   const fixedKey = (fixed ?? []).join(',')
   const layout = useMemo(() => {
     const byKey = new Map(SONG_COLUMNS.map((c) => [c.key as string, c]))
@@ -89,8 +109,8 @@ export function useColumnLayout(fixed?: readonly string[]): ColumnLayout & { fix
     if (hidden.has(key)) hidden.delete(key)
     else hidden.add(key)
     return { ...cur, hidden: Array.from(hidden) }
-  }), [])
-  const setWidth = useCallback((key: string, width: number) => update((cur) => ({ ...cur, widths: { ...cur.widths, [key]: width } })), [])
+  }, screen), [screen])
+  const setWidth = useCallback((key: string, width: number) => update((cur) => ({ ...cur, widths: { ...cur.widths, [key]: width } }), screen), [screen])
   const move = useCallback((source: string, target: string) => update((cur) => {
     const next = orderColumnKeys(cur.order, SONG_COLUMN_KEYS)
     const from = next.indexOf(source)
@@ -99,7 +119,7 @@ export function useColumnLayout(fixed?: readonly string[]): ColumnLayout & { fix
     next.splice(from, 1)
     next.splice(next.indexOf(target) + (from < to ? 1 : 0), 0, source)
     return { ...cur, order: next }
-  }), [])
+  }, screen), [screen])
 
   return { ...layout, toggle, setWidth, move, fixed: !!fixedKey }
 }

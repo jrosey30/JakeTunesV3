@@ -286,7 +286,8 @@ export default function SongTable(props: SongTableProps): JSX.Element {
   const { openCynthia } = useCynthia()
   useSyncExternalStore(subscribeRecentlyAdded, recentlyAddedSnapshot)
   useSyncExternalStore(subscribeDownloads, downloadsVersion)
-  const columns = useColumnLayout(fixedColumns)
+  // Each list keeps its own columns, named by its scrollKey (2026-12-13).
+  const columns = useColumnLayout(fixedColumns, scrollKey)
   const { onSave: onGetInfoSave, onFetchArt, onSetCustomArt } = useGetInfoHandlers()
 
   const ownScrollerRef = useRef<HTMLDivElement | null>(null)
