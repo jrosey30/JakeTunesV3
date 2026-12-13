@@ -906,6 +906,11 @@ const electronAPI = {
     ipcRenderer.invoke('save-live-set', albumKey, entry),
   removeLiveSet: (albumKey: string): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('remove-live-set', albumKey),
+  // Where Jake left off in each Full Set (common/fullset-resume.ts). null clears.
+  loadFullSetPositions: (): Promise<{ ok: boolean; spots: Record<string, { positionMs: number; durationMs: number; savedAt: string }> }> =>
+    ipcRenderer.invoke('fullset-positions:load'),
+  saveFullSetPosition: (mergedTrackId: number, spot: { positionMs: number; durationMs: number; savedAt: string } | null): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('fullset-positions:save', mergedTrackId, spot),
   // The poster rule (src/common/concert-poster.ts): a show's poster sits under its own artwork key.
   setConcertPoster: (albumKey: string, imagePath: string): Promise<{ ok: boolean; hash?: string; fields?: { poster: string; posterSource: 'jake-pick' | 'gig-poster' | 'film-one-sheet' | 'built'; posterMatte: string }; existing?: boolean; error?: string }> =>
     ipcRenderer.invoke('set-concert-poster', albumKey, imagePath),

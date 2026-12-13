@@ -1159,6 +1159,9 @@ declare global {
       setConcertPoster: (albumKey: string, imagePath: string) => Promise<ConcertPosterResult>
       ensureConcertPoster: (albumKey: string, show: { band: string; show: string; year?: string | number }) => Promise<ConcertPosterResult>
       removeLiveSet: (albumKey: string) => Promise<{ ok: boolean; error?: string }>
+      // Where Jake left off in each Full Set (common/fullset-resume.ts). null clears.
+      loadFullSetPositions: () => Promise<{ ok: boolean; spots: Record<string, import('../common/fullset-resume').SavedSpot> }>
+      saveFullSetPosition: (mergedTrackId: number, spot: import('../common/fullset-resume').SavedSpot | null) => Promise<{ ok: boolean; error?: string }>
       extractConcertCrowd: (mergedTrackId: number, colonPath: string, cueStartsMs: number[], totalMs: number) => Promise<{ ok: boolean; error?: string; startSec?: number }>
       onLiveSetsUpdated?: (callback: (p: { liveSets: boolean; artwork: Array<{ key: string; hash: string }> }) => void) => () => void
       onArtworkMirrorUpdated?: (callback: (p: { entries: Record<string, string>; bares: string[] }) => void) => () => void

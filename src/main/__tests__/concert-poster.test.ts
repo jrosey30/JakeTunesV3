@@ -166,10 +166,11 @@ describe('the wiring', () => {
   test('the frame is 961:1292, the poster whole, on every desktop surface', () => {
     const css = read('renderer/styles/concert-stage.css')
     const rule = (sel: string): string => new RegExp(`${sel.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
-    for (const frame of ['.cd-poster', '.concert-row-art', '.concert-tile-poster']) {
+    // .fs-tile-*: the Full Sets grid (2026-12-13; it was .concert-row-*).
+    for (const frame of ['.cd-poster', '.fs-tile-art', '.concert-tile-poster']) {
       assert.match(rule(frame), /aspect-ratio:\s*961 \/ 1292/, frame)
     }
-    for (const img of ['.cd-poster-img', '.concert-row-img', '.concert-tile-poster-img', '.concert-tile-made-img']) {
+    for (const img of ['.cd-poster-img', '.fs-tile-img', '.concert-tile-poster-img', '.concert-tile-made-img']) {
       assert.match(rule(img), /object-fit:\s*contain/, `${img} is whole, never cropped`)
     }
   })
