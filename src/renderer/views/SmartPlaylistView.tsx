@@ -38,7 +38,7 @@ import { useViewMode } from '../context/ViewModeContext'
 import { setNotice } from '../activity'
 import '../styles/musicman.css'
 import '../styles/songs.css'
-import SongTable, { type SongTableLead } from '../components/SongTable'
+import SongTable, { type SongTableLead, type SongTableCoverFlowLink } from '../components/SongTable'
 import { useListSort } from '../hooks/useListSort'
 import { filterSongs, sortSongs } from '../utils/songTableRules'
 
@@ -904,6 +904,31 @@ export default function SmartPlaylistView() {
       )}
     </>
   )
+  // The one table (V7), in List mode and under the covers in Cover Flow (the
+  // iTunes split). Up to 10,000 songs on an iPod list: only the rows in view
+  // are drawn. On an iPod's page the ad sits above the table and scrolls away;
+  // the bar and its panels pin with the header (list view only: showAd).
+  const table = (coverFlow?: SongTableCoverFlowLink) => (
+    <SongTable
+      listKey={`smart:${playlistId ?? ''}`}
+      scrollKey={`smart-playlist:${playlistId ?? ''}`}
+      tracks={sortedTracks}
+      active={libState.currentView === 'smart-playlist'}
+      sort={sort}
+      onSort={setSort}
+      lead={rankLead}
+      // A smart list, the Top 1000 and the iPod lists aren't the library:
+      // the Delete key does nothing here. Delete from the library stays in
+      // the right-click menu, and its question names this list.
+      deleteKeyDeletes={false}
+      alsoLeaves={displayName}
+      className={showAd ? 'songs-view--ipod-ad' : undefined}
+      above={showAd ? adEl : undefined}
+      pinned={showAd ? <>{headerEl}{panelsEl}</> : undefined}
+      coverFlow={coverFlow}
+    />
+  )
+
   return (
     <div className="playlist-view">
       {colorPickerEl}
@@ -925,29 +950,10 @@ export default function SmartPlaylistView() {
         </div>
       ) : viewMode === 'coverflow' ? (
         <div style={{ flex: 1, minHeight: 0 }}>
-          <CoverFlowView tracks={sortedTracks} emptyNoun="songs" stateKey={`smart:${playlistId ?? ''}`} />
+          <CoverFlowView tracks={sortedTracks} emptyNoun="songs" stateKey={`smart:${playlistId ?? ''}`} list={table} />
         </div>
       ) : (
-        // The one song table (V7). Up to 10,000 songs on an iPod list: only
-        // the rows in view are drawn. On an iPod's page the ad sits above the
-        // table and scrolls away; the bar and its panels pin with the header.
-        <SongTable
-          listKey={`smart:${playlistId ?? ''}`}
-          scrollKey={`smart-playlist:${playlistId ?? ''}`}
-          tracks={sortedTracks}
-          active={libState.currentView === 'smart-playlist'}
-          sort={sort}
-          onSort={setSort}
-          lead={rankLead}
-          // A smart list, the Top 1000 and the iPod lists aren't the library:
-          // the Delete key does nothing here. Delete from the library stays in
-          // the right-click menu, and its question names this list.
-          deleteKeyDeletes={false}
-          alsoLeaves={displayName}
-          className={showAd ? 'songs-view--ipod-ad' : undefined}
-          above={showAd ? adEl : undefined}
-          pinned={showAd ? <>{headerEl}{panelsEl}</> : undefined}
-        />
+        table()
       )}
     </div>
   )

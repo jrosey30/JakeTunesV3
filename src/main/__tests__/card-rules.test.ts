@@ -174,12 +174,23 @@ describe('cards on the pages', () => {
   it("Home's song cards no longer play on a click", () => {
     assert.doesNotMatch(read('renderer/components/HomeShelves.tsx'), /onClick=\{play\}/)
   })
-  it("Cover Flow: the only double-click left is the song list's, and ↓ goes to the next album", () => {
+  it('Cover Flow (the iTunes split): no double-click on the covers; the songs under them are the song table, whose double-click plays', () => {
     const cf = read('renderer/views/CoverFlowView.tsx')
-    assert.equal((cf.match(/onDoubleClick=/g) ?? []).length, 1)
-    assert.match(cf, /className=\{`coverflow-track-row[^]*?onDoubleClick=/)
-    assert.match(cf, /e\.key === 'ArrowRight' \|\| e\.key === 'ArrowDown'\) \{[^}]*go\(1\)/)
-    assert.match(cf, /e\.key === 'ArrowLeft' \|\| e\.key === 'ArrowUp'\) \{[^}]*go\(-1\)/)
+    assert.doesNotMatch(cf, /onDoubleClick=/)
+    for (const f of ['renderer/views/SongsView.tsx', 'renderer/views/PlaylistView.tsx', 'renderer/views/SmartPlaylistView.tsx']) {
+      const v = read(f)
+      assert.match(v, /<CoverFlowView [^>]*list=\{table\}/, `${f}: Cover Flow gets the page's own table`)
+      assert.match(v, /coverFlow=\{coverFlow\}/, `${f}: the table is linked to the covers`)
+    }
+    assert.match(read('renderer/components/SongTable.tsx'), /onDoubleClick=\{\(\) => p\.onDoubleClick\(idx\)\}/)
+  })
+  it('Cover Flow keys: ←/→ step the covers; ↑/↓ are the list\'s (its cursor moves and the covers follow)', () => {
+    const cf = read('renderer/views/CoverFlowView.tsx')
+    assert.match(cf, /e\.key === 'ArrowRight'\) \{[^}]*go\(1\)/)
+    assert.match(cf, /e\.key === 'ArrowLeft'\) \{[^}]*go\(-1\)/)
+    assert.doesNotMatch(cf, /'ArrowDown'|'ArrowUp'/)
+    const table = read('renderer/components/SongTable.tsx')
+    assert.match(table, /scrollToIdx: \(idx\) => \{ markActivity\(\); scrollToIdx\(idx, 'nearest'\); live\.current\.coverFlow\?\.onFocusRow\(idx\) \}/)
   })
 })
 
@@ -190,7 +201,7 @@ describe('review fixes (V7 #490)', () => {
     assert.match(read('renderer/views/CoverFlowView.tsx'), /\{active && isCompleteRecord\(album\.tracks\) && <PlayButton/)
     assert.match(read('renderer/views/ArtistDetailView.tsx'), /onPlay=\{isCompleteRecord\(g\.tracks\) \?/)
   })
-  it('Cover Flow: the front cover never drags (a drag up is the flip), and a cancelled pointer ends the drag', () => {
+  it('Cover Flow: a cover never drags (a drag moves the row), and a cancelled pointer ends the drag', () => {
     const cf = read('renderer/views/CoverFlowView.tsx')
     assert.match(cf, /draggable=\{false\}/)
     assert.doesNotMatch(cf, /setAlbumDragPayload/)
@@ -297,7 +308,7 @@ describe('follow-up to #490', () => {
   it('Cover Flow asks the guard, which pointerup does not clear', () => {
     const cf = read('renderer/views/CoverFlowView.tsx')
     assert.match(cf, /if \(!clickGuard\.current\.click\(\)\) return/)
-    assert.match(cf, /const onPointerUp = useCallback\(\(\) => \{ drag\.current = null; clickGuard\.current\.up\(\) \}/)
+    assert.match(cf, /const onPointerUp = useCallback\(\(e: React\.PointerEvent\) => \{ drag\.current = null; clickGuard\.current\.up\(\);/)
     assert.doesNotMatch(cf, /dragMoved/)
   })
   it('Island Albums: the ▶ only on a complete record', () => {

@@ -1,15 +1,20 @@
-/* ── V5 facelift: Cover Flow — THE JUKEBOX ARC ──
-   Covers are pages in a Seeburg-style jukebox mechanism: the focused
-   cover faces you; advancing swings it up and over a pivot at its TOP
-   EDGE while the next sleeve rises from the queue below. Stage is the
-   app's warm dark (--musicman-bg) so the floor reflection reads; below
-   it a title plate and the focused album's track list.
+/* ── Cover Flow, the iTunes 8-10 way (2026-12-13) ──
+   Jake: "we should just have normal cover flow....better graphics wise
+   though. smooth flowing." Then: "yes do it the apple way".
 
-   Transform technique still follows RecordStore's CrateBrowse (the
-   shipped precedent): perspective on the stage, per-card transforms
-   computed inline (translateY/translateZ/rotateX here — the arc), CSS
-   transition does the snap. The V5 carousel motion tokens give the flip
-   its slightly-overshooting mechanical settle. */
+   The view splits in two: the covers on a dark stage on top, the page's own
+   song table below, and a divider between them you can drag. On the stage
+   the centre cover faces you; the rest stand turned on either side,
+   overlapping like a row of records, each with its reflection on a dark
+   floor; the title and artist sit under the centre cover and a thin scroll
+   bar under them all.
+
+   Every cover's transform, opacity, stacking and shade are written by
+   utils/coverFlowEngine.ts from common/cover-flow-stage.ts, one position for
+   the whole row, on the compositor: nothing here transitions a cover. The
+   fan is NOT preserve-3d: each cover is turned in the fan's perspective and
+   painted in the engine's z-index order, nearest the centre on top, so two
+   covers can never cut through each other mid-glide. */
 
 .coverflow-view {
   display: flex;
@@ -19,123 +24,83 @@
   outline: none;
 }
 
+/* ── The stage ── */
+
 .coverflow-stage {
+  position: relative;
   flex-shrink: 0;
-  /* 320px + the card seated lower (top: 52%) = headroom for the
-     over-the-top arc — at 260px the flying page was CLIPPED by the
-     stage's top edge mid-flip (caught on screencast frames). */
-  height: 320px;
-  background: linear-gradient(180deg, #241a10 0%, var(--musicman-bg) 55%, #120c06 100%);
-  border-bottom: 1px solid var(--border-subtle);
+  height: 330px; /* the divider's height is applied by the view */
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 38%, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #17171a 0%, #0b0b0c 58%, #020202 100%);
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
-  overflow: hidden;
 }
 .coverflow-stage:active { cursor: grabbing; }
 
 .coverflow-fan {
-  position: relative;
-  height: 100%;
-  perspective: 900px;
-  /* Eye slightly above center so the flipped-over pages read as arcing
-     up and away while the queue peeks from below. */
-  perspective-origin: 50% 38%;
-  /* Anti-glitch (the "covers punch through each other" pop): TRUE 3D
-     paint ordering. With preserve-3d, depth sorting follows the cards'
-     actual translateZ continuously through transitions — no stepped
-     z-index swaps mid-flip. */
-  transform-style: preserve-3d;
+  position: absolute;
+  inset: 0;
+  /* perspective, its origin and --cf-size / --cf-top: the engine, from the band's size */
+  perspective: 600px;
+  /* The row melts into the dark at both ends instead of being cut by the window. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent 100%);
+  animation: coverflow-enter var(--motion-slow) var(--motion-ease) both;
+}
+@keyframes coverflow-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* The floor the covers stand on: a faint sheen from the covers' bottom edge. */
+.coverflow-floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--cf-top, 20px) + var(--cf-size, 180px));
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 45%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  pointer-events: none;
 }
 
 .coverflow-card {
   position: absolute;
   left: 50%;
-  top: 52%;
-  width: 168px;
-  height: 168px;
-  margin: -84px 0 0 -84px;
+  top: var(--cf-top, 20px);
+  width: var(--cf-size, 180px);
+  height: var(--cf-size, 180px);
+  margin-left: calc(var(--cf-size, 180px) / -2);
   padding: 0;
   border: none;
   background: transparent;
-  transform-style: preserve-3d;
-  /* The jukebox pivot: pages rotate around their TOP edge. */
-  transform-origin: 50% 0%;
-  /* SOLIDITY: transform is the ONLY animated property on the card —
-     card opacity stays 1 forever (opacity < 1 flattens the element out
-     of preserve-3d depth sorting = edge-card flicker). The dim overlay
-     child carries all fading. */
-  transition: transform var(--motion-carousel-snap) var(--ease-carousel);
   cursor: pointer;
   will-change: transform;
+  backface-visibility: hidden;
 }
 
-/* Two-sided page. Each face hides its reverse; the back face is
-   pre-rotated 180° around X so mid-flip shows a matte sleeve back
-   instead of the mirrored artwork smear (v1's biggest "cheap" tell). */
+/* The sleeve, and its reflection on the floor: the same picture, upside
+   down, fading out (-webkit-box-reflect draws it with the cover, so it turns
+   with the cover and costs no second image). */
 .coverflow-face {
   position: absolute;
   inset: 0;
   display: block;
-  backface-visibility: hidden;
-  border-radius: 2px;
   overflow: hidden;
+  background: #141414;
+  -webkit-box-reflect: below 1px linear-gradient(180deg, transparent 0%, transparent 58%, rgba(255, 255, 255, 0.3) 100%);
 }
-.coverflow-face--front {
-  background: #17110a;
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  /* Weight: a soft down-cast shadow makes the cards read as objects
-     stacked in a machine, not floating paper. */
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5);
-}
-.coverflow-face--back {
-  transform: rotateX(180deg);
-  /* Matte cardboard sleeve back — gradients only, no assets. */
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.25)),
-    #241a10;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5);
-}
-/* The vinyl peeking inside the sleeve's back — a quiet brand moment. */
-.coverflow-back-ring {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 72%;
-  height: 72%;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 50% 50%,
-      rgba(0, 0, 0, 0) 0 8%,
-      rgba(252, 85, 1, 0.55) 8.5% 12%,
-      rgba(0, 0, 0, 0) 12.5% 30%,
-      rgba(255, 255, 255, 0.05) 31% 32%,
-      rgba(0, 0, 0, 0) 33% 46%,
-      rgba(255, 255, 255, 0.06) 47% 48%,
-      rgba(0, 0, 0, 0) 49%);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-/* Depth as DARKNESS, not transparency: queued/flipped cards stay solid
-   objects that recede into the machine's shadow. Driven inline. */
-.coverflow-dim {
+/* A hairline edge so a dark cover still reads against the dark stage. */
+.coverflow-face::after {
+  content: '';
   position: absolute;
   inset: 0;
-  background: #000;
-  opacity: 0;
-  transition: opacity var(--motion-carousel-snap) ease;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
   pointer-events: none;
-}
-
-/* Turbo: rapid input drops transitions to a short catch-up so the
-   covers keep pace with the counter — the long settle returns on the
-   final step once input pauses. */
-.coverflow-fan--turbo .coverflow-card,
-.coverflow-fan--turbo .coverflow-dim {
-  transition-duration: 220ms;
 }
 
 .coverflow-cover,
@@ -145,130 +110,144 @@
   height: 100%;
   object-fit: cover;
 }
-
-/* Art fades in on decode instead of popping (is-loaded added onLoad).
-   Cached images resolve before first paint, so the fade only shows for
-   genuinely-loading covers. */
-.coverflow-cover {
-  opacity: 0;
-  transition: opacity 260ms ease;
-}
-.coverflow-cover.is-loaded {
-  opacity: 1;
-}
-
-/* Tangible-to-touch, SHADOW-ONLY: the settled cover's shadow deepens
-   under the cursor. The v3 hover TRANSFORM (!important) hijacked
-   whichever card became active under a parked cursor mid-flip — the
-   biggest single glitch source. Never transform on hover here. */
-.coverflow-card--active:hover .coverflow-face--front {
-  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.62);
-}
-
 .coverflow-blank {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #17110a;
+  background: linear-gradient(160deg, #2a2724, #141210);
 }
 
-/* SOLIDITY: no per-card reflection. -webkit-box-reflect toggling on the
-   landing card forced a repaint pop every flip AND flattened the card
-   out of preserve-3d sorting. The floor sheen below (a static stage
-   layer that never animates with cards) carries the reflective read. */
-.coverflow-card--active .coverflow-face--front {
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55);
-  border-color: rgba(255, 255, 255, 0.16);
-}
-
-/* The floor: a fixed sheen under the focused position — the machine's
-   polished base. Pure stage decoration; cards never touch it. */
-.coverflow-fan::after {
-  content: '';
+/* The gloss: a soft sheen across the top of every sleeve, like the shrink-wrap. */
+.coverflow-gloss {
   position: absolute;
-  left: 50%;
-  top: 78%;
-  width: 320px;
-  height: 90px;
-  transform: translateX(-50%);
-  background: radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02) 55%, transparent 75%);
+  inset: 0;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 34%, rgba(255, 255, 255, 0) 36%);
   pointer-events: none;
 }
 
-/* Title plate — album + artist centered under the stage, iTunes style. */
-.coverflow-plate {
-  flex-shrink: 0;
-  position: relative;
-  text-align: center;
-  padding: 6px 90px 7px;
-  background: linear-gradient(180deg, #e4e4e4, #d4d4d4);
-  border-bottom: 1px solid var(--border-subtle);
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.4);
-}
-.coverflow-plate-title {
-  font-size: var(--font-title);
-  font-weight: 700;
-  color: var(--text-primary);
-  overflow-wrap: anywhere; /* names wrap, never clip */
-}
-.coverflow-plate-artist {
-  font-size: var(--font-body);
-  color: var(--text-secondary);
-  overflow-wrap: anywhere; /* names wrap, never clip */
-}
-.coverflow-plate-counter {
+/* Turned covers darken toward their far edge (the engine sets how much). */
+.coverflow-shade {
   position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: var(--font-label);
-  color: var(--text-dim);
+  inset: 0;
+  pointer-events: none;
+}
+.coverflow-shade--l {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.95));
+  opacity: var(--cf-shade-l, 0);
+}
+.coverflow-shade--r {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.4));
+  opacity: var(--cf-shade-r, 0);
 }
 
-/* The centered album's tracks — same visual language as the app's other
-   track tables (row height token, zebra token, selection-blue hover). */
-.coverflow-tracklist {
+/* ── Under the covers: the title, the scroll bar ── */
+
+.coverflow-caption {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 34px;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.coverflow-caption-title {
+  font-size: var(--font-title);
+  font-weight: 700;
+  color: #f4f4f4;
+  overflow-wrap: anywhere; /* names wrap, never clip */
+}
+.coverflow-caption-artist {
+  margin-top: 1px;
+  font-size: var(--font-body);
+  color: #a3a3a3;
+  overflow-wrap: anywhere; /* names wrap, never clip */
+}
+
+.coverflow-scroll {
+  position: absolute;
+  left: 50%;
+  bottom: 11px;
+  width: min(50%, 520px);
+  transform: translateX(-50%);
+}
+.coverflow-scroll-track {
+  position: relative;
+  height: 13px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #050505, #1d1d1f);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.07);
+  cursor: default;
+}
+.coverflow-scroll-thumb {
+  position: absolute;
+  left: 0;
+  top: 1px;
+  bottom: 1px;
+  width: 28px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #9a9a9e 0%, #6c6c70 48%, #56565a 52%, #727276 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.6);
+  will-change: transform;
+}
+.coverflow-scroll-counter {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  margin-left: 10px;
+  transform: translateY(-50%);
+  font-size: var(--font-label);
+  color: #7d7d80;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── The divider, and the list under it ── */
+
+.coverflow-divider {
+  position: relative;
+  flex-shrink: 0;
+  height: 7px;
+  background: linear-gradient(180deg, #e2e2e2, #b9b9b9);
+  border-top: 1px solid #8c8c8c;
+  border-bottom: 1px solid #8c8c8c;
+  cursor: row-resize;
+  touch-action: none;
+}
+/* The grip, a dimple in the middle. */
+.coverflow-divider::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 7px;
+  height: 3px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: #8f8f8f;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.coverflow-list {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  will-change: scroll-position;
-  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
   background: var(--white);
 }
 
-.coverflow-track-row {
-  display: grid;
-  grid-template-columns: 20px 26px minmax(120px, 2fr) minmax(80px, 1.4fr) 52px;
-  height: var(--row-height);
-  align-items: center;
-  font-size: var(--font-body);
-  cursor: default;
-  transition: background-color 90ms ease-out;
+/* The centre album's songs in the list (SongTable draws the band, the
+   engine's album places its runs). Over the rows, never in the way of a click. */
+.songs-cf-band {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
 }
-.coverflow-track-row--alt { background: var(--row-alt); }
-.coverflow-track-row:hover { background: rgba(var(--selection-top-rgb), 0.11); }
-.coverflow-track-row--playing .coverflow-track-title { font-weight: 700; }
-
-.coverflow-track-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.coverflow-track-num {
-  text-align: right;
-  padding-right: 8px;
-  color: var(--text-dim);
-}
-.coverflow-track-title,
-.coverflow-track-artist {
-  padding: 0 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.coverflow-track-artist { color: var(--text-secondary); }
-.coverflow-track-time {
-  padding-right: 12px;
-  text-align: right;
-  color: var(--text-secondary);
+.songs-cf-run {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(var(--selection-top-rgb), 0.13);
+  box-shadow: inset 0 1px 0 rgba(var(--selection-top-rgb), 0.6), inset 0 -1px 0 rgba(var(--selection-top-rgb), 0.6);
 }

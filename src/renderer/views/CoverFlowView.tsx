@@ -1,16 +1,15 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
-import type { CSSProperties } from 'react'
+import { memo, useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { useLibrary } from '../context/LibraryContext'
 import { usePlayback } from '../context/PlaybackContext'
-import { useAudio, prefetchTrackForPlay } from '../hooks/useAudio'
+import { useAudio } from '../hooks/useAudio'
 import { buildNormalizedArtworkIndex, lookupArtwork, queueArtworkResolutions } from '../utils/artworkLookup'
 import { prefetchAlbumArtHashes } from '../utils/artworkPrefetch'
 import AlbumArtImage from '../components/AlbumArtImage'
 import ContextMenu, { MenuEntry } from '../components/ContextMenu'
 import EmptyState from '../components/EmptyState'
-import { SpeakerPlayingIcon } from '../assets/icons/SpeakerIcon'
 import { albumKeyFromStrings } from '../utils/albumKey'
-import { groupTracksIntoAlbums, type Album } from '../utils/albumGroups'
+import { groupTracksInListOrder, type Album } from '../utils/albumGroups'
 import type { Track } from '../types'
 import '../styles/coverflow.css'
 import { albumMenuEntries } from '../utils/libraryMenus'
@@ -18,103 +17,203 @@ import { sortAlbumTracks } from '../utils/albumTrackOrder'
 import { ensureLiveSetsLoaded } from '../liveSets'
 import { isCompleteRecord } from '../utils/liveSetCompleteness'
 import PlayButton from '../components/PlayButton'
-import { JUKEBOX_WHEEL_OPTIONS } from '../../common/cover-flow-wheel'
+import type { SongTableCoverFlowLink, SongTableHandle } from '../components/SongTable'
+import { LIBRARY_FLOW_WHEEL_OPTIONS } from '../../common/cover-flow-wheel'
+import { coverFlowGeometry, coverWindow, cubicBezier, parseCubicBezier, visibleSides, type CoverFlowGeometry } from '../../common/cover-flow-stage'
+import {
+  albumAtRow, rowRuns, clampDivider, parseCoverFlowSplit,
+  COVER_FLOW_SPLIT_DEFAULT, COVER_FLOW_SPLIT_KEY, type ListAlbumIndex,
+} from '../../common/cover-flow-list'
+import { CoverFlowEngine } from '../utils/coverFlowEngine'
 import { useCoverFlowWheel } from '../hooks/useCoverFlowWheel'
 import { useArrowKeyOwner } from '../hooks/useArrowKeyOwner'
 import { dragClickGuard } from '../../common/drag-click'
 import { overlayOpen } from '../utils/arrowKeyOwner'
-import { formatDuration } from '../../common/format-duration'
+import { MOTION_EASE, motionMs } from '../motion'
 
-/// V5 facelift: Cover Flow — reimagined as THE JUKEBOX ARC (Jake's pick
-/// over the classic Apple side-scroll rolodex). Same capability —
-/// alphabetical order, snap-to-center, title plate, track list below —
-/// different motion language: covers are pages in a Seeburg-style
-/// jukebox mechanism. The focused cover faces you; advancing swings it
-/// UP AND OVER the top (rotateX around a pivot at its top edge) while
-/// the next sleeve rises from the queue below into face-on position.
-/// Already-flipped pages hang folded above/behind; upcoming pages peek
-/// below, tilted back like queued title strips.
+/// Cover Flow, the iTunes 8-10 way (2026-12-13). Jake, on the jukebox arc it
+/// replaces: "this is dumb. we should just have normal cover flow....better
+/// graphics wise though. smooth flowing." Then: "yes do it the apple way".
 ///
-/// Rendering: CSS 3D transforms on real <img> nodes (the CrateBrowse
-/// precedent), -webkit-box-reflect floor, and a virtualized mount window
-/// (~17 covers in the DOM regardless of library size, keyed by album key
-/// so covers REPOSITION rather than remount).
+/// The window splits in two, with a divider you can drag (remembered across
+/// launches): covers on top, and below them the page's own song table, the one
+/// SongTable list view draws, for whatever the page shows (the library, a
+/// playlist, a smart playlist, a search), with its columns, sort and keys.
 ///
-/// Interaction model stays DISCRETE-STEP + snap transition (the snap IS
-/// the mechanism's feel). Wheel (either axis — common/cover-flow-wheel.ts,
-/// one notch = one page) and VERTICAL drag accumulate into whole-page
-/// flips; ←→ and ↑↓ step; clicking a peeking page jumps to it;
-/// double-clicking the focused cover plays the album.
-
-const WINDOW_RADIUS = 8      // covers mounted each side of center
-const MAX_VISIBLE = 4        // pages shown in the mechanism before fading out
-const DRAG_STEP_PX = 70      // vertical drag distance per page flip
-
+///   the covers  the list's albums in the order their first song appears in
+///               the list as sorted and filtered (common/cover-flow-list.ts);
+///               re-sort or filter the list and the covers follow. The centre
+///               one faces you; the rest stand turned on either side
+///               (common/cover-flow-stage.ts), each with its reflection on a
+///               dark floor, the title and artist under the centre one and a
+///               scroll bar under them all.
+///   the motion  one fractional position painted on the compositor
+///               (utils/coverFlowEngine.ts): ←/→ and the wheel step and glide
+///               on the app's one curve at its slow speed, a drag follows the
+///               finger and flings, a side cover's click glides it to the
+///               middle, the scroll bar scrubs. Reduce Motion: covers just appear.
+///   together    covers moving scroll the list to the centre album's songs and
+///               band them (through the table's handle: no re-render of the
+///               table, no focus taken); a click or ↑/↓ in the list glides the
+///               covers to that song's album.
+///   the rules   a side cover's click brings it to the middle; the middle
+///               one's click (or Enter) opens the album, its ▶ plays it; a
+///               song's double-click plays it (the table's rule).
+///
+/// Only the covers near the middle exist (coverWindow), keyed by album, so a
+/// cover that stays on screen keeps its node and its loaded picture.
 
 interface CoverFlowViewProps {
   tracks: Track[]
   emptyNoun: string
   /** Position-memory key (per host view) — re-entering the flow returns
-   *  to the page you left, not album #1. */
+   *  to the album you left, not album #1. */
   stateKey?: string
+  /** The page's song table, linked to the covers (pass `coverFlow={link}`). */
+  list: (link: SongTableCoverFlowLink) => ReactNode
 }
 
-// Module-level position memory: mode flips unmount this component, and
-// losing your place on every list↔flow round-trip was the single most
-// jarring part of switching ("it glitches going back and forth").
-const savedFlowIdx = new Map<string, number>()
+// Module-level memory: mode flips unmount this component, and losing your
+// place on every list↔flow round-trip was the single most jarring part of
+// switching. Kept by album, so a re-sorted list comes back to the same record.
+const savedFlowKey = new Map<string, string>()
 
-export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default' }: CoverFlowViewProps) {
+// The covers' height (the divider), read once per launch, saved on release.
+let splitCache: number | null = null
+let splitAsked = false
+
+const MOTION_CURVE = parseCubicBezier(MOTION_EASE) ?? [0.22, 1, 0.36, 1]
+const EASE = cubicBezier(...MOTION_CURVE)
+
+export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default', list }: CoverFlowViewProps) {
   const { state: lib, dispatch: libDispatch } = useLibrary()
-  const { state: pb, dispatch: pbDispatch } = usePlayback()
+  const { dispatch: pbDispatch } = usePlayback()
   const { playTrack } = useAudio()
 
-  const albums = useMemo(() => groupTracksIntoAlbums(tracks), [tracks])
-  const [idx, setIdx] = useState(() => savedFlowIdx.get(stateKey) ?? 0)
+  const { albums, index } = useMemo(() => groupTracksInListOrder(tracks), [tracks])
+  const startAt = (): number => {
+    const saved = savedFlowKey.get(stateKey)
+    const at = saved ? index.order.indexOf(saved) : -1
+    return at >= 0 ? at : 0
+  }
+  /** Where the covers are going (the album the list shows). */
+  const [idx, setIdx] = useState(startAt)
+  /** The cover in the middle right now (the title under it). */
+  const [centre, setCentre] = useState(startAt)
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; album: Album } | null>(null)
-  useEffect(() => { savedFlowIdx.set(stateKey, idx) }, [stateKey, idx])
-
-  // Entrance choreography: first paint holds every card slightly deep +
-  // dark; the next frame releases them to their real positions so the
-  // mechanism ASSEMBLES (staggered by the per-depth ripple delay below)
-  // instead of hard-cutting into existence.
-  const [entered, setEntered] = useState(false)
   useEffect(() => {
-    const raf = requestAnimationFrame(() => requestAnimationFrame(() => setEntered(true)))
-    return () => cancelAnimationFrame(raf)
-  }, [])
+    const key = index.order[idx]
+    if (key) savedFlowKey.set(stateKey, key)
+  }, [stateKey, idx, index])
 
-  // Keep the index valid when the underlying list changes (search filter,
-  // library edits) — clamp rather than reset so small changes don't yank
-  // the carousel back to the start.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const fanRef = useRef<HTMLDivElement>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const thumbRef = useRef<HTMLDivElement>(null)
+  const engineRef = useRef<CoverFlowEngine | null>(null)
+  const [geom, setGeom] = useState<CoverFlowGeometry>(() => coverFlowGeometry(900, COVER_FLOW_SPLIT_DEFAULT))
+
+  // ── The engine: made once the stage exists, fed the list's size and the band's.
+  const indexRef = useRef<ListAlbumIndex>(index)
+  indexRef.current = index
+  const hasAlbums = albums.length > 0
+  useLayoutEffect(() => {
+    const fan = fanRef.current
+    if (!fan) return
+    const engine = new CoverFlowEngine({
+      fan,
+      track: trackRef.current,
+      thumb: thumbRef.current,
+      count: indexRef.current.order.length,
+      position: idx,
+      geometry: geom,
+      glideMs: () => motionMs('slow'),
+      ease: EASE,
+      onCentre: setCentre,
+    })
+    engineRef.current = engine
+    return () => { engine.destroy(); engineRef.current = null }
+    // Made once per stage; count, geometry and position are fed below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasAlbums])
+
+  // A new list (sorted, filtered, edited): the covers re-order with it and
+  // stay on the album they were on, if it is still there.
+  const lastOrder = useRef(index.order)
+  useLayoutEffect(() => {
+    const prev = lastOrder.current
+    lastOrder.current = index.order
+    const engine = engineRef.current
+    if (!engine || prev === index.order) return
+    const key = prev[engine.target]
+    const at = key ? index.order.indexOf(key) : -1
+    engine.setCount(index.order.length)
+    const to = engine.jumpTo(at >= 0 ? at : engine.target)
+    setIdx(to)
+  }, [index])
+
+  // The band's size → the covers' size, the number each way, the window.
   useEffect(() => {
-    setIdx(i => Math.max(0, Math.min(albums.length - 1, i)))
-  }, [albums.length])
+    const stage = stageRef.current
+    if (!stage) return
+    const ro = new ResizeObserver(() => {
+      const g = coverFlowGeometry(stage.clientWidth, stage.clientHeight)
+      engineRef.current?.setGeometry(g)
+      setGeom((cur) => (cur.size === g.size && cur.sides === g.sides && cur.top === g.top ? cur : g))
+    })
+    ro.observe(stage)
+    return () => ro.disconnect()
+  }, [hasAlbums])
 
-  // Turbo: when flips arrive faster than the settle can finish, drop to a
-  // short transition so the covers KEEP PACE with the plate/counter —
-  // rapid input previously left the visuals smearing half a second behind
-  // the labels. The last step after input pauses settles on the long
-  // luxurious curve again.
-  const [turbo, setTurbo] = useState(false)
-  const lastGoAt = useRef(0)
-  const turboOff = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const markStep = useCallback(() => {
-    const now = performance.now()
-    if (now - lastGoAt.current < 250) setTurbo(true)
-    lastGoAt.current = now
-    if (turboOff.current) clearTimeout(turboOff.current)
-    turboOff.current = setTimeout(() => setTurbo(false), 320)
+  // Covers React mounts (the window slid) get their place before the browser draws.
+  const radius = visibleSides(geom)
+  const { from, to } = coverWindow(centre, albums.length, radius)
+  useLayoutEffect(() => { engineRef.current?.paint() }, [from, to, albums])
+
+  // ── Moving the covers. `origin` says who moved them: when the list did, the
+  // list keeps its scroll (its cursor is already in view) and only bands.
+  const origin = useRef<'covers' | 'list'>('covers')
+  const pick = useCallback((i: number) => {
+    const engine = engineRef.current
+    if (!engine) return
+    origin.current = 'covers'
+    setIdx(engine.glideTo(i))
   }, [])
-  useEffect(() => () => { if (turboOff.current) clearTimeout(turboOff.current) }, [])
-
   const go = useCallback((delta: number) => {
-    markStep()
-    setIdx(i => Math.max(0, Math.min(albums.length - 1, i + delta)))
-  }, [albums.length, markStep])
+    const engine = engineRef.current
+    if (!engine) return
+    pick(engine.target + delta)
+  }, [pick])
 
-  // ── Artwork: same lookup + idle-resolution + prefetch chain as
-  // AlbumsView/TrackGridView, but window-centered instead of top-N.
+  // ── The list under the covers ──
+  const tableRef = useRef<SongTableHandle | null>(null)
+  const idxRef = useRef(idx)
+  idxRef.current = idx
+  const showAlbumRows = useCallback((album: number, scroll: boolean) => {
+    const rows = indexRef.current.rowsOf[album]
+    tableRef.current?.showRows(rows ? rowRuns(rows) : [], scroll)
+  }, [])
+  const link = useMemo<SongTableCoverFlowLink>(() => ({
+    attach: (handle) => {
+      tableRef.current = handle
+      if (handle) showAlbumRows(idxRef.current, true)
+    },
+    onFocusRow: (row) => {
+      const a = albumAtRow(indexRef.current, row)
+      const engine = engineRef.current
+      if (a < 0 || !engine) return
+      origin.current = 'list'
+      setIdx(engine.glideTo(a))
+    },
+  }), [showAlbumRows])
+  useEffect(() => {
+    showAlbumRows(idx, origin.current === 'covers')
+    origin.current = 'covers'
+  }, [idx, index, showAlbumRows])
+
+  // ── Artwork: the same lookup + idle-resolution + prefetch chain as the
+  // Albums view, for the covers around the middle (the window and a margin).
   const normalizedArtIndex = useMemo(() => buildNormalizedArtworkIndex(lib.artworkMap), [lib.artworkMap])
   const findArtHash = useCallback((album: Album): string | undefined => {
     for (const artist of album.artists) {
@@ -123,11 +222,8 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default' 
     }
     return lookupArtwork(lib.artworkMap, normalizedArtIndex, album.artist, album.name)
   }, [lib.artworkMap, normalizedArtIndex])
-
   useEffect(() => {
-    const from = Math.max(0, idx - WINDOW_RADIUS - 6)
-    const to = Math.min(albums.length, idx + WINDOW_RADIUS + 7)
-    const around = albums.slice(from, to)
+    const around = albums.slice(Math.max(0, centre - radius - 6), Math.min(albums.length, centre + radius + 7))
     const missing = around.filter(a => !findArtHash(a))
     if (missing.length > 0) {
       queueArtworkResolutions(
@@ -136,66 +232,80 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default' 
       )
     }
     prefetchAlbumArtHashes(around.map(a => findArtHash(a)), 420)
-  }, [idx, albums, findArtHash, libDispatch, lib.artworkMap])
+  }, [centre, radius, albums, findArtHash, libDispatch, lib.artworkMap])
 
-  // ── Input: keyboard (scoped to the view root, not window — other views
-  // and the global transport own their own keys), wheel, and drag all
-  // accumulate into discrete cover steps.
-  const rootRef = useRef<HTMLDivElement>(null)
-  // Wheel over the stage: either axis flips (horizontal intent wins when it
-  // dominates; vertical scrolls flip too, like iTunes), 48 px of smooth
-  // travel per page, a lone notch = one page, and mechanical damping — at
-  // most one flip per 70 ms, so trackpad momentum reads as deliberate
-  // page-flips instead of a machine-gun blur (the anti-glitch pass: the
-  // old accumulator could fire 4-5 steps in a single frame and the
-  // transitions never resolved). A native non-passive listener, so the
-  // stage owns the gesture (React's onWheel can't preventDefault).
-  const stageRef = useRef<HTMLDivElement>(null)
-  useCoverFlowWheel(stageRef, go, JUKEBOX_WHEEL_OPTIONS, albums.length > 0)
+  // ── Input: the wheel (either axis, common/cover-flow-wheel.ts), ←/→ while
+  // the covers are on screen (utils/arrowKeyOwner.ts), a drag, the scroll bar.
+  useCoverFlowWheel(stageRef, go, LIBRARY_FLOW_WHEEL_OPTIONS, albums.length > 0)
+  useArrowKeyOwner(stageRef, { step: (d) => go(d) }, albums.length > 0)
 
-  // Jukebox arc: the natural drag axis is VERTICAL (you flip pages up and
-  // over). Dominant-axis detection keeps horizontal trackpad habits alive.
-  const drag = useRef<{ startX: number; startY: number; startIdx: number; moved: boolean } | null>(null)
+  const drag = useRef<{ startX: number; startY: number; moved: boolean; pointerId: number } | null>(null)
   const clickGuard = useRef(dragClickGuard())
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     if (e.button !== 0) return
-    drag.current = { startX: e.clientX, startY: e.clientY, startIdx: idx, moved: false }
+    drag.current = { startX: e.clientX, startY: e.clientY, moved: false, pointerId: e.pointerId }
     clickGuard.current.down()
-  }, [idx])
+    engineRef.current?.dragStart(e.clientX, e.timeStamp)
+  }, [])
   const onPointerMove = useCallback((e: React.PointerEvent) => {
     const d = drag.current
-    if (!d) return
-    const dx = e.clientX - d.startX
-    const dy = e.clientY - d.startY
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) { d.moved = true; clickGuard.current.moved() }
-    // Drag UP = flip forward (page swings over the top); right also advances.
-    const delta = Math.abs(dy) >= Math.abs(dx) ? -dy : -dx
-    const steps = Math.round(delta / DRAG_STEP_PX)
-    const next = Math.max(0, Math.min(albums.length - 1, d.startIdx + steps))
-    setIdx(prev => { if (prev !== next) markStep(); return next })
-  }, [albums.length, markStep])
+    const engine = engineRef.current
+    if (!d || !engine) return
+    if (!d.moved && Math.abs(e.clientX - d.startX) > 4) {
+      d.moved = true
+      clickGuard.current.moved()
+      // Held by the stage until release, so the row keeps following outside it.
+      try { e.currentTarget.setPointerCapture(d.pointerId) } catch { /* the pointer is gone */ }
+    }
+    if (d.moved) engine.dragMove(e.clientX, e.timeStamp)
+  }, [])
+  // A drag lets go into a glide to a cover (a plain click leaves any glide be).
+  const release = useCallback((at: number) => {
+    const engine = engineRef.current
+    if (!engine) return
+    const before = engine.target
+    const landing = engine.dragEnd(at)
+    if (landing !== before || engine.position !== landing) {
+      origin.current = 'covers'
+      setIdx(landing)
+    }
+  }, [])
   // pointerup clears the drag before the browser's click arrives, so the
   // "moved" answer is kept by the guard until that click reads it.
-  const onPointerUp = useCallback(() => { drag.current = null; clickGuard.current.up() }, [])
+  const onPointerUp = useCallback((e: React.PointerEvent) => { drag.current = null; clickGuard.current.up(); release(e.timeStamp) }, [release])
 
-  // stopPropagation on handled keys is LOAD-BEARING: App.tsx has a
-  // document-level transport handler (←→ = next/prev track, ↑↓ = volume)
-  // and preventDefault alone doesn't stop the bubble — without this, one
-  // arrow press flips the mechanism AND skips the song / moves the volume
-  // (the same arrows-bleed bug SongsView fixed 2026-06-24; caught live
-  // here too). ↑↓ are first-class here — the jukebox flips vertically.
-  // Unfocused, the on-screen flow still owns plain ←/→ (utils/arrowKeyOwner.ts,
-  // the iTunes way); ↑/↓ stay the volume until you click in, ⌘←/⌘→ the track.
-  useArrowKeyOwner(stageRef, { step: (d) => go(d) }, albums.length > 0)
+  const scrubbing = useRef(false)
+  const onTrackDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    scrubbing.current = true
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* the pointer is gone */ }
+    engineRef.current?.scrubTo(e.clientX - e.currentTarget.getBoundingClientRect().left)
+  }, [])
+  const onTrackMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!scrubbing.current) return
+    engineRef.current?.scrubTo(e.clientX - e.currentTarget.getBoundingClientRect().left)
+  }, [])
+  const onTrackUp = useCallback(() => {
+    if (!scrubbing.current) return
+    scrubbing.current = false
+    const engine = engineRef.current
+    if (engine) pick(engine.scrubEnd())
+  }, [pick])
+
+  // Plain ←/→ step the covers when the view has focus (unfocused, the
+  // on-screen flow still owns them through useArrowKeyOwner); ↑/↓ are the
+  // list's (useTrackListKeys moves its selection and the covers follow), the
+  // iTunes way. stopPropagation is LOAD-BEARING: App.tsx's transport takes
+  // ←/→ as previous/next track. ⌘/Ctrl/⌥ + arrow is the transport's; with a
+  // menu or dialog open the flow keeps its hands off.
   const onKeyDown = useCallback((e: React.KeyboardEvent) => {
-    // ⌘/Ctrl/⌥ + arrow is the transport's (previous / next track); with a
-    // menu or dialog open the flow keeps its hands off.
     if (e.metaKey || e.ctrlKey || e.altKey || overlayOpen()) return
-    // V7: ↓ moves to the NEXT album, like ↓ in every list (it used to step
-    // back, to the left). ↑ steps back. Enter opens the album, like a click.
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); go(-1) }
-    else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); go(1) }
-    else if (e.key === 'Enter') {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(-1) }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); go(1) }
+    else if (e.key === 'Enter' && !e.defaultPrevented) {
+      // The list's Return plays its cursor row (and says so with preventDefault);
+      // with no row picked, Return opens the album in the middle, like a click.
       e.preventDefault()
       e.stopPropagation()
       const album = albums[idx]
@@ -203,8 +313,57 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default' 
     }
   }, [go, albums, idx, libDispatch])
 
-  // V7: the Albums view's own album menu (utils/libraryMenus.ts) — this one
-  // had drifted (no Live Concert Mode, Island Albums or Share).
+  // ── The divider ──
+  const applySplit = useCallback((h: number) => {
+    const root = rootRef.current
+    const stage = stageRef.current
+    if (!root || !stage) return h
+    const v = clampDivider(h, root.clientHeight)
+    stage.style.height = `${v}px`
+    return v
+  }, [])
+  useLayoutEffect(() => {
+    applySplit(splitCache ?? COVER_FLOW_SPLIT_DEFAULT)
+    if (!splitAsked) {
+      splitAsked = true
+      void window.electronAPI.loadUiState().then((r) => {
+        const saved = r?.ok && r.state ? parseCoverFlowSplit((r.state as Record<string, unknown>)[COVER_FLOW_SPLIT_KEY]) : null
+        if (saved !== null && splitCache === null) {
+          splitCache = saved
+          applySplit(saved)
+        }
+      }, () => {})
+    }
+    // The window grew or shrank: the covers keep their height if it still fits.
+    const root = rootRef.current
+    if (!root) return
+    const ro = new ResizeObserver(() => applySplit(splitCache ?? COVER_FLOW_SPLIT_DEFAULT))
+    ro.observe(root)
+    return () => ro.disconnect()
+  }, [applySplit, hasAlbums])
+  const split = useRef<{ startY: number; startH: number; h: number } | null>(null)
+  const onDividerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* the pointer is gone */ }
+    const h = stageRef.current?.offsetHeight ?? COVER_FLOW_SPLIT_DEFAULT
+    split.current = { startY: e.clientY, startH: h, h }
+  }, [])
+  const onDividerMove = useCallback((e: React.PointerEvent) => {
+    const s = split.current
+    if (!s) return
+    s.h = applySplit(s.startH + e.clientY - s.startY)
+  }, [applySplit])
+  const onDividerUp = useCallback(() => {
+    const s = split.current
+    split.current = null
+    if (!s || s.h === s.startH) return
+    // Saved once, on release: one field of ui-state, nothing re-renders.
+    splitCache = s.h
+    void window.electronAPI.patchUiState({ set: { [COVER_FLOW_SPLIT_KEY]: s.h } }).catch(() => undefined)
+  }, [])
+
+  // V7: the Albums view's own album menu (utils/libraryMenus.ts).
   useEffect(() => { void ensureLiveSetsLoaded() }, [])
   const albumMenuItems = useCallback((album: Album): MenuEntry[] => albumMenuEntries({
     album, library: lib.tracks, playlists: lib.playlists, playTrack, libDispatch, pbDispatch,
@@ -213,27 +372,28 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default' 
     const ordered = sortAlbumTracks(album.tracks)
     if (ordered.length) playTrack(ordered[0], ordered, 0, undefined, true, true)
   }, [playTrack])
+  const openAlbum = useCallback((album: Album) => {
+    libDispatch({ type: 'VIEW_ALBUM_DETAIL', albumKey: albumKeyFromStrings(album.artist, album.name) })
+  }, [libDispatch])
+  const onCardClick = useCallback((i: number, album: Album, active: boolean) => {
+    if (!clickGuard.current.click()) return
+    if (!active) pick(i)
+    else openAlbum(album)
+  }, [pick, openAlbum])
+  const onCardMenu = useCallback((e: React.MouseEvent, album: Album) => {
+    e.preventDefault()
+    setCtxMenu({ x: e.clientX, y: e.clientY, album })
+  }, [])
 
   if (albums.length === 0) {
     return <EmptyState query={lib.searchQuery} noun={emptyNoun} />
   }
 
-  const current = albums[Math.max(0, Math.min(albums.length - 1, idx))]
-
-  // Virtualized mount window: only WINDOW_RADIUS covers each side exist
-  // in the DOM. Keys are stable album keys, so as the window slides a
-  // cover that stays visible keeps its node (no remount → no img reload).
-  const from = Math.max(0, idx - WINDOW_RADIUS)
-  const to = Math.min(albums.length, idx + WINDOW_RADIUS + 1)
+  const shown = albums[Math.max(0, Math.min(albums.length - 1, centre))]
   const windowed = albums.slice(from, to)
 
   return (
-    <div
-      className="coverflow-view"
-      ref={rootRef}
-      tabIndex={0}
-      onKeyDown={onKeyDown}
-    >
+    <div className="coverflow-view" ref={rootRef} tabIndex={0} onKeyDown={onKeyDown}>
       <div
         ref={stageRef}
         className="coverflow-stage"
@@ -243,162 +403,56 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default' 
         onPointerLeave={onPointerUp}
         onPointerCancel={onPointerUp}
       >
-        <div className={`coverflow-fan${turbo ? ' coverflow-fan--turbo' : ''}`}>
+        <div className="coverflow-fan" ref={fanRef}>
+          <div className="coverflow-floor" aria-hidden="true" />
           {windowed.map((album, wi) => {
             const i = from + wi
-            const off = i - idx
-            const depth = Math.min(Math.abs(off), MAX_VISIBLE + 1)
-            const key = albumKeyFromStrings(album.artist, album.name)
-            const artHash = findArtHash(album)
-            const active = i === idx
-            // The jukebox mechanism (transform-origin is the page's TOP
-            // edge, set in coverflow.css):
-            //   focused (off 0)  — face-on, pulled toward the viewer
-            //   flipped (off<0)  — swung up and over the top pivot,
-            //                      lying folded high behind, well CLEAR
-            //                      of the queue so transition paths never
-            //                      intersect a neighbor's plane
-            //   queued  (off>0)  — waiting below, tilted back like title
-            //                      strips, each peeking under the last
-            //
-            // Anti-glitch: NO zIndex — the fan is transform-style:
-            // preserve-3d, so paint order follows true 3D depth
-            // continuously through transitions (zIndex swapped in steps
-            // and made covers punch through each other mid-flip).
-            // Anti-cheap: depth reads as DARKENING (the dim overlay),
-            // not transparency — cards stay opaque objects; only the
-            // last visible slot fades out.
-            // SOLIDITY RULES (the anti-glitch contract, learned the hard
-            // way):
-            //   1. Card opacity is ALWAYS 1 — opacity < 1 flattens an
-            //      element out of preserve-3d depth sorting, which made
-            //      edge cards flicker through their neighbors. Depth
-            //      fade is the dim overlay going to ~black instead —
-            //      visually identical against the dark stage, and the
-            //      3D sort stays pure.
-            //   2. ONLY transform animates on the card (plus the dim
-            //      overlay's own opacity). No delays: the ripple lagged
-            //      cards behind rapid input and read as rubber-band
-            //      chaos when flipping fast.
-            //   3. No per-card reflections, no hover transforms — both
-            //      repainted/hijacked cards mid-flight.
-            const dim = active ? 0 : depth >= MAX_VISIBLE ? 0.94 : Math.min(0.6, 0.12 + depth * 0.14)
-            const restTransform = active
-              ? 'translateY(0) translateZ(110px) rotateX(0deg)'
-              : off < 0
-                // Flipped pages carry all the way OVER the apex (~152°)
-                // and lie back in a pile behind the pivot — stopping just
-                // past vertical (v2's 126°) froze them mid-climb, the
-                // "hard stop at the top" Jake called out. Each further
-                // flip visibly compresses the pile.
-                ? `translateY(${-52 - depth * 11}px) translateZ(${64 - depth * 30}px) rotateX(${152 + depth * 5}deg)`
-                // Queue spread tuned so each waiting sleeve peeks a
-                // readable band below the one in front of it — the
-                // machine's stack should be VISIBLE at rest.
-                : `translateY(${46 + depth * 30}px) translateZ(${26 - depth * 46}px) rotateX(${-16 - depth * 3}deg)`
-            // Role-based physics: the page going over the top gets a
-            // GRAVITY curve (accelerate into the apex, soft-land down the
-            // far side); the rising/settling cards keep the fluid
-            // carousel ease. The timing function applies at transition
-            // start, so a card's new role drives its motion.
-            const timing = off < 0 ? 'cubic-bezier(0.45, 0.02, 0.18, 1.02)' : 'var(--ease-carousel)'
-            const style: CSSProperties = entered
-              ? {
-                  transform: restTransform,
-                  pointerEvents: !active && depth > MAX_VISIBLE ? 'none' : 'auto',
-                  transitionTimingFunction: timing,
-                }
-              : {
-                  // Pre-entrance: everything sits deeper in the machine —
-                  // released on the next frame (the dim overlay carries
-                  // the fade so the card itself never changes opacity).
-                  transform: `${restTransform} translateZ(-120px)`,
-                  pointerEvents: 'none',
-                }
             return (
-              // V7: a side cover's click brings it to the front; the front
-              // cover's click OPENS the album and its hover ▶ plays it.
-              <div
-                key={key}
-                role="button"
-                tabIndex={-1}
-                className={`jt-card coverflow-card${active ? ' coverflow-card--active' : ''}`}
-                data-card-kind="album"
-                style={style}
-                onClick={() => {
-                  if (!clickGuard.current.click()) return
-                  if (!active) setIdx(i)
-                  else libDispatch({ type: 'VIEW_ALBUM_DETAIL', albumKey: key })
-                }}
-                onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, album }) }}
-                // Never draggable: a drag up on the front cover is the flip.
-                draggable={false}
-                title={active ? `Open "${album.name}"` : album.name}
-                aria-label={album.name}
-              >
-                {/* Two real faces (backface-visibility: hidden on each):
-                    mid-flip you see the sleeve's matte BACK, not a
-                    mirrored smear of the artwork — the single biggest
-                    "cheap" signal in v1. */}
-                <span className="coverflow-face coverflow-face--front">
-                  {artHash ? (
-                    // Eager for the whole mounted window (~17 imgs): lazy
-                    // loading made covers POP IN as you flipped. Each art
-                    // fades in on decode (is-loaded) instead of snapping.
-                    <AlbumArtImage
-                      hash={artHash}
-                      alt={album.name}
-                      className="coverflow-cover"
-                      priority
-                      size={420}
-                      onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
-                    />
-                  ) : (
-                    <span className="coverflow-blank">
-                      <svg width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                        <circle cx="16" cy="16" r="14" stroke="#8a8378" strokeWidth="1" />
-                        <circle cx="16" cy="16" r="5" stroke="#8a8378" strokeWidth="1" />
-                        <circle cx="16" cy="16" r="1.5" fill="#8a8378" />
-                      </svg>
-                    </span>
-                  )}
-                  <span className="coverflow-dim" style={{ opacity: dim }} aria-hidden="true" />
-                  {active && isCompleteRecord(album.tracks) && <PlayButton variant="overlay" className="jt-card-play" name={album.name} onPlay={() => playAlbum(album)} />}
-                </span>
-                <span className="coverflow-face coverflow-face--back" aria-hidden="true">
-                  <span className="coverflow-back-ring" />
-                </span>
-              </div>
+              <CoverFlowCard
+                key={index.order[i]}
+                album={album}
+                index={i}
+                artHash={findArtHash(album)}
+                active={i === idx}
+                near={Math.abs(i - centre) <= 2}
+                onClick={onCardClick}
+                onMenu={onCardMenu}
+                onPlay={playAlbum}
+              />
             )
           })}
         </div>
+        <div className="coverflow-caption">
+          <div className="coverflow-caption-title">{shown.name}</div>
+          <div className="coverflow-caption-artist">{shown.artist}</div>
+        </div>
+        <div className="coverflow-scroll">
+          <div
+            className="coverflow-scroll-track"
+            ref={trackRef}
+            onPointerDown={onTrackDown}
+            onPointerMove={onTrackMove}
+            onPointerUp={onTrackUp}
+            onPointerCancel={onTrackUp}
+          >
+            <div className="coverflow-scroll-thumb" ref={thumbRef} />
+          </div>
+          <div className="coverflow-scroll-counter">{centre + 1} / {albums.length}</div>
+        </div>
       </div>
 
-      <div className="coverflow-plate">
-        <div className="coverflow-plate-title">{current.name}</div>
-        <div className="coverflow-plate-artist">{current.artist}</div>
-        <div className="coverflow-plate-counter">{idx + 1} / {albums.length}</div>
-      </div>
+      <div
+        className="coverflow-divider"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Drag to resize the covers"
+        onPointerDown={onDividerDown}
+        onPointerMove={onDividerMove}
+        onPointerUp={onDividerUp}
+        onPointerCancel={onDividerUp}
+      />
 
-      <div className="coverflow-tracklist">
-        {current.tracks.map((track, i) => {
-          const isPlaying = pb.nowPlaying?.id === track.id
-          return (
-            <div
-              key={track.id}
-              className={`coverflow-track-row${i % 2 ? ' coverflow-track-row--alt' : ''}${isPlaying ? ' coverflow-track-row--playing' : ''}`}
-              onDoubleClick={() => playTrack(track, current.tracks, i, undefined, true)}
-              onMouseEnter={() => prefetchTrackForPlay(track)}
-            >
-              <span className="coverflow-track-icon">{isPlaying && <SpeakerPlayingIcon />}</span>
-              <span className="coverflow-track-num">{i + 1}</span>
-              <span className="coverflow-track-title">{track.title}</span>
-              <span className="coverflow-track-artist">{track.artist}</span>
-              <span className="coverflow-track-time">{formatDuration(track.duration)}</span>
-            </div>
-          )
-        })}
-      </div>
+      <div className="coverflow-list">{list(link)}</div>
 
       {ctxMenu && (
         <ContextMenu x={ctxMenu.x} y={ctxMenu.y} items={albumMenuItems(ctxMenu.album)} onClose={() => setCtxMenu(null)} />
@@ -406,3 +460,63 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default' 
     </div>
   )
 }
+
+interface CoverFlowCardProps {
+  album: Album
+  index: number
+  artHash: string | undefined
+  /** The album the covers are on: its click opens it and it wears the ▶. */
+  active: boolean
+  /** Near the middle: its picture loads first. */
+  near: boolean
+  onClick: (index: number, album: Album, active: boolean) => void
+  onMenu: (e: React.MouseEvent, album: Album) => void
+  onPlay: (album: Album) => void
+}
+
+// Memoized: a window slide or a new centre re-renders only the covers whose
+// props changed. The engine owns transform, opacity and stacking; React never
+// writes them, so a re-render can't fight a glide.
+const CoverFlowCard = memo(function CoverFlowCard({ album, index: i, artHash, active, near, onClick, onMenu, onPlay }: CoverFlowCardProps) {
+  // Decided once, when the cover mounts: AlbumArtImage's fade-in is set up
+  // for one mode, and switching it mid-load could leave a cover unseen.
+  const [eager] = useState(near)
+  return (
+    // V7: a side cover's click brings it to the front; the front cover's
+    // click OPENS the album and its hover ▶ plays it.
+    <div
+      data-index={i}
+      role="button"
+      tabIndex={-1}
+      className={`jt-card coverflow-card${active ? ' coverflow-card--active' : ''}`}
+      data-card-kind="album"
+      onClick={() => onClick(i, album, active)}
+      onContextMenu={(e) => onMenu(e, album)}
+      // Never draggable: a drag across the covers moves the row.
+      draggable={false}
+      title={active ? `Open "${album.name}"` : album.name}
+      aria-label={album.name}
+    >
+      <span className="coverflow-face">
+        {artHash ? (
+          // Only the covers around the middle are mounted (coverWindow); the
+          // nearest load first, the rest lazily, each fading in on decode.
+          <AlbumArtImage hash={artHash} alt={album.name} className="coverflow-cover" priority={eager} size={420} />
+        ) : (
+          <span className="coverflow-blank">
+            <svg width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <circle cx="16" cy="16" r="14" stroke="#8a8378" strokeWidth="1" />
+              <circle cx="16" cy="16" r="5" stroke="#8a8378" strokeWidth="1" />
+              <circle cx="16" cy="16" r="1.5" fill="#8a8378" />
+            </svg>
+          </span>
+        )}
+        <span className="coverflow-gloss" aria-hidden="true" />
+        <span className="coverflow-shade coverflow-shade--l" aria-hidden="true" />
+        <span className="coverflow-shade coverflow-shade--r" aria-hidden="true" />
+      </span>
+      {/* Outside the sleeve, so the floor doesn't reflect it. */}
+      {active && isCompleteRecord(album.tracks) && <PlayButton variant="overlay" className="jt-card-play" name={album.name} onPlay={() => onPlay(album)} />}
+    </div>
+  )
+})

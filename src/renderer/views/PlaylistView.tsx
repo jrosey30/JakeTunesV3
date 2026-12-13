@@ -23,7 +23,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import TrackGridView from '../components/TrackGridView'
 import CoverFlowView from './CoverFlowView'
 import { useViewMode } from '../context/ViewModeContext'
-import SongTable, { type SongTableRemoval } from '../components/SongTable'
+import SongTable, { type SongTableRemoval, type SongTableCoverFlowLink } from '../components/SongTable'
 import { useListSort } from '../hooks/useListSort'
 import { filterSongs, moveRows, removedFromListNotice, sortSongs } from '../utils/songTableRules'
 import { usePlaysElsewhere } from '../playsElsewhere'
@@ -361,6 +361,29 @@ export default function PlaylistView() {
     setEditing(false)
   }
 
+  // The one table, in List mode and under the covers in Cover Flow (the iTunes split).
+  const table = (coverFlow?: SongTableCoverFlowLink) => (
+    <SongTable
+      listKey={`playlist:${playlist.id}`}
+      scrollKey={`playlist:${playlist.id}`}
+      tracks={sortedTracks}
+      active={state.currentView === 'playlist'}
+      sort={sort}
+      onSort={setSort}
+      onRemove={removeFromPlaylist}
+      removeLabel={(n) => (n > 1 ? `Remove ${n} from Playlist` : 'Remove from Playlist')}
+      onReorder={reorder}
+      menuExtras={(songs) => [{
+        // Jake, 2026-08-09: "dont i have the option of turning into a
+        // mixtape if i right click?" — the selection's way in; the header
+        // button below takes the whole playlist.
+        label: songs.length > 1 ? `Make a Mixtape from ${songs.length} songs` : 'Make a Mixtape from this song',
+        onClick: () => setMixtapeFrom(songs),
+      }]}
+      coverFlow={coverFlow}
+    />
+  )
+
   return (
     <div className="playlist-view">
       <div className="playlist-view-header">
@@ -547,27 +570,10 @@ export default function PlaylistView() {
         </div>
       ) : viewMode === 'coverflow' ? (
         <div style={{ flex: 1, minHeight: 0 }}>
-          <CoverFlowView tracks={sortedTracks} emptyNoun="songs" stateKey={`playlist:${playlist.id}`} />
+          <CoverFlowView tracks={sortedTracks} emptyNoun="songs" stateKey={`playlist:${playlist.id}`} list={table} />
         </div>
       ) : (
-        <SongTable
-          listKey={`playlist:${playlist.id}`}
-          scrollKey={`playlist:${playlist.id}`}
-          tracks={sortedTracks}
-          active={state.currentView === 'playlist'}
-          sort={sort}
-          onSort={setSort}
-          onRemove={removeFromPlaylist}
-          removeLabel={(n) => (n > 1 ? `Remove ${n} from Playlist` : 'Remove from Playlist')}
-          onReorder={reorder}
-          menuExtras={(songs) => [{
-            // Jake, 2026-08-09: "dont i have the option of turning into a
-            // mixtape if i right click?" — the selection's way in; the header
-            // button below takes the whole playlist.
-            label: songs.length > 1 ? `Make a Mixtape from ${songs.length} songs` : 'Make a Mixtape from this song',
-            onClick: () => setMixtapeFrom(songs),
-          }]}
-        />
+        table()
       )}
       {confirmDropCover && (
         <ConfirmDialog
