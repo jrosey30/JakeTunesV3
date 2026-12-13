@@ -200,10 +200,10 @@ describe('wiring (source locks)', () => {
   })
   it('the next sync writes the name into the iPod’s own catalog', () => {
     const engine = read('main/ipod-activity-engine.ts')
-    assert.match(engine, /JSON\.stringify\(\{ tracks, playlists, masterName: input\.ipodName \}\)/)
+    assert.match(engine, /JSON\.stringify\(\{ tracks: namesForIpodDatabase\(tracks, await ipodNameTranslations\(\)\), playlists, masterName: input\.ipodName \}\)/)
     const sync = read('main/sync-engine/index.ts')
     assert.match(sync, /ipodName = ipod\.device\?\.name/)
-    assert.match(sync, /JSON\.stringify\(\{ tracks, playlists, masterName: ipodName \}\)/)
+    assert.match(sync, /JSON\.stringify\(\{ tracks: namesForIpodDatabase\(tracks, ipodNames\), playlists, masterName: ipodName \}\)/)
     const py = readFileSync(join(import.meta.dirname, '..', '..', '..', 'core', 'db_reader.py'), 'utf-8')
     assert.match(py, /build_mhyp_record\(master_name, all_dbids, is_master=True/)
     assert.match(py, /master_name=input_data\.get\('masterName'\)/)
