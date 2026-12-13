@@ -35,6 +35,7 @@ import { mkdir, rm, stat, statfs, open } from 'node:fs/promises'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import { join } from 'node:path'
+import { randomBytes } from 'node:crypto'
 import { convertAudio, type AudioTags } from './platform.ts'
 import { planSeam, mixSeam, mixEdges, bufferRmsDb, bytesForMs, type SeamPlan } from './live-set-seams.ts'
 import { readDeclaredLength, realSegmentBytes, type DeclaredLength } from './live-set-source-length.ts'
@@ -129,6 +130,17 @@ function wavHeader(dataBytes: number): Buffer {
   b.write('data', 36, 'ascii')
   b.writeUInt32LE(dataBytes, 40)
   return b
+}
+
+/**
+ * The merged file's name: the show's, made safe, and this run's own id. Every run used to
+ * write `<show> — Full Set.m4a`, and the import queue skips a path it has handled once in a
+ * session, so a second declare of a show could never import its file (2026-12-13). The
+ * declare matches on the tags, and the title inside stays `<show> — Full Set`.
+ */
+export function fullSetFileName(showName: string, runId: string): string {
+  const safeName = showName.replace(/[/\\:*?"<>|]/g, '_').slice(0, 120)
+  return `${safeName} — Full Set ${runId}.m4a`
 }
 
 /** The title tag inside a finished file, by ffprobe (the merge already needs ffmpeg). Null when unreadable. */
@@ -350,8 +362,7 @@ export async function mergeLiveSet(
 
     // ── Stage 3: encode to ALAC + embed tags (existing pipeline) ──
     onProgress({ stage: 'encode', current: 1, total: 1, label: 'Encoding the full set…' })
-    const safeName = album.name.replace(/[/\\:*?"<>|]/g, '_').slice(0, 120)
-    const mergedPath = join(scratchDir, `${safeName} — Full Set.m4a`)
+    const mergedPath = join(scratchDir, fullSetFileName(album.name, randomBytes(4).toString('hex')))
     const tags: AudioTags = {
       title: `${album.name} — Full Set`,
       artist: album.artist,

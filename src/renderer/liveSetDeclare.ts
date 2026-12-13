@@ -6,15 +6,16 @@
 // imports-panel UI, App.tsx's onTrackImported → ADD_IMPORTED_TRACKS all
 // come free) → register the sidecar entry with the minted track id.
 //
-// Correlation note: onTrackImported doesn't carry srcPath, so the merged
-// track is matched by the exact title+album WE stamped into the file's
-// tags one step earlier. That's text matching, but it's ADDITIVE
-// (registering a sidecar row) — the id captured here becomes the identity
-// anchor every later DESTRUCTIVE step gates on, per the project's
-// identity-not-text rule for irreversible ops.
+// Correlation: the declare waits for its OWN queue item (importOwnFile)
+// and takes the track that item imported, by identity. Until 2026-12-13 it
+// waited for any imported track whose title+album matched the tags it
+// expected, so a file the queue skipped or failed was only noticed after a
+// 5-minute wait. That track id is the identity anchor every later
+// DESTRUCTIVE step gates on, per the project's identity-not-text rule for
+// irreversible ops.
 
 import type { Track, LiveSetEntry } from './types'
-import { enqueueFiles, onTrackImported } from './importQueue'
+import { importOwnFile, removeItem } from './importQueue'
 import { registerLiveSet, updateConcertMeta } from './liveSets'
 import { verifyLiveSetCompleteness } from './utils/liveSetCompleteness'
 
@@ -76,31 +77,34 @@ export async function declareLiveSet(album: DeclareAlbumInput, opts?: { confirme
     const totalDurationMs = res.totalDurationMs || cues.reduce((s, c) => s + c.durationMs, 0)
 
     // Expected tag values — must mirror the tags written in
-    // src/main/live-set-merge.ts stage 3.
+    // src/main/live-set-merge.ts stage 3 (which reads the title back).
     const expectTitle = `${album.name} — Full Set`
-    const expectAlbum = `${album.name} (Live Set)`
-
-    const landed = new Promise<Track>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        unsub()
-        reject(new Error('merged set import did not complete in time'))
-      }, IMPORT_LANDING_TIMEOUT_MS)
-      const unsub = onTrackImported((t) => {
-        if ((t.title || '') === expectTitle && (t.album || '') === expectAlbum) {
-          window.clearTimeout(timer)
-          unsub()
-          resolve(t)
-        }
-      })
-    })
 
     // quiet: the merged file is a concert, not songs — no "rides the next
-    // Activity Sync" landing toast for it.
-    const added = await enqueueFiles([mergedPath], 'alac', { quiet: true })
-    if (added === 0) {
-      throw new Error('merged file could not be enqueued for import')
+    // Activity Sync" landing toast for it. Each merge run writes its own
+    // file (live-set-merge.ts fullSetFileName), so the queue's
+    // once-per-session path guard can't skip a second declare's file.
+    const settled = importOwnFile(mergedPath, 'alac', { quiet: true })
+    let timer: number | undefined
+    const backstop = new Promise<'late'>((resolve) => { timer = window.setTimeout(() => resolve('late'), IMPORT_LANDING_TIMEOUT_MS) })
+    const item = await Promise.race([settled, backstop]).finally(() => window.clearTimeout(timer))
+    const mergedTrack = item !== 'late' && item?.status === 'done' ? item.track : undefined
+    if (!mergedTrack) {
+      // An item that ended leaves nothing behind: no Retry row that would
+      // import a concert with no show, and no scratch file. One still running
+      // after the backstop keeps its file.
+      if (item !== 'late') {
+        if (item) removeItem(item.uid)
+        void window.electronAPI.liveSetCleanup(mergedPath)
+      }
+      throw new Error(
+        item === 'late' ? `"${expectTitle}" didn't finish importing in time.`
+        : item === null ? `"${expectTitle}" didn't go into the import queue.`
+        : item.status === 'dupe' && item.dupeReason === 'in-library' ? `"${expectTitle}" is already in the library.`
+        : item.status === 'dupe' ? `The import skipped "${expectTitle}".`
+        : `"${expectTitle}" didn't import: ${(item.error || 'import failed').replace(/^Error:\s*/i, '')}`,
+      )
     }
-    const mergedTrack = await landed
 
     const entry: LiveSetEntry = {
       mergedTrackId: mergedTrack.id,

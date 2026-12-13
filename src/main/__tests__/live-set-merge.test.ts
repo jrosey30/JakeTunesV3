@@ -25,7 +25,7 @@ import { bufferRmsDb, mixSeam } from '../live-set-seams.ts'
 // `electron` -> a stub whose app root is the repo, so platform.ts's tag step
 // runs the real core/tag_writer.py, as the headless merger does.
 register('../../../scripts/concert/electron-hooks.mjs', import.meta.url)
-const { mergeLiveSet } = await import('../live-set-merge.ts')
+const { mergeLiveSet, fullSetFileName } = await import('../live-set-merge.ts')
 const { convertAudio, TAG_PYTHON_CMD } = await import('../platform.ts')
 
 const RATE = 44100
@@ -542,6 +542,37 @@ describe('mergeLiveSet, a Full Set with no name inside', { skip: FFMPEG_MISSING 
         },
       )
       assert.equal(spawnSync('test', ['-e', scratch]).status, 1, 'the scratch dir is gone')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+// 2026-12-13: every run wrote `<show> — Full Set.m4a`. The import queue skips a path it has
+// handled once in a session, so a second declare of a show (after a failed one, say) could
+// never import its file. Each run's file is its own now; the title inside stays the show's.
+test('fullSetFileName: the show\'s name, made safe, and the run\'s own id', () => {
+  assert.equal(fullSetFileName('A/B: "Live"', 'r1'), 'A_B_ _Live_ — Full Set r1.m4a')
+  assert.notEqual(fullSetFileName('Test Show', 'r1'), fullSetFileName('Test Show', 'r2'))
+})
+
+describe('mergeLiveSet, the same show twice', { skip: SKIP }, () => {
+  test('two runs give two different files, both titled "<show> — Full Set"', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jt-merge-twice-'))
+    try {
+      const frames = 20 * RATE
+      const a = encode(dir, 'a.flac', bed(frames, 311, 0.1), FLAC)
+      const b = encode(dir, 'b.flac', bed(frames, 312, 0.1), FLAC)
+      const sources = [{ path: a, frames }, { path: b, frames }]
+      const first = (await merge(dir, sources)).mergedPath
+      const keep = join(dir, 'first.m4a')
+      execFileSync('cp', [first, keep])   // the next run wipes the scratch dir
+      const second = (await merge(dir, sources)).mergedPath
+      assert.notEqual(second, first)
+      for (const f of [keep, second]) {
+        const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=title', '-of', 'json', f], { encoding: 'utf8' })) as { format?: { tags?: { title?: string } } }
+        assert.equal(probe.format?.tags?.title, 'Test Show — Full Set')
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
