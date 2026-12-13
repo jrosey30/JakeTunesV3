@@ -361,13 +361,42 @@ describe('gathering an iPod’s playlists for a sync', () => {
     const run = createDevicePlaylists({ ...h, fetchImpl: async (url, init) => { calls.push(`${String((init as { method?: string }).method)} ${url.replace('http://hub', '')}`); return h.fetchImpl(url, init) } })
     const r = await run.forSync(ask(dir))
     assert.deepEqual(r.playlists.map((p) => [p.name, p.trackIds.length]), [
-      ["90's Music", 15], ["2000's Music", 15], ['BPM 090-109', 1], ['On-The-Go 1', 2], ['Skate Night', 2],
+      ["90's Music", 15], ["2000's Music", 15], ['BPM 090-109', 1], ['On-The-Go Saved', 2], ['Skate Night', 2],
     ])
     assert.deepEqual(r.removed, ['Bops'])
     assert.ok(calls.some((c) => /^PUT \/api\/ipod-playlists\/dev-1\/otg-[0-9a-f]{16}$/.test(c)), calls.join('\n'))
     assert.ok(existsSync(join(dir, BPM_CACHE_FILE)) && existsSync(join(dir, ASSIGNED_CACHE_FILE)) && existsSync(join(dir, PLANNED_PLAYLISTS_FILE)))
     const rec = JSON.parse(readFileSync(join(dir, PLANNED_PLAYLISTS_FILE), 'utf-8'))
     assert.deepEqual([rec?.ipod, rec?.removed, rec?.playlists?.length], ['punkPod', ['Bops'], 5])
+  })
+  // Jake (2026-12-13): "on the go's on all ipods should be merged....even if they come in as on the
+  // go 1 and 2...it should merge it in the ipod playlist and then resync back into each respective
+  // ipod as one".
+  test('On-The-Go: every list for this iPod goes back on it as one, songs once, in the order made', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ipod-pl-'))
+    await saveOtgLists(dir, { snapshot: 'a'.repeat(40), lists: [{ trackIds: [3, 2] }, { trackIds: [2, 7] }], ipodName: 'punkPod', deviceKey: 'dev-1' })
+    const r = await createDevicePlaylists(home([SKATE])).forSync(ask(dir))
+    const otg = r.playlists.filter((p) => p.kind === 'on-the-go')
+    assert.deepEqual(otg.map((p) => [p.name, p.trackIds]), [['On-The-Go Saved', [3, 2, 7]]])
+  })
+  test('On-The-Go: homemini’s merged list leads; a list it already folded never brings back a song Jake took out', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ipod-pl-'))
+    const [first, second] = await saveOtgLists(dir, { snapshot: 'b'.repeat(40), lists: [{ trackIds: [3, 2] }, { trackIds: [9, 10] }], ipodName: 'punkPod', deviceKey: 'dev-1' })
+    // homemini holds the first, folded, with song 2 taken out on the phone; the second is new.
+    const held = { id: first!.id, name: 'On-The-Go Saved', source: 'on-the-go', trackIds: [3, 5], folded: [first!.id] }
+    const r = await createDevicePlaylists(home([held, SKATE])).forSync(ask(dir))
+    assert.deepEqual(r.playlists.filter((p) => p.kind === 'on-the-go').map((p) => [p.id, p.name, p.trackIds]), [[first!.id, 'On-The-Go Saved', [3, 5, 9, 10]]])
+    assert.equal(r.playlists.filter((p) => p.name.startsWith('On-The-Go')).length, 1)
+    assert.ok(second)
+  })
+  test('On-The-Go: an older homemini with two lists still puts one on the iPod', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ipod-pl-'))
+    const rows = [
+      { id: 'otg-1111111111111111', name: 'On-The-Go 1 — punkPod', source: 'on-the-go', trackIds: [1, 2] },
+      { id: 'otg-2222222222222222', name: 'On-The-Go 2 — punkPod', source: 'on-the-go', trackIds: [2, 4] },
+    ]
+    const r = await createDevicePlaylists(home([...rows, SKATE])).forSync(ask(dir))
+    assert.deepEqual(r.playlists.filter((p) => p.name.startsWith('On-The-Go')).map((p) => [p.name, p.trackIds]), [['On-The-Go Saved', [1, 2, 4]]])
   })
   test('the Original: Top 1000 first, then the same defaults', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ipod-pl-'))
@@ -476,7 +505,7 @@ describe('the plan shows what the next sync writes', () => {
     const p = await createDevicePlaylists(deps).preview(input)
     assert.deepEqual(readdirSync(dir).sort(), before, 'the folder is exactly as it was')
     assert.deepEqual([...new Set(methods)], ['GET'], 'only asked, never sent')
-    assert.deepEqual(names(p.playlists), ["90's Music", "2000's Music", 'BPM 090-109', 'On-The-Go 1', 'Skate Night'])
+    assert.deepEqual(names(p.playlists), ["90's Music", "2000's Music", 'BPM 090-109', 'On-The-Go Saved', 'Skate Night'])
     const s = await createDevicePlaylists(deps).forSync(input)
     assert.deepEqual(names(s.playlists), names(p.playlists), 'the sync writes what the plan showed')
   })
@@ -694,11 +723,11 @@ describe('the iPod database with these playlists reads back', () => {
     assert.equal((await conformCatalogIdOrder(ipodDb)).ok, true)
     const db = readItunesDb(readFileSync(ipodDb))
     const after = db.playlists.filter((p) => !p.master)
-    assert.deepEqual(after.map((p) => p.name), ['Recently Added', "90's Music", "2000's Music", 'On-The-Go 1', 'Skate Night'])
+    assert.deepEqual(after.map((p) => p.name), ['Recently Added', "90's Music", "2000's Music", 'On-The-Go Saved', 'Skate Night'])
     for (const gone of ['punkPod', 'Rocksurgence', 'Office Musick']) assert.equal(after.some((p) => p.name === gone), false, `${gone} is off the iPod`)
     assert.equal(db.playlists[0].master && db.playlists[0].ids.length, 40, 'every song is still on it, under Songs')
     const libId = (dbid: number): number => Number(String(db.titleById.get(dbid)).replace('Song ', ''))
-    assert.deepEqual(after.find((p) => p.name === 'On-The-Go 1')!.ids.map(libId), [7, 3], 'the On-The-Go list is back, in its order')
+    assert.deepEqual(after.find((p) => p.name === 'On-The-Go Saved')!.ids.map(libId), [7, 3], 'the On-The-Go list is back, in its order')
     assert.deepEqual(after.find((p) => p.name === "90's Music")!.ids.map(libId), range(20), 'the new decade list, not the old fragment of one song')
   })
 })

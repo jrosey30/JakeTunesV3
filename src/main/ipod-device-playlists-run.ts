@@ -64,15 +64,49 @@ async function writeJson(path: string, value: unknown): Promise<void> {
 }
 
 /** homemini's assigned playlists for one iPod, parsed. Anything that isn't a playlist is dropped. */
-export function parseAssigned(body: unknown): DevicePlaylist[] | null {
+/** A playlist homemini holds for this iPod. An On-The-Go one says which read-back lists it
+ *  has already folded in (`folded`), so they are never added to it again. */
+export type HeldPlaylist = DevicePlaylist & { folded?: string[] }
+
+export function parseAssigned(body: unknown): HeldPlaylist[] | null {
   const rows = (body as { playlists?: unknown } | null)?.playlists
   if (!Array.isArray(rows)) return null
-  const out: DevicePlaylist[] = []
-  for (const r of rows as Array<{ id?: unknown; name?: unknown; trackIds?: unknown }>) {
+  const out: HeldPlaylist[] = []
+  for (const r of rows as Array<{ id?: unknown; name?: unknown; trackIds?: unknown; folded?: unknown }>) {
     if (!r || typeof r.id !== 'string' || typeof r.name !== 'string' || !Array.isArray(r.trackIds)) continue
-    out.push({ id: r.id, name: r.name, trackIds: r.trackIds.map((x) => Number(x)).filter((n) => Number.isInteger(n)) })
+    const folded = Array.isArray(r.folded) ? r.folded.filter((x): x is string => typeof x === 'string') : null
+    out.push({ id: r.id, name: r.name, trackIds: r.trackIds.map((x) => Number(x)).filter((n) => Number.isInteger(n)), ...(folded ? { folded } : {}) })
   }
   return out
+}
+
+/** The name of each iPod's one On-The-Go playlist (twin: JakeTunesMobile backend
+ *  util/ipodPlaylists.ts OTG_NAME). The firmware's live list is "On-The-Go". */
+export const OTG_NAME = 'On-The-Go Saved'
+const LEGACY_OTG_NAME = /^On-The-Go \d+( — .*)?$/
+/** Every On-The-Go list's id starts so (ipod-otg-playlists.ts otgListId). */
+export const isOtgId = (id: string): boolean => id.startsWith('otg-')
+
+/**
+ * ONE On-The-Go per iPod (2026-12-13; Jake: "on the go's on all ipods should be merged....even
+ * if they come in as on the go 1 and 2...it should merge it in the ipod playlist and then resync
+ * back into each respective ipod as one"). homemini's list first (already merged there; an older
+ * homemini may still hold several), then each list read back on this Mac that homemini hasn't
+ * folded in, oldest first. Songs once each. Pure.
+ */
+export function oneOnTheGo(held: readonly HeldPlaylist[], local: readonly OtgPlaylist[]): DevicePlaylist | null {
+  const rows = held.filter((p) => isOtgId(p.id))
+  const folded = new Set(rows.flatMap((p) => p.folded ?? [p.id]))
+  const seen = new Set<number>()
+  const trackIds: number[] = []
+  const add = (ids: readonly number[]) => { for (const id of ids) if (!seen.has(id)) { seen.add(id); trackIds.push(id) } }
+  for (const p of rows) add(p.trackIds)
+  const fresh = [...local].sort((a, b) => a.n - b.n).filter((p) => !folded.has(p.id))
+  for (const p of fresh) add(p.trackIds)
+  const lead = rows[0] ?? fresh[0]
+  if (!lead || trackIds.length === 0) return null
+  const name = rows[0] && !LEGACY_OTG_NAME.test(rows[0].name) ? rows[0].name : OTG_NAME
+  return { id: lead.id, name, trackIds }
 }
 
 function verifiedBpmFromCache(doc: { bpm?: Record<string, number> } | null): Map<number, number> | null {
@@ -136,9 +170,9 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
    *  phone show them under this iPod. The id is the list's own, so a re-send can't make
    *  two. Not reaching homemini changes nothing here: the list is on this Mac's disk and
    *  is sent again at the next sync. */
-  async function sendOtg(deviceKey: string, otg: OtgPlaylist[], held: DevicePlaylist[]): Promise<void> {
+  async function sendOtg(deviceKey: string, otg: OtgPlaylist[], held: HeldPlaylist[]): Promise<void> {
     for (const p of otg) {
-      if (held.some((h) => h.id === p.id)) continue
+      if (held.some((h) => h.id === p.id || h.folded?.includes(p.id))) continue
       try {
         const res = await fetchImpl(`${base}/api/ipod-playlists/${encodeURIComponent(deviceKey)}/${encodeURIComponent(p.id)}`, withCompanionInit({
           method: 'PUT',
@@ -155,7 +189,7 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
   }
 
   /** The playlists homemini holds for this iPod, else the kept copy, else null = unknown. */
-  async function assigned(stateDir: string, deviceKey: string, otg: OtgPlaylist[], preview: boolean): Promise<{ playlists: DevicePlaylist[] | null; note: string | null }> {
+  async function assigned(stateDir: string, deviceKey: string, otg: OtgPlaylist[], preview: boolean): Promise<{ playlists: HeldPlaylist[] | null; note: string | null }> {
     const cachePath = join(stateDir, ASSIGNED_CACHE_FILE)
     const r = await get(`/api/ipod-playlists?device=${encodeURIComponent(deviceKey)}`)
     const parsed = r && r.status === 200 ? parseAssigned(r.body) : null
@@ -224,9 +258,9 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
       year: now.getFullYear(),
       original: input.original,
       verifiedBpm: bpm.bpm ?? new Map(),
-      onTheGo: otg.map((p) => ({ id: p.id, name: p.deviceName, trackIds: p.trackIds })),
-      // A read-back On-The-Go list homemini also holds is written once, in the On-The-Go block.
-      assigned: assignedNow.filter((p) => !otg.some((o) => o.id === p.id)),
+      // One On-The-Go: homemini's and this Mac's read-backs, merged (oneOnTheGo).
+      onTheGo: (() => { const one = oneOnTheGo(assignedNow, otg); return one ? [one] : [] })(),
+      assigned: assignedNow.filter((p) => !isOtgId(p.id) && !otg.some((o) => o.id === p.id)),
       compareNames: (a, b) => compareIpodArtistNames(a, b),
     })
     if (lastBpm.length) {
