@@ -164,3 +164,21 @@ describe('Radio: the song once, in the pill (Jake: "station should appear in the
     assert.match(read('renderer/components/chrome/Breadcrumb.tsx'), /radio: 'Radio'/)
   })
 })
+
+describe('Radio: turning the knob never moves the page (Jake: "turning it causes the page to jiggle heavily")', () => {
+  it('the logo\'s place in the display is the logo\'s height with or without a logo, so passing a station never resizes the faceplate', () => {
+    const css = read('renderer/styles/jt-radio.css')
+    const logoCss = read('renderer/styles/jt-radio-logo.css')
+    const imageHeight = logoCss.match(/\.jt-station-logo--display\.jt-station-logo--image \{[^}]*height: (clamp\([^)]*\))/)?.[1]
+    assert.ok(imageHeight, 'the display logo has a height')
+    const slot = css.match(/\.jt-rx-station-logo \{([^}]*)\}/)?.[1] ?? ''
+    assert.match(slot, new RegExp(`(^|[;\\s])height: ${imageHeight.replace(/[()]/g, '\\$&')}`), 'the slot is exactly as tall as the logo')
+    assert.match(slot, /overflow: hidden/, 'a name in type never makes it taller')
+  })
+  it('a scroll on the knob tunes the dial and never scrolls the page', () => {
+    const v = code('renderer/views/RadioView.tsx')
+    assert.match(v, /addEventListener\('wheel', [^,]+, \{ passive: false \}\)/)
+    assert.match(v, /preventDefault\(\)/)
+    assert.doesNotMatch(v, /onWheel=/, 'React\'s wheel handler is passive and can\'t stop the page')
+  })
+})
