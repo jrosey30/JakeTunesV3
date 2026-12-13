@@ -10,6 +10,7 @@ import { useAudio } from '../../hooks/useAudio'
 import { useHomeItemMenusHost } from '../HomeItemMenus'
 import { mergedTrackIndex } from '../../liveSets'
 import { shuffle } from '../../../common/shuffle'
+import LyricsToggle from '../playback/LyricsToggle'
 
 export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () => void }) {
   const { state } = usePlayback()
@@ -22,18 +23,17 @@ export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () =>
   const { api: songMenus, overlays: songMenuOverlays } = useHomeItemMenusHost(playTrack)
   const fetchedRef = useRef<Set<string>>(new Set())
   const [dragOver, setDragOver] = useState(false)
-  const [djModeActive, setDjModeActive] = useState(false)
+  // Lit while the Lyrics panel is open (App says so); DJ Mode's button left this spot 2026-12-13.
+  const [lyricsOpen, setLyricsOpen] = useState(false)
   // 4.5.0-80 — confirm-on-locked-remove. Holds the (artist, album)
   // the user is trying to remove when main returned `locked:true`.
   // null while no confirm is active.
   const [lockedRemoveConfirm, setLockedRemoveConfirm] = useState<{ artist: string; album: string; artKey: string } | null>(null)
 
   useEffect(() => {
-    const handler = (e: Event) => {
-      setDjModeActive((e as CustomEvent).detail.active)
-    }
-    window.addEventListener('dj-mode-state', handler)
-    return () => window.removeEventListener('dj-mode-state', handler)
+    const handler = (e: Event) => { setLyricsOpen(!!(e as CustomEvent).detail?.open) }
+    window.addEventListener('lyrics-panel-state', handler)
+    return () => window.removeEventListener('lyrics-panel-state', handler)
   }, [])
 
   const artist = state.nowPlaying?.artist || ''
@@ -211,11 +211,10 @@ export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () =>
             libDispatch({ type: 'VIEW_PLAYLIST', id: playlist.id })
           }}
         ><svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="square" strokeLinejoin="miter"><path d="M5 10V4l6-2v6" /><circle cx="3.5" cy="10" r="1.5" /><circle cx="9.5" cy="8" r="1.5" /></svg></button>
-        <button
-          className={`album-art-btn album-art-btn--vinyl ${djModeActive ? 'album-art-btn--dj-active' : ''}`}
-          title={djModeActive ? 'DJ Mode: On (⇧⌘D) — click to stop' : 'Start DJ Mode (⇧⌘D) — the Music Man picks 25 songs'}
-          onClick={() => window.dispatchEvent(new CustomEvent('toggle-dj-mode'))}
-        ><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="10" r="8.5" strokeWidth="1.5" /><circle cx="10" cy="10" r="6.5" opacity="0.55" /><circle cx="10" cy="10" r="4.5" opacity="0.4" /><circle cx="10" cy="10" r="2.8" fill="currentColor" stroke="none" /><circle cx="10" cy="10" r="0.8" fill="#fff" stroke="none" /></svg></button>
+        {/* Jake (2026-12-13), on the DJ Mode button here: "this button is obsolete. delete it.
+            move something from up top there". Lyrics came down from the toolbar. DJ Mode
+            itself stays on ⇧⌘D. */}
+        <LyricsToggle look="sidebar" open={lyricsOpen} onToggle={() => window.dispatchEvent(new CustomEvent('toggle-lyrics'))} />
       </div>
 
       {createPortal(songMenuOverlays, document.body)}

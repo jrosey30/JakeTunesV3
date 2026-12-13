@@ -24,7 +24,7 @@ import ContextMenu, { MenuEntry } from '../components/ContextMenu'
 import GetInfoModal from '../components/GetInfoModal'
 import MixArtwork from '../components/MixArtwork'
 import { SpeakerPlayingIcon } from '../assets/icons/SpeakerIcon'
-import { getActiveMix, getMixReturnView } from '../utils/activeMix'
+import { getActiveMix } from '../utils/activeMix'
 import { useScrollPersistence } from '../hooks/useScrollPersistence'
 import { setNotice } from '../activity'
 import type { Mixtape, Track } from '../types'
@@ -162,15 +162,9 @@ export default function MixDetailView() {
     return null
   }, [dispatch])
 
-  const goBack = (): void => { dispatch({ type: 'SET_VIEW', view: getMixReturnView() }) }
-
   if (!mix) {
     return (
-      <div className="album-page">
-        <div className="album-page-topbar">
-          <button type="button" className="album-page-back" onClick={goBack}>‹ Back</button>
-        </div>
-      </div>
+      <div className="album-page" />
     )
   }
 
@@ -265,9 +259,6 @@ export default function MixDetailView() {
 
   return (
     <div className="album-page">
-      <div className="album-page-topbar">
-        <button type="button" className="album-page-back" onClick={goBack}>‹ Back</button>
-      </div>
       <div className="album-page-hero">
         <div className="album-page-cover">
           <MixArtwork tracks={tracks} alt={mix.title} priority />

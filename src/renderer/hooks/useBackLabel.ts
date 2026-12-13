@@ -7,13 +7,12 @@ import { SMART_PLAYLIST_TITLES } from '../utils/smartPlaylists'
 import { useTop1000Name } from '../top1000Name'
 
 /**
- * The name of the page Back lands on, as the back pill says it (Jake,
- * 2026-10-30: "make going back obvious on every page"). ONE place resolves
- * the names a history step only holds ids for — the album's title from its
- * key, the playlist's name from its id — so the shell's pill and the album /
- * artist / concert pages' own pills say the same thing (utils/albumBackLabel.ts
- * is the single naming; this hands it the names). Null when there is nothing
- * to go back to — callers fall back to their stored return view, as before.
+ * The name of the page Back lands on, as the title bar's ‹ says it
+ * (components/chrome/Breadcrumb.tsx; it was the pages' back pill until
+ * 2026-12-13). ONE place resolves the names a history step only holds ids
+ * for — the album's title from its key, the playlist's name from its id —
+ * and hands them to utils/albumBackLabel.ts, the single naming. Null when
+ * there is nothing to go back to (the ‹ is dimmed then).
  */
 export function useBackLabel(): string | null {
   const { canGoBack, backTo, backToSearch } = useNavigation()

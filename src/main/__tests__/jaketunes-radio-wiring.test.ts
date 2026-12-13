@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GO_PAGES } from '../../renderer/goAnywhere.ts'
-import { backLabelForLocation } from '../../renderer/utils/albumBackLabel.ts'
+import { backLabelForLocation, pageNameOf } from '../../renderer/utils/albumBackLabel.ts'
 
 const SRC = join(import.meta.dirname, '..', '..')
 const read = (p: string): string => readFileSync(join(SRC, p), 'utf-8')
@@ -169,7 +169,7 @@ describe('Radio: the song once, in the pill (Jake: "station should appear in the
       'renderer/components/playback/TransportControls.tsx']) {
       assert.doesNotMatch(code(f), /JakeTunes Radio/, f)
     }
-    assert.match(read('renderer/components/chrome/Breadcrumb.tsx'), /radio: 'Radio'/)
+    assert.equal(pageNameOf('radio'), 'Radio', 'the title bar names the page Radio')
   })
 })
 

@@ -24,6 +24,8 @@ import { pregenerateThumbs } from '../album-art-serve.ts'
 import { coverFileName, installPosterImage, posterInStore, renderPosterForShow, withPosterKeys, type InstalledPoster, type PosterFields } from '../concert-poster.ts'
 import { parseConcertMeta } from '../../common/concert-meta.ts'
 import { triggerSync } from '../sync-orchestrator'
+import { createFullSetPositionsStore, FULLSET_POSITIONS_FILE, type FullSetPositionsStore } from '../fullset-positions.ts'
+import { cleanSpot } from '../../common/fullset-resume.ts'
 import type { LiveSetEntry } from '../index.ts'
 
 export interface LiveSetsIpcHost {
@@ -242,6 +244,17 @@ export function registerLiveSetsIpc(ipc: IpcRegistrar, host: LiveSetsIpcHost): v
     })()
     crowdInFlight.set(mergedTrackId, job)
     return job
+  }, { refuse: REFUSED_SENDER })
+  // Where Jake left off in each Full Set (common/fullset-resume.ts): this Mac's
+  // data folder only, keyed by mergedTrackId. Replicas keep their own too.
+  let fullSetPositions: FullSetPositionsStore | null = null
+  const positions = (): FullSetPositionsStore =>
+    (fullSetPositions ??= createFullSetPositionsStore(join(app.getPath('userData'), FULLSET_POSITIONS_FILE)))
+  ipc.handle('fullset-positions:load', async () => ({ ok: true, spots: (await positions().load()).spots }), { public: true })
+  ipc.handle('fullset-positions:save', async (_e, mergedTrackId: unknown, spot: unknown): Promise<{ ok: boolean; error?: string }> => {
+    const clean = spot === null ? null : cleanSpot(spot)
+    if (typeof mergedTrackId !== 'number' || (spot !== null && !clean)) return { ok: false, error: 'invalid spot' }
+    try { await positions().set(mergedTrackId, clean); return { ok: true } } catch (err) { return { ok: false, error: safeIpcError(err, 'unknown') } }
   }, { refuse: REFUSED_SENDER })
   // Crowd tuning knobs (level / rise / tail) — persisted so the user's by-ear dial-in sticks.
   function crowdTuningPath(): string { return join(app.getPath('userData'), 'concert-crowd-tuning.json') }

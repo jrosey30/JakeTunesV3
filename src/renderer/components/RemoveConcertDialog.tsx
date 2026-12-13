@@ -8,8 +8,9 @@
  * mergedTrackId by the callers); the songs it was made from stay.
  */
 import ConfirmDialog from './ConfirmDialog'
+import { ConcertWords } from '../../common/concert-words'
 
-export const REMOVE_CONCERT_LABEL = 'Remove Full Set'
+export const REMOVE_CONCERT_LABEL = ConcertWords.remove
 
 export default function RemoveConcertDialog({ name, onConfirm, onCancel }: {
   name: string

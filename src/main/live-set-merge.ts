@@ -21,7 +21,8 @@
  *   3. convertAudio(combined, out, 'alac', tags) — the existing two-step
  *      afconvert encode + mutagen tag embed, iPod-safe bitstream and all.
  *      Then the zeros mutagen leaves in the moov come out, so a show's map
- *      is only its map (mp4-moov-padding.ts).
+ *      is only its map (mp4-moov-padding.ts). The title is read back: a
+ *      file the tagger didn't name is an error, never a result.
  *
  * The caller (the 'live-set-merge' IPC in index.ts) owns progress
  * forwarding, artwork aliasing, and handing the finished file to the
@@ -130,12 +131,29 @@ function wavHeader(dataBytes: number): Buffer {
   return b
 }
 
+/** The title tag inside a finished file, by ffprobe (the merge already needs ffmpeg). Null when unreadable. */
+async function readTitleTag(path: string): Promise<string | null> {
+  try {
+    const { stdout } = await execP('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=title', '-of', 'default=noprint_wrappers=1:nokey=1', path], { timeout: 30_000 })
+    const title = stdout.trim()
+    return title || null
+  } catch {
+    return null
+  }
+}
+
+function sameTitle(found: string | null, expected: string | undefined): boolean {
+  return found !== null && expected !== undefined && found.normalize('NFC') === expected.normalize('NFC')
+}
+
 export async function mergeLiveSet(
   tracks: LiveSetMergeInput[],
   album: { name: string; artist: string; genre?: string; year?: string | number },
   scratchDir: string,
   onProgress: (p: LiveSetProgress) => void,
+  deps: { convertAudio?: typeof convertAudio } = {},
 ): Promise<LiveSetMergeResult> {
+  const encode = deps.convertAudio ?? convertAudio
   if (tracks.length === 0) throw new Error('no tracks to merge')
 
   // Fresh scratch space per run — a previous crash's leftovers get wiped
@@ -348,7 +366,7 @@ export async function mergeLiveSet(
     // minutes; the 300s default that's right for single tracks is not
     // right here). Floor at the default; ~6× realtime headroom.
     const encodeTimeoutMs = Math.max(300000, Math.ceil(totalMs / 6))
-    await convertAudio(combinedPath, mergedPath, 'alac', tags, { timeoutMs: encodeTimeoutMs })
+    await encode(combinedPath, mergedPath, 'alac', tags, { timeoutMs: encodeTimeoutMs })
 
     // Per-track WAV + combined WAV cleanup happens NOW (success path) so
     // the multi-GB intermediates never outlive the merge; the caller
@@ -363,6 +381,14 @@ export async function mergeLiveSet(
     await dropMoovPadding(mergedPath).catch((err: unknown) => {
       console.warn('[live-set] moov padding kept:', err instanceof Error ? err.message : err)
     })
+
+    // The tagger is best-effort and only warns. A Full Set with no name inside is imported
+    // under its filename, and the declare waits 5 minutes for a song that never comes
+    // (2026-12-13: the tagger's Python had no mutagen). Read the name back and say so now.
+    const found = await readTitleTag(mergedPath)
+    if (!sameTitle(found, tags.title)) {
+      throw new Error(`Couldn't write the name into "${tags.title}": the file's title tag is ${found ? `"${found}"` : 'empty'}.`)
+    }
 
     const totalDurationMs = Math.round((cumBytes / BYTES_PER_SEC) * 1000)
     return { mergedPath, cues, totalDurationMs }

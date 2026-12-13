@@ -37,7 +37,7 @@ const BACK_LABELS: Record<ViewName, string> = {
 }
 
 /** The names a history step only holds ids for, resolved by the caller
- *  (hooks/useBackLabel.ts does it once for every pill): the album's title for
+ *  (hooks/useBackLabel.ts does it once, for the title bar's ‹): the album's title for
  *  an album page, the playlist's name for a playlist or smart playlist. */
 export interface BackNames {
   album?: string | null
@@ -50,8 +50,7 @@ export interface BackNames {
  *  albums, but it takes me back to artists". Names the page: "← Geese" for an
  *  artist page, "← Perfecth" for an album page and "← Road Trip" for a playlist
  *  when the caller resolved the name; "← Album" / "← Playlist" when it didn't.
- *  Null when there's no history step (callers fall back to their stored
- *  return view, matching their fallback action). */
+ *  Null when there's no history step (the title bar's ‹ is dimmed then). */
 export function backLabelForLocation(
   to: { view: string; artist?: string | null } | null,
   toSearch = false,
@@ -65,7 +64,8 @@ export function backLabelForLocation(
   return BACK_LABELS[to.view as ViewName] ?? '← Back'
 }
 
-export function albumDetailBackLabel(returnView: ViewName | null): string {
-  if (returnView && BACK_LABELS[returnView]) return BACK_LABELS[returnView]
-  return '← Albums'
+/** A page's name with no arrow ("Full Sets"): the title bar's crumb names the
+ *  page you are on with the same words Back names it (titlebarNav.ts). */
+export function pageNameOf(view: string): string {
+  return (BACK_LABELS[view as ViewName] ?? '← Back').replace(/^← /, '')
 }

@@ -129,6 +129,43 @@ describe('one embedded window, two stores', () => {
   })
 })
 
+describe('signing in to Qobuz with Google, Apple or Facebook (Jake, 2026-12-13)', () => {
+  const shared = code('main/store-window.ts')
+  it('Qobuz gives the window its sign-in hosts; Bandcamp gives none', () => {
+    assert.match(code('main/qobuz-store/index.ts'), /signInHosts: QOBUZ_SIGN_IN_HOSTS/)
+    assert.doesNotMatch(code('main/bandcamp-integration/index.ts'), /signInHosts|SIGN_IN/)
+    assert.match(shared, /const signInHosts = opts\.signInHosts \?\? \[\]/)
+  })
+  it('a sign-in popup is a real window on the store’s own cookie jar, every secure default on', () => {
+    assert.match(shared, /storePopup\(url, opts\.allowNav, signInHosts\)/)
+    const open = shared.slice(shared.indexOf("'sign-in-window'"), shared.indexOf("'sign-in-window'") + 900)
+    assert.match(open, /action: 'allow'/)
+    assert.match(open, /overrideBrowserWindowOptions:/)
+    assert.match(open, /partition: opts\.partition/)
+    assert.match(open, /sandbox: true/)
+    assert.match(open, /contextIsolation: true/)
+    assert.match(open, /nodeIntegration: false/)
+    assert.match(open, /webSecurity: true/)
+  })
+  it('the sign-in window looks like Chrome (Google refuses Electron) and has its own guards', () => {
+    assert.match(shared, /wc\.on\('did-create-window', \(child\) =>/)
+    assert.match(shared, /const cwc = child\.webContents\s+cwc\.setUserAgent\(REAL_BROWSER_UA\)/)
+    assert.match(shared, /signInWindowNavigation\(url, opts\.allowNav, signInHosts\)/)
+    assert.match(shared, /cwc\.setWindowOpenHandler\(/)
+  })
+  it('back on the store, the store window shows it; closed, the store refreshes unless the page moved on its own', () => {
+    // Finished on a store page (its cookies are in the jar): the sign-in window closes.
+    assert.match(shared, /cwc\.on\('did-navigate', \(_e, url\) =>[\s\S]{0,200}?=== 'back-to-store'\)[\s\S]{0,40}?child\.close\(\)/)
+    // Closed: the store refreshes, unless its page moved by itself (the popup answered it).
+    assert.match(shared, /child\.on\('closed', \(\) => refreshStoreSoon\(\)\)/)
+    assert.match(shared, /const refreshStoreSoon = [\s\S]{0,400}?if \(!v \|\| storeMoves !== mark \|\| v\.webContents\.isLoading\(\)\) return[\s\S]{0,80}?v\.webContents\.reload\(\)/)
+    assert.match(shared, /wc\.on\('did-start-navigation', \(details\) => \{ if \(details\.isMainFrame\) storeMoves\+\+ \}\)/)
+  })
+  it('the store window itself may follow a sign-in redirect', () => {
+    assert.match(shared, /storeNavigation\(url, opts\.allowNav, signInHosts\)/)
+  })
+})
+
 describe('the Download button', () => {
   const view = code('renderer/views/QobuzStore/QobuzView.tsx')
   it('is always in the header, reads the page Qobuz is on now, and queues it like any download', () => {

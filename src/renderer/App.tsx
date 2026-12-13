@@ -61,6 +61,7 @@ import { setEnhanceConfig } from './audio/audioEnhance'
 import { setUserAliases } from './utils/artistAlias'
 import { initDownloads } from './utils/downloadStore'
 import { ensureLiveSetsLoaded, reloadLiveSets } from './liveSets'
+import { useFullSetResume } from './fullsetResume'
 import { hydrateScrollCacheFromUiState } from './hooks/useScrollPersistence'
 import { restoreActionFor, savedLocation, locationOf } from './nav-history'
 import { enterSubjectOf } from './navSubjects'
@@ -135,6 +136,8 @@ function AppInner() {
   // call useAudio() for accessor functions. See useAudio.ts heartbeat
   // effect for the full rationale.
   const { togglePlayPause, nextTrack, prevTrack, seek, setVolume, stopPlayback } = useAudio({ primary: true })
+  // Full Sets pick up where Jake left off (fullsetResume.ts); songs are untouched.
+  useFullSetResume(seek)
   const { state: pbState } = usePlayback()
   // Live isPlaying for the 'pause' / 'play' menu actions below (pause-for-
   // calls in main sends those and expects them to be idempotent; useAudio
@@ -191,6 +194,15 @@ function AppInner() {
   }
   const toggleLyricsRef = useRef(toggleLyrics)
   toggleLyricsRef.current = toggleLyrics
+  // The sidebar's Lyrics button (2026-12-13) asks by event and is told whether the panel is open.
+  useEffect(() => {
+    const onToggle = (): void => toggleLyricsRef.current()
+    window.addEventListener('toggle-lyrics', onToggle)
+    return () => window.removeEventListener('toggle-lyrics', onToggle)
+  }, [])
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('lyrics-panel-state', { detail: { open: showLyrics } }))
+  }, [showLyrics])
   // Up Next (⌥⌘U, the toolbar button) and the Music Man (⇧⌘M): one drawer at
   // a time. Menu actions reach these through refs, so they read today's state.
   const toggleQueue = () => runDrawerStep(toggleDrawer('queue', drawersNow()))
@@ -233,7 +245,7 @@ function AppInner() {
   const [uiReady, setUiReady] = useState(false)
   // The page the startup restore lands on is the FIRST page: the history
   // forgets the reducer's initial view, which only ever showed behind the
-  // splash — otherwise every launch offers Back (and the back pill) to a page
+  // splash — otherwise every launch offers Back (and the title bar's ‹) to a page
   // nobody saw. Runs in the commit that reveals the UI, after the restore.
   useEffect(() => { if (uiReady) beginHistory() }, [uiReady, beginHistory])
   // dx.nav (navDx.ts): reads its flag once; off by default, and then a no-op.
@@ -2141,7 +2153,7 @@ function AppInner() {
           <button onClick={() => setPreservedOrphanBanner(null)}>Dismiss</button>
         </div>
       )}
-      {/* V7: no ‹ › here. Back is the pill above each page, ⌘[ ⌘] and Go → Back / Forward. */}
+      {/* One way back: the ‹ at the left of the crumb (Breadcrumb.tsx), ⌘[ ⌘], Go → Back / Forward, the mouse and the swipe. */}
       <div className="titlebar">
         <Breadcrumb />
       </div>
@@ -2152,8 +2164,6 @@ function AppInner() {
           showQueue={showQueue}
           onToggleMusicMan={toggleMusicMan}
           showMusicMan={showMusicMan}
-          onToggleLyrics={toggleLyrics}
-          showLyrics={showLyrics}
         />
       </div>
       <div className="sidebar-area" style={{ width: sidebarWidth }}>

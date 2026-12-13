@@ -92,8 +92,10 @@ describe('one wiring per shortcut: the old duplicates are gone', () => {
   it('the song lists keep their keys, through the host (the shared table integrates the same way)', () => {
     assert.match(src('hooks/useTrackListKeys.ts'), /addKeyLayer\('track-list', handleKeyDown\)/)
   })
-  it('the title bar has no ‹ › history arrows (the back pill and ⌘[ ⌘] remain)', () => {
+  it('the title bar has one ‹ (no › arrow); ⌘[ ⌘] remain', () => {
     assert.doesNotMatch(app, /titlebar-nav/)
-    assert.match(src('components/MainContent.tsx'), /<BackButton label=\{backLabel\} onClick=\{goBack\} \/>/)
+    const crumbs = src('components/chrome/Breadcrumb.tsx')
+    assert.equal(crumbs.match(/className="titlebar-back"/g)?.length, 1)
+    assert.doesNotMatch(crumbs, /goForward/)
   })
 })
