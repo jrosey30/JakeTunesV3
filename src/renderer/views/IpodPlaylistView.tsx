@@ -118,9 +118,6 @@ export default function IpodPlaylistView() {
   if (!open || !ipod || (!def && !own)) {
     return (
       <div className="album-page">
-        <div className="album-page-topbar">
-          <button type="button" className="album-page-back" onClick={goBack}>‹ Back</button>
-        </div>
         <div className="album-page-creditline" style={{ padding: '24px 32px' }}>
           {stored.loaded || defaults.length ? 'This playlist isn’t on this iPod any more.' : 'Loading…'}
         </div>
@@ -150,9 +147,6 @@ export default function IpodPlaylistView() {
 
   return (
     <div className="album-page ipod-playlist-page">
-      <div className="album-page-topbar">
-        <button type="button" className="album-page-back" onClick={goBack}>‹ {ipodName}</button>
-      </div>
       <div className="album-page-hero">
         <div className="album-page-cover">
           <MixArtwork tracks={tracks} alt={name} priority />

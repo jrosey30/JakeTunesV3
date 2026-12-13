@@ -13,6 +13,7 @@
  *   • Everything else is in the menu (the … button, or right-click): choose a
  *     poster (a dropped image still works), notes when there are some, go to
  *     the artist or the album, keep the songs, remove the Full Set.
+ *   • No back pill: the title bar's ‹ is the one back (titlebarNav, 2026-12-13).
  *
  * Every word is in ConcertWords (common/concert-words.ts). A click on a song
  * plays the show, never a jump to that song (common/concert-start.ts).
@@ -24,9 +25,6 @@ import { planConcertStart } from '../../common/concert-start'
 import { useAudio } from '../hooks/useAudio'
 import { subscribeLiveSets, getLiveSetsSnapshot, ensureLiveSetsLoaded, liveSetFor, cueAt, promoteTrackToLibrary, keepEverySongInLibrary, unregisterLiveSet, updateConcertMeta, cleanLiveTitle as cleanTitle } from '../liveSets'
 import { useScrollPersistence } from '../hooks/useScrollPersistence'
-import { useNavigation } from '../context/NavigationContext'
-import { useBackLabel } from '../hooks/useBackLabel'
-import BackButton from '../components/chrome/BackButton'
 import { getConcertKey, subscribeConcertKey } from '../concertNav'
 import { buildNormalizedArtworkIndex, lookupArtwork } from '../utils/artworkLookup'
 import { albumKeyOf } from '../utils/albumKey'
@@ -156,23 +154,12 @@ export default function ConcertDetailView() {
     libDispatch({ type: 'SET_VIEW', view: 'concerts' })
   }, [liveSet, albumKey, libDispatch])
 
-  // Back names and returns to the page you came from (useBackLabel, the one
-  // naming every back pill shares). With no history, the list.
-  const { canGoBack, goBack: navBack } = useNavigation()
-  const navBackLabel = useBackLabel()
-  const backLabel = (canGoBack && navBackLabel) || ConcertWords.back
-  const goBack = useCallback(() => {
-    if (canGoBack) navBack()
-    else libDispatch({ type: 'SET_VIEW', view: 'concerts' })
-  }, [canGoBack, navBack, libDispatch])
-
   // Until the live albums are read, nothing is known to be gone: an empty stage, not
   // "no longer here" (a relaunch onto this page read them after the first frame).
   if (!liveSetsLoaded && !liveSet) return <div className="concert-detail fs-page" ref={concertPageRef} />
   if (!liveSet || !mergedTrack) {
     return (
       <div className="concert-detail fs-page" ref={concertPageRef}>
-        <BackButton label={backLabel} onClick={goBack} className="concert-back" />
         <div className="concerts-empty">{ConcertWords.gone}</div>
       </div>
     )
@@ -209,9 +196,6 @@ export default function ConcertDetailView() {
   return (
     <div className="concert-detail fs-page" ref={concertPageRef}>
       <header className="apd-head fs-head" onContextMenu={openMenu}>
-        <div className="album-page-topbar apd-top">
-          <BackButton label={backLabel} onClick={goBack} className="concert-back" />
-        </div>
         <div className="fs-sleeve">
           <div
             className={`cd-poster${posterDrag ? ' is-drag' : ''}`}

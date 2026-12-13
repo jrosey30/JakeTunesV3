@@ -246,8 +246,8 @@ describe('the file: parse, update, the quiet line', () => {
   })
   it('the quiet line names the song and the time', () => {
     const cues = [{ startMs: 0, title: 'Nutshell' }, { startMs: 2_400_000, title: 'Rooster (Live)' }]
-    assert.equal(resumeLine(spot(41 * 60_000 + 12_000), cues, (t) => t.replace(/ \(Live\)$/, '')), "Paused in 'Rooster' · 41:12")
-    assert.equal(resumeLine(spot(HOUR + 65_000), cues), "Paused in 'Rooster (Live)' · 1:01:05")
+    assert.equal(resumeLine(spot(41 * 60_000 + 12_000), cues, (t) => t.replace(/ \(Live\)$/, '')), 'Paused in ‘Rooster’ · 41:12')
+    assert.equal(resumeLine(spot(HOUR + 65_000), cues), 'Paused in ‘Rooster (Live)’ · 1:01:05')
     assert.equal(resumeLine(spot(5_000), []), 'Paused at 0:05')
   })
 })

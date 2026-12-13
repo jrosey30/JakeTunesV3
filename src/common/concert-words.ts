@@ -17,7 +17,6 @@ import { resumeLine } from './fullset-resume.ts'
 export const ConcertWords = {
   listTitle: 'Full Sets',
   listEmpty: 'No Full Sets yet. Choose Declare Full Set on a live album.',
-  back: '← Full Sets',
   gone: 'This Full Set is no longer here.',
   play: 'Play Full Set',
   playing: 'Playing',
@@ -34,7 +33,7 @@ export const ConcertWords = {
   addSong: (title: string): string => `Add “${title}” to My Library`,
   addAll: (n: number): string => `Add All ${n} Songs to My Library`,
   songs: (n: number): string => `${n} song${n === 1 ? '' : 's'}`,
-  /** "Paused in 'Rooster' · 41:12" (common/fullset-resume.ts). */
+  /** "Paused in ‘Rooster’ · 41:12" (common/fullset-resume.ts). */
   paused: resumeLine,
 } as const
 

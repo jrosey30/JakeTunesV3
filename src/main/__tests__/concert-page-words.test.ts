@@ -108,6 +108,10 @@ describe('what came out stays out', () => {
       assert.doesNotMatch(words, re, `words: ${re}`)
     }
   })
+  it('no back pill of its own: the title bar\'s ‹ is the one back (2026-12-13)', () => {
+    assert.doesNotMatch(page(), /BackButton|concert-back|album-page-topbar|useBackLabel|navBack/)
+    assert.doesNotMatch(JSON.stringify(ConcertWords), /←/)
+  })
   it('the poster carries nothing on top of it', () => {
     const at = page().indexOf('className="cd-poster')
     const block = page().slice(at, page().indexOf('</div>', page().indexOf('cd-poster-img', at)) + 6)

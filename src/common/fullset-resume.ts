@@ -225,9 +225,9 @@ function clock(ms: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`
 }
 
-/** "Paused in 'Rooster' · 41:12" — the song at the spot and the time. */
+/** "Paused in ‘Rooster’ · 41:12" — the song at the spot and the time. */
 export function resumeLine(spot: SavedSpot, cues: ReadonlyArray<{ startMs: number; title: string }>, clean: (t: string) => string = (t) => t): string {
   let hit: { title: string } | null = null
   for (const c of cues) if (c.startMs <= spot.positionMs) hit = c
-  return hit ? `Paused in '${clean(hit.title)}' · ${clock(spot.positionMs)}` : `Paused at ${clock(spot.positionMs)}`
+  return hit ? `Paused in ‘${clean(hit.title)}’ · ${clock(spot.positionMs)}` : `Paused at ${clock(spot.positionMs)}`
 }
