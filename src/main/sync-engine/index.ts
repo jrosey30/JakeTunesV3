@@ -61,6 +61,7 @@ import { uniqueTmpPath, type RoundTripHost } from './roundtrip.ts'
 import { deviceKeyOf } from '../../common/ipod-device-playlists.ts'
 import { applyDevicePlaylists, type ForSyncInput, type ForSyncResult } from '../ipod-device-playlists-run.ts'
 import { promotePlannedPlaylists } from '../ipod-playlist-rule.ts'
+import { namesForIpodDatabase, readIpodNameTranslations } from '../ipod-hebrew-names.ts'
 import type { IpodDeviceMarker } from '../../common/ipod-identity.ts'
 import type { IpodUsbFacts } from '../../common/ipod-onboarding.ts'
 import { CLASSIC_ON_TRIAL, type IpodCapabilities, type IpodHardware } from '../../common/ipod-capabilities.ts'
@@ -656,6 +657,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         buildAacMirror,
         buildIpodSafeAlacMirror,
         readIpodDatabase,
+        ipodNameTranslations: () => readIpodNameTranslations(STATE_DIR),
         writeJournal: writeSyncJournal,
         writeManifest: writeLastSyncManifest,
         writeSeal: writeTsaSealFile,
@@ -2114,8 +2116,11 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
     const artArgs = await prepareArtworkArgs(tracks, testing.resolveArtworkFile ?? resolveArtworkFile, localArt,
       (line) => console.log(`sync-to-ipod: ${line}`),
       { ipodStateDir: syncStateDir, usbFamily: () => artworkFamilyByUsb(IPOD_MOUNT, deviceProbe.usb) })
+    // Hebrew names become English (or readable Latin) in the song list only: no iPod draws
+    // Hebrew (2026-12-13, ipod-hebrew-names.ts). `tracks` itself keeps its names.
+    const ipodNames = await readIpodNameTranslations(STATE_DIR)
     return await new Promise((resolve) => {
-      const input = JSON.stringify({ tracks, playlists, masterName: ipodName })
+      const input = JSON.stringify({ tracks: namesForIpodDatabase(tracks, ipodNames), playlists, masterName: ipodName })
       const py = spawn(PYTHON_CMD ?? 'python3', [
         scriptPath, '--write', localDb, '--template', ipodDb, '--ipod-root', IPOD_MOUNT,
         ...artArgs,
