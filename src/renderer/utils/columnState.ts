@@ -55,6 +55,57 @@ export function subscribeColumnCache(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
+// Per list (2026-12-13, Jake: "custom columns per screen...so if i have last played
+// column in recently played and not recently added...that doesnt mean it should be the
+// same throughout"). A list is named by its table's scrollKey ('songs', 'playlist:<id>',
+// 'smart-playlist:<id>', …). One never changed shows the shared layout above; the first
+// change there copies it and from then on the list keeps its own.
+let screens: Record<string, ColumnState> = {}
+
+export function getScreenColumns(): Record<string, ColumnState> { return screens }
+export function setScreenColumns(next: Record<string, ColumnState>): void {
+  screens = next
+  for (const l of listeners) l()
+}
+
+/** The layout a list shows. Pure. */
+export function layoutForScreen(base: ColumnState, saved: Record<string, ColumnState>, screen: string | undefined): ColumnState {
+  return (screen && saved[screen]) || base
+}
+
+/** `saved` with `change` applied to one list, starting from what that list shows now. Pure. */
+export function screensWithChange(
+  base: ColumnState, saved: Record<string, ColumnState>, screen: string, change: (cur: ColumnState) => ColumnState,
+): Record<string, ColumnState> {
+  return { ...saved, [screen]: change(layoutForScreen(base, saved, screen)) }
+}
+
+const strings = (v: unknown): string[] | null =>
+  Array.isArray(v) && v.every((x) => typeof x === 'string') ? v as string[] : null
+
+/** ui-state's columnsByScreen, read defensively: a malformed entry is dropped, never thrown. Pure. */
+export function parseScreenColumns(raw: unknown): Record<string, ColumnState> {
+  const out: Record<string, ColumnState> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [key, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) continue
+    const e = v as Record<string, unknown>
+    const hidden = strings(e.hidden)
+    const order = strings(e.order) ?? []
+    const w = e.widths && typeof e.widths === 'object' && !Array.isArray(e.widths) ? e.widths as Record<string, unknown> : {}
+    if (!hidden) continue
+    const widths: Record<string, number> = {}
+    for (const [k, n] of Object.entries(w)) if (typeof n === 'number' && Number.isFinite(n)) widths[k] = n
+    out[key] = { hidden, widths, order }
+  }
+  return out
+}
+
+/** At start, from ui-state (App.tsx), before any table mounts. */
+export function primeScreenColumns(raw: unknown): void {
+  setScreenColumns(parseScreenColumns(raw))
+}
+
 interface UiColumnDetail {
   colWidthMap?: unknown
   hiddenCols?: unknown

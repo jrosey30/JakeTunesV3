@@ -333,9 +333,8 @@ describe('the page, top to bottom', () => {
     assert.match(view, /buildShopPage\(\{ lanes, wanted: wantedShelves, weekly: weekly\?\.cards, year \}\)/)
     assert.doesNotMatch(view, /applyBinQuotas|binForGenre/)
   })
-  it('the tabs are For You, Search, Listening List and Bandcamp (shop-names.test.ts); Rock DNA has its own page, linked from the strip', () => {
-    const dv = src('renderer/views/DiscoveryView.tsx')
-    assert.doesNotMatch(dv, /RockDnaView|>Rock DNA</)
+  it('Rock DNA has its own page, in Go Anywhere, and linked from the (hidden since 2026-12-13) For You strip', () => {
+    assert.match(src('renderer/goAnywhere.ts'), /\{ title: 'Rock DNA', view: 'rock-dna' \}/)
     assert.match(src('renderer/components/MainContent.tsx'), /case 'rock-dna': viewElement = <RockDnaView \/>/)
     assert.match(src('renderer/views/NewForYouView.tsx'), /dispatch\(\{ type: 'SET_VIEW', view: 'rock-dna' \}\)/)
   })

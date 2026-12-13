@@ -145,16 +145,11 @@ export default function AlbumsView() {
   const lookupArt = useCallback((artist: string, album: string) => lookupArtwork(lib.artworkMap, normalizedArtIndex, artist, album), [lib.artworkMap, normalizedArtIndex])
   const requestArt = useCallback((list: Array<{ artist: string; album: string }>) => queueArtworkResolutions(list, libDispatch), [libDispatch])
 
-  // Resolve missing covers in small idle batches — never during render.
-  useEffect(() => {
-    if (lib.currentView !== 'albums') return
-    const missing = filteredAlbums.slice(0, 32).filter(a => !findArtHash(a))
-    if (missing.length === 0) return
-    queueArtworkResolutions(
-      missing.map(a => ({ artist: a.artist || a.artists[0] || '', album: a.name })),
-      libDispatch,
-    )
-  }, [lib.currentView, filteredAlbums, findArtHash, libDispatch])
+  // A card drawn with no cover asks for it, in small idle batches, never during render.
+  // (It used to be the first 32 albums only, so a cover further down never came: 2026-12-13.)
+  const askForCover = useCallback((album: Album) => queueArtworkResolutions(
+    [{ artist: album.artist || album.artists[0] || '', album: album.name }], libDispatch,
+  ), [libDispatch])
 
   // Warm caches for the first screenful so covers pop in without stagger.
   useEffect(() => {
@@ -269,6 +264,7 @@ export default function AlbumsView() {
         onContextMenu={openAlbumMenu}
         onPlayAlbum={playFullAlbum}
         draggable
+        onMissingArt={askForCover}
       />
       {ctxMenu && (
         <ContextMenu x={ctxMenu.x} y={ctxMenu.y} items={albumMenuItems(ctxMenu.album)} onClose={() => setCtxMenu(null)} />

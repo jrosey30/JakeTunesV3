@@ -4,6 +4,7 @@ import { useRegularLibraryTracks } from '../../hooks/useRegularLibraryTracks'
 import { useUpdateReady } from '../../hooks/useUpdateReady'
 import ConfirmDialog from '../ConfirmDialog'
 import UpdateChoices from './UpdateChoices'
+import { libraryTotalShows } from './libraryTotalViews'
 
 export default function StatusBar() {
   const { state } = useLibrary()
@@ -50,7 +51,7 @@ export default function StatusBar() {
 
   return (
     <div className={ready ? 'statusbar statusbar--update' : 'statusbar'}>
-      <span className="statusbar-info">{summary}</span>
+      <span className="statusbar-info">{libraryTotalShows(state.currentView) ? summary : ''}</span>
       {ready && (
         <UpdateChoices
           ready={ready}

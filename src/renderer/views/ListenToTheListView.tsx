@@ -32,9 +32,10 @@ import { useItunesAutocomplete } from '../listen-to-the-list/useItunesAutocomple
 import { useListenToTheList } from '../listen-to-the-list/useListenToTheList'
 import type { AddFormState } from '../listen-to-the-list/useListenToTheList'
 import {
-  canDownloadReco, getLtlDownloadSnapshot, prefillDownloadView, openBrowse,
+  canDownloadReco, getLtlDownloadSnapshot, recoSearchWords,
   queueRecoDownload, recoFields, recoOrigin, saveRecoAlbum, subscribeLtlDownload, type LtlDownloadStatus,
 } from '../listen-to-the-list/ltlDownload'
+import { openQobuzSearch } from './QobuzStore/qobuzOpen'
 import OfferButtons from './DownloadStore/OfferButtons'
 import EditionMenu, { askEditions } from './DownloadStore/EditionMenu'
 import AlbumTracklistSheet from './DownloadStore/AlbumTracklistSheet'
@@ -184,7 +185,7 @@ export default function ListenToTheListView() {
     if (f) void window.electronAPI.friendEvent?.(f, 'got')
     const d = queueRecoDownload(r, { askAgain: true })   // this row's own Save / Retry
     if (d.kind === 'select-edition') void saveRecoAlbum(r, 'listen-list').then((res) => { if (res.existingKey) showDownload(res.existingKey) })
-    else if (d.kind === 'browse-only') { prefillDownloadView(r, 'song'); openBrowse(dispatch) }
+    else if (d.kind === 'browse-only') { openQobuzSearch(recoSearchWords(r, 'song'), dispatch) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -285,8 +286,7 @@ export default function ListenToTheListView() {
   const openDownloadForReco = (rec: Recommendation) => {
     const f = friendOf(rec)
     if (f) void window.electronAPI.friendEvent?.(f, 'got')
-    prefillDownloadView(rec, recoType(rec) === 'album' ? 'album' : 'song')
-    openBrowse(dispatch)
+    openQobuzSearch(recoSearchWords(rec, recoType(rec) === 'album' ? 'album' : 'song'), dispatch)
   }
 
   // ── Standings (2026-08-05, Jake: "i want the friends area to look like
@@ -391,9 +391,9 @@ export default function ListenToTheListView() {
             </>
           ) : isAlbum ? (
             r.kind === 'concert' ? (
-              // A concert is browsed in Search, as before; it has no editions to name.
+              // A concert is looked up on Qobuz (2026-12-13; it was the shop's Search); it has no editions to name.
               // The button says what it does: it searches (Phase 2: "Save album" only ever saves).
-              <button type="button" className="ltl-tri-get" onClick={() => openDownloadForReco(r)} title="Find it in Search">Search</button>
+              <button type="button" className="ltl-tri-get" onClick={() => openDownloadForReco(r)} title="Find it on Qobuz">Search</button>
             ) : (
               <>
                 {/* First in the column: appearing, it moves nothing to its right. */}
@@ -431,7 +431,7 @@ export default function ListenToTheListView() {
         onClick: () => { if (r.kind === 'concert') openDownloadForReco(r); else getReco(r) },
       }] : []),
       // A concert row's save line already says Search; no second Search line.
-      ...(r.kind === 'concert' ? [] : [{ label: 'Find in Search', onClick: () => openDownloadForReco(r) }]),
+      ...(r.kind === 'concert' ? [] : [{ label: 'Find on Qobuz', onClick: () => openDownloadForReco(r) }]),
       { separator: true as const },
       { label: 'Toss', onClick: () => tossReco(r) },
     ]

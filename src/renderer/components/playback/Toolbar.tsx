@@ -1795,20 +1795,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
           >
             <MicIcon />
           </button>
-          <button
-            className={`transport-toggle dj-btn radio-mode-btn ${radioMode ? 'radio-mode-btn--on' : ''}`}
-            onClick={handleRadioToggle}
-            title={radioMode ? 'Radio Mode is ON (⇧⌘R) — click to turn OFF (WJLR 330.9, the Music Man + Larry)' : 'Radio Mode (⇧⌘R) — click to start WJLR 330.9 (the whole library shuffled, with the Music Man and Larry)'}
-          >
-            <RadioIcon />
-            {radioMode && (
-              <>
-                <span className="radio-wave radio-wave--1" aria-hidden="true" />
-                <span className="radio-wave radio-wave--2" aria-hidden="true" />
-                <span className="radio-wave radio-wave--3" aria-hidden="true" />
-              </>
-            )}
-          </button>
+          {/* Radio Mode (WJLR) archived 2026-12-13: JakeTunes Radio replaces it. The code below stays. */}
           <button
             className={`transport-toggle dj-btn record-btn ${recording ? 'record-btn--on' : ''}`}
             onClick={handleRecordToggle}

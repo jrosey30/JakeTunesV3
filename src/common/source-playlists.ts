@@ -32,6 +32,14 @@ export const SOURCE_PLAYLISTS: ReadonlyArray<{ key: SourcePlaylistKey; name: str
   { key: 'savant', name: 'Savant' },
 ]
 
+/**
+ * The ones shown as playlists. Bandcamp is retired (2026-12-13, Jake: "the bandcamp playlist and
+ * ibandcamp are the same thing so ibandcamp wins"): its songs are the iBandcamp iPod's list. The
+ * key stays, so a song's Bandcamp source still reads as one. ⚠️ TWIN of homemini's.
+ */
+export const SHOWN_SOURCE_PLAYLISTS: ReadonlyArray<{ key: SourcePlaylistKey; name: string }> =
+  SOURCE_PLAYLISTS.filter((p) => p.key !== 'bandcamp')
+
 export function isSourcePlaylistKey(v: unknown): v is SourcePlaylistKey {
   return SOURCE_PLAYLISTS.some((p) => p.key === v)
 }

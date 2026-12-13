@@ -77,16 +77,10 @@ export function pageKey(view: string, playlistId?: string | null, smartId?: stri
 
 export const SHOP_QUERY_MAX = 40
 
-/** The dropdown's last row, or null with no words. */
-export function recordShopRowLabel(query: string): string | null {
+/** The dropdown's last row, or null with no words: the same words, searched on
+ *  Qobuz (2026-12-13; it was the Record Shop's Search). */
+export function qobuzRowLabel(query: string): string | null {
   const q = query.trim()
   if (!q) return null
-  return `Search the Record Shop for “${shorten(q, SHOP_QUERY_MAX)}”`
-}
-
-/** What the row sends the Record Shop's Search (the jaketunes-download-prefill
- *  detail DownloadView takes): the whole words, typed by Jake. */
-export function recordShopPrefill(query: string): { query: string; target: 'browse'; how: 'typed' } | null {
-  const q = query.trim()
-  return q ? { query: q, target: 'browse', how: 'typed' } : null
+  return `Search Qobuz for “${shorten(q, SHOP_QUERY_MAX)}”`
 }

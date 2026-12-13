@@ -39,7 +39,7 @@ describe('backLabelForLocation names where back actually lands', () => {
   })
   it('known views keep their names; unknown ones say Back, never a wrong place', () => {
     assert.equal(backLabelForLocation(loc('home')), '← Home')
-    assert.equal(backLabelForLocation(loc('discovery')), '← Record Shop')
+    assert.equal(backLabelForLocation(loc('qobuz')), '← Qobuz')
     assert.equal(backLabelForLocation(loc('some-new-view')), '← Back')
   })
 })
@@ -48,14 +48,13 @@ describe('the back pill names every page you can come from (Jake 10/30: "make go
   it('the browse and sidebar pages, by the names the sidebar gives them', () => {
     const named: Array<[string, string]> = [
       ['home', 'Home'], ['songs', 'Songs'], ['albums', 'Albums'], ['artists', 'Artists'], ['genres', 'Genres'],
-      ['discovery', 'Record Shop'], ['top1000', 'Top 1000 Quiz'], ['concerts', 'Full Sets'],
+      ['qobuz', 'Qobuz'], ['bandcamp', 'Bandcamp'], ['top1000', 'Top 1000 Quiz'], ['concerts', 'Full Sets'],
       ['musicman', 'The Music Man'], ['year-in-review', 'Year in Review'],
       ['device', 'iPod'], ['dj', 'DJ'],
     ]
     for (const [view, name] of named) assert.equal(backLabelForLocation(loc(view)), `← ${name}`)
-    // Brief 253: the Bandcamp Store and the old Download page are Record Shop tabs, not views.
-    assert.equal(backLabelForLocation(loc('store')), '← Back')
-    assert.equal(backLabelForLocation(loc('download')), '← Back')
+    // The retired shop views (Brief 253, and the Record Shop itself on 2026-12-13) are no pages.
+    for (const gone of ['store', 'download', 'discovery', 'new-for-you']) assert.equal(backLabelForLocation(loc(gone)), '← Back', gone)
   })
   it('a playlist, a smart playlist, an album and an artist by THEIR names when the caller resolved them', () => {
     assert.equal(backLabelForLocation(loc('playlist'), false, { playlist: 'Road Trip' }), '← Road Trip')

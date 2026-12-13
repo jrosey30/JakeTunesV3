@@ -54,6 +54,8 @@ interface CardHandlers {
   onPlayAlbum?: (ordered: Track[]) => void
   /** Drag a whole album onto Up Next or a playlist. */
   draggable?: boolean
+  /** A card drawn with no cover asks for one (only drawn cards ask: the grid is windowed). */
+  onMissingArt?: (album: Album) => void
 }
 
 interface AlbumGridProps extends CardHandlers {
@@ -74,8 +76,9 @@ const DiscGlyph = (): JSX.Element => (
   </svg>
 )
 
-const AlbumGridCard = memo(function AlbumGridCard({ item, onOpen, onContextMenu, onPlayAlbum, draggable }: CardHandlers & { item: AlbumGridItem }) {
+const AlbumGridCard = memo(function AlbumGridCard({ item, onOpen, onContextMenu, onPlayAlbum, draggable, onMissingArt }: CardHandlers & { item: AlbumGridItem }) {
   const { key, album, artHash, ordered, fullAlbum } = item
+  useEffect(() => { if (!artHash && onMissingArt) onMissingArt(album) }, [artHash, album, onMissingArt])
   // V7: click opens; on a complete record the hover ▶ plays it in running order.
   return (
     <Card
@@ -116,7 +119,7 @@ const geometryCache = new Map<string, GridGeometry>()
 interface ViewState { geo: GridGeometry | null; st: number }
 
 const AlbumGrid = forwardRef<AlbumGridHandle, AlbumGridProps>(function AlbumGrid(
-  { items, scrollRef, geometryKey, initialScrollTop = 0, onOpen, onContextMenu, onPlayAlbum, draggable },
+  { items, scrollRef, geometryKey, initialScrollTop = 0, onOpen, onContextMenu, onPlayAlbum, draggable, onMissingArt },
   ref,
 ) {
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -272,6 +275,7 @@ const AlbumGrid = forwardRef<AlbumGridHandle, AlbumGridProps>(function AlbumGrid
             onContextMenu={onContextMenu}
             onPlayAlbum={onPlayAlbum}
             draggable={draggable}
+            onMissingArt={onMissingArt}
           />
         ))}
       </div>

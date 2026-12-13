@@ -21,7 +21,7 @@ describe('backPill — which pages the shell puts the pill on', () => {
     const views = allViews()
     assert.ok(views.length >= 20)
     for (const v of views) assert.equal(showsSharedBack(v, true), !viewHasOwnBack(v), v)
-    for (const v of ['songs', 'albums', 'artists', 'genres', 'playlist', 'smart-playlist', 'concerts', 'top1000', 'discovery', 'musicman']) {
+    for (const v of ['songs', 'albums', 'artists', 'genres', 'playlist', 'smart-playlist', 'concerts', 'top1000', 'qobuz', 'bandcamp', 'musicman']) {
       assert.equal(showsSharedBack(v, true), true, v)
     }
   })
