@@ -45,7 +45,7 @@ const MusicManDrawer = forwardRef<MusicManDrawerHandle, { onClose: () => void }>
   const subjectAlbum = subject?.kind === 'album' ? `“${subject.album}” by ${subject.artist}` : ''
 
   // What the listener is looking at, in plain words. Kept short — it rides
-  // into the prompt on every message.
+  // into the prompt on every message. Never drawn (2026-12-13, Jake: "what the fuck is that ai slop").
   const context = useMemo(() => {
     const parts: string[] = []
     const np = pb.nowPlaying
@@ -68,12 +68,6 @@ const MusicManDrawer = forwardRef<MusicManDrawerHandle, { onClose: () => void }>
         <span className="mm-drawer-title">The Music Man</span>
         <button className="mm-drawer-close" onClick={requestClose} title="Close" aria-label="Close">×</button>
       </div>
-      {context && (
-        <div className="mm-drawer-context" title="What he can see right now">
-          <span className="mm-drawer-context-label">He sees</span>
-          <span className="mm-drawer-context-text">{context}</span>
-        </div>
-      )}
       <MusicManChat variant="drawer" contextLine={context || undefined} subject={subject} nowPlayingId={pb.nowPlaying?.id ?? null} />
     </div>
   )
