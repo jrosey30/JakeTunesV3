@@ -76,6 +76,8 @@ export interface IpodList {
   headline?: string
   /** The story under the ad (2026-11-24, common/ipod-ad.ts cleanStory): paragraphs by a blank line. Absent = none. */
   story?: string
+  /** Release-month playlists on this iPod (2026-12-13, the iBandcamp): homemini's `monthPlaylists`. Absent = no. */
+  monthPlaylists?: true
   /** homemini's count of its songs and of their artists (the main-artist rule, the phone's numbers). Absent = not sent. */
   songCount?: number
   artistCount?: number
@@ -186,6 +188,8 @@ export function parseIpodList(raw: unknown, expectedId?: string): IpodList | nul
     ...(cleanHeadline(r.headline) ? { headline: cleanHeadline(r.headline)! } : {}),
     // The story under the ad (2026-11-24): optional, a bad one is just absent.
     ...(cleanStory(r.story) ? { story: cleanStory(r.story)! } : {}),
+    // Release-month playlists (2026-12-13): only a plain true turns them on.
+    ...(r.monthPlaylists === true ? { monthPlaylists: true as const } : {}),
     // homemini's counts (2026-11-14): optional, anything but a whole count is absent.
     ...(wholeCount(r.songCount) ? { songCount: r.songCount } : {}),
     ...(wholeCount(r.artistCount) ? { artistCount: r.artistCount } : {}),

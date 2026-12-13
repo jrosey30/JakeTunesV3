@@ -38,13 +38,15 @@ describe('the defaults, as the sync writes them', () => {
     setName: string; ipodIds: number[]; verifiedBpm: Record<string, number>; library: Track[]
     expected: Array<{ id: string; name: string; kind: string; trackIds: number[] }>
     expectedAsOriginal: Array<{ id: string; name: string; kind: string; trackIds: number[] }>
+    thisMonth: string; releaseMonths: Array<[string, string, string, string]>
+    expectedWithMonths: Array<{ id: string; name: string; kind: string; trackIds: number[] }>
   }
 
   test('the fixture is the file JakeTunesMobile keeps, and the rule is the file homemini runs', () => {
     // Change either here, copy it to JakeTunesMobile (backend/src/util/__tests__/fixtures/ and
     // backend/src/util/ipodDevicePlaylists.ts) and move the pins in BOTH repos' tests.
-    assert.equal(sha(FIXTURE), '3a1ddfaf4343d3c8ba09edcd754e3bed12829b61dd31f26743dd14e5ef2e10cf')
-    assert.equal(sha('src/common/ipod-device-playlists.ts'), '6b1d7af5fc9f114cc0616d2dbfb48d22e6aeda738cc85f41d74a9426ddbe29ae')
+    assert.equal(sha(FIXTURE), '8f7cdfbbba1e9472e83ccc64f4209df44a2475231d8330e26e2ce3da227cfbae')
+    assert.equal(sha('src/common/ipod-device-playlists.ts'), 'fc4ec2971ce874c9ae7c38e8810ccc70a5a5833b3bd8e3ce7404b665a324060d')
     assert.match(readFileSync(join(ROOT, 'src/common/ipod-device-playlists.ts'), 'utf-8'), /⚠️ TWIN: one file, byte for byte, in two repos/)
   })
 
@@ -62,6 +64,16 @@ describe('the defaults, as the sync writes them', () => {
     // The 2010s have 8 songs on it: under the 10 a decade needs. A song not on the iPod is in nothing.
     assert.ok(!got.some((p) => p.name === "2010's Music"))
     assert.ok(got.every((p) => !p.trackIds.includes(999_999) && !p.trackIds.includes(888_888)))
+  })
+
+  test('with release months handed in (the iBandcamp), the month lists sit after the built-ins, calendar order (homemini’s test expects the same)', () => {
+    const bpm = new Map(Object.entries(fx.verifiedBpm).map(([k, v]) => [Number(k), v]))
+    const got = ipodDefaultPlaylists({ library: fx.library, ipodIds: fx.ipodIds, setName: fx.setName, original: false, verifiedBpm: bpm, months: { rows: fx.releaseMonths, thisMonth: fx.thisMonth } })
+    assert.deepEqual(got, fx.expectedWithMonths)
+    const months = got.filter((p) => p.id.startsWith('default-month-')).map((p) => p.name)
+    assert.deepEqual(months, ['January 2026', 'February 2026', 'March 2026', 'April 2026', 'May 2026', 'June 2026'], 'nothing after June, the fixture’s month')
+    assert.deepEqual(got.filter((p) => !p.id.startsWith('default-month-')), fx.expected, 'the other defaults are untouched')
+    assert.equal(got.findIndex((p) => p.name === 'January 2026'), got.findIndex((p) => p.name === 'Recently Played') + 1)
   })
 
   test('an iPod with no songs in this library has no defaults', () => {
