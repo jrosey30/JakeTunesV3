@@ -127,11 +127,10 @@ const smartPlaylists: { label: string; id: SmartPlaylistId }[] = [
   // Top 1000 (homemini's quiz ranking) moved to the iPODS section on 2026-11-07:
   // it is the Original iPod's list. Each other iPod's list sits there too.
   { label: 'Starred', id: 'top-rated' },
-  // Where a song came from (2026-11-01): TikTok / Bandcamp / Savant, newest
+  // Where a song came from (2026-11-01): TikTok / Savant (Bandcamp retired 2026-12-13: iBandcamp is that list), newest
   // import first (src/common/source-playlists.ts). Sidebar only — never to
   // the iPod. ⚠️ TWIN: JakeTunesMobile ios PlaylistGroups.smartOrder (same order).
   { label: 'TikTok', id: 'tiktok' },
-  { label: 'Bandcamp', id: 'bandcamp' },
   { label: 'Savant', id: 'savant' },
 ]
 
