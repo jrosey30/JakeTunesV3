@@ -1,5 +1,5 @@
 /**
- * The toolbar's Lyrics button (parity audit #6) — the phone's bottom-right
+ * The Lyrics button (parity audit #6; under the sidebar's cover since 2026-12-13, where DJ Mode was) — the phone's bottom-right
  * Lyrics corner button on Now Playing, in the toolbar's panel group.
  *
  *   • opens / closes the Lyrics panel (components/playback/LyricsPanel.tsx);
@@ -18,7 +18,7 @@ import { useEffect } from 'react'
 import { usePlayback } from '../../context/PlaybackContext'
 import { prefetchLyrics, useTrackLyrics } from '../../lyricsStore'
 
-export default function LyricsToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+export default function LyricsToggle({ open, onToggle, look = 'toolbar' }: { open: boolean; onToggle: () => void; look?: 'toolbar' | 'sidebar' }) {
   const { state: pb } = usePlayback()
   const id = pb.nowPlaying?.id
   const nextId = pb.queue[pb.queueIndex + 1]?.id
@@ -31,7 +31,10 @@ export default function LyricsToggle({ open, onToggle }: { open: boolean; onTogg
 
   return (
     <button
-      className={`transport-toggle queue-toggle lyrics-toggle${open ? ' queue-toggle--active' : ''}${usable ? '' : ' lyrics-toggle--none'}`}
+      className={look === 'sidebar'
+        // Under the cover, where DJ Mode was (2026-12-13).
+        ? `album-art-btn album-art-btn--lyrics lyrics-toggle${open ? ' album-art-btn--lit' : ''}${usable ? '' : ' lyrics-toggle--none'}`
+        : `transport-toggle queue-toggle lyrics-toggle${open ? ' queue-toggle--active' : ''}${usable ? '' : ' lyrics-toggle--none'}`}
       onClick={() => { if (usable) onToggle() }}
       title="Lyrics (⇧⌘L)"
       aria-label="Lyrics"

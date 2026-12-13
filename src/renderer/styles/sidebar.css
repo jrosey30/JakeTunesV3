@@ -391,21 +391,20 @@
   filter: brightness(1.12);
 }
 
-/* Vinyl variant — DJ Mode placeholder. Same shape as --dj but in the
- * grey palette that matches the toolbar's DJ Mode button, so the two
- * controls read as the same feature in two locations. */
-.album-art-btn--vinyl {
+/* The Lyrics button under the cover (2026-12-13, where DJ Mode's vinyl was): the
+ * same dark face; lit orange while the Lyrics panel is open. */
+.album-art-btn--lyrics {
   background: #4a4a52;
   color: #d8d8e0;
   border-color: #333339;
   transition: background var(--motion-instant) var(--motion-ease), box-shadow var(--motion-instant) var(--motion-ease), color var(--motion-instant) var(--motion-ease);
 }
 
-.album-art-btn--vinyl:hover {
+.album-art-btn--lyrics:hover {
   background: #5a5a64;
 }
 
-.album-art-btn--dj-active {
+.album-art-btn--lit {
   /* 4.4.47: brand-orange gradient (was #e8912e → #c87020). */
   background: linear-gradient(180deg, var(--brand-orange-light), var(--brand-orange-dark)) !important;
   border-color: var(--brand-orange-border) !important;
@@ -416,7 +415,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
 }
 
-.album-art-btn--dj-active:hover {
+.album-art-btn--lit:hover {
   filter: brightness(1.12);
   box-shadow:
     0 0 8px rgba(var(--brand-orange-rgb),0.7),
