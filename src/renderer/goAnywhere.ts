@@ -48,7 +48,9 @@ export const GO_PAGES: readonly { title: string; view: string; also?: string }[]
   { title: 'DJ', view: 'dj', also: 'booth decks' },
   { title: 'Year in Review', view: 'year-in-review' },
   { title: 'Rock DNA', view: 'rock-dna' },
-  { title: 'iPod', view: 'device', also: 'device sync' },
+  // The iPod menu (2026-12-13): every iPod's page. The one plugged in is its own page.
+  { title: 'iPod', view: 'ipod-menu', also: 'ipods menu' },
+  { title: 'Connected iPod', view: 'device', also: 'ipod device sync plugged in' },
   { title: 'Import CD', view: 'cd-import', also: 'rip' },
 ]
 

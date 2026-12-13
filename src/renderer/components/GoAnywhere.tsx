@@ -4,6 +4,7 @@
  * closes (it's the top-most surface on the keyboard host). The list and the
  * ranking: ../goAnywhere.ts.
  */
+import { holdsEverything } from '../../common/ipod-everything'
 import { useMemo, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useLibrary } from '../context/LibraryContext'
 import { useAudio } from '../hooks/useAudio'
@@ -52,7 +53,7 @@ export default function GoAnywhere({ onClose, onOpenSettings }: Props): JSX.Elem
       smartPlaylists: BUILTIN_SMART_PLAYLISTS,
       ipods: [
         { playlistId: TOP_1000_PLAYLIST_ID, name: top1000Name },
-        ...ipodLists.map((l) => ({ playlistId: ipodListPlaylistId(l.id), name: l.name })),
+        ...ipodLists.filter((l) => !holdsEverything(l)).map((l) => ({ playlistId: ipodListPlaylistId(l.id), name: l.name })),
       ],
       concerts: declaredConcerts(liveSets.sets, (id) => byId.get(id)).map((c) => ({ albumKey: c.albumKey, band: c.band, show: c.show, trackId: c.entry.mergedTrackId })),
     })
