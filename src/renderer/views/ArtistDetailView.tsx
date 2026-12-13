@@ -22,10 +22,6 @@ import HeroPhoto from '../components/artist/HeroPhoto'
 import type { RelatedArtist } from '../types'
 import ScrollTopButton from '../components/ScrollTopButton'
 import { albumKeyFromStrings } from '../utils/albumKey'
-import { albumDetailBackLabel } from '../utils/albumBackLabel'
-import { useBackLabel } from '../hooks/useBackLabel'
-import BackButton from '../components/chrome/BackButton'
-import { useNavigation } from '../context/NavigationContext'
 import { sortAlbumTracks } from '../utils/albumTrackOrder'
 import ContextMenu, { MenuEntry } from '../components/ContextMenu'
 import type { Track } from '../types'
@@ -181,22 +177,6 @@ export default function ArtistDetailView() {
   }, [lib.tracks, lib.playlists, playTrack, dispatch, pbDispatch])
   const artist = lib.activeArtist || ''
 
-  // Contextual back navigation. Artist detail is reachable from Artists,
-  // the Bandcamp Store, and Search — mirror AlbumDetailView so "back"
-  // returns to wherever the user came from instead of always Artists.
-  const { canGoBack, goBack: navBack } = useNavigation()
-  const navBackLabel = useBackLabel()
-  const artistReturnView = lib.artistDetailReturnView || 'artists'
-  // The label names where the click lands: history when there is history
-  // (useBackLabel — the one naming every back pill shares), else the stored
-  // return view — the same two branches as goBack below.
-  const backLabel = (canGoBack && navBackLabel) || albumDetailBackLabel(artistReturnView)
-  // Prefer real history (matches the titlebar ‹ and ⌘[); fall back to the
-  // stored return view only when there's nothing to go back to.
-  const goBack = useCallback(() => {
-    if (canGoBack) navBack()
-    else dispatch({ type: 'SET_VIEW', view: artistReturnView })
-  }, [canGoBack, navBack, dispatch, artistReturnView])
 
   // `.artist-detail` is itself the scroll container. Its scrollTop is kept
   // per artist so opening an album and coming Back lands where Jake left off.
@@ -683,7 +663,6 @@ export default function ArtistDetailView() {
   if (!artist) {
     return (
       <div className="artist-detail">
-        <BackButton label={backLabel} onClick={goBack} className="artist-detail-back" />
         <div className="artist-detail-empty">No artist selected.</div>
       </div>
     )
@@ -732,7 +711,6 @@ export default function ArtistDetailView() {
   return (
     <div className="artist-detail" ref={scrollRef}>
       <ScrollTopButton targetRef={scrollRef} />
-      <BackButton label={backLabel} onClick={goBack} className="artist-detail-back" />
 
       <header className="ad-hero">
         <HeroPhoto
