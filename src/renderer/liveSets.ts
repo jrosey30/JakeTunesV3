@@ -8,7 +8,7 @@
 // → the current setlist cue.
 
 import type { LiveSetEntry, LiveSetCue, Track } from './types'
-import { withEverySongKept } from '../common/concert-keep-songs'
+import { withEverySongKept, showsToKeepWhole } from '../common/concert-keep-songs'
 
 interface LiveSetsState {
   loaded: boolean
@@ -51,6 +51,14 @@ export function ensureLiveSetsLoaded(): Promise<void> {
     try {
       const res = await window.electronAPI.loadLiveSets()
       setState({ loaded: true, sets: res.ok ? res.sets : {} })
+      // Every show keeps all its songs in the library (2026-12-13), once per show. A replica's
+      // save is refused (the hub does it and the replica adopts the hub's copy).
+      if (res.ok) {
+        for (const [key, whole] of showsToKeepWhole(res.sets)) {
+          const saved = await window.electronAPI.saveLiveSet(key, whole).catch(() => ({ ok: false }))
+          if (saved?.ok !== false) setState({ ...state, sets: { ...state.sets, [key]: whole } })
+        }
+      }
     } catch {
       setState({ loaded: true, sets: {} })
     }
@@ -111,8 +119,9 @@ export async function updateConcertMeta(albumKey: string, partial: NonNullable<L
 
 /** Record a newly-merged set (called after the import queue lands the track). */
 export async function registerLiveSet(albumKey: string, entry: LiveSetEntry): Promise<void> {
-  await window.electronAPI.saveLiveSet(albumKey, entry)
-  setState({ ...state, sets: { ...state.sets, [albumKey]: entry } })
+  const whole = withEverySongKept(entry)   // a new show keeps its songs in the library too (2026-12-13)
+  await window.electronAPI.saveLiveSet(albumKey, whole)
+  setState({ ...state, sets: { ...state.sets, [albumKey]: whole } })
 }
 
 /** Remove a set's sidecar entry (the caller owns deleting the library track). */

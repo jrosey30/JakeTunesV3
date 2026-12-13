@@ -8,8 +8,8 @@ import { buildNormalizedArtworkIndex, lookupArtwork } from '../../utils/artworkL
 import { albumKeyOf } from '../../utils/albumKey'
 import { sortAlbumTracks } from '../../utils/albumTrackOrder'
 import AlbumArtImage from '../AlbumArtImage'
-import { recordShopPrefill, recordShopRowLabel } from '../../utils/searchScope'
-import { openBrowse } from '../../listen-to-the-list/ltlDownload'
+import { qobuzRowLabel } from '../../utils/searchScope'
+import { openQobuzSearch } from '../../views/QobuzStore/qobuzOpen'
 import '../../styles/search-panel.css'
 
 /**
@@ -22,8 +22,9 @@ import '../../styles/search-panel.css'
  *  - artist   → VIEW_ARTIST_DETAIL
  *  - playlist → VIEW_PLAYLIST
  *
- * Last row (Brief 254): "Search the Record Shop for “…”" — opens the Record
- * Shop's Search with the words, searched. Shown under "No results" too.
+ * Last row (Brief 254): "Search Qobuz for “…”" — opens the Qobuz window on a
+ * search for the whole words (it was the Record Shop's Search until
+ * 2026-12-13). Shown under "No results" too.
  *
  * Keyboard nav: ↑/↓ moves selection across all visible rows; ⏎
  * activates; Esc clears query + blurs input. Wired by SearchPill so
@@ -178,17 +179,14 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
     onClose()
   }, [lib.tracks, playTrack, dispatch, onClose, recordSearch, query])
 
-  // The Record Shop row: the last selectable row, after every library row.
-  const shopLabel = recordShopRowLabel(query)
+  // The Qobuz row: the last selectable row, after every library row.
+  const shopLabel = qobuzRowLabel(query)
   const shopIdx = shopLabel ? flatRows.length : -1
   const rowCount = flatRows.length + (shopLabel ? 1 : 0)
   const openShop = useCallback(() => {
-    const detail = recordShopPrefill(query)
-    if (!detail) return
+    if (!query.trim()) return
     recordSearch(query)
-    // DownloadView takes the prefill when it mounts (or at once if mounted).
-    window.dispatchEvent(new CustomEvent('jaketunes-download-prefill', { detail }))
-    openBrowse(dispatch)
+    openQobuzSearch(query.trim(), dispatch)
     onClose()
   }, [query, recordSearch, dispatch, onClose])
 

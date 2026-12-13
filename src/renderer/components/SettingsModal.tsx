@@ -685,12 +685,11 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
 
           {tab === 'Music Sources' && (
             <div className="settings-music-sources">
-              {/* Record Shop step 5 — provider setup lives with the other
-                  preferences, not on discovery cards or the search page.
-                  Links and searches stay in Record Shop → Download. */}
+              {/* Provider setup lives with the other preferences. Searching
+                  and downloading happen in the Qobuz window (2026-12-13). */}
               <MusicSourcesPanel />
               <p style={{ margin: '10px 2px 0', fontSize: 12, color: '#666' }}>
-                Searching the catalogue and pasting a link live in Record Shop → Download.
+                Find a record in Qobuz and press Download.
               </p>
             </div>
           )}

@@ -77,9 +77,6 @@ describe('what a card shows under Save album', () => {
     const e = cardEdition(meddle, ready(editions, 40, true))
     assert.equal(e.kind === 'menu' && e.selectedId, 4, 'the card shows and saves its own edition')
     assert.equal(cardSaveEdition(meddle, e), null)
-    const foot = src('renderer/views/DownloadStore/AlbumCardFoot.tsx')
-    assert.doesNotMatch(foot, /pickEdition\(/, 'the card never writes the record-wide pick')
-    assert.match(foot, /cardEdition\(card, s, pick\)/)
   })
   it('the card’s own edition is always a choice, even when the name lookup left it out', () => {
     const e = cardEdition({ collectionId: 99, name: 'Meddle (Japan)', trackCount: 7 }, ready(editions))
@@ -186,10 +183,6 @@ describe('two editions of one name are two jobs (review of #486)', () => {
     assert.equal(sameRecordKey(`${name} II|12345`, name), false)
     assert.equal(sameRecordKey(`${name}|deluxe`, name), false)
   })
-  it('the Search card’s job carries its edition too', () => {
-    const view = src('renderer/views/DownloadStore/DownloadView.tsx')
-    assert.match(view, /id: editionQueryId\(r\.artist, r\.album, r\.collectionId\)/)
-  })
   it('dropFailed drops only a failed job', async () => {
     walkAnswer = { ok: false }
     enqueue(albumJobFor({ artist: 'X', album: 'Y', edition: ed(7, 'Y', 'Standard', 3), editionFrom: 'card', surface: 'for-you' }))
@@ -209,20 +202,10 @@ describe('the click time is the click’s (review of #486)', () => {
   it('a job made while drawing a card carries no click time; the save stamps it', () => {
     const j = albumJobFor({ artist: 'A', album: 'B', edition: ed(1, 'B', 'Standard'), editionFrom: 'picked', surface: 'search' })
     assert.equal('clickedAt' in j, false)
-    assert.doesNotMatch(src('renderer/views/DownloadStore/AlbumCardFoot.tsx'), /Date\.now\(\)/)
-    assert.match(src('renderer/views/DownloadStore/DownloadView.tsx'), /clickedAt: asked\.clickedAt \?\? Date\.now\(\)/)
   })
 })
 
 describe('the screens', () => {
-  it('a search card’s foot is always drawn, and saves the job its edition makes', () => {
-    const view = src('renderer/views/DownloadStore/DownloadView.tsx')
-    assert.match(view, /<AlbumCardFoot artist=\{a\.artist\} card=\{card\} cardJob=\{qres\} action=\{\(job\) => renderAction\(job, itemFor\(job\)\)\} \/>/)
-    assert.doesNotMatch(view, /dl-rel-hover|dl-rel-busy/, 'no Save album that shows only on hover')
-    const foot = src('renderer/views/DownloadStore/AlbumCardFoot.tsx')
-    assert.match(foot, /const other = cardSaveEdition\(card, ed\)/)
-    assert.match(foot, /\{action\(job\)\}/)
-  })
   it('a For You album card not on the list has Save album', () => {
     const view = src('renderer/views/NewForYouView.tsx')
     const unlisted = view.slice(view.indexOf('if (!isAdded) {'), view.indexOf('const rec = addedRecs.get(id)'))
@@ -230,9 +213,9 @@ describe('the screens', () => {
   })
   it('"Save album" only ever saves: no Save album button opens Search', () => {
     const bad: string[] = []
-    for (const p of ['renderer/views/ListenToTheListView.tsx', 'renderer/views/NewForYouView.tsx', 'renderer/views/DownloadStore/DownloadView.tsx', 'renderer/views/DownloadStore/ShopAlbumPage.tsx', 'renderer/views/DownloadStore/AlbumTracklistSheet.tsx']) {
+    for (const p of ['renderer/views/ListenToTheListView.tsx', 'renderer/views/NewForYouView.tsx', 'renderer/views/DownloadStore/AlbumTracklistSheet.tsx']) {
       src(p).split('\n').forEach((line, i) => {
-        if (/>Save album</.test(line) && /openDownloadForReco|pickInSearch|openBrowse|download-prefill|requestDiscoveryTab/.test(line)) bad.push(`${p}:${i + 1}`)
+        if (/>Save album</.test(line) && /openDownloadForReco|pickInSearch|openQobuzSearch/.test(line)) bad.push(`${p}:${i + 1}`)
       })
     }
     assert.deepEqual(bad, [])
@@ -241,7 +224,6 @@ describe('the screens', () => {
     const panel = src('renderer/components/DownloadsPanel.tsx')
     assert.equal((panel.match(/\{SHOP_WORDS\.chooseAnother\}/g) ?? []).length, 1)
     assert.match(panel, /row\.actions\.includes\('chooseEdition'\) \|\| row\.actions\.includes\('chooseVersion'\)/)
-    assert.match(src('renderer/views/DownloadStore/DownloadView.tsx'), /const verb = near \? 'Details' : SHOP_WORDS\.chooseAnother/)
     assert.deepEqual(retiredNamesIn('Choose edition'), ['Choose edition'])
     assert.deepEqual(retiredNamesIn('Choose version…'), ['Choose version'])
   })

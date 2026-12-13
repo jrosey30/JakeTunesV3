@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   hasPageScope, ownsFilterBox, parseSearchScope, resolveSearchScope, pageScopeLabel,
-  searchPlaceholder, pageKey, recordShopRowLabel, recordShopPrefill, shorten,
+  searchPlaceholder, pageKey, qobuzRowLabel, shorten,
   PAGE_SCOPE_VIEWS, SEARCH_SCOPE_KEY,
 } from '../../renderer/utils/searchScope.ts'
 import { getPageFilter, setPageFilter, subscribePageFilter } from '../../renderer/utils/pageFilter.ts'
@@ -17,8 +17,8 @@ describe('which pages have a page scope', () => {
   it('Songs, Albums, Artists, a playlist and a smart playlist', () => {
     for (const v of ['songs', 'albums', 'artists', 'playlist', 'smart-playlist']) assert.equal(hasPageScope(v), true, v)
   })
-  it('nothing else — Home, detail pages, the Record Shop, Genres (no filter of its own)', () => {
-    for (const v of ['home', 'album-detail', 'artist-detail', 'discovery', 'genres', 'musicman', 'concerts', 'top1000', 'ipod-playlist']) {
+  it('nothing else — Home, detail pages, the store windows, Genres (no filter of its own)', () => {
+    for (const v of ['home', 'album-detail', 'artist-detail', 'qobuz', 'bandcamp', 'genres', 'musicman', 'concerts', 'top1000', 'ipod-playlist']) {
       assert.equal(hasPageScope(v), false, v)
     }
   })
@@ -87,19 +87,13 @@ describe('a page filter belongs to one page', () => {
   })
 })
 
-describe('the Record Shop row', () => {
+describe('the Qobuz row (it was the Record Shop row until 2026-12-13)', () => {
   it('says what it will search', () => {
-    assert.equal(recordShopRowLabel('  Fugazi '), 'Search the Record Shop for “Fugazi”')
-    assert.equal(recordShopRowLabel(''), null)
-    assert.equal(recordShopRowLabel('   '), null)
-    const long = recordShopRowLabel('x'.repeat(80))!
+    assert.equal(qobuzRowLabel('  Fugazi '), 'Search Qobuz for “Fugazi”')
+    assert.equal(qobuzRowLabel(''), null)
+    assert.equal(qobuzRowLabel('   '), null)
+    const long = qobuzRowLabel('x'.repeat(80))!
     assert.ok(long.endsWith('…”'))
-  })
-  it("sends the whole words to the shop's Search, as typed", () => {
-    assert.deepEqual(recordShopPrefill(' the long words of a really long search query that goes on '), {
-      query: 'the long words of a really long search query that goes on', target: 'browse', how: 'typed',
-    })
-    assert.equal(recordShopPrefill(' '), null)
   })
 })
 
@@ -131,15 +125,10 @@ describe('wiring', () => {
     assert.match(pill, /if \(ownBox\) setPageFilter\(ownBox, q\)/)
     assert.match(pill, /if \(lib\.searchQuery\) dispatch\(\{ type: 'SET_SEARCH', query: '' \}\)/)
   })
-  it('the dropdown ends with the Record Shop row, through the existing prefill + openBrowse', () => {
-    assert.match(panel, /recordShopRowLabel\(query\)/)
-    assert.match(panel, /new CustomEvent\('jaketunes-download-prefill', \{ detail \}\)\)\s*\n\s*openBrowse\(dispatch\)/)
+  it('the dropdown ends with the Qobuz row: the whole words, searched in the Qobuz window', () => {
+    assert.match(panel, /qobuzRowLabel\(query\)/)
+    assert.match(panel, /openQobuzSearch\(query\.trim\(\), dispatch\)/)
     assert.match(panel, /if \(selectedFlatIdx === shopIdx\) \{ openShop\(\); return \}/)
-  })
-  it("the shop's Search counts a typed prefill as typed", () => {
-    const dl = src('views', 'DownloadStore', 'DownloadView.tsx')
-    assert.match(dl, /how\?: ShopSearchHow \}/)
-    assert.match(dl, /searchHowRef\.current = d\?\.how === 'typed' \? 'typed' : 'list'/)
   })
   it('Albums and Artists have one filter, shared with the pill', () => {
     for (const [file, view] of [['AlbumsView.tsx', 'albums'], ['ArtistsView.tsx', 'artists']] as const) {

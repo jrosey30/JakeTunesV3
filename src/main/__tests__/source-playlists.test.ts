@@ -3,7 +3,9 @@
  *  backend's util/__tests__/sourcePlaylists.test.ts — same cases. */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ADD_SOURCE_LABEL, SOURCE_PLAYLISTS, addedViaOf, isFromSource, isSourcePlaylistKey, shareSourceKey, sourcePlaylistTracks } from '../../common/source-playlists.ts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ADD_SOURCE_LABEL, SHOWN_SOURCE_PLAYLISTS, SOURCE_PLAYLISTS, addedViaOf, isFromSource, isSourcePlaylistKey, shareSourceKey, sourcePlaylistTracks } from '../../common/source-playlists.ts'
 
 const tracks = [
   { id: 1, title: 'old bandcamp', source: 'bandcamp', dateAdded: '2026-04-23' },
@@ -63,4 +65,12 @@ describe('source playlists', () => {
     assert.deepEqual(Object.keys(ADD_SOURCE_LABEL).sort(), ['apple', 'bandcamp', 'deezer', 'instagram', 'savant', 'search', 'shazam', 'soundcloud', 'spotify', 'tiktok', 'youtube'])
     for (const [key, label] of Object.entries(ADD_SOURCE_LABEL)) assert.equal(addedViaOf({ note: `via ${label}` }, ADD_SOURCE_LABEL), key)
   })
+})
+
+// Jake (2026-12-13): "the bandcamp playlist and ibandcamp are the same thing so ibandcamp wins."
+test('the Bandcamp playlist is retired: iBandcamp is that list; TikTok and Savant stay', () => {
+  assert.deepEqual(SHOWN_SOURCE_PLAYLISTS.map((p) => p.key), ['tiktok', 'savant'])
+  const sidebar = readFileSync(join(import.meta.dirname, '..', '..', 'renderer', 'components', 'sidebar', 'Sidebar.tsx'), 'utf8')
+  assert.doesNotMatch(sidebar, /\{ label: 'Bandcamp', id: 'bandcamp' \}/)
+  assert.match(sidebar, /\{ label: 'TikTok', id: 'tiktok' \},\n  \{ label: 'Savant', id: 'savant' \}/)
 })

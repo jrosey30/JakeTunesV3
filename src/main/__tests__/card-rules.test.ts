@@ -312,6 +312,6 @@ describe('follow-up to #490', () => {
     assert.match(read('renderer/styles/card.css'), /transition: opacity var\(--motion-instant\) var\(--motion-ease\)/)
   })
   it('a concert row in the Listening List menu says Search once', () => {
-    assert.match(read('renderer/views/ListenToTheListView.tsx'), /r\.kind === 'concert' \? \[\] : \[\{ label: 'Find in Search'/)
+    assert.match(read('renderer/views/ListenToTheListView.tsx'), /r\.kind === 'concert' \? \[\] : \[\{ label: 'Find on Qobuz'/)
   })
 })

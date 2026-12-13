@@ -13,7 +13,9 @@ import MixDetailView from '../views/MixDetailView'
 import IpodPlaylistView from '../views/IpodPlaylistView'
 import IpodMenuView from '../views/IpodMenuView'
 import GenresPage from '../views/GenresPage'
-import DiscoveryView from '../views/DiscoveryView'
+import QobuzView from '../views/QobuzStore/QobuzView'
+import StoreView from '../views/BandcampStore/StoreView'
+import ListenToTheListView from '../views/ListenToTheListView'
 import DJView from '../views/DJView'
 import MusicManView from '../views/MusicManView'
 import PlaylistView from '../views/PlaylistView'
@@ -212,16 +214,14 @@ export default function MainContent() {
     case 'ipod-menu': viewElement = <IpodMenuView />; break   // every iPod but the Top 1000 (2026-12-13)
     case 'mix-detail': viewElement = <MixDetailView />; break
     case 'genres': viewElement = <GenresPage />; break   // Browse (GenresView, untouched) | Icebergs
-    case 'discovery': viewElement = <DiscoveryView />; break
+    // STORE (2026-12-13): Qobuz and Bandcamp are the real sites in the
+    // embedded window. The Record Shop page and its For You are gone; a session
+    // saved on either reopens on Home (nav-history.ts savedLocation).
+    case 'qobuz': viewElement = <QobuzView />; break
+    case 'bandcamp': viewElement = <StoreView />; break
     case 'dj': viewElement = <DJView />; break
-    // Back-compat: the old standalone view names still resolve, landing on
-    // the matching Discovery tab (nothing dispatches them now but the sidebar
-    // 'discovery' entry — kept so any stray/deep-linked nav still works).
-    case 'listen-to-the-list': viewElement = <DiscoveryView initialTab="your-list" />; break
-    case 'new-for-you': viewElement = <DiscoveryView initialTab="new-for-you" />; break
-    // 'store' (Bandcamp) and 'download' (the old Download page) are no
-    // longer views (Brief 253): both are Record Shop tabs, and a session
-    // saved on either reopens there (nav-history.ts legacyShopTab).
+    // The Listening List is its own page (it was a Record Shop tab).
+    case 'listen-to-the-list': viewElement = <ListenToTheListView />; break
     case 'musicman': break  // handled by the always-mounted wrapper below
     case 'playlist': viewElement = <PlaylistView />; break
     case 'smart-playlist': viewElement = <SmartPlaylistView />; break

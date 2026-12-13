@@ -48,7 +48,6 @@ const ALLOWED: Record<string, string> = {
   'views/DownloadStore/download-store.css .download-retry--failed': 'a button status',
   'views/DownloadStore/download-store.css .dl-rel-foot .download-retry': 'a button status',
   'views/DownloadStore/edition-menu.css .edition-menu-select': 'a native <select>: it can neither wrap nor tick',
-  'views/DownloadStore/shop-search.css .dl-song-title .shop-mark--inline': 'a badge beside the name; the name itself wraps',
   // Song-table columns: resizable, out of scope by Jake's brief.
   'styles/songs.css .songs-cell': 'Songs table column (resizable)',
   'styles/songs.css .title-row-text': 'Songs table column (resizable)',

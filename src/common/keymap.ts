@@ -71,7 +71,6 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'volume-down', label: 'Volume Down', section: 'Playback', keys: ['CmdOrCtrl+Down'], wiring: 'keymap', note: '5% a press' },
   { id: 'show-now-playing', label: 'Go to Current Song', section: 'Playback', keys: ['CmdOrCtrl+L'], wiring: 'menu', action: 'show-now-playing' },
   { id: 'star-current-song', label: 'Star Current Song', section: 'Playback', keys: ['Shift+CmdOrCtrl+S'], wiring: 'menu', action: 'star-current-song' },
-  { id: 'radio-mode', label: 'Radio Mode', section: 'Playback', keys: ['Shift+CmdOrCtrl+R'], wiring: 'menu', action: 'toggle-radio-mode' },
   { id: 'dj-mode', label: 'DJ Mode', section: 'Playback', keys: ['Shift+CmdOrCtrl+D'], wiring: 'menu', action: 'toggle-dj-mode' },
 
   // ── Go ──
@@ -83,7 +82,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'go-albums', label: 'Albums', section: 'Go', keys: ['CmdOrCtrl+3'], wiring: 'menu', action: 'view-albums' },
   { id: 'go-artists', label: 'Artists', section: 'Go', keys: ['CmdOrCtrl+4'], wiring: 'menu', action: 'view-artists' },
   { id: 'go-concerts', label: 'Full Sets', section: 'Go', keys: ['CmdOrCtrl+5'], wiring: 'menu', action: 'view-concerts' },
-  { id: 'go-record-shop', label: 'Record Shop', section: 'Go', keys: ['CmdOrCtrl+6'], wiring: 'menu', action: 'view-record-shop' },
+  { id: 'go-qobuz', label: 'Qobuz', section: 'Go', keys: ['CmdOrCtrl+6'], wiring: 'menu', action: 'view-qobuz' },
   { id: 'find', label: 'Find', section: 'Go', keys: ['CmdOrCtrl+F'], wiring: 'menu', action: 'find', note: 'The page’s own find bar, or Search' },
   { id: 'search', label: 'Search', section: 'Go', keys: ['/'], wiring: 'keymap' },
 

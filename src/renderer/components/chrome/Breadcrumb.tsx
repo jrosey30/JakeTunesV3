@@ -15,7 +15,7 @@ import type { ViewName } from '../../types'
 
 const VIEW_LABELS: Partial<Record<ViewName, string>> = {
   home: 'Home', songs: 'Songs', artists: 'Artists', albums: 'Albums',
-  genres: 'Genres', discovery: 'Record Shop', musicman: 'The Music Man',
+  genres: 'Genres', qobuz: 'Qobuz', bandcamp: 'Bandcamp', musicman: 'The Music Man',
   'rock-dna': 'Rock DNA',
   device: 'iPod', 'ipod-menu': 'iPod', 'cd-import': 'CD Import', scotus: 'SCOTUS Archive',
 }

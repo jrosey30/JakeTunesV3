@@ -154,7 +154,7 @@ export interface Mixtape {
   seasonal?: string
 }
 
-export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'new-for-you' | 'discovery' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'made-for-you' | 'music-news' | 'shows'
+export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'made-for-you' | 'music-news' | 'shows'
 
 // V5 Live Concert Mode — a declared album's merged "live set". Key'd by
 // albumKey (artist|||album) in live-sets.json; the merged file is a REAL
@@ -1213,9 +1213,19 @@ declare global {
       bandcampResize: (bounds: { x: number; y: number; width: number; height: number }) => Promise<{ ok: true }>
       bandcampUnmount: () => Promise<{ ok: true }>
       bandcampSetVisible?: (visible: boolean) => Promise<{ ok: true }>
-      bandcampNavState: () => Promise<{ ok: boolean; canGoBack: boolean; canGoForward: boolean }>
+      bandcampNavState: () => Promise<{ ok: boolean; canGoBack: boolean; canGoForward: boolean; url: string; title: string }>
       bandcampGoBack: () => Promise<{ ok: boolean }>
       bandcampGoForward: () => Promise<{ ok: boolean }>
+      // ── The Qobuz window (2026-12-13): the same embedded window as Bandcamp ──
+      qobuzMount?: (bounds: { x: number; y: number; width: number; height: number }) => Promise<{ ok: true }>
+      qobuzResize?: (bounds: { x: number; y: number; width: number; height: number }) => Promise<{ ok: true }>
+      qobuzUnmount?: () => Promise<{ ok: true }>
+      qobuzSetVisible?: (visible: boolean) => Promise<{ ok: true }>
+      qobuzNavState?: () => Promise<{ ok: boolean; canGoBack: boolean; canGoForward: boolean; url: string; title: string }>
+      qobuzGoBack?: () => Promise<{ ok: boolean }>
+      qobuzGoForward?: () => Promise<{ ok: boolean }>
+      qobuzOpenUrl?: (url: string) => Promise<{ ok: boolean }>
+      onQobuzUrlChanged?: (callback: (p: { url: string; title: string }) => void) => () => void
       // ── streamrip download store (paste-a-link → rip CLI → import) ──
       streamripStatus: () => Promise<{ ok: boolean; installed?: boolean; version?: string; reason?: string }>
       streamripDownload: (url: string) => Promise<{ ok: boolean; imported?: number; dupes?: number; error?: string }>
@@ -1249,7 +1259,7 @@ declare global {
       // 4.4.85: per-file progress for the now-playing pill's import mode.
       onBandcampBatchProgress: (callback: (p: { current: number; total: number; trackTitle: string; errors: number; running: boolean }) => void) => () => void
       // 4.5 — Bandcamp navigation context for the library-ownership header.
-      onBandcampUrlChanged: (callback: (p: { url: string; artistSlug: string | null; albumSlug: string | null }) => void) => () => void
+      onBandcampUrlChanged: (callback: (p: { url: string; title: string; artistSlug: string | null; albumSlug: string | null }) => void) => () => void
       // 4.4.13 — Inbox auto-import (Qobuz → JakeTunes pipeline).
       onInboxFilesDetected: (callback: (paths: string[]) => void) => () => void
       deleteInboxSource: (filePath: string) => Promise<{ ok: boolean; error?: string }>

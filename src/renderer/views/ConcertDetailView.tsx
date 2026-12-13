@@ -6,7 +6,7 @@
  *     one frame every surface uses (common/concert-poster.ts: 961:1292, whole,
  *     on a matte of its own edge colour), band eyebrow, the show in display
  *     serif, the VENUE as a lockup, a ticket stub for nights + set. Play /
- *     Crowd / Undeclare.
+ *     Undeclare. (The Crowd button was retired 2026-12-13.)
  *   • THE SHOW, START TO FINISH: a timeline strip — one segment per song,
  *     sized by length; played segments toned, the current one lit; hover
  *     names the song. It is a MAP, not a seek bar: a click starts the show
@@ -16,9 +16,6 @@
  *     album page's setlist), with `concert.segments` dividers, in a two-
  *     column body next to a sticky companion: The night, At a glance, Your
  *     notes. Nothing is stated twice.
- *   • CROWD: the button reads its own readiness — a show with no clip yet
- *     asks main to cut one from its own tape (concert-crowd-extract) and
- *     says "Preparing the crowd…" until it lands.
  *
  * Palette: white / silver / charcoal / one orange (the 2011 direction).
  * No brown. concert-stage.css owns the new classes; concert-detail.css keeps
@@ -30,7 +27,6 @@ import { usePlayback } from '../context/PlaybackContext'
 import { planConcertStart } from '../../common/concert-start'
 import { useAudio } from '../hooks/useAudio'
 import { subscribeLiveSets, getLiveSetsSnapshot, ensureLiveSetsLoaded, liveSetFor, cueAt, promoteTrackToLibrary, keepEverySongInLibrary, unregisterLiveSet, updateConcertMeta, cleanLiveTitle as cleanTitle } from '../liveSets'
-import { attachConcert, detachConcert, subscribeConcertCrowd, isConcertCrowdEnabled, setConcertCrowdEnabled } from '../concertCrowd'
 import { useScrollPersistence } from '../hooks/useScrollPersistence'
 import { useNavigation } from '../context/NavigationContext'
 import { useBackLabel } from '../hooks/useBackLabel'
@@ -124,39 +120,6 @@ export default function ConcertDetailView() {
     playTrack(mergedTrack, queue.length ? queue : [mergedTrack], idx, undefined, true)
   }, [mergedTrack, setPlaying, pb.repeat, pbDispatch, lib.tracks, playTrack])
 
-  // ── Crowd: readiness + attach ─────────────────────────────────────────
-  const crowdOn = useSyncExternalStore(subscribeConcertCrowd, isConcertCrowdEnabled)
-  // Crowd is remembered PER SHOW (Jake, 2026-09-02: it suited a seated
-  // studio taping badly): the page sets the engine from this show's memory
-  // on open, and a toggle saves it back. Default off.
-  const crowdRemembered = !!liveSet?.concert?.crowd
-  useEffect(() => { setConcertCrowdEnabled(crowdRemembered) }, [albumKey, crowdRemembered])
-  const toggleCrowd = useCallback(() => {
-    const next = !isConcertCrowdEnabled()
-    setConcertCrowdEnabled(next)
-    void updateConcertMeta(albumKey, { crowd: next })
-  }, [albumKey])
-  const crowdMergedId = mergedTrack?.id
-  const crowdCues = liveSet?.cues
-  const crowdTotalMs = liveSet?.totalDurationMs
-  const crowdPath = mergedTrack?.path
-  const [crowdState, setCrowdState] = useState<'unknown' | 'ready' | 'preparing' | 'none'>('unknown')
-  useEffect(() => {
-    if (crowdMergedId == null || !crowdCues || !crowdTotalMs) return
-    let cancelled = false
-    const attach = (): Promise<void> => attachConcert(crowdMergedId, crowdCues.map((c) => c.startMs / 1000), crowdTotalMs / 1000)
-    void (async () => {
-      const has = await window.electronAPI.getConcertCrowd(crowdMergedId)
-      if (cancelled) return
-      if (has) { setCrowdState('ready'); await attach(); return }
-      // No clip yet — cut one from this show's own tape, then attach.
-      setCrowdState('preparing')
-      const r = await window.electronAPI.extractConcertCrowd(crowdMergedId, crowdPath || '', crowdCues.map((c) => c.startMs), crowdTotalMs)
-      if (cancelled) return
-      if (r.ok) { setCrowdState('ready'); await attach() } else setCrowdState('none')
-    })()
-    return () => { cancelled = true; detachConcert() }
-  }, [crowdMergedId, crowdCues, crowdTotalMs, crowdPath])
 
   const [cueCtx, setCueCtx] = useState<{ x: number; y: number; cue: LiveSetCue } | null>(null)
   const savedNotes = liveSet?.concert?.notes ?? ''
@@ -236,7 +199,6 @@ export default function ConcertDetailView() {
   const facts = c.facts || []
   const totalMs = Math.max(1, liveSet.totalDurationMs)
   const artUrl = meta.artHash ? albumArtUrl(meta.artHash, 640, artRevision(meta.artHash)) : null
-  const crowdLabel = crowdState === 'preparing' ? 'Preparing the crowd…' : crowdOn ? '◉ Crowd on' : '◎ Crowd'
 
   return (
     <div className="concert-detail cd-stage" ref={concertPageRef}>
@@ -277,12 +239,6 @@ export default function ConcertDetailView() {
           </div>
           <div className="cd-actions">
             <PlayButton className="cd-btn cd-btn--play" name={setPlaying ? '' : 'Full Set'} label={setPlaying ? 'Playing' : undefined} onPlay={startShow} />
-            <button
-              className={`cd-btn cd-btn--crowd${crowdOn ? ' is-on' : ''}${crowdState === 'preparing' ? ' is-busy' : ''}`}
-              onClick={() => { if (crowdState !== 'preparing') toggleCrowd() }}
-              disabled={crowdState === 'none'}
-              title={crowdState === 'none' ? 'No usable crowd window was found on this tape' : "Swell that night's crowd in the gaps between songs — off by default"}
-            >{crowdLabel}</button>
             <button
               className="cd-btn cd-btn--remove"
               onClick={() => setConfirmRemove(true)}

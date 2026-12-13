@@ -39,8 +39,9 @@ import {
 import { useWjlrPicks } from '../hooks/useWjlrPicks'
 import { lookupArtworkOneShot } from '../utils/artworkLookup'
 import {
-  getLtlDownloadSnapshot, subscribeLtlDownload, queueRecoDownload, prefillDownloadView, openBrowse, saveRecoAlbum, saveAlbumNamed, recoFields, recoOrigin,
+  getLtlDownloadSnapshot, subscribeLtlDownload, queueRecoDownload, recoSearchWords, saveRecoAlbum, saveAlbumNamed, recoFields, recoOrigin,
 } from '../listen-to-the-list/ltlDownload'
+import { openQobuzSearch } from './QobuzStore/qobuzOpen'
 import OfferButtons from './DownloadStore/OfferButtons'
 import EditionMenu, { askEditions } from './DownloadStore/EditionMenu'
 import AlbumTracklistSheet from './DownloadStore/AlbumTracklistSheet'
@@ -335,10 +336,10 @@ export default function NewForYouView() {
   const getReco = (rec: Recommendation, forIpodList?: string) => {
     const d = queueRecoDownload(rec, { askAgain: true, ...(forIpodList ? { forIpodList } : {}) })   // this card's own Save
     if (d.kind === 'select-edition') void saveRecoAlbum(rec, 'for-you').then((r) => { if (r.existingKey) showDownload(r.existingKey) })
-    else if (d.kind === 'browse-only') { prefillDownloadView(rec, 'song'); openBrowse(dispatch) }
+    else if (d.kind === 'browse-only') { openQobuzSearch(recoSearchWords(rec, 'song'), dispatch) }
   }
   // The full edition picker, when Jake asks for it from the Edition menu.
-  const pickInSearch = (rec: Recommendation) => { prefillDownloadView(rec, 'album'); openBrowse(dispatch) }
+  const pickInSearch = (rec: Recommendation) => { openQobuzSearch(recoSearchWords(rec, 'album'), dispatch) }
 
   // ── What I've learned ────────────────────────────────────────────────
   // Jake: "hard to know if you are actually learning my tastes or not based
@@ -390,10 +391,9 @@ export default function NewForYouView() {
   const openShop = (c: FeedCard): void => {
     if (c.type === 'album') { setSongsOf(c); return }
     const rec = addedRecs.get(cardId(c))
-    if (rec) { prefillDownloadView(rec, c.type === 'song' ? 'song' : 'album'); openBrowse(dispatch); return }
+    if (rec) { openQobuzSearch(recoSearchWords(rec, c.type === 'song' ? 'song' : 'album'), dispatch); return }
     const query = c.type === 'artist' ? c.artist : `${c.artist} ${c.title}`
-    window.dispatchEvent(new CustomEvent('jaketunes-download-prefill', { detail: { query, kind: c.type === 'song' ? 'song' : 'album', artist: c.artist, title: c.type === 'artist' ? '' : c.title, target: 'browse' } }))
-    openBrowse(dispatch)
+    openQobuzSearch(query, dispatch)
   }
   // The shop menu (V7): the same lines on every shop card.
   const [shopMenu, setShopMenu] = useState<{ x: number; y: number; c: FeedCard } | null>(null)
@@ -402,7 +402,7 @@ export default function NewForYouView() {
     const sampleUrl = c.type === 'album' ? c.hookPreviewUrl : c.previewUrl
     const isAdded = added.has(id)
     return [
-      { label: c.type === 'album' ? 'Show Songs' : 'Find in Search', onClick: () => openShop(c) },
+      { label: c.type === 'album' ? 'Show Songs' : 'Find on Qobuz', onClick: () => openShop(c) },
       ...(sampleUrl ? [{
         label: preview.playingId === id ? 'Stop Preview' : 'Preview',
         onClick: () => togglePreview(id, sampleUrl, c.type === 'album' && c.hookTitle ? `${c.title} · ${c.hookTitle}` : c.title, c.artist),
@@ -723,7 +723,7 @@ export default function NewForYouView() {
             artist={artist} album={album}
             origin={rec ? recoOrigin(rec) : undefined}
             onSaveAlbum={() => { if (rec) getReco(rec); else void saveAlbumNamed(artist, album, 'for-you').then((r) => { if (r.existingKey) showDownload(r.existingKey) }) }}
-            onMore={() => { setSongsOf(null); if (rec) pickInSearch(rec); else { window.dispatchEvent(new CustomEvent('jaketunes-download-prefill', { detail: { query: `${artist} ${album}`, kind: 'album', artist, title: album, target: 'browse' } })); openBrowse(dispatch) } }}
+            onMore={() => { setSongsOf(null); if (rec) pickInSearch(rec); else { openQobuzSearch(`${artist} ${album}`, dispatch) } }}
             onClose={() => setSongsOf(null)}
           />
         )

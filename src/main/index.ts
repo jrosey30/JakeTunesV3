@@ -260,6 +260,7 @@ import { createSharedJsonRead } from './shared-json-read.ts'
 import { getHeapStatistics } from 'node:v8'
 import { createQuitFinish, hardExit, leaveFor } from './quit-finish.ts'
 import { BANDCAMP_PARTITION } from './bandcamp-integration/partition'
+import { QOBUZ_PARTITION } from './qobuz-store/partition'
 import { hashPayload, verifyLandedFile, stagePayloadAndRename } from './save-verify.ts'
 import { decideStagedRecovery, snapshotLibraryFile } from './staged-recovery.ts'
 import { fsyncFile, fsyncParentDir } from './fs-durability.ts'
@@ -352,6 +353,7 @@ import {
 } from './import-pipeline'
 import { searchItunesSuggestions, itunesAlbumTracks } from './download-search'
 import { registerBandcampIntegration } from './bandcamp-integration'
+import { registerQobuzStore } from './qobuz-store'
 import { applyDevReview, devReviewWebPreferences, suppressListeningWrites } from './dev-review.ts'
 import { registerStreamripStore } from './streamrip-store'
 import { createDownloadQueueStore, registerDownloadQueueStore, type DownloadQueueStore } from './download-queue-store.ts'
@@ -10457,6 +10459,10 @@ app.whenReady().then(async () => {
     pendingImportsDir: join(libraryRoot, '_pending-imports'),
   })
 
+  // The Qobuz window (2026-12-13): the real site in the same embedded window
+  // as Bandcamp; its Download button queues the page's album by id.
+  registerQobuzStore({ ipc, getMainWindow: () => mainWindow })
+
   // streamrip download store (replaces the dead embedded web-store views —
   // squid/lucida/dab). Shells out to the `rip` CLI and imports the result
   // through the same pipeline Bandcamp uses, tagged source='streamrip'.
@@ -10676,7 +10682,7 @@ app.on('before-quit', (e) => {
   })()
 })
 // The last thing: flush what Chromium holds, then leave without waiting on the thread pool (quit-finish.ts).
-const quitSessions = () => (app.isReady() ? [session.defaultSession, session.fromPartition(BANDCAMP_PARTITION)] : [])
+const quitSessions = () => (app.isReady() ? [session.defaultSession, session.fromPartition(BANDCAMP_PARTITION), session.fromPartition(QOBUZ_PARTITION)] : [])
 const finishQuit = createQuitFinish({
   flushStorage: () => { for (const s of quitSessions()) s.flushStorageData() },
   flushCookies: () => Promise.all(quitSessions().map((s) => s.cookies.flushStore())),
