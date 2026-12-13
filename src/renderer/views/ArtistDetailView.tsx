@@ -49,7 +49,7 @@ import { usePlaysElsewhere } from '../playsElsewhere'
 import { playsEverywhere } from '../../common/plays-elsewhere'
 import { useArtistProfile } from '../artistProfile'
 import {
-  topSongs, mostPlayedRecord, earliestAdded, dayMonthYear, clock, lengthLabel, plural,
+  topSongs, mostPlayedRecord, clock,
   RELEASE_KIND_SINGULAR, heroEyebrow, heroNameSize, albumTileMeta,
 } from '../../common/artist-page'
 import MemberTile from '../components/artist/MemberTile'
@@ -65,7 +65,9 @@ import { albumArtUrl } from '../artRevision'
 //     data, nothing is printed under it — Jake: no footnotes) beside the facts
 //     panel. No profile yet (404) or homemini away with nothing cached → the
 //     validated Wikipedia summary, as before, with no members
-//   - "Your <Artist>": top-5 songs (plays everywhere) + the most played record
+//   - "Your <Artist>": top-5 songs (plays everywhere). The "Most Played Record" card was
+//     removed 2026-12-13 (Jake: "delete this section from each artist page"); the record still
+//     fills the header photo slot when there is no photo.
 //   - Members: clear face photos, legal names, solo links; Jake can set a photo
 //   - Discography: Albums / EPs & Singles (/ Compilations) rows, newest first,
 //     kinds from release-kinds; then "More from <Artist>" (MusicBrainz, only
@@ -697,9 +699,6 @@ export default function ArtistDetailView() {
   const libraryHas = (name: string) => ownedArtistKeys.has(artistIdentityKey(canonicalArtist(name)))
   const openArtist = (name: string) => dispatch({ type: 'VIEW_ARTIST_DETAIL', artistName: canonicalArtist(name) })
   const showRow = (r: RowKey) => filter === 'all' || filter === r
-  const recordKind = record ? kindOfAlbum(record.group) : 'album'
-  const recordLength = record ? record.group.tracks.reduce((s, t) => s + (Number(t.duration) || 0), 0) : 0
-  const recordSince = record ? earliestAdded(record.group.tracks) : null
 
   const cover = (personaName: string, g: AlbumGroup, kind: ReleaseKind, showKind: boolean) => {
     const hash = findArtHash(personaName, g.name)
@@ -803,7 +802,7 @@ export default function ArtistDetailView() {
           )}
         </section>
 
-        {/* Your <Artist> — the top songs once, the record beside them (never the same songs twice). */}
+        {/* Your <Artist> — the top songs. */}
         {top.length > 0 && (
           <section className="ad-yours ad-rise ad-d5">
             <div className="ad-yours-songs">
@@ -844,29 +843,6 @@ export default function ArtistDetailView() {
                 })}
               </div>
             </div>
-            {record && (
-              <div className="ad-yours-record">
-                <h2 className="ad-h2 ad-h2--spaced">Most Played Record</h2>
-                <div className="ad-record ad-lift">
-                  <button type="button" className="ad-record-art" onClick={() => openAlbum(recordPersona, record.group.name)} title={`Open ${record.group.name}`}>
-                    {recordHash ? <AlbumArtImage hash={recordHash} alt={`${record.group.name} cover`} size={480} /> : <span className="ad-cover-blank" />}
-                  </button>
-                  <div className="ad-record-info">
-                    <div className="ad-record-head">
-                      <span className="ad-eyebrow">{RELEASE_KIND_SINGULAR[recordKind]}{record.group.year ? ` · ${record.group.year}` : ''}</span>
-                      <button type="button" className="ad-record-title" onClick={() => openAlbum(recordPersona, record.group.name)}>{record.group.name}</button>
-                      <span className="ad-record-sub">{plural(record.group.tracks.length, 'song')} · {lengthLabel(recordLength)}</span>
-                    </div>
-                    <div className="ad-record-plays">
-                      <div className="ad-record-count"><span className="ad-record-n">{record.plays.toLocaleString('en-US')}</span><span>of your {totalPlays.toLocaleString('en-US')} {artist} plays</span></div>
-                      <div className="ad-bar ad-bar--wide"><span style={{ width: `${Math.round((record.plays / Math.max(1, totalPlays)) * 100)}%` }} /></div>
-                      {recordSince != null && <span className="ad-record-since">In your library since {dayMonthYear(recordSince)}</span>}
-                    </div>
-                    <PlayButton className="ad-btn ad-btn--play ad-btn--small" name={record.group.name} onPlay={() => playAlbumInOrder(record.group.tracks)} />
-                  </div>
-                </div>
-              </div>
-            )}
           </section>
         )}
 
