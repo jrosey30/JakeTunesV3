@@ -20,6 +20,11 @@ import type { IpcRegistrar } from './ipc-register.ts'
 import { REFUSED_SENDER } from './ipc-register.ts'
 import { storePopup, storeNavigation, signInWindowNavigation } from './store-sign-in'
 
+/** A page the store can't show opens in the browser; a failure is said, never swallowed. */
+function openOutside(url: string): void {
+  shell.openExternal(url).catch((err: unknown) => console.warn('[store-window] could not open', url, err instanceof Error ? err.message : err))
+}
+
 /** How long the store's page has to move by itself after a sign-in window closes before it is refreshed. */
 const SIGN_IN_SETTLE_MS = 8000
 
@@ -141,7 +146,7 @@ export function registerStoreWindow(opts: StoreWindowOptions): void {
         }
       }
       if (d === 'load-here') { if (!wc.isDestroyed()) void wc.loadURL(url) }
-      else if (d === 'external') void shell.openExternal(url).catch(() => {})
+      else if (d === 'external') openOutside(url)
       return { action: 'deny' }
     })
 
@@ -154,14 +159,14 @@ export function registerStoreWindow(opts: StoreWindowOptions): void {
       cwc.setWindowOpenHandler(({ url }) => {
         const d = signInWindowNavigation(url, opts.allowNav, signInHosts)
         if (d === 'stay') { if (!cwc.isDestroyed()) void cwc.loadURL(url) }
-        else if (d === 'external') void shell.openExternal(url).catch(() => {})
+        else if (d === 'external') openOutside(url)
         return { action: 'deny' }
       })
       cwc.on('will-navigate', (event, url) => {
         const d = signInWindowNavigation(url, opts.allowNav, signInHosts)
         if (d === 'stay' || d === 'back-to-store') return
         event.preventDefault()
-        if (d === 'external') void shell.openExternal(url).catch(() => {})
+        if (d === 'external') openOutside(url)
       })
       // Finished on a store page: the sign-in's cookies are in the store's
       // jar now. Close; the store refreshes (below). Never replayed in the
@@ -178,7 +183,7 @@ export function registerStoreWindow(opts: StoreWindowOptions): void {
       const d = storeNavigation(url, opts.allowNav, signInHosts)
       if (d === 'allow') return
       event.preventDefault()
-      if (d === 'external') void shell.openExternal(url).catch(() => {})
+      if (d === 'external') openOutside(url)
     })
 
     // The renderer's header follows the page: full loads, the single-page
