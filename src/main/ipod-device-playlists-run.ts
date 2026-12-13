@@ -34,7 +34,9 @@ import {
 // (pinned equal on one fixture by __tests__/ipod-device-playlists.test.ts).
 import { compareIpodArtistNames } from './ipod-artist-sort.ts'
 import {
+  builtinDefaultNames,
   devicePlaylistSet,
+  SET_PLAYLIST_ID,
   verifiedBpmFrom,
   NEARLY_ALL,
   type DevicePlaylist,
@@ -44,6 +46,7 @@ import {
 
 export const BPM_CACHE_FILE = 'ipod-bpm-verified-cache.json'
 export const ASSIGNED_CACHE_FILE = 'ipod-assigned-playlists-cache.json'
+export const EVERYTHING_CACHE_FILE = 'ipod-everything-cache.json'
 const IDS_PER_ASK = 400
 
 export interface DevicePlaylistsDeps {
@@ -144,6 +147,25 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
     }
   }
 
+  /**
+   * Is this an Everything iPod (the Classic: Jake, 2026-12-13, "classic gets every song in the
+   * library. its basically an itunes backup")? Its list's purpose says so (homemini's grower,
+   * util/ipodListGrower.ts EVERYTHING_PURPOSE). Asked fresh, else the answer kept from last time;
+   * never asked for the Original.
+   */
+  async function everything(stateDir: string, deviceKey: string, original: boolean, preview: boolean): Promise<boolean> {
+    if (original) return false
+    const cachePath = join(stateDir, EVERYTHING_CACHE_FILE)
+    const r = await get(`/api/ipod-lists/${encodeURIComponent(deviceKey)}`)
+    const purpose = r?.status === 200 ? (r.body as { purpose?: unknown } | null)?.purpose : undefined
+    if (typeof purpose === 'string') {
+      const yes = purpose.trim().toLowerCase() === 'everything'
+      if (!preview) await writeJson(cachePath, { everything: yes }).catch(() => {})
+      return yes
+    }
+    return (await readJson<{ everything?: unknown }>(cachePath))?.everything === true
+  }
+
   /** Verified BPM per id: homemini's answer, else the kept copy, else null = unknown. */
   async function verifiedBpm(stateDir: string, ids: number[], preview: boolean): Promise<{ bpm: Map<number, number> | null; note: string | null }> {
     const cachePath = join(stateDir, BPM_CACHE_FILE)
@@ -226,11 +248,25 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
       if (otgRead.repaired) notes.push(otgRead.repaired)
       otg = otgRead.playlists
     }
-    const [bpm, mine, last] = await Promise.all([
+    const [bpm, mine, last, isEverything] = await Promise.all([
       verifiedBpm(input.stateDir, tracks.map((t) => t.id), preview),
       assigned(input.stateDir, input.deviceKey, otg, preview),
       readLastSyncPlaylists(input.stateDir),
+      everything(input.stateDir, input.deviceKey, input.original, preview),
     ])
+    // An Everything iPod carries the library's own playlists, every one, iTunes' automatic ones
+    // too (Jake: "classic has the real jaketunes playlists. not the mixtapes, not the ipod
+    // playlist. just the playlists"; "no it does not skip itunes auto ones"). They are written
+    // with his assigned ones, A to Z; a name a default already has is the default's.
+    const builtins = builtinDefaultNames(now.getFullYear())
+    const isLibraryPlaylist = (p: Record<string, unknown>): boolean =>
+      String(p?.id ?? '') !== SET_PLAYLIST_ID && !builtins.includes(String(p?.name ?? '').trim()) && String(p?.name ?? '').trim() !== ''
+    const libraryPlaylists: DevicePlaylist[] = isEverything
+      ? input.passed.filter(isLibraryPlaylist).map((p) => ({
+        id: `library-${String(p.id ?? '')}`, name: String(p.name).trim(),
+        trackIds: Array.isArray(p.trackIds) ? (p.trackIds as unknown[]).map(Number).filter((n) => Number.isInteger(n)) : [],
+      }))
+      : []
     if (bpm.note) notes.push(bpm.note)
     if (mine.note && mine.playlists) notes.push(mine.note)
 
@@ -253,14 +289,14 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
     }
 
     const set = devicePlaylistSet({
-      passed: input.passed,
+      passed: isEverything ? input.passed.filter((p) => !isLibraryPlaylist(p)) : input.passed,
       tracks,
       year: now.getFullYear(),
       original: input.original,
       verifiedBpm: bpm.bpm ?? new Map(),
       // One On-The-Go: homemini's and this Mac's read-backs, merged (oneOnTheGo).
       onTheGo: (() => { const one = oneOnTheGo(assignedNow, otg); return one ? [one] : [] })(),
-      assigned: assignedNow.filter((p) => !isOtgId(p.id) && !otg.some((o) => o.id === p.id)),
+      assigned: [...assignedNow.filter((p) => !isOtgId(p.id) && !otg.some((o) => o.id === p.id)), ...libraryPlaylists],
       compareNames: (a, b) => compareIpodArtistNames(a, b),
     })
     if (lastBpm.length) {

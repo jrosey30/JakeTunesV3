@@ -398,6 +398,31 @@ describe('gathering an iPod’s playlists for a sync', () => {
     const r = await createDevicePlaylists(home([...rows, SKATE])).forSync(ask(dir))
     assert.deepEqual(r.playlists.filter((p) => p.name.startsWith('On-The-Go')).map((p) => [p.name, p.trackIds]), [['On-The-Go Saved', [1, 2, 4]]])
   })
+  // Jake (2026-12-13), on the Classic: "classic gets every song in the library. its basically an
+  // itunes backup" and "classic has the real jaketunes playlists. not the mixtapes, not the ipod
+  // playlist. just the playlists" and "no it does not skip itunes auto ones".
+  test('an Everything iPod (the Classic) gets the library’s own playlists too; any other iPod never does', async () => {
+    const lib = [
+      { id: SET_PLAYLIST_ID, name: 'Classic', trackIds: range(30) },
+      { id: 'lib-1', name: 'Bops', trackIds: [4, 3, 999] },
+      { id: 'lib-2', name: 'Baseball', trackIds: [9] },
+      { id: 'lib-3', name: 'Nothing Here', trackIds: [998] },
+    ]
+    const list = (purpose: string) => ({
+      baseUrl: 'http://hub', warn: () => {},
+      fetchImpl: async (url: string) => url.includes('/api/ipod-lists/')
+        ? reply(200, { id: 'dev-1', name: 'Classic', purpose, cap: 25000, ids: range(30) })
+        : url.includes('/api/bpm-key') ? reply(200, { tracks: {} }) : reply(200, { playlists: [SKATE] }),
+    })
+    const dir = mkdtempSync(join(tmpdir(), 'ipod-pl-'))
+    const r = await createDevicePlaylists(list('Everything')).forSync({ ...ask(dir), passed: lib, ipodName: 'Classic' })
+    assert.deepEqual(r.playlists.filter((p) => p.kind === 'assigned').map((p) => [p.name, p.trackIds]), [['Baseball', [9]], ['Bops', [4, 3]], ['Skate Night', [9, 8]]])
+    assert.deepEqual(r.removed, [], 'the library’s playlists are written, not left off')
+    const dir2 = mkdtempSync(join(tmpdir(), 'ipod-pl-'))
+    const punk = await createDevicePlaylists(list('Red Hot Rock')).forSync({ ...ask(dir2), passed: lib })
+    assert.deepEqual(names(punk.playlists).filter((n) => n === 'Bops' || n === 'Baseball'), [])
+    assert.deepEqual(punk.removed, ['Bops', 'Baseball', 'Nothing Here'])
+  })
   test('the Original: Top 1000 first, then the same defaults', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ipod-pl-'))
     const r = await createDevicePlaylists(home([])).forSync({ ...ask(dir, true), passed: [{ id: SET_PLAYLIST_ID, name: 'Top 1000', trackIds: [...range(30)].reverse() }, ...passed.slice(1)] })
