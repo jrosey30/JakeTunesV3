@@ -15,6 +15,8 @@ import { STATE_DIR, NAS_STATE_DIR_PATH, nasAvailable } from '../state-dir'
 import { mirrorCrowdClipToNas } from '../concert-crowd-mirror.ts'
 import { allowImportPaths } from '../import-allowlist.ts'
 import { safeIpcError } from '../safe-ipc-error'
+import { mergeErrorForRenderer } from '../live-set-sources.ts'
+import { fetchSongFromHomemini } from '../live-set-fetch.ts'
 import { getArtworkDir, invalidateArtBytes, nativeThumbJpeg } from '../artwork-engine.ts'
 import { concertArtworkKeys, startReplicaConcertSync, type ReplicaTrackRow } from '../replica-concerts.ts'
 import {
@@ -28,6 +30,8 @@ import type { LiveSetEntry } from '../index.ts'
 
 export interface LiveSetsIpcHost {
   getMusicDir: () => string
+  /** homemini's /audio base: an offloaded song is fetched from there for a merge. */
+  audioBase: () => string
   liveSetsCache: {
     get: () => Promise<Record<string, LiveSetEntry>>
     update: (fn: (sets: Record<string, LiveSetEntry>) => Record<string, LiveSetEntry>) => Promise<void>
@@ -273,6 +277,10 @@ export function registerLiveSetsIpc(ipc: IpcRegistrar, host: LiveSetsIpcHost): v
     try {
       const result = await mergeLiveSet(inputs, album, liveSetScratchDir(), (p: unknown) => {
         event.sender.send('live-set-progress', p)
+      }, {
+        // An offloaded song comes from homemini into the scratch dir, proven by its
+        // audio-identity; the library's link is left alone (2026-12-13).
+        fetchSong: (song, dest) => fetchSongFromHomemini({ id: song.id, dest, audioBase: host.audioBase() }),
       })
       // Artwork alias: the "(Live Set)" album inherits the source album's
       // cover — same JPG on disk, second index key. Best-effort; a missing
@@ -290,7 +298,10 @@ export function registerLiveSetsIpc(ipc: IpcRegistrar, host: LiveSetsIpcHost): v
       allowImportPaths([result.mergedPath])  // scratch output must be importable — no grant source covers it (2026-08-30: declare died post-merge on path-not-allowed)
       return { ok: true, ...result }
     } catch (err) {
-      return { ok: false, error: safeIpcError(err, 'unknown') }
+      // The merge's own line ("Couldn’t get "<song>" from homemini: …") reaches the
+      // declare; anything else is still a safe code (2026-12-13: it was "tool-failed").
+      console.warn('[live-set] merge failed:', err instanceof Error ? err.message : err)
+      return { ok: false, error: mergeErrorForRenderer(err) }
     }
   }, { refuse: REFUSED_SENDER })
 

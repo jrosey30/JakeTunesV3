@@ -31,14 +31,16 @@
 
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdir, rm, stat, statfs, open } from 'node:fs/promises'
+import { mkdir, rm, statfs, open } from 'node:fs/promises'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import { join } from 'node:path'
+import { randomBytes } from 'node:crypto'
 import { convertAudio, type AudioTags } from './platform.ts'
 import { planSeam, mixSeam, mixEdges, bufferRmsDb, bytesForMs, type SeamPlan } from './live-set-seams.ts'
 import { readDeclaredLength, realSegmentBytes, type DeclaredLength } from './live-set-source-length.ts'
 import { dropMoovPadding } from './mp4-moov-padding.ts'
+import { LiveSetMergeError, localSourcesForMerge, type LocalSourcesDeps } from './live-set-sources.ts'
 
 const execP = promisify(execFile)
 
@@ -131,6 +133,17 @@ function wavHeader(dataBytes: number): Buffer {
   return b
 }
 
+/**
+ * The merged file's name: the show's, made safe, and this run's own id. Every run used to
+ * write `<show> — Full Set.m4a`, and the import queue skips a path it has handled once in a
+ * session, so a second declare of a show could never import its file (2026-12-13). The
+ * declare matches on the tags, and the title inside stays `<show> — Full Set`.
+ */
+export function fullSetFileName(showName: string, runId: string): string {
+  const safeName = showName.replace(/[/\\:*?"<>|]/g, '_').slice(0, 120)
+  return `${safeName} — Full Set ${runId}.m4a`
+}
+
 /** The title tag inside a finished file, by ffprobe (the merge already needs ffmpeg). Null when unreadable. */
 async function readTitleTag(path: string): Promise<string | null> {
   try {
@@ -151,24 +164,18 @@ export async function mergeLiveSet(
   album: { name: string; artist: string; genre?: string; year?: string | number },
   scratchDir: string,
   onProgress: (p: LiveSetProgress) => void,
-  deps: { convertAudio?: typeof convertAudio } = {},
+  deps: { convertAudio?: typeof convertAudio; fetchSong?: LocalSourcesDeps['fetchSong'] } = {},
 ): Promise<LiveSetMergeResult> {
   const encode = deps.convertAudio ?? convertAudio
-  if (tracks.length === 0) throw new Error('no tracks to merge')
+  if (tracks.length === 0) throw new LiveSetMergeError('There are no songs to merge.')
 
   // Fresh scratch space per run — a previous crash's leftovers get wiped
   // here rather than accumulating.
   await rm(scratchDir, { recursive: true, force: true }).catch(() => {})
   await mkdir(scratchDir, { recursive: true })
 
-  // Pre-flight 1: every source must exist (identity = exact path).
-  for (const t of tracks) {
-    try {
-      await stat(t.absPath)
-    } catch {
-      throw new Error(`source file missing for "${t.title}": ${t.absPath}`)
-    }
-  }
+  // Pre-flight 1 is below, inside the cleanup: every source must be readable
+  // here (identity = exact path), and an offloaded one is fetched first.
 
   // Pre-flight 2: disk headroom. PCM size is duration-derived (exact for
   // our uniform format); we hold per-track WAVs + the combined WAV at
@@ -176,20 +183,30 @@ export async function mergeLiveSet(
   const totalMs = tracks.reduce((s, t) => s + (t.durationMs || 0), 0)
   const pcmBytes = Math.ceil((totalMs / 1000) * BYTES_PER_SEC)
   if (pcmBytes > MAX_DATA_BYTES) {
-    throw new Error('this set would exceed the 4 GB WAV limit (~6.7 hours) — split the album into two live sets')
+    throw new LiveSetMergeError('This set would pass the 4 GB limit (about 6.7 hours). Split the album into two live sets.')
   }
   const fsInfo = await statfs(scratchDir)
   const freeBytes = fsInfo.bavail * fsInfo.bsize
   if (freeBytes < pcmBytes * 2.8) {
     const needGB = ((pcmBytes * 2.8) / 1e9).toFixed(1)
-    throw new Error(`not enough free disk space to merge (~${needGB} GB needed)`)
+    throw new LiveSetMergeError(`Not enough free disk space to merge (about ${needGB} GB needed).`)
   }
 
   try {
+    // ── Pre-flight 1: every song readable here ──
+    // An offloaded song (its library path a link to the offload's empty
+    // `.jt-streamed`, or an empty file) is fetched from homemini into the
+    // scratch dir and merged from there; the library's link is left alone
+    // (2026-12-13: the GTA VI score's one offloaded song decoded as nothing).
+    const sources = await localSourcesForMerge(tracks, join(scratchDir, 'fetched'), {
+      fetchSong: deps.fetchSong,
+      onFetch: (t, n, of) => onProgress({ stage: 'decode', current: 0, total: tracks.length, label: `Getting ${of > 1 ? `${n}/${of} ` : ''}from homemini — ${t.title}` }),
+    })
+
     // ── Stage 1: decode every track to uniform PCM ──
     const segs: { path: string; input: LiveSetMergeInput; declared: DeclaredLength | null }[] = []
-    for (let i = 0; i < tracks.length; i++) {
-      const t = tracks[i]
+    for (let i = 0; i < sources.length; i++) {
+      const t = sources[i]
       onProgress({ stage: 'decode', current: i + 1, total: tracks.length, label: `Decoding ${i + 1}/${tracks.length} — ${t.title}` })
       const segPath = join(scratchDir, `seg-${String(i).padStart(3, '0')}.wav`)
       await execP('ffmpeg', [
@@ -201,7 +218,11 @@ export async function mergeLiveSet(
         '-f', 'wav',
         '-loglevel', 'error',
         segPath,
-      ], { timeout: 300000, maxBuffer: 64 * 1024 * 1024 })
+      ], { timeout: 300000, maxBuffer: 64 * 1024 * 1024 }).catch((err: unknown) => {
+        // The log keeps ffmpeg's own words; the person gets the song's name.
+        console.warn(`[live-set] ffmpeg couldn't read "${t.title}":`, err instanceof Error ? err.message : err)
+        throw new LiveSetMergeError(`Couldn’t read "${t.title}": its file isn’t audio ffmpeg can decode.`)
+      })
       // Where the file says the song ends. A file that can't answer keeps its
       // decode as it is: a hole is better than cutting music on a guess.
       const declared = await readDeclaredLength(t.absPath).catch((err: unknown) => {
@@ -350,8 +371,7 @@ export async function mergeLiveSet(
 
     // ── Stage 3: encode to ALAC + embed tags (existing pipeline) ──
     onProgress({ stage: 'encode', current: 1, total: 1, label: 'Encoding the full set…' })
-    const safeName = album.name.replace(/[/\\:*?"<>|]/g, '_').slice(0, 120)
-    const mergedPath = join(scratchDir, `${safeName} — Full Set.m4a`)
+    const mergedPath = join(scratchDir, fullSetFileName(album.name, randomBytes(4).toString('hex')))
     const tags: AudioTags = {
       title: `${album.name} — Full Set`,
       artist: album.artist,
@@ -387,7 +407,7 @@ export async function mergeLiveSet(
     // (2026-12-13: the tagger's Python had no mutagen). Read the name back and say so now.
     const found = await readTitleTag(mergedPath)
     if (!sameTitle(found, tags.title)) {
-      throw new Error(`Couldn't write the name into "${tags.title}": the file's title tag is ${found ? `"${found}"` : 'empty'}.`)
+      throw new LiveSetMergeError(`Couldn't write the name into "${tags.title}": the file's title tag is ${found ? `"${found}"` : 'empty'}.`)
     }
 
     const totalDurationMs = Math.round((cumBytes / BYTES_PER_SEC) * 1000)

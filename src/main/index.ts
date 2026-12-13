@@ -9330,6 +9330,7 @@ async function measureFileSizesOnDisk(
 // ── V5 Live Concert Mode ── (extracted to ipc/live-sets-ipc.ts, 6.0 Phase 1)
 registerLiveSetsIpc(ipc, {
   getMusicDir: () => MUSIC_DIR,
+  audioBase: () => HOMEMINI_AUDIO_BASE,
   liveSetsCache,
   artworkHash,
   loadArtworkIndex,

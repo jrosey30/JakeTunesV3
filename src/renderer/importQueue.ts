@@ -179,10 +179,46 @@ export async function enqueueFiles(
   format?: string,
   opts?: { deleteSourceOnSuccess?: boolean; quiet?: boolean },
 ): Promise<number> {
-  if (!paths.length) return 0
+  return (await addToQueue(paths, format, opts)).length
+}
+
+/**
+ * One file the app made itself (a live set's merged Full Set), and how it ended: the
+ * item once it is done, a dupe or failed; null when the queue never took it (it had
+ * handled that path already this session, or the path didn't resolve to audio), or
+ * when the item was taken out of the queue before it finished.
+ *
+ * 2026-12-13: the declare used to find its track by the title it expected, and learned
+ * of a skipped or failed file only from its 5-minute wait.
+ */
+export async function importOwnFile(
+  path: string,
+  format?: string,
+  opts?: { quiet?: boolean },
+): Promise<QueueItem | null> {
+  const [item] = await addToQueue([path], format, opts)
+  if (!item) return null
+  return new Promise<QueueItem | null>((resolve) => {
+    const look = (): boolean => {
+      const now = state.items.find(i => i.uid === item.uid)
+      if (!now) { resolve(null); return true }
+      if (now.status === 'done' || now.status === 'dupe' || now.status === 'failed') { resolve(now); return true }
+      return false
+    }
+    if (look()) return
+    const unsub = subscribe(() => { if (look()) unsub() })
+  })
+}
+
+async function addToQueue(
+  paths: string[],
+  format?: string,
+  opts?: { deleteSourceOnSuccess?: boolean; quiet?: boolean },
+): Promise<QueueItem[]> {
+  if (!paths.length) return []
   const resolved = await window.electronAPI.importResolvePaths(paths)
   const audio = resolved.ok && resolved.paths ? resolved.paths : []
-  if (!audio.length) return 0
+  if (!audio.length) return []
 
   // Purge completed history (done + dupe) from prior drags so this drag's
   // batch starts at 0/N in the pill instead of "3/16" where the 3 was
@@ -219,7 +255,7 @@ export async function enqueueFiles(
       format,
     })
   }
-  if (!newItems.length && surviving.length === state.items.length) return 0
+  if (!newItems.length && surviving.length === state.items.length) return []
 
   state = {
     ...state,
@@ -228,7 +264,7 @@ export async function enqueueFiles(
   notify()
   // Kick the worker. If one is already running this is a no-op.
   void runWorker()
-  return newItems.length
+  return newItems
 }
 
 /**
