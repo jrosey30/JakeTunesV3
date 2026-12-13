@@ -3,7 +3,6 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { audioFromBase64Mpeg } from '../../audio/base64-audio'
 import { usePlayback } from '../../context/PlaybackContext'
 import NowPlayingActions from './NowPlayingActions'
-import LyricsToggle from './LyricsToggle'
 import { useLibrary } from '../../context/LibraryContext'
 import { useAudio, setAutoDjMode, DUCK_LIFTED_EVENT } from '../../hooks/useAudio'
 import { duckAt, DUCK_LEVEL } from '../../audio/volumeModel'
@@ -119,7 +118,7 @@ const BUBBLE_SPEAKER_VERB: Record<BubbleSpeaker, string> = {
   djhands: 'is on the decks',
 }
 
-export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggleMusicMan, showMusicMan, onToggleLyrics, showLyrics }: { onToggleQueue: () => void; onOpenQueue: () => void; showQueue: boolean; onToggleMusicMan: () => void; showMusicMan: boolean; onToggleLyrics: () => void; showLyrics: boolean }) {
+export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggleMusicMan, showMusicMan }: { onToggleQueue: () => void; onOpenQueue: () => void; showQueue: boolean; onToggleMusicMan: () => void; showMusicMan: boolean }) {
   const { state: pb, dispatch: pbDispatch } = usePlayback()
   const { state: lib } = useLibrary()
   const { setDuck, playTrack, stopPlayback } = useAudio()
@@ -1796,14 +1795,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
           >
             <MicIcon />
           </button>
-          {/* Radio Mode (WJLR) archived 2026-12-13: JakeTunes Radio replaces it. The code below stays. */}
-          <button
-            className={`transport-toggle dj-btn record-btn ${recording ? 'record-btn--on' : ''}`}
-            onClick={handleRecordToggle}
-            title={recording ? `Recording — click to stop and save as MP3 (${Math.floor(recElapsed/60)}:${String(recElapsed%60).padStart(2,'0')})` : 'Record — capture this broadcast (music + banter) to an MP3 file'}
-          >
-            <RecordIcon active={recording} />
-          </button>
+          {/* Radio Mode (WJLR) and its Record button archived 2026-12-13: JakeTunes Radio replaces them. The code stays. */}
           {/* 4.5: external "ON AIR · WJLR 330.9 · time" pill removed —
               the info now paints inside the now-playing pill via the
               activity store's radio status (setRadio in Toolbar →
@@ -1901,9 +1893,6 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
           <path d="M6 7.5h8M6 10h5" />
         </svg>
       </button>
-      {/* Lyrics (parity audit #6): the phone's Now Playing Lyrics button —
-          opens the song's sheet in the right-hand panel slot. */}
-      <LyricsToggle open={showLyrics} onToggle={onToggleLyrics} />
       <button
         className={`transport-toggle queue-toggle ${showQueue ? 'queue-toggle--active' : ''}`}
         onClick={onToggleQueue}

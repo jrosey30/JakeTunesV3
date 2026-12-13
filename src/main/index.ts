@@ -142,6 +142,7 @@ import { createSyncClockKeeper } from './sync-clock.ts'
 import { createIpodDeleteMirror } from './ipod-delete-mirror.ts'
 import { createSyncEngine, type VerifyTrackInput, type VerifyTrackUpdate } from './sync-engine/index.ts'
 import { createDevicePlaylists } from './ipod-device-playlists-run.ts'
+import { currentReleaseMonths } from './release-months.ts'
 import { saveOtgLists } from './ipod-otg-playlists.ts'
 import { deviceKeyOf } from '../common/ipod-device-playlists.ts'
 import type { IpodDeviceMarker } from '../common/ipod-identity.ts'
@@ -275,6 +276,7 @@ import {
   IS_MAC,
   IS_WINDOWS,
   PYTHON_CMD,
+  TAG_PYTHON_CMD,
   PYTHON_INSTALL_HINT,
   listMountPoints,
   volumeNameFromMount,
@@ -5134,7 +5136,7 @@ const syncEngine = createSyncEngine({
     : args)),
   verifyAndHealTracks, walkAudioFilesUnder,
   roundTripHost: roundTripHostFor,
-  devicePlaylists: (input) => createDevicePlaylists({ baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''), warn: (m) => console.warn(m) }).forSync(input),
+  devicePlaylists: (input) => createDevicePlaylists({ baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''), warn: (m) => console.warn(m), releaseMonths: currentReleaseMonths }).forSync(input),
 })
 // The convert cache's upkeep: leftover partials swept, a size cap (off until Jake sets one), clear (Brief 265 Part 5).
 /** MUSIC_DIR has been resolved (whenReady): the convert cache's protected copies depend on it. */
@@ -6775,7 +6777,7 @@ async function readEmbeddedTagsForCynthia(trackIds: number[]): Promise<string> {
     if (wanted.size === 0) return JSON.stringify({ error: 'no file paths resolved for those ids' })
     const tagReaderScript = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/tag_reader.py')
     const read = await new Promise<string>((resolve, reject) => {
-      const py = spawn(PYTHON_CMD ?? 'python3', [tagReaderScript], { env: pythonEnv() })
+      const py = spawn(TAG_PYTHON_CMD, [tagReaderScript], { env: pythonEnv() })
       let stdout = ''
       let stderr = ''
       py.stdout.on('data', (d: Buffer) => { stdout += d.toString() })
@@ -8272,7 +8274,7 @@ registerWorkoutSyncIpc({
     if (!detectedIpodMount) return null
     const ipod = await resolveIpodState(detectedIpodMount, STATE_DIR)
     if (ipod.refusal || !ipod.device) return null
-    const r = await createDevicePlaylists({ baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''), timeoutMs: 3_000, warn: (m) => quietWarn('ipod-playlists-preview', m) }).preview({
+    const r = await createDevicePlaylists({ baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''), timeoutMs: 3_000, warn: (m) => quietWarn('ipod-playlists-preview', m), releaseMonths: currentReleaseMonths }).preview({
       passed, tracks, stateDir: ipod.stateDir, deviceKey: deviceKeyOf(ipod.device), ipodName: ipod.device.name, original: ipod.device.primary,
     })
     return { names: r.playlists.map((p) => p.name), notes: r.notes }

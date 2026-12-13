@@ -84,9 +84,15 @@ describe('the Lyrics panel is wired like Up Next', () => {
   const menu = readFileSync(join(import.meta.dirname, '..', 'app-menu.ts'), 'utf8')
   const keymap = readFileSync(join(import.meta.dirname, '..', '..', 'common', 'keymap.ts'), 'utf8')
 
-  it('the toolbar panel group carries the Lyrics button', () => {
-    assert.match(toolbar, /<LyricsToggle open=\{showLyrics\} onToggle=\{onToggleLyrics\} \/>/)
-    assert.match(app, /onToggleLyrics=\{toggleLyrics\}/)
+  // Jake (2026-12-13), on the sidebar's DJ Mode button: "this button is obsolete. delete it.
+  // move something from up top there" — Lyrics. It left the toolbar for that spot.
+  it('the sidebar carries the Lyrics button where DJ Mode was; the toolbar no longer does', () => {
+    const panelBtns = src('components', 'sidebar', 'AlbumArtPanel.tsx')
+    assert.match(panelBtns, /<LyricsToggle look="sidebar" open=\{lyricsOpen\} onToggle=\{\(\) => window\.dispatchEvent\(new CustomEvent\('toggle-lyrics'\)\)\} \/>/)
+    assert.doesNotMatch(panelBtns, /album-art-btn--vinyl|Start DJ Mode/)
+    assert.doesNotMatch(toolbar, /<LyricsToggle/)
+    assert.match(app, /window\.addEventListener\('toggle-lyrics', onToggle\)/)
+    assert.match(app, /new CustomEvent\('lyrics-panel-state', \{ detail: \{ open: showLyrics \} \}\)/)
     assert.match(app, /\{showLyrics && <LyricsPanel ref=\{lyricsRef\} onClose=\{\(\) => setShowLyrics\(false\)\} \/>\}/)
   })
 

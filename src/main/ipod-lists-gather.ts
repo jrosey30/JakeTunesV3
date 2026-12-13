@@ -58,6 +58,8 @@ export interface IpodListWire {
   /** homemini's counts for the copy line (the phone's numbers); null = not sent (the page counts its own). */
   songCount: number | null
   artistCount: number | null
+  /** Release-month playlists on this iPod (homemini's list says so; 2026-12-13, the iBandcamp). */
+  monthPlaylists: boolean
 }
 
 export interface IpodListsAnswer {
@@ -132,7 +134,7 @@ function wire(l: IpodList, fresh: boolean, registered: boolean, waiting: Record<
     id: l.id, name: pendingName ?? l.name, color: look.color, model: look.model, purpose: l.purpose, ids: [...l.ids],
     source: fresh ? 'homemini' : 'cache', note: null, updatedAt: l.updatedAt, registered,
     headline: headlineOf(l.id, l.headline, waiting), story: l.story ?? null, cap: l.cap, lastSyncedAt: lastSyncedAt ?? null,
-    songCount: l.songCount ?? null, artistCount: l.artistCount ?? null,
+    songCount: l.songCount ?? null, artistCount: l.artistCount ?? null, monthPlaylists: l.monthPlaylists === true,
   }
 }
 
@@ -171,7 +173,7 @@ export async function gatherIpodLists(deps: GatherIpodListsDeps): Promise<IpodLi
     const name = names[d.id] ?? h?.name ?? d.name
     lists.push({ id: d.id, name, color: look.color, model: look.model, purpose: d.purpose, ids: r.listIds, source: r.source, note: r.note, updatedAt: r.updatedAt, registered: true,
       headline: headlineOf(d.id, h?.headline, headlines), story: h?.story ?? null, cap: h?.cap ?? null, lastSyncedAt: synced[d.id] ?? null,
-      songCount: h?.songCount ?? null, artistCount: h?.artistCount ?? null })
+      songCount: h?.songCount ?? null, artistCount: h?.artistCount ?? null, monthPlaylists: h?.monthPlaylists === true })
   }
   for (const l of remote.lists) if (!known.has(l.id)) lists.push(wire(l, remote.fresh, false, headlines, chosen[l.id], names[l.id], synced[l.id]))
   return { ok: true, role: 'hub', lists }

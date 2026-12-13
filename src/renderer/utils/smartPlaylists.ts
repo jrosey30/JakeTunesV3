@@ -62,7 +62,7 @@ export const BUILTIN_SMART_PLAYLISTS: ReadonlyArray<{ id: SmartPlaylistId; name:
 ]
 
 /** Every smart playlist's display title by id — the page's heading
- *  (SmartPlaylistView) and the back pill's name for it (hooks/useBackLabel.ts)
+ *  (SmartPlaylistView) and the title bar's ‹ name for it (hooks/useBackLabel.ts)
  *  read this ONE map. The sidebar-only lists (Listen More Weekly, On Repeat),
  *  the picks and the retired id are here too, so stale state still names
  *  itself. */

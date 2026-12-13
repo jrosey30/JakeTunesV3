@@ -13,10 +13,6 @@ import { useScrollPersistence } from '../hooks/useScrollPersistence'
 import { sortAlbumTracks } from '../utils/albumTrackOrder'
 import { compareAlbumNames } from '../utils/artistSort'
 import { albumCreditReleaseDate, formatReleaseDateDisplay } from '../utils/albumReleaseDate'
-import { albumDetailBackLabel } from '../utils/albumBackLabel'
-import { useBackLabel } from '../hooks/useBackLabel'
-import BackButton from '../components/chrome/BackButton'
-import { useNavigation } from '../context/NavigationContext'
 import { lookupArtwork, buildNormalizedArtworkIndex } from '../utils/artworkLookup'
 import { prefetchAlbumArtHashes } from '../utils/artworkPrefetch'
 import AlbumArtImage from '../components/AlbumArtImage'
@@ -133,28 +129,6 @@ export default function AlbumDetailView() {
   // the table header sticks under it.
   const tracklistRef = useRef<HTMLDivElement>(null)
   useScrollPersistence(`album-detail:${albumKey}`, tracklistRef)
-
-  const { canGoBack, goBack: navBack } = useNavigation()
-  const navBackLabel = useBackLabel()
-  const returnView = lib.albumDetailReturnView || 'albums'
-  // The label names where the click lands: history when there is history
-  // (useBackLabel — the one naming every back pill shares), else the stored
-  // return view — the same two branches as goBack below.
-  const backLabel = (canGoBack && navBackLabel) || albumDetailBackLabel(lib.albumDetailReturnView)
-  // On its way out (the Island Albums disc handoff holds this page on screen
-  // for the frame its View Transition captures — discHandoff.ts) the history
-  // has already moved: show the label you clicked, or "← Home" flips to the
-  // page before Home inside the shrinking snapshot. While the page is up
-  // (currentView is the album page) it IS backLabel.
-  const shownBackLabelRef = useRef(backLabel)
-  if (lib.currentView === 'album-detail') shownBackLabelRef.current = backLabel
-  const shownBackLabel = shownBackLabelRef.current
-  // Prefer the real history (so this matches the titlebar ‹ and ⌘[); fall back
-  // to the stored return view only when there's nothing to go back to.
-  const goBack = useCallback(() => {
-    if (canGoBack) navBack()
-    else libDispatch({ type: 'SET_VIEW', view: returnView })
-  }, [canGoBack, navBack, libDispatch, returnView])
 
   // The album's tracks, ordered by disc then track number — same ordering
   // AlbumsView uses so the tracklist reads top-to-bottom like the record.
@@ -400,9 +374,6 @@ export default function AlbumDetailView() {
   if (tracks.length === 0) {
     return (
       <div className="album-page album-page--empty">
-        <div className="album-page-topbar">
-          <BackButton label={shownBackLabel} onClick={goBack} />
-        </div>
         <p className="album-page-notfound">That album isn't in your library anymore.</p>
       </div>
     )
@@ -435,7 +406,6 @@ export default function AlbumDetailView() {
       <div className="apd-scroll" ref={tracklistRef}>
         <div className="apd-head" ref={headRef}>
           <div className="album-page-topbar apd-top">
-            <BackButton label={shownBackLabel} onClick={goBack} />
             {siblingAlbums.length > 1 && curIdx >= 0 && (
               <div className="album-page-flip apd-more" title={`${albumArtist} — album ${curIdx + 1} of ${siblingAlbums.length}`}>
                 <span className="apd-more-label">More by {albumArtist}</span>

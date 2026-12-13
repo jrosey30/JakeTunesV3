@@ -59,9 +59,6 @@
   flex-direction: column;
 }
 
-/* The back pill is the shared one (components/chrome/BackButton.tsx,
-   styles/back-pill.css) — its look used to live here as .album-page-back. */
-
 .album-page-artist {
   font-size: 12px;
   font-weight: 700;
@@ -250,8 +247,8 @@
 .album-page-take-text { margin: 0; font-size: 13.5px; line-height: 1.5; font-style: italic; color: var(--text-primary, #2a2018); }
 .album-page-take-status { margin: 0; font-size: 12.5px; color: #9a958c; font-style: italic; }
 
-/* nav #4 — album-flip control in the topbar (step through an artist's albums).
-   Augments the existing .album-page-topbar (back left, flip right). */
+/* nav #4 — album-flip control in the topbar (step through an artist's albums),
+   at its right. Back is the title bar's ‹ (Breadcrumb.tsx), not here. */
 .album-page-topbar {
   display: flex;
   align-items: center;
@@ -437,6 +434,7 @@
 
 .album-page-topbar.apd-top {
   padding: 12px 32px 0;
+  justify-content: flex-end;
 }
 
 /* "More by <Artist> ‹ 1 of N ›" */

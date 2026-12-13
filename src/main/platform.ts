@@ -5,10 +5,10 @@
 import { DEFAULT_IMPORT_FORMAT as COMMON_DEFAULT_IMPORT_FORMAT } from '../common/import-format.ts'
 import { join } from 'path'
 import { open, readdir, stat } from 'fs/promises'
-import { execFile, execSync } from 'child_process'
+import { execFile, execFileSync } from 'child_process'
 import { pythonEnv } from './python-env.ts'
 import { existsSync, readdirSync } from 'fs'
-import { HOMEBREW_OPT, pythonCandidatesMac } from './python-candidates.ts'
+import { HOMEBREW_OPT, MODULE_PROBE, choosePythons, parseModuleProbe, pythonCandidatesMac, type PythonModules } from './python-candidates.ts'
 import { promisify } from 'util'
 import { remountUnmountArgSets } from './remount-unmount-args.ts'
 import { withFileWriteLock } from './audio-write-guard.ts'
@@ -35,15 +35,20 @@ export const IS_WINDOWS = process.platform === 'win32'
 // pip) is used and audio analysis works. Same code path, different
 // runtime environment → silent failure in production.
 //
-// Fix: at startup, try a prioritized list of candidate absolute paths,
-// pick the first whose `import librosa` succeeds, cache it. If none
-// work, PYTHON_CMD is null and the audio analysis worker skips the
-// job loud (no timestamp sentinel) instead of writing empty data.
+// Fix: at startup, try a prioritized list of candidate absolute paths
+// and cache the pick. If none has librosa, PYTHON_CMD is null and the
+// audio analysis worker skips the job loud (no timestamp sentinel)
+// instead of writing empty data.
 //
-// Non-audio-analysis consumers (mutagen tag writer, iPod DB scripts,
-// salvage scripts) don't require librosa. They use `PYTHON_CMD ?? 'python3'`
-// so they keep working with whatever Python the resolved path picks up
-// (or the bare fallback, matching pre-010b behavior).
+// 2026-12-13: the pick must also have mutagen when one does. The first
+// Python with librosa was Xcode's /usr/bin/python3 with no mutagen, the
+// tag writer died on it, and imports and a concert's Full Set came out
+// with no names inside. choosePythons (python-candidates.ts) takes the
+// first with both, and TAG_PYTHON_CMD is the first with mutagen for the
+// tag scripts, whatever it has of librosa.
+//
+// Other consumers (iPod DB scripts, salvage scripts) don't require
+// librosa. They use `PYTHON_CMD ?? 'python3'`.
 // ────────────────────────────────────────────────────────────────────
 
 // The usual three, then every versioned Homebrew Python still installed (python-candidates.ts:
@@ -53,58 +58,76 @@ const PYTHON_CANDIDATES_MAC = pythonCandidatesMac(
   (path) => existsSync(path),
 )
 
-function tryPython(cmd: string): { ok: boolean; version?: string; error?: string } {
+/** What this Python can import. A probe cut off by its timeout keeps what it printed first. */
+function probePython(cmd: string): PythonModules {
   try {
-    const output = execSync(`${cmd} -c "import librosa; print(librosa.__version__)"`, {
+    const output = execFileSync(cmd, ['-c', MODULE_PROBE], {
       encoding: 'utf-8',
       timeout: 3000,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: pythonEnv(),
-    }).trim()
-    return { ok: true, version: output }
+    })
+    return parseModuleProbe(output)
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    const stdout = (err as { stdout?: unknown }).stdout
+    return parseModuleProbe(typeof stdout === 'string' ? stdout : Buffer.isBuffer(stdout) ? stdout.toString('utf-8') : '')
   }
 }
 
-function resolvePythonCmd(): string | null {
+function resolvePythons(): { analysis: string | null; tags: string } {
   // Windows: skip detection — librosa-on-Windows isn't a supported
   // workflow yet, and the existing 'python' (or py.exe) PATH lookup
   // continues to work for the non-librosa consumers.
-  if (IS_WINDOWS) return 'python'
+  if (IS_WINDOWS) return { analysis: 'python', tags: 'python' }
 
-  for (const candidate of PYTHON_CANDIDATES_MAC) {
-    const result = tryPython(candidate)
-    if (result.ok) {
-      console.log(`[python] Resolved PYTHON_CMD to: ${candidate} (librosa: ${result.version})`)
-      return candidate
-    }
-  }
   // Last resort: whatever PATH resolves. Mostly useful in dev mode
   // where the terminal PATH has /opt/homebrew/bin — production
-  // launchd PATH almost never reaches this branch usefully.
-  const fallback = tryPython('python3')
-  if (fallback.ok) {
-    console.log(`[python] Resolved PYTHON_CMD to: python3 (PATH lookup, librosa: ${fallback.version})`)
-    return 'python3'
+  // launchd PATH almost never reaches it usefully.
+  const candidates = [...PYTHON_CANDIDATES_MAC, 'python3']
+  const found = new Map<string, PythonModules>()
+  const picked = choosePythons(candidates, (cmd) => {
+    const m = probePython(cmd)
+    found.set(cmd, m)
+    return m
+  })
+  if (picked.analysis) {
+    const m = found.get(picked.analysis)
+    console.log(`[python] Resolved PYTHON_CMD to: ${picked.analysis} (librosa: yes, mutagen: ${m?.mutagen ? 'yes' : 'NO'})`)
+  } else {
+    console.error('[python] ERROR: no Python with librosa found in any candidate. Audio analysis disabled.')
+    console.error('[python] Tried:', candidates.join(', '))
   }
-  console.error('[python] ERROR: no Python with librosa found in any candidate. Audio analysis disabled.')
-  console.error('[python] Tried:', PYTHON_CANDIDATES_MAC.concat(['python3 (PATH)']).join(', '))
-  return null
+  if (picked.tags) {
+    console.log(`[python] Tags use: ${picked.tags} (mutagen)`)
+  } else {
+    console.error('[python] ERROR: no Python with mutagen found in any candidate. Tags will not be written into files.')
+  }
+  return { analysis: picked.analysis, tags: picked.tags ?? 'python3' }
 }
+
+const RESOLVED_PYTHONS = resolvePythons()
 
 /**
  * Absolute path to the Python interpreter to use for spawned scripts,
  * or null if no librosa-equipped Python was found on this machine.
+ * When one has mutagen too, it is that one.
  *
  * Audio-analysis sites MUST null-check before spawning — null means
  * "skip the job, don't write the sentinel."
  *
- * Non-librosa sites (mutagen tag readers/writers, iPod DB scripts)
- * should fall back to a bare `'python3'` when this is null:
+ * Mutagen tag scripts (tag_writer.py, tag_reader.py) use TAG_PYTHON_CMD.
+ * Other non-librosa sites (iPod DB scripts) fall back to a bare
+ * `'python3'` when this is null:
  *     spawn(PYTHON_CMD ?? 'python3', [...])
  */
-export const PYTHON_CMD: string | null = resolvePythonCmd()
+export const PYTHON_CMD: string | null = RESOLVED_PYTHONS.analysis
+
+/**
+ * The Python for the mutagen tag scripts: the first candidate that can
+ * import mutagen, whatever it has of librosa; a bare 'python3' when none
+ * can (the tagger then fails, and says so in the log).
+ */
+export const TAG_PYTHON_CMD: string = RESOLVED_PYTHONS.tags
 
 /**
  * Human-readable message shown when Python is missing, directing the
@@ -930,9 +953,8 @@ async function embedTags(path: string, tags: AudioTags): Promise<void> {
   // Same per-file lock as the tag write-back (audio-write-guard.ts): two
   // mutagen writers on one file corrupt it.
   await withFileWriteLock(path, () => new Promise<void>((resolve) => {
-    // embedTags only needs mutagen, not librosa, so we fall back to
-    // a bare 'python3' if the librosa-aware resolver returned null.
-    const py = spawn(PYTHON_CMD ?? 'python3', [script, path], { env: pythonEnv() })
+    // mutagen only: the Python that has it, not the librosa pick (2026-12-13).
+    const py = spawn(TAG_PYTHON_CMD, [script, path], { env: pythonEnv() })
     let stderr = ''
     py.stderr.on('data', (d: Buffer) => { stderr += d.toString() })
     py.on('error', (err) => {
