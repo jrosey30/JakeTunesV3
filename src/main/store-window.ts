@@ -18,6 +18,10 @@
 import { WebContentsView, BrowserWindow, shell } from 'electron'
 import type { IpcRegistrar } from './ipc-register.ts'
 import { REFUSED_SENDER } from './ipc-register.ts'
+import { storePopup, storeNavigation, signInWindowNavigation } from './store-sign-in'
+
+/** How long the store's page has to move by itself after a sign-in window closes before it is refreshed. */
+const SIGN_IN_SETTLE_MS = 8000
 
 // Electron's default UA includes "Electron/X.X JakeTunes/X.X" tokens that bot
 // checks (Fastly in front of bandcamp.com, the guard in front of
@@ -40,10 +44,18 @@ export interface StoreWindowOptions {
   allowNav: (url: string) => boolean
   /** Extra fields sent with each url-changed event (Bandcamp's artist and album slugs). */
   describe?: (url: string) => Record<string, unknown>
+  /**
+   * Sign-in pages (Google, Apple, Facebook) the store's own sign-in opens, by
+   * exact host (store-sign-in.ts). A popup to one gets a real sign-in window on
+   * the store's cookie jar, so it can answer the page that opened it. None
+   * (Bandcamp): every page outside the store goes to the system browser.
+   */
+  signInHosts?: readonly string[]
 }
 
 export function registerStoreWindow(opts: StoreWindowOptions): void {
   const { ipc, name } = opts
+  const signInHosts = opts.signInHosts ?? []
   // Module state per store, so the view + its page + its cookies survive
   // sidebar navigation: leaving the store and coming back resumes the page.
   let view: WebContentsView | null = null
@@ -77,20 +89,96 @@ export function registerStoreWindow(opts: StoreWindowOptions): void {
     const wc = v.webContents
     wc.setUserAgent(REAL_BROWSER_UA)
 
-    // window.open (bot challenges, target=_blank links): never a loose popup
-    // outside JakeTunes. Allowed pages load in THIS view; other https links go
-    // to the system browser, so a hostile page can't take the window elsewhere.
+    // Every time the store's page itself starts to move (a load, a redirect,
+    // an in-page move; not its frames: reCAPTCHA, the sign-in scripts' own).
+    // A sign-in window that closes refreshes the store only when this hasn't
+    // moved since (refreshStoreSoon).
+    let storeMoves = 0
+    wc.on('did-start-navigation', (details) => { if (details.isMainFrame) storeMoves++ })
+
+    // After a sign-in window closes: the store's page normally hears the
+    // answer itself (the popup posts it to its opener) and moves on. If it
+    // hasn't moved after a few seconds (the window was closed, or it finished
+    // on a store page of its own), refresh it so it shows the sign-in.
+    const refreshStoreSoon = (): void => {
+      const mark = storeMoves
+      setTimeout(() => {
+        const v = live()
+        if (!v || storeMoves !== mark || v.webContents.isLoading()) return
+        v.webContents.reload()
+      }, SIGN_IN_SETTLE_MS)
+    }
+
+    // window.open (bot challenges, target=_blank links, sign-in buttons):
+    // never a loose popup outside JakeTunes. A sign-in page of this store's
+    // (Google, Apple, Facebook) gets a real window, on this store's cookie
+    // jar, so it can answer the page that opened it. Allowed pages load in
+    // THIS view; other https links go to the system browser, so a hostile
+    // page can't take the window elsewhere.
     wc.setWindowOpenHandler(({ url }) => {
-      if (opts.allowNav(url)) { if (!wc.isDestroyed()) void wc.loadURL(url) }
-      else if (/^https?:\/\//i.test(url)) void shell.openExternal(url).catch(() => {})
+      const d = storePopup(url, opts.allowNav, signInHosts)
+      if (d === 'sign-in-window') {
+        const win = opts.getMainWindow()
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            ...(win && !win.isDestroyed() ? { parent: win } : {}),
+            modal: false,
+            width: 520,
+            height: 720,
+            minWidth: 380,
+            minHeight: 480,
+            autoHideMenuBar: true,
+            webPreferences: {
+              partition: opts.partition,
+              webSecurity: true,
+              allowRunningInsecureContent: false,
+              contextIsolation: true,
+              sandbox: true,
+              nodeIntegration: false,
+            },
+          },
+        }
+      }
+      if (d === 'load-here') { if (!wc.isDestroyed()) void wc.loadURL(url) }
+      else if (d === 'external') void shell.openExternal(url).catch(() => {})
       return { action: 'deny' }
     })
-    // Same rule on in-view navigations (form redirects, location.assign).
-    wc.on('will-navigate', (event, url) => {
-      if (!opts.allowNav(url)) {
+
+    // The sign-in window: looks like Chrome (Google refuses Electron's
+    // name), stays on the sign-in pages and the store's own, and sends
+    // anything else to the system browser.
+    wc.on('did-create-window', (child) => {
+      const cwc = child.webContents
+      cwc.setUserAgent(REAL_BROWSER_UA)
+      cwc.setWindowOpenHandler(({ url }) => {
+        const d = signInWindowNavigation(url, opts.allowNav, signInHosts)
+        if (d === 'stay') { if (!cwc.isDestroyed()) void cwc.loadURL(url) }
+        else if (d === 'external') void shell.openExternal(url).catch(() => {})
+        return { action: 'deny' }
+      })
+      cwc.on('will-navigate', (event, url) => {
+        const d = signInWindowNavigation(url, opts.allowNav, signInHosts)
+        if (d === 'stay' || d === 'back-to-store') return
         event.preventDefault()
-        if (/^https?:\/\//i.test(url)) void shell.openExternal(url).catch(() => {})
-      }
+        if (d === 'external') void shell.openExternal(url).catch(() => {})
+      })
+      // Finished on a store page: the sign-in's cookies are in the store's
+      // jar now. Close; the store refreshes (below). Never replayed in the
+      // store window: it may have been a form post or a one-time code.
+      cwc.on('did-navigate', (_e, url) => {
+        if (signInWindowNavigation(url, opts.allowNav, signInHosts) === 'back-to-store') { if (!child.isDestroyed()) child.close() }
+      })
+      child.on('closed', () => refreshStoreSoon())
+    })
+
+    // In-view navigations (form redirects, location.assign): the store's
+    // pages, and a sign-in that redirects instead of opening a popup.
+    wc.on('will-navigate', (event, url) => {
+      const d = storeNavigation(url, opts.allowNav, signInHosts)
+      if (d === 'allow') return
+      event.preventDefault()
+      if (d === 'external') void shell.openExternal(url).catch(() => {})
     })
 
     // The renderer's header follows the page: full loads, the single-page
