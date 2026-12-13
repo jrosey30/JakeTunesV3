@@ -119,13 +119,21 @@ describe('Radio: the song once, in the pill (Jake: "station should appear in the
       assert.doesNotMatch(code(f), /assets\/radio-logos|\.logo\b/, f)
     }
   })
-  it('the pill wears the 32 px mark at its left, and names the station once in words under the song', () => {
+  it('the pill wears the station\'s mark at its left, as tall as the pill allows (Jake: "make the logos bigger"), and names the station once in words under the song', () => {
     const pill = code('renderer/components/playback/RadioNowPlaying.tsx')
     assert.match(pill, /const marked = station !== null && radioLogoSrc\(station\) !== null/)
     assert.match(pill, /\{marked && station \? <span className="jt-radio-pill-mark"><RadioStationLogo station=\{station\} size="mark" \/><\/span> : null\}/)
     assert.match(pill, /jt-radio-pill-station">\{station\?\.name \?\? ' '\}<\/span>/)
     const css = code('renderer/styles/jt-radio-logo.css')
-    assert.match(css, /\.jt-station-logo--mark\.jt-station-logo--image \{[^}]*width: 32px;[^}]*height: 32px;/)
+    // The receiver's display: the logo stands taller than the channel digits.
+    assert.match(css, /\.jt-station-logo--display\.jt-station-logo--image \{ height: clamp\(120px, 14vw, 180px\);/)
+    // 56 px in the 68 px pill (66 inside its bezel): 5 px of air above and below.
+    assert.match(css, /\.jt-station-logo--mark\.jt-station-logo--image \{[^}]*width: 56px;[^}]*height: 56px;/)
+    assert.match(css, /\.jt-radio-pill-mark \{[^}]*left: 6px;[^}]*top: 50%;[^}]*transform: translateY\(-50%\);/)
+    // The song keeps equal room on both sides (centred); only the time bar's
+    // left end moves, to start clear of the mark (6 + 56 = 62 px; it starts at 68).
+    assert.match(css, /\.jt-radio-pill--marked \.now-playing-info \{ padding: 0 48px; \}/)
+    assert.match(css, /\.jt-radio-pill--marked \.scrubber-row \{ margin-left: 46px; \}/)
   })
   it('the Radio page shows the station, never a second copy of the song', () => {
     const view = code('renderer/views/RadioView.tsx')
