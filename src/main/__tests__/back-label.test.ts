@@ -93,7 +93,8 @@ describe('wiring: label and click share one source', () => {
   it('ConcertDetailView.tsx — the concert page joined the rule (its back used to be hard-wired to the list)', () => {
     const s = src('views', 'ConcertDetailView.tsx')
     assert.match(s, /const navBackLabel = useBackLabel\(\)/)
-    assert.match(s, /const backLabel = \(canGoBack && navBackLabel\) \|\| '← Full Sets'/)
+    // The words moved into ConcertWords (2026-12-13); the rule is the same.
+    assert.match(s, /const backLabel = \(canGoBack && navBackLabel\) \|\| ConcertWords\.back/)
     assert.match(s, /if \(canGoBack\) navBack\(\)/)
   })
   it('useBackLabel is the one place names are resolved, through backLabelForLocation', () => {

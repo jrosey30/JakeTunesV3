@@ -1,25 +1,21 @@
 /**
- * ConcertDetailView — the concert page ("the setlist journey", LC-8), rebuilt
- * 2026-09-02 as the marquee ("extreme makeover, home edition" — Jake).
+ * ConcertDetailView — one Full Set's page. Reworked 2026-12-13 (Jake: "we need
+ * to rework the full set page its very AI sloppy and not neat"; on the page it
+ * replaced: "it just looks cheap"). The album page is the model:
  *
- *   • HERO: the cover as a soft wash behind a silver panel, the poster in the
- *     one frame every surface uses (common/concert-poster.ts: 961:1292, whole,
- *     on a matte of its own edge colour), band eyebrow, the show in display
- *     serif, the VENUE as a lockup, a ticket stub for nights + set. Play /
- *     Undeclare. (The Crowd button was retired 2026-12-13.)
- *   • THE SHOW, START TO FINISH: a timeline strip — one segment per song,
- *     sized by length; played segments toned, the current one lit; hover
- *     names the song. It is a MAP, not a seek bar: a click starts the show
- *     from the top (common/concert-start.ts — Jake 8/8, "it should start
- *     from track 1 thats it"), exactly like a setlist row.
- *   • THE PROGRAM: the same spine + rows (cs-/cj- classes, shared with the
- *     album page's setlist), with `concert.segments` dividers, in a two-
- *     column body next to a sticky companion: The night, At a glance, Your
- *     notes. Nothing is stated twice.
+ *   • A brushed-metal header like the album page's: the poster in the one frame
+ *     every surface uses (common/concert-poster.ts: 961:1292, whole, on a matte
+ *     of its own edge colour, nothing drawn on top), and beside it the band, the
+ *     show's title with its parentheses on a quiet line, one facts line, Play
+ *     Full Set, and where Jake left off (common/fullset-resume.ts).
+ *   • The setlist: a plain numbered list, title and time, the playing song
+ *     marked with the speaker the song table uses.
+ *   • Everything else is in the menu (the … button, or right-click): choose a
+ *     poster (a dropped image still works), notes when there are some, go to
+ *     the artist or the album, keep the songs, remove the Full Set.
  *
- * Palette: white / silver / charcoal / one orange (the 2011 direction).
- * No brown. concert-stage.css owns the new classes; concert-detail.css keeps
- * the shared program rows, recoloured here under .cd-stage.
+ * Every word is in ConcertWords (common/concert-words.ts). A click on a song
+ * plays the show, never a jump to that song (common/concert-start.ts).
  */
 import React, { useMemo, useEffect, useState, useRef, useSyncExternalStore, useCallback } from 'react'
 import { useLibrary } from '../context/LibraryContext'
@@ -33,31 +29,28 @@ import { useBackLabel } from '../hooks/useBackLabel'
 import BackButton from '../components/chrome/BackButton'
 import { getConcertKey, subscribeConcertKey } from '../concertNav'
 import { buildNormalizedArtworkIndex, lookupArtwork } from '../utils/artworkLookup'
+import { albumKeyOf } from '../utils/albumKey'
+import { canonicalArtist } from '../utils/artistAlias'
 import AlbumArtImage from '../components/AlbumArtImage'
-import ContextMenu from '../components/ContextMenu'
+import ContextMenu, { type MenuEntry } from '../components/ContextMenu'
 import { songsNotKept } from '../../common/concert-keep-songs'
-import RemoveConcertDialog, { REMOVE_CONCERT_LABEL } from '../components/RemoveConcertDialog'
+import RemoveConcertDialog from '../components/RemoveConcertDialog'
 import type { LiveSetCue, Track } from '../types'
 import '../styles/concerts.css'
 import '../styles/concert-detail.css'
+import '../styles/album-page.css'
 import '../styles/concert-stage.css'
-import { albumArtUrl, artRevision, bumpArtRevisions } from '../artRevision'
 import { posterMatte } from '../../common/concert-poster'
+import { ConcertWords, showTitleParts, showFacts, showTitleSize } from '../../common/concert-words'
+import { bumpArtRevisions } from '../artRevision'
 import { setNotice } from '../activity'
-import PlayButton from '../components/PlayButton'
+import { PlayIcon } from '../components/TransportIcons'
+import { SpeakerPlayingIcon } from '../assets/icons/SpeakerIcon'
 import { subscribeFullSetSpots, getFullSetSpots, ensureFullSetSpotsLoaded, requestFullSetStartFromTop } from '../fullsetResume'
-import { resumeLine } from '../../common/fullset-resume'
 
 function mmss(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
-function hms(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = s % 60
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`
 }
 function parseMeta(show: string, sampleTitle: string, override?: { venue?: string; date?: string }): { venue?: string; date?: string } {
   if (override && (override.venue || override.date)) return { venue: override.venue, date: override.date }
@@ -67,22 +60,14 @@ function parseMeta(show: string, sampleTitle: string, override?: { venue?: strin
   if (!date) { const d = /([A-Z][a-z]+\.?\s+\d[\d\s&,–-]*\d{4})/.exec(show || ''); if (d) date = d[1].trim() }
   return { venue, date }
 }
-/** Round ticks for the strip: every 30 min up to the show's length. */
-function stripTicks(totalMs: number): number[] {
-  const step = 30 * 60 * 1000
-  const out: number[] = []
-  for (let t = 0; t < totalMs; t += step) out.push(t)
-  out.push(totalMs)
-  return out
-}
 
 export default function ConcertDetailView() {
   const { state: lib, dispatch: libDispatch } = useLibrary()
   const { state: pb, dispatch: pbDispatch } = usePlayback()
   const { playTrack, togglePlayPause } = useAudio()
   useEffect(() => { void ensureLiveSetsLoaded(); void ensureFullSetSpotsLoaded() }, [])
-  const spots = useSyncExternalStore(subscribeFullSetSpots, getFullSetSpots).spots
   const liveSetsLoaded = useSyncExternalStore(subscribeLiveSets, getLiveSetsSnapshot).loaded
+  const spots = useSyncExternalStore(subscribeFullSetSpots, getFullSetSpots).spots
   const albumKey = useSyncExternalStore(subscribeConcertKey, getConcertKey)
   const normalizedArtIndex = useMemo(() => buildNormalizedArtworkIndex(lib.artworkMap), [lib.artworkMap])
   const concertPageRef = useRef<HTMLDivElement>(null)
@@ -90,25 +75,24 @@ export default function ConcertDetailView() {
 
   const liveSet = liveSetFor(albumKey, lib.tracks)
   const mergedTrack = liveSet ? (lib.tracks.find((t) => t.id === liveSet.mergedTrackId) ?? null) : null
+  const sourceTrack = liveSet ? (lib.tracks.find((t) => t.id === liveSet.cues[0]?.trackId) ?? null) : null
 
   const meta = useMemo(() => {
     if (!liveSet) return { band: '', show: '', venue: undefined as string | undefined, date: undefined as string | undefined, artHash: undefined as string | undefined }
-    const src = lib.tracks.find((t) => t.id === liveSet.cues[0]?.trackId)
-    const band = liveSet.cues[0]?.artist || src?.artist || ''
-    const show = src?.album?.replace(/\s*\(Live Set\)\s*$/i, '') || albumKey.split('|||')[1] || 'Full Set'
+    const band = liveSet.cues[0]?.artist || sourceTrack?.artist || ''
+    const show = sourceTrack?.album?.replace(/\s*\(Live Set\)\s*$/i, '') || albumKey.split('|||')[1] || ''
     const { venue, date } = parseMeta(show, liveSet.cues[0]?.title || '', liveSet.concert)
     const artHash = liveSet.concert?.poster || lookupArtwork(lib.artworkMap, normalizedArtIndex, band, show)
     return { band, show, venue, date, artHash }
-  }, [liveSet, lib.tracks, lib.artworkMap, normalizedArtIndex, albumKey])
+  }, [liveSet, sourceTrack, lib.artworkMap, normalizedArtIndex, albumKey])
 
   const setPlaying = !!(mergedTrack && pb.nowPlaying?.id === mergedTrack.id)
   const activeCue = liveSet && setPlaying ? cueAt(liveSet, pb.position * 1000) : null
 
-  // Every click on this page's songs (a setlist row, a strip segment, the Play
-  // button) runs this one rule (common/concert-start.ts): not playing → play
-  // the show; already the current track → nothing, except that a paused show
-  // carries on. Where it starts is fullset-resume's: where Jake left off
-  // (2026-12-13), or the top.
+  // Every click on this page's songs and the Play button runs this one rule
+  // (common/concert-start.ts): not playing → play the show; already the current
+  // track → nothing, except that a paused show carries on. Where it starts is
+  // fullset-resume's: where Jake left off, or the top.
   const startShow = useCallback(() => {
     if (!mergedTrack) return
     if (setPlaying && !pb.isPlaying) { togglePlayPause(); return }
@@ -129,20 +113,21 @@ export default function ConcertDetailView() {
     startShow()
   }, [mergedTrack, startShow])
 
-
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [cueCtx, setCueCtx] = useState<{ x: number; y: number; cue: LiveSetCue } | null>(null)
+  // Notes are kept as they were; the page shows them only when asked (the menu's Notes…).
   const savedNotes = liveSet?.concert?.notes ?? ''
   const [notesDraft, setNotesDraft] = useState('')
+  const [notesOpen, setNotesOpen] = useState(false)
   useEffect(() => { setNotesDraft(savedNotes) }, [savedNotes])
+  useEffect(() => { setNotesOpen(false) }, [albumKey])
   const saveNotes = useCallback(() => {
     if (notesDraft !== savedNotes) void updateConcertMeta(albumKey, { notes: notesDraft })
   }, [notesDraft, savedNotes, albumKey])
   const [confirmRemove, setConfirmRemove] = useState(false)
 
-  // Drop an image on the poster, or click to choose: that is Jake's pick, and it
-  // goes under the show's OWN artwork key. It used to go on the album's key,
-  // which replaced the album's cover (common/concert-poster.ts). A replaced poster
-  // keeps its name, so its bytes need the revision bump (artRevision.ts).
+  // A poster is Jake's pick, under the show's OWN artwork key (common/concert-poster.ts).
+  // A replaced poster keeps its name, so its bytes need the revision bump (artRevision.ts).
   const [posterDrag, setPosterDrag] = useState(false)
   const applyPoster = useCallback(async (path: string) => {
     if (!path) return
@@ -151,7 +136,8 @@ export default function ConcertDetailView() {
       await updateConcertMeta(albumKey, r.fields)
       bumpArtRevisions([r.hash])
     } else {
-      setNotice(r.error ? `Couldn't set the poster: ${r.error}` : "Couldn't set the poster.", { kind: 'error' })
+      if (r.error) console.warn('[concert] poster refused:', r.error)
+      setNotice(ConcertWords.posterFailed, { kind: 'error' })
     }
   }, [albumKey])
   const onPosterDrop = useCallback((e: React.DragEvent) => {
@@ -170,229 +156,134 @@ export default function ConcertDetailView() {
     libDispatch({ type: 'SET_VIEW', view: 'concerts' })
   }, [liveSet, albumKey, libDispatch])
 
-  // Back names and returns to the page you came from — the artist page that
-  // opened this show, or the Live Concerts list — the way the album and artist
-  // pages do (10/20: the label comes from the history step the click uses;
-  // useBackLabel is the one naming every back pill shares). With no history,
-  // the list, as before.
+  // Back names and returns to the page you came from (useBackLabel, the one
+  // naming every back pill shares). With no history, the list.
   const { canGoBack, goBack: navBack } = useNavigation()
   const navBackLabel = useBackLabel()
-  const backLabel = (canGoBack && navBackLabel) || '← Full Sets'
+  const backLabel = (canGoBack && navBackLabel) || ConcertWords.back
   const goBack = useCallback(() => {
     if (canGoBack) navBack()
     else libDispatch({ type: 'SET_VIEW', view: 'concerts' })
   }, [canGoBack, navBack, libDispatch])
 
   // Until the live albums are read, nothing is known to be gone: an empty stage, not
-  // "no longer available" (a relaunch onto this page read them after the first frame).
-  if (!liveSetsLoaded && !liveSet) return <div className="concert-detail cd-stage" ref={concertPageRef} />
+  // "no longer here" (a relaunch onto this page read them after the first frame).
+  if (!liveSetsLoaded && !liveSet) return <div className="concert-detail fs-page" ref={concertPageRef} />
   if (!liveSet || !mergedTrack) {
     return (
-      <div className="concert-detail cd-stage" ref={concertPageRef}>
+      <div className="concert-detail fs-page" ref={concertPageRef}>
         <BackButton label={backLabel} onClick={goBack} className="concert-back" />
-        <div className="concerts-empty">This full set is no longer available.</div>
+        <div className="concerts-empty">{ConcertWords.gone}</div>
       </div>
     )
   }
 
-  const posMs = pb.position * 1000
-  const spot = spots[String(mergedTrack.id)] ?? null
-  const showSpotLine = !!spot && !(setPlaying && pb.isPlaying)
+  const c = liveSet.concert || {}
+  const parts = showTitleParts(meta.show)
+  const facts = showFacts({ title: parts.title, quiet: parts.quiet, venue: meta.venue, city: c.city, date: meta.date, songs: liveSet.cues.length, totalMs: liveSet.totalDurationMs })
   const promoted = new Set(liveSet.promotedTrackIds || [])
-  const maxDurMs = Math.max(1, ...liveSet.cues.map((c) => c.durationMs))
-  const allPromoted = liveSet.cues.every((c) => promoted.has(c.trackId))
   const bandLc = meta.band.toLowerCase().trim()
   const dividers = new Map<number, string>()
-  for (const s of liveSet.concert?.segments || []) {
+  for (const s of c.segments || []) {
     if (s && typeof s.before === 'number' && s.label) dividers.set(s.before, s.label)
   }
-  const c = liveSet.concert || {}
-  const facts = c.facts || []
-  const totalMs = Math.max(1, liveSet.totalDurationMs)
-  const artUrl = meta.artHash ? albumArtUrl(meta.artHash, 640, artRevision(meta.artHash)) : null
+  const spot = spots[String(mergedTrack.id)] ?? null
+  const showSpotLine = !!spot && !(setPlaying && pb.isPlaying)
+  const notKept = songsNotKept(liveSet)
+  const openMenu = (e: React.MouseEvent): void => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY }) }
+  const openMenuAt = (e: React.MouseEvent<HTMLButtonElement>): void => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setMenu({ x: r.left, y: r.bottom + 4 })
+  }
+  const pageMenu: MenuEntry[] = [
+    { label: ConcertWords.choosePoster, onClick: choosePoster },
+    ...(savedNotes ? [{ label: ConcertWords.notes, onClick: () => setNotesOpen(true) }] : []),
+    { separator: true as const },
+    ...(meta.band ? [{ label: ConcertWords.goToArtist, onClick: () => libDispatch({ type: 'VIEW_ARTIST_DETAIL', artistName: canonicalArtist(meta.band) }) }] : []),
+    ...(sourceTrack ? [{ label: ConcertWords.goToAlbum, onClick: () => libDispatch({ type: 'VIEW_ALBUM_DETAIL', albumKey: albumKeyOf(sourceTrack) }) }] : []),
+    ...(notKept > 0 ? [{ label: ConcertWords.addAll(liveSet.cues.length), onClick: () => { void keepEverySongInLibrary(albumKey) } }] : []),
+    { separator: true as const },
+    { label: ConcertWords.remove, onClick: () => setConfirmRemove(true) },
+  ]
 
   return (
-    <div className="concert-detail cd-stage" ref={concertPageRef}>
-      <BackButton label={backLabel} onClick={goBack} className="concert-back" />
-
-      <section className="cd-hero">
-        {artUrl && <div className="cd-hero-wash" style={{ backgroundImage: `url("${artUrl}")` }} aria-hidden="true" />}
-        <div className="cd-hero-veil" aria-hidden="true" />
-        <div
-          className={`cd-poster${posterDrag ? ' is-drag' : ''}`}
-          style={{ background: posterMatte(c) }}
-          onClick={choosePoster}
-          onDrop={onPosterDrop}
-          onDragOver={(e) => { e.preventDefault(); if (!posterDrag) setPosterDrag(true) }}
-          onDragLeave={() => setPosterDrag(false)}
-          role="button"
-          title="Drop a concert poster here, or click to choose one"
-        >
-          {meta.artHash
-            ? <AlbumArtImage hash={meta.artHash} alt={meta.show} className="cd-poster-img" size={640} />
-            : <div className="cd-poster-noart" aria-hidden="true" />}
-          <div className="cd-poster-hint"><span>{posterDrag ? 'Drop poster' : 'Set poster'}</span></div>
+    <div className="concert-detail fs-page" ref={concertPageRef}>
+      <header className="apd-head fs-head" onContextMenu={openMenu}>
+        <div className="album-page-topbar apd-top">
+          <BackButton label={backLabel} onClick={goBack} className="concert-back" />
         </div>
-        <div className="cd-hero-meta">
-          <div className="cd-eyebrow">{meta.band}</div>
-          <h1 className="cd-title">{meta.show}</h1>
-          {(meta.venue || c.city) && (
-            <div className="cd-venue">
-              {meta.venue && <div className="cd-venue-name">{meta.venue}</div>}
-              {c.city && <div className="cd-venue-city">{c.city}</div>}
+        <div className="fs-sleeve">
+          <div
+            className={`cd-poster${posterDrag ? ' is-drag' : ''}`}
+            style={{ background: posterMatte(c) }}
+            onDrop={onPosterDrop}
+            onDragOver={(e) => { e.preventDefault(); if (!posterDrag) setPosterDrag(true) }}
+            onDragLeave={() => setPosterDrag(false)}
+          >
+            {meta.artHash
+              ? <AlbumArtImage hash={meta.artHash} alt={meta.show} className="cd-poster-img" size={640} priority />
+              : <div className="cd-poster-noart" aria-hidden="true" />}
+          </div>
+          <div className="apd-meta fs-meta">
+            {meta.band && (
+              <button type="button" className="apd-artist" onClick={() => libDispatch({ type: 'VIEW_ARTIST_DETAIL', artistName: canonicalArtist(meta.band) })}>{meta.band}</button>
+            )}
+            <h1 className={`apd-title fs-title fs-title--${showTitleSize(parts.title)}`}>{parts.title}</h1>
+            {parts.quiet && <div className="fs-quiet">{parts.quiet}</div>}
+            <div className="apd-facts">{facts.map((f, i) => <span key={i}>{f}</span>)}</div>
+            <div className="apd-ctrls">
+              <button type="button" className="apd-btn apd-btn--orange" onClick={startShow}>
+                <PlayIcon size={10} />{setPlaying && pb.isPlaying ? ConcertWords.playing : ConcertWords.play}
+              </button>
+              {spot && <button type="button" className="apd-btn" onClick={startFromTop}>{ConcertWords.startOver}</button>}
+              <button type="button" className="apd-btn fs-more" onClick={openMenuAt} aria-label={ConcertWords.more} title={ConcertWords.more}>…</button>
             </div>
-          )}
-          {/* The stub says only what the ticket would: the date(s) and the set.
-              No labels, no release (that is a footnote at the bottom). */}
-          <div className="cd-stub">
-            {meta.date && <div><span>{meta.date}</span></div>}
-            <div><span>{liveSet.cues.length} songs · {hms(liveSet.totalDurationMs)}</span></div>
+            {showSpotLine && spot && <div className="fs-resume">{ConcertWords.paused(spot, liveSet.cues, cleanTitle)}</div>}
           </div>
-          <div className="cd-actions">
-            <PlayButton className="cd-btn cd-btn--play" name={setPlaying ? '' : 'Full Set'} label={setPlaying && pb.isPlaying ? 'Playing' : undefined} onPlay={startShow} />
-            {spot && <button className="cd-restart" onClick={startFromTop}>Start from the beginning</button>}
-            <button
-              className="cd-btn cd-btn--remove"
-              onClick={() => setConfirmRemove(true)}
-            >{REMOVE_CONCERT_LABEL}</button>
-          </div>
-          {showSpotLine && spot && <div className="cd-resume-line">{resumeLine(spot, liveSet.cues, cleanTitle)}</div>}
         </div>
-      </section>
+      </header>
 
-      {/* The show, start to finish — one segment per song. A map of where you
-          are, not a seek bar: a click starts the show from the top. */}
-      <section className="cd-strip" aria-label="The show, start to finish">
-        <div className="cd-strip-head">
-          <span>The show, start to finish</span>
-          <span>{activeCue ? <><b>{cleanTitle(activeCue.cue.title)}</b> · {hms(posMs)}</> : hms(liveSet.totalDurationMs)}</span>
+      {notesOpen && (
+        <div className="fs-notes">
+          <textarea className="fs-notes-text" value={notesDraft} onChange={(e) => setNotesDraft(e.target.value)} onBlur={saveNotes} autoFocus />
+          <button type="button" className="apd-btn" onClick={() => { saveNotes(); setNotesOpen(false) }}>{ConcertWords.notesDone}</button>
         </div>
-        <div className="cd-bar" onClick={startShow} role="progressbar" aria-valuemin={0} aria-valuemax={totalMs} aria-valuenow={setPlaying ? Math.round(posMs) : 0}>
-          {liveSet.cues.map((cue, i) => {
-            const state = activeCue ? (i < activeCue.index ? 'done' : i === activeCue.index ? 'now' : 'todo') : 'todo'
-            return (
-              <div
-                key={`${cue.trackId}-${i}`}
-                className={`cd-seg${state === 'done' ? ' cd-seg--done' : state === 'now' ? ' cd-seg--now' : ''}`}
-                style={{ flex: `${Math.max(1, cue.durationMs)} 0 0` }}
-                title={`${cleanTitle(cue.title)} · ${mmss(cue.durationMs)} · at ${hms(cue.startMs)}`}
-              />
-            )
-          })}
-        </div>
-        <div className="cd-ticks" aria-hidden="true">
-          {stripTicks(liveSet.totalDurationMs).map((t) => <span key={t}>{hms(t)}</span>)}
-        </div>
-      </section>
+      )}
 
-      <div className="cd-grid">
-        {/* The program: the same spine + rows the album page's setlist uses. */}
-        <div className="concert-sheet">
-          <div className="cs-head">
-            <span className="cs-head-title">Songs in This Show</span>
-            <span className="cs-head-rule" aria-hidden="true" />
-          </div>
-          <div className="cs-cols" aria-hidden="true">
-            <span className="cs-cols-song">Song</span>
-            <span className="cs-cols-len">Length</span>
-            <span className="cs-cols-at">At</span>
-          </div>
-          <div className="concert-journey">
-            {liveSet.cues.map((cue, i) => {
-              const state = activeCue
-                ? (i < activeCue.index ? 'played' : i === activeCue.index ? 'current' : 'upcoming')
-                : 'idle'
-              const inLib = !allPromoted && promoted.has(cue.trackId)
-              const guest = (cue.artist || '').toLowerCase().trim() !== bandLc ? cue.artist : null
-              const elapsed = state === 'current' ? Math.max(0, posMs - cue.startMs) : 0
-              const frac = state === 'current' && cue.durationMs > 0 ? Math.min(1, elapsed / cue.durationMs) : 0
-              const divider = dividers.get(i + 1)
-              return (
-                <React.Fragment key={`${cue.trackId}-${i}`}>
-                  {divider && (
-                    <div className={`cs-divider${/encore/i.test(divider) ? ' cs-divider--encore' : ''}`} aria-label={divider}>
-                      <span className="cs-divider-rule" /><span className="cs-divider-label">{divider}</span><span className="cs-divider-rule" />
-                    </div>
-                  )}
-                  <div
-                    className={`cj-row cj-row--${state}`}
-                    onClick={startShow}
-                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCueCtx({ x: e.clientX, y: e.clientY, cue }) }}
-                    role="button"
-                    title={setPlaying ? 'Right-click a song to add it to your library' : 'Play the show — right-click a song to add it to your library'}
-                  >
-                    <div className="cj-rail">
-                      <div className="cj-line cj-line--top" />
-                      <div className="cj-node" />
-                      <div className="cj-line cj-line--bot" />
-                    </div>
-                    {state === 'current' ? (
-                      <div className="cj-card">
-                        <div className="cj-card-tag">NOW PLAYING · {i + 1} OF {liveSet.cues.length}</div>
-                        <div className="cj-card-title">{cleanTitle(cue.title)}{guest && <span className="cj-guest">{guest}</span>}{inLib && <span className="cj-inlib" title="In your library">✓</span>}</div>
-                        <div className="cj-card-prog">
-                          <div className="cj-card-bar"><div className="cj-card-fill" style={{ width: `${Math.round(frac * 100)}%` }} /></div>
-                          <span className="cj-card-time">{mmss(elapsed)} / {mmss(cue.durationMs)}</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="cj-song">
-                        <span className="cj-num">{String(i + 1).padStart(2, '0')}</span>
-                        <span className="cj-name">
-                          <span className="cj-name-text">{cleanTitle(cue.title)}</span>
-                          {guest && <span className="cj-guest">{guest}</span>}
-                          {inLib && <span className="cj-inlib" title="In your library">✓</span>}
-                        </span>
-                        <span className="cj-lane" aria-hidden="true"><span className="cj-lane-bar" style={{ width: `${Math.max(6, Math.round((cue.durationMs / maxDurMs) * 100))}%` }} /></span>
-                        <span className="cj-len">{mmss(cue.durationMs)}</span>
-                        <span className="cj-at">{hms(cue.startMs)}</span>
-                      </div>
-                    )}
-                  </div>
-                </React.Fragment>
-              )
-            })}
-          </div>
-        </div>
+      <ol className="fs-songs">
+        {liveSet.cues.map((cue, i) => {
+          const playing = activeCue?.index === i
+          const guest = (cue.artist || '').toLowerCase().trim() !== bandLc ? cue.artist : null
+          const divider = dividers.get(i + 1)
+          return (
+            <React.Fragment key={`${cue.trackId}-${i}`}>
+              {divider && <li className="fs-divider">{divider}</li>}
+              <li
+                className={`fs-song${playing ? ' is-playing' : ''}`}
+                onClick={startShow}
+                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCueCtx({ x: e.clientX, y: e.clientY, cue }) }}
+              >
+                <span className="fs-song-num">{playing ? <SpeakerPlayingIcon /> : i + 1}</span>
+                <span className="fs-song-name">{cleanTitle(cue.title)}{guest && <span className="fs-song-guest">{guest}</span>}</span>
+                <span className="fs-song-time">{mmss(cue.durationMs)}</span>
+              </li>
+            </React.Fragment>
+          )
+        })}
+      </ol>
 
-        {/* Companion — grounded facts, the shape of the night, your notes. */}
-        <aside className="cd-side">
-          {facts.length > 0 && (
-            <div className="cd-card">
-              <h4>The Night</h4>
-              <ul className="cd-facts">{facts.map((f, i) => <li key={i}>{f}</li>)}</ul>
-              {c.merchUrl && <a className="cd-merch" href={c.merchUrl} title="Find merch for this show">Merch table ↗</a>}
-            </div>
-          )}
-          <div className="cd-card">
-            <h4>Your Notes</h4>
-            <textarea
-              className="cd-notes"
-              value={notesDraft}
-              onChange={(e) => setNotesDraft(e.target.value)}
-              onBlur={saveNotes}
-              placeholder="Were you there? What do you remember about this night…"
-            />
-          </div>
-        </aside>
-      </div>
-
-      {c.label && <div className="cd-footnote">Released on {c.label}</div>}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={pageMenu} onClose={() => setMenu(null)} />}
 
       {cueCtx && (
         <ContextMenu
           x={cueCtx.x}
           y={cueCtx.y}
-          items={
-            [
-              ...(promoted.has(cueCtx.cue.trackId)
-                ? [{ label: 'Already in your library', onClick: () => {}, disabled: true }]
-                : [{ label: `Add "${cleanTitle(cueCtx.cue.title)}" to My Library`, onClick: () => { void promoteTrackToLibrary(albumKey, cueCtx.cue.trackId) } }]),
-              ...(songsNotKept(liveSet) > 0
-                ? [{ label: `Add All ${liveSet.cues.length} Songs to My Library`, onClick: () => { void keepEverySongInLibrary(albumKey) } }]
-                : []),
-            ]
-          }
+          items={[
+            ...(promoted.has(cueCtx.cue.trackId)
+              ? [{ label: ConcertWords.inLibrary, onClick: () => {}, disabled: true }]
+              : [{ label: ConcertWords.addSong(cleanTitle(cueCtx.cue.title)), onClick: () => { void promoteTrackToLibrary(albumKey, cueCtx.cue.trackId) } }]),
+            ...(notKept > 0 ? [{ label: ConcertWords.addAll(liveSet.cues.length), onClick: () => { void keepEverySongInLibrary(albumKey) } }] : []),
+          ]}
           onClose={() => setCueCtx(null)}
         />
       )}
