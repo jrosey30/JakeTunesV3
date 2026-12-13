@@ -259,16 +259,15 @@ export function albumMenuEntries(o: AlbumMenuOptions): MenuEntry[] {
     ? [{ label: 'Play Full Set', onClick: () => playTrack(mergedTrack, [mergedTrack], 0, undefined, true) }]
     : album.name.endsWith(' (Live Set)')
       ? []
+      // Jake's rule: complete album only. An incomplete one isn't offered at all
+      // (2026-12-13: the line explaining why was "AI slop"); declareLiveSet re-verifies.
+      : !verifyLiveSetCompleteness(ordered).complete
+        ? []
       : [{
           label: 'Declare Full Set',
           onClick: () => {
-            // Jake's rule: complete album only. Pre-check here so the
-            // notice explains; declareLiveSet re-verifies as the gate.
             const completeness = verifyLiveSetCompleteness(ordered)
-            if (!completeness.complete) {
-              setNotice(`Live Mode needs the complete album — ${completeness.reason}`)
-              return
-            }
+            if (!completeness.complete) return
             if (!completeness.verifiedTotal) {
               // Unproven total needs Jake's explicit confirm — the
               // dialog lives on the album page, so send him there.

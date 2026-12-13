@@ -535,27 +535,20 @@ export default function AlbumDetailView() {
                     </button>
                     <button type="button" className="apd-btn album-page-liveset-undeclare" onClick={() => setUndeclareConfirm(true)}>{REMOVE_CONCERT_LABEL}</button>
                   </>
-                ) : (
+                ) : completeness.complete && (
                   <button
                     type="button"
                     className="apd-btn album-page-liveset-declare"
                     onClick={handleDeclare}
-                    disabled={mergeBusy || !completeness.complete}
-                    title={!completeness.complete
-                      ? `Live Mode needs the complete album — ${completeness.reason}`
-                      : completeness.verifiedTotal
-                        ? "Copy + merge this album's tracks into one continuous live set"
-                        : "The files can't confirm the total — you'll be asked to confirm the show is complete"}
+                    disabled={mergeBusy}
+                    title={completeness.verifiedTotal
+                      ? "Merge this album's songs into one full set"
+                      : "The files can't confirm the total, so you'll be asked if the show is complete"}
                   >
                     {ICON_MIC}{mergeBusy ? (mergeLabel || 'Merging…') : 'Declare Full Set'}
                   </button>
                 ))}
               </div>
-              {!isLiveSetAlbumPage && !liveSet && !completeness.complete && (
-                <div className="album-page-liveset-blocked apd-blocked">
-                  Live Mode needs the complete album — {completeness.reason}
-                </div>
-              )}
 
               <div className="apd-body">
                 <div className="apd-text">
@@ -711,7 +704,7 @@ export default function AlbumDetailView() {
       </div>
 
       <div className="apd-statusbar">
-        <span className="apd-statusbar-hint">Double-click a song to play from there · right-click for the full song menu</span>
+        <span aria-hidden="true" />
         <span className="apd-statusbar-total">{tracks.length} song{tracks.length === 1 ? '' : 's'}, {totalClock(totalMs)} total time</span>
         <span aria-hidden="true" />
       </div>
