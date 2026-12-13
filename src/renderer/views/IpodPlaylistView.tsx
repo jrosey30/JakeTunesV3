@@ -129,11 +129,8 @@ export default function IpodPlaylistView() {
   }
 
   const name = def?.name ?? own?.name ?? ''
-  const kindLine = def
-    ? (def.kind === 'set' ? `${ipodName}’s own list` : `A default playlist, worked out from ${ipodName}’s songs at each sync`)
-    : own?.source === 'on-the-go' ? `Made on ${ipodName} with the click wheel, brought home at a sync`
-      : own?.source === 'jake' ? `Your playlist on ${ipodName}. It reaches the iPod at its next sync.`
-        : `Approved for ${ipodName}`
+  // Names the iPod, nothing more (2026-12-13, Jake: "this is ai slop" on a line that explained the sync).
+  const kindLine = own?.source === 'on-the-go' ? `On-The-Go · ${ipodName}` : ipodName
   const minutes = Math.round(tracks.reduce((s, t) => s + (t.duration || 0), 0) / 60_000)
   const hold = own?.hold ?? null
   const holdTitles = hold?.kind === 'not-on-ipod' ? hold.trackIds.map((id) => byId.get(id)?.title || 'a song') : []
