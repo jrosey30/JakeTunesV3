@@ -5,41 +5,64 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRadioEngine, type RadioAudio, type RadioEngineDeps } from '../../renderer/jtRadioEngine.ts'
-import { REFETCH_EVERY_MS, type RadioStationDoc, type RadioStationResult } from '../../common/jaketunes-radio.ts'
+import { REFETCH_EVERY_MS, type RadioSlot, type RadioStationDoc, type RadioStationResult } from '../../common/jaketunes-radio.ts'
 
+/** An <audio> element on the rig's clock: its time moves while it plays, and it ends at its file's length. */
 class FakeAudio implements RadioAudio {
   static all: FakeAudio[] = []
+  static clock: () => number = () => 0
+  /** File seconds by address; longer than any slot when not given. */
+  static lengths = new Map<string, number>()
   private _src = ''
-  currentTime = 0
+  private base = 0
+  private playedAt = 0
   volume = 1
   preload = ''
-  duration = 300
   plays = 0
   paused = true
   released = false
   failOn: Set<string>
   private handlers = new Map<string, Array<() => void>>()
   constructor(failOn: Set<string>) { this.failOn = failOn; FakeAudio.all.push(this) }
+  get duration(): number { return this._src ? (FakeAudio.lengths.get(this._src) ?? 100_000) : Number.NaN }
+  get currentTime(): number {
+    const t = this.paused ? this.base : this.base + (FakeAudio.clock() - this.playedAt) / 1000
+    return Number.isFinite(this.duration) ? Math.min(t, this.duration) : t
+  }
+  set currentTime(v: number) {
+    this.base = v
+    this.playedAt = FakeAudio.clock()
+    queueMicrotask(() => this.fire('seeked'))
+  }
+  get ended(): boolean { return Number.isFinite(this.duration) && this.currentTime >= this.duration }
   get src(): string { return this._src }
   set src(v: string) {
     this._src = v
     queueMicrotask(() => this.fire(this.failOn.has(v) ? 'error' : 'loadedmetadata'))
   }
-  play(): Promise<void> { this.plays++; this.paused = false; return Promise.resolve() }
-  pause(): void { this.paused = true }
+  play(): Promise<void> {
+    this.plays++
+    if (this.paused) { this.playedAt = FakeAudio.clock(); this.paused = false }
+    return Promise.resolve()
+  }
+  pause(): void { if (!this.paused) { this.base = this.currentTime; this.paused = true } }
   load(): void { /* nothing to load */ }
   removeAttribute(name: string): void { if (name === 'src') { this._src = ''; this.released = true } }
-  addEventListener(type: string, fn: () => void): void {
+  addEventListener(type: string, fn: () => void, opts?: { once?: boolean }): void {
     const l = this.handlers.get(type) ?? []
-    l.push(fn)
+    l.push(opts?.once ? () => { this.off(type, wrapped); fn() } : fn)
+    const wrapped = l[l.length - 1]
     this.handlers.set(type, l)
   }
-  fire(type: string): void { for (const fn of this.handlers.get(type) ?? []) fn() }
+  private off(type: string, fn: () => void): void { this.handlers.set(type, (this.handlers.get(type) ?? []).filter((f) => f !== fn)) }
+  fire(type: string): void { for (const fn of [...(this.handlers.get(type) ?? [])]) fn() }
 }
 
-function rig(doc: RadioStationDoc | null, opts: { deviceNow?: number; failOn?: string[] } = {}) {
+function rig(doc: RadioStationDoc | null, opts: { deviceNow?: number; failOn?: string[]; lengths?: Record<number, number> } = {}) {
   FakeAudio.all = []
+  FakeAudio.lengths = new Map(Object.entries(opts.lengths ?? {}).map(([id, s]) => [`ipod-audio://${id}`, s]))
   let now = opts.deviceNow ?? 0
+  FakeAudio.clock = () => now
   let seq = 0
   const timers = new Map<number, { at: number; fn: () => void }>()
   let fetches = 0
@@ -70,7 +93,13 @@ function rig(doc: RadioStationDoc | null, opts: { deviceNow?: number; failOn?: s
     now = end
     await flush()
   }
-  return { deps, flush, advance, fetches: () => fetches, timers }
+  /** Step the clock until `done`, at most `limit` ms; the clock when it came true. */
+  const until = async (done: () => boolean, limit = 20_000): Promise<number> => {
+    const stop = now + limit
+    while (!done() && now < stop) await advance(10)
+    return now
+  }
+  return { deps, flush, advance, until, now: () => now, fetches: () => fetches, timers }
 }
 
 const row = (id: number, duration = 200_000) => ({ id, title: `Song ${id}`, artist: `Artist ${id}`, album: `Album ${id}`, duration, path: `:iPod_Control:Music:F01:${id}.m4a` })
@@ -207,5 +236,141 @@ describe('JakeTunes Radio player', () => {
     assert.equal(r.fetches(), 1, 'not yet')
     await r.advance(REFETCH_EVERY_MS)
     assert.ok(r.fetches() >= 2)
+  })
+})
+
+/**
+ * The phone's JTRadioTransitionTests (feat/home-radio, the build on Jake's
+ * phone), on the desktop's player: same slots, same files, same moments.
+ * Slots back to back from the moment of tuning; every file 4 s unless given.
+ */
+function phoneSlots(slots: Array<{ dur: number; in?: number; tail?: number }>, opts: { noPath?: number[] } = {}): RadioStationDoc {
+  let at = 0
+  const out = slots.map((s, i) => {
+    const slot: RadioSlot = { id: i + 1, start: at, dur: s.dur }
+    if (s.in !== undefined) slot.in = s.in
+    if (s.tail !== undefined) slot.tail = s.tail
+    at += s.dur
+    return slot
+  })
+  return {
+    station: { id: 'random', channel: 12, name: 'Random Radio' },
+    serverNow: 0,
+    crate: { day: '2026-12-12', ids: out.map((s) => s.id) },
+    slots: out,
+    tracks: out.map((s) => (opts.noPath?.includes(s.id) ? { ...row(s.id, 4_000), path: undefined } : row(s.id, 4_000))),
+  }
+}
+const fourSeconds = { 1: 4, 2: 4, 3: 4, 4: 4 }
+const playing = (id: number) => FakeAudio.all.find((a) => a.src === `ipod-audio://${id}` && !a.paused && !a.released)
+
+describe('JakeTunes Radio player: the phone\'s transition cases', () => {
+  it('testTheNextSongStartsOnTheClockWhateverTheFileLength', async () => {
+    const r = rig(phoneSlots([{ dur: 1_500 }, { dur: 3_000 }, { dur: 3_000 }]), { lengths: fourSeconds })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    const at = await r.until(() => e.snapshot().track?.id === 2)
+    assert.ok(Math.abs(at - 1_500) <= 50, `on its moment, not when the file ran out: ${at}`)
+    await r.advance(500)
+    assert.ok(Math.abs(playing(2)!.currentTime - 0.5) < 0.06)
+  })
+
+  it('testANextSongStartsAtItsIn: read from 0.8 s into its file', async () => {
+    const r = rig(phoneSlots([{ dur: 1_500 }, { dur: 2_500, in: 800 }, { dur: 3_000 }]), { lengths: fourSeconds })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.until(() => e.snapshot().track?.id === 2)
+    await r.advance(400)
+    assert.ok(Math.abs(playing(2)!.currentTime - 1.2) < 0.06)
+  })
+
+  it('testAFadingSongSoundsUnderTheNextThenStops / testAColdEndingButtsWithNoOverlap', async () => {
+    const r = rig(phoneSlots([{ dur: 1_500, tail: 1_200 }, { dur: 1_500 }, { dur: 3_000 }]), { lengths: fourSeconds })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.until(() => e.snapshot().track?.id === 2)
+    await r.advance(300)
+    assert.ok(playing(1) && playing(2), 'the first song is still fading under the second')
+    await r.advance(1_300)
+    assert.equal(playing(1), undefined, 'and then it stops')
+    await r.until(() => e.snapshot().track?.id === 3)
+    await r.advance(50)
+    assert.equal(playing(2), undefined, 'a cold ending: no overlap')
+    assert.ok(playing(3))
+  })
+
+  it('testASongMissingAtAChangeIsPassedOverAndTheNextKeepsItsOwnLength: C at 1.5 s, D at 4.0 s', async () => {
+    const r = rig(phoneSlots([{ dur: 1_500 }, { dur: 2_000 }, { dur: 2_500 }, { dur: 3_000 }], { noPath: [2] }), { lengths: fourSeconds })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    const c = await r.until(() => e.snapshot().track?.id === 3)
+    assert.ok(Math.abs(c - 1_500) <= 50, `C is on when A ends: ${c}`)
+    const d = await r.until(() => e.snapshot().track?.id === 4)
+    assert.ok(Math.abs(d - 4_000) <= 50, `1.5 + 2.5, not 1.5 + 2 + 2.5: ${d}`)
+  })
+
+  it('testADeckThatFallsBehindStillPlaysItsSongToTheEnd: B waits for A (2.3 s), from its start', async () => {
+    const r = rig(phoneSlots([{ dur: 1_500 }, { dur: 3_000 }, { dur: 3_000 }]), { lengths: fourSeconds })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.advance(200)
+    const a = playing(1)!
+    a.pause()                     // the system's pause, not the listener's
+    await r.advance(800)
+    void a.play()
+    let aReached = 0
+    while (e.snapshot().track?.id === 1 && r.now() < 6_000) {
+      aReached = Math.max(aReached, a.currentTime)
+      await r.advance(10)
+    }
+    assert.equal(e.snapshot().track?.id, 2)
+    assert.ok(aReached > 1.35, `A played to its slot's end, not cut where the clock said: ${aReached}`)
+    assert.ok(Math.abs(r.now() - 2_300) <= 120, `B waited for A: ${r.now()}`)
+    await r.advance(500)
+    assert.ok(Math.abs(playing(2)!.currentTime - 0.5) < 0.15, 'B from its start')
+  })
+
+  it('testAFileThatEndsEarlyMovesTheNextChangeUpWithIt: B at 1.0 s, C at 3.0 s', async () => {
+    const r = rig(phoneSlots([{ dur: 1_500 }, { dur: 2_000 }, { dur: 3_000 }]), { lengths: { 1: 1, 2: 4, 3: 4 } })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    const b = await r.until(() => e.snapshot().track?.id === 2)
+    assert.ok(Math.abs(b - 1_000) <= 120, `B is on when A's file ends: ${b}`)
+    const c = await r.until(() => e.snapshot().track?.id === 3)
+    assert.ok(Math.abs(c - 3_000) <= 150, `C follows B's own length: ${c}`)
+  })
+
+  it('tuned in past the end of a file shorter than its slot: the next song, from its start', async () => {
+    const d = phoneSlots([{ dur: 3_000 }, { dur: 3_000 }, { dur: 3_000 }])
+    d.serverNow = 2_000
+    const r = rig(d, { deviceNow: 2_000, lengths: { 1: 1, 2: 4, 3: 4 } })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.flush()
+    assert.equal(e.snapshot().track?.id, 2)
+    assert.equal(e.snapshot().status, 'on')
+    assert.ok(playing(2))
+    assert.ok(playing(2)!.currentTime < 0.05)
+  })
+
+  it('a radio song is never handed to anything that counts plays: the engine only plays, pauses and lets go', async () => {
+    const r = rig(phoneSlots([{ dur: 1_500 }, { dur: 3_000 }]), { lengths: fourSeconds })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.until(() => e.snapshot().track?.id === 2)
+    assert.deepEqual(Object.keys(e).sort(), ['clock', 'setVolume', 'snapshot', 'stop', 'subscribe', 'tune'])
+  })
+
+  it('the pill\'s clock: how far into the song (from where its sound starts) and how long it is', async () => {
+    const r = rig(stationDoc(50_000), { deviceNow: 50_000 })
+    const e = createRadioEngine(r.deps)
+    assert.equal(e.clock(), null, 'off: no clock')
+    await e.tune('random')
+    await r.flush()
+    assert.deepEqual(e.clock(), { elapsedMs: 50_000, durationMs: 200_000 })
+    await r.advance(2_000)
+    assert.deepEqual(e.clock(), { elapsedMs: 52_000, durationMs: 200_000 })
+    e.stop()
+    assert.equal(e.clock(), null)
   })
 })

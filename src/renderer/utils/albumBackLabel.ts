@@ -24,7 +24,7 @@ const BACK_LABELS: Record<ViewName, string> = {
   bandcamp: '← Bandcamp',
   'mix-detail': '← Mix',
   concerts: '← Full Sets',
-  radio: '← JakeTunes Radio',
+  radio: '← Radio',
   'concert-detail': '← Concert',
   'mixtape-detail': '← Mixtape',
   dj: '← DJ',

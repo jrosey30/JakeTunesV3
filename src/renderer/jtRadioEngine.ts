@@ -1,16 +1,25 @@
 /**
  * JakeTunes Radio's player on the desktop (2026-12-13). A station is live: what
  * plays is what homemini's clock says is on (common/jaketunes-radio.ts
- * radioPosition), tuned in mid-song, and at each slot's end the next song
- * starts while the old one fades under it for its `tail`. The next song is
- * fetched ahead on its own element, waiting at its start, so a song change
- * never waits on the network.
+ * radioPosition), tuned in mid-song. From there the songs follow each other by
+ * the phone's rules (radioNextOnAir, radioFollow; ⚠️ TWIN: JakeTunesMobile
+ * JTRadioEngine.swift on feat/home-radio), so the desktop and the iPhone tuned
+ * to one station play the same song at the same place:
+ *   - a song plays to its end: one that fell behind (a stall, a slow start)
+ *     takes the air back with it, and the station waits for it;
+ *   - a file that runs out early starts the next song at once;
+ *   - a song that can't play here is passed over, and the next starts when the
+ *     last one ends, keeping its own length;
+ *   - the air runs that much ahead of (or behind) the clock from then on, and
+ *     goes back to the clock when the next song would already be over, when
+ *     it is an hour off, or when nothing loaded in time.
+ * At a change the old song fades under the next for its `tail`. The next song
+ * is fetched ahead on its own element, waiting at its start.
  *
  * Its own <audio> elements, never the library's player (hooks/useAudio.ts):
  * nothing here touches the queue, Now Playing, play counts, lastPlayed, the
  * listening history or homemini's play log, so a radio song is never a play
- * (Jake's rule, 2026-12-11). The phone's radio does the same
- * (JakeTunesMobile JTRadioEngine.swift: its own output, never AudioPlayer).
+ * (Jake's rule, 2026-12-11). The phone's radio does the same.
  * No skipping, no seeking, no queue: tune, or turn it off.
  *
  * Pure of the DOM: elements, the clock, timers and homemini are passed in, so
@@ -18,7 +27,7 @@
  * The live instance is renderer/jtRadio.ts.
  */
 import {
-  radioPosition, clockOffsetMs, radioElementVolume, tailLevel, refetchDue,
+  radioPosition, radioNextOnAir, radioFollow, clockOffsetMs, radioElementVolume, tailLevel, refetchDue,
   type RadioSlot, type RadioStationDoc, type RadioStationInfo, type RadioStationResult, type RadioTrackRow,
 } from '../common/jaketunes-radio.ts'
 
@@ -29,6 +38,7 @@ export interface RadioAudio {
   volume: number
   preload: string
   readonly duration: number
+  readonly ended: boolean
   play(): Promise<void>
   pause(): void
   load(): void
@@ -58,11 +68,11 @@ export interface RadioSnapshot {
 
 /** A song that hasn't loaded in this long is passed over. */
 export const LOAD_GIVE_UP_MS = 20_000
-/** How often a tail's level is stepped down. */
-const FADE_STEP_MS = 50
+/** The longest wait between two looks at the song playing (the phone's 0.1 s step). */
+const STEP_MS = 100
 /** How often, while on, the plan's age is looked at. */
 const PLAN_LOOK_MS = 60_000
-/** Closer than this to where the clock says, an element is left where it is. */
+/** Closer than this to where it should be, an element is left where it is. */
 const SEEK_SLACK_S = 0.25
 
 interface Deck {
@@ -71,6 +81,10 @@ interface Deck {
   audio: RadioAudio
   /** true once it can play from its place; false when it can't. */
   ready: Promise<boolean>
+  /** It is making its song: the air may follow it (the phone's `following`). */
+  following: boolean
+  /** Sounding: the steps may change songs. */
+  live: boolean
 }
 
 const OFF: RadioSnapshot = { stationId: null, station: null, status: 'off', track: null }
@@ -78,17 +92,18 @@ const OFF: RadioSnapshot = { stationId: null, station: null, status: 'off', trac
 export function createRadioEngine(deps: RadioEngineDeps) {
   let snap: RadioSnapshot = OFF
   const listeners = new Set<() => void>()
-  /** Bumped by every tune and stop: an answer for an older one is dropped. */
+  /** Bumped by every tune, rejoin and stop: an answer for an older one is dropped. */
   let gen = 0
   let doc: RadioStationDoc | null = null
   let offset = 0
+  /** How far ahead of homemini's clock this Mac's air is running (ms). */
+  let leadMs = 0
   let fetchedAt = 0
   let refetching = false
   let current: Deck | null = null
   let next: Deck | null = null
   let fades: Array<{ deck: Deck; startedAt: number; tailMs: number }> = []
-  let boundaryTimer: number | null = null
-  let fadeTimer: number | null = null
+  let stepTimer: number | null = null
   let planTimer: number | null = null
   const failed = new Set<number>()
   let userVolume = 1
@@ -97,20 +112,25 @@ export function createRadioEngine(deps: RadioEngineDeps) {
     snap = { ...snap, ...patch }
     for (const l of listeners) l()
   }
-  const clockNow = (): number => deps.now() + offset
+  /** Where the air is on the slots' clock: homemini's clock plus the lead. */
+  const airNow = (): number => deps.now() + offset + leadMs
   const rowOf = (id: number): RadioTrackRow | undefined => doc?.tracks.find((t) => t.id === id)
   const playable = (id: number): boolean => !failed.has(id) && !!rowOf(id)?.path
   const volumeOf = (slot: RadioSlot, fade = 1): number => radioElementVolume(userVolume, slot.gain ?? 0, fade)
+  /** Where the file should be for a slot at the air's moment (ms), never before its `in`. */
+  const fileMs = (slot: RadioSlot): number => (slot.in ?? 0) + Math.max(0, airNow() - slot.start)
+  const sameSlot = (a: RadioSlot, b: RadioSlot): boolean => a.id === b.id && a.start === b.start
 
   function release(deck: Deck | null): void {
     if (!deck) return
+    deck.live = false
     try { deck.audio.pause() } catch { /* already gone */ }
     try { deck.audio.removeAttribute('src'); deck.audio.load() } catch { /* already gone */ }
   }
 
   function clearTimers(): void {
-    for (const h of [boundaryTimer, fadeTimer, planTimer]) if (h !== null) deps.clearTimer(h)
-    boundaryTimer = fadeTimer = planTimer = null
+    for (const h of [stepTimer, planTimer]) if (h !== null) deps.clearTimer(h)
+    stepTimer = planTimer = null
   }
 
   function teardown(): void {
@@ -127,7 +147,8 @@ export function createRadioEngine(deps: RadioEngineDeps) {
     const row = rowOf(slot.id)!
     const audio = deps.makeAudio()
     audio.preload = 'auto'
-    const ready = new Promise<boolean>((resolve) => {
+    const deck: Deck = { slot, row, audio, ready: Promise.resolve(false), following: false, live: false }
+    deck.ready = new Promise<boolean>((resolve) => {
       let done = false
       const finish = (ok: boolean): void => {
         if (done) return
@@ -138,28 +159,37 @@ export function createRadioEngine(deps: RadioEngineDeps) {
       }
       const giveUp: number | null = deps.setTimer(() => finish(false), LOAD_GIVE_UP_MS)
       audio.addEventListener('loadedmetadata', () => {
-        try { if (slot.in) audio.currentTime = slot.in / 1000 } catch { /* not seekable yet: the clock seek sets it */ }
+        try { if (slot.in) audio.currentTime = slot.in / 1000 } catch { /* not seekable yet: the start sets it */ }
         finish(true)
       }, { once: true })
       audio.addEventListener('error', () => finish(false), { once: true })
       void deps.urlFor(row).then((url) => { if (url) audio.src = url; else finish(false) }, () => finish(false))
     })
-    return { slot, row, audio, ready }
+    return deck
   }
 
-  /** Put the element where the clock is in its song, then play. */
-  function sound(deck: Deck): void {
-    const t = ((deck.slot.in ?? 0) + Math.max(0, clockNow() - deck.slot.start)) / 1000
-    const fits = !Number.isFinite(deck.audio.duration) || t < deck.audio.duration
-    if (fits && Math.abs(deck.audio.currentTime - t) > SEEK_SLACK_S) {
-      try { deck.audio.currentTime = t } catch { /* plays from where it is */ }
+  /** Start the element at `atMs` into its file; the air follows it once it is there. */
+  function sound(deck: Deck, atMs: number): void {
+    const t = atMs / 1000
+    deck.following = false
+    deck.live = true
+    if (Math.abs(deck.audio.currentTime - t) > SEEK_SLACK_S) {
+      try {
+        deck.audio.addEventListener('seeked', () => { deck.following = true }, { once: true })
+        deck.audio.currentTime = t
+      } catch { deck.following = true }
+    } else {
+      deck.following = true
     }
     deck.audio.volume = volumeOf(deck.slot)
     void deck.audio.play().catch(() => { /* a later src change aborts it: nothing to do */ })
   }
 
+  /** The file is already over at `atMs` (a file shorter than its slot). */
+  const pastItsEnd = (deck: Deck, atMs: number): boolean =>
+    Number.isFinite(deck.audio.duration) && deck.audio.duration > 0 && atMs >= deck.audio.duration * 1000
+
   function stepFades(): void {
-    fadeTimer = null
     const t = deps.now()
     fades = fades.filter((f) => {
       const level = tailLevel(t - f.startedAt, f.tailMs)
@@ -167,14 +197,12 @@ export function createRadioEngine(deps: RadioEngineDeps) {
       f.deck.audio.volume = volumeOf(f.deck.slot, level)
       return true
     })
-    if (fades.length > 0) fadeTimer = deps.setTimer(stepFades, FADE_STEP_MS)
   }
 
   function fadeOut(deck: Deck): void {
     const tailMs = deck.slot.tail ?? 0
     if (tailMs <= 0) { release(deck); return }
     fades.push({ deck, startedAt: deps.now(), tailMs })
-    if (fadeTimer === null) fadeTimer = deps.setTimer(stepFades, FADE_STEP_MS)
   }
 
   function adopt(d: RadioStationDoc): void {
@@ -186,7 +214,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
 
   /** Ask homemini for a fresh plan when it is due; the old one plays on meanwhile. */
   function refreshIfDue(g: number): void {
-    if (!doc || refetching || !snap.stationId || !refetchDue(doc, clockNow(), fetchedAt, deps.now())) return
+    if (!doc || refetching || !snap.stationId || !refetchDue(doc, deps.now() + offset, fetchedAt, deps.now())) return
     refetching = true
     const id = snap.stationId
     void deps.fetchStation(id).then((r) => { if (g === gen && r.ok) adopt(r.doc) }, () => { /* keep the plan we have */ })
@@ -200,49 +228,113 @@ export function createRadioEngine(deps: RadioEngineDeps) {
     planTimer = deps.setTimer(() => lookAtPlan(g), PLAN_LOOK_MS)
   }
 
-  function prepareNext(): void {
+  /** The song after the one playing, fetched now so it is ready at the change. */
+  function prepareNext(g: number): void {
     if (!doc || !current || next) return
     const after = radioPosition(doc, 0, current.slot.start + current.slot.dur, playable)
-    if (after && after.slot.start >= current.slot.start + current.slot.dur) next = openDeck(after.slot)
+    if (!after || after.slot.start < current.slot.start + current.slot.dur) return
+    const deck = openDeck(after.slot)
+    next = deck
+    void deck.ready.then((ok) => {
+      if (ok || g !== gen || next !== deck) return
+      next = null          // passed over: the one after it instead
+      prepareNext(g)
+    })
   }
 
-  /** The clock's song, now: from a prepared element when it is that one. */
-  async function play(g: number): Promise<void> {
-    if (g !== gen || !doc) return
-    if (boundaryTimer !== null) { deps.clearTimer(boundaryTimer); boundaryTimer = null }
-    const pos = radioPosition(doc, offset, deps.now(), playable)
-    if (!pos) {
+  /** Every tenth of a second while on (and exactly at a change): follow the song, change songs, fade. */
+  function step(g: number): void {
+    stepTimer = null
+    if (g !== gen) return
+    const cur = current
+    if (cur && cur.live && doc) {
+      if (cur.following && !cur.audio.ended) {
+        leadMs = radioFollow(leadMs, fileMs(cur.slot), cur.audio.currentTime * 1000)
+      }
+      const t = airNow()
+      const boundary = cur.slot.start + cur.slot.dur
+      if (t >= boundary || cur.audio.ended) void changeSong(g, t, t < boundary)
+      if (g !== gen) return
+    }
+    stepFades()
+    schedule(g)
+  }
+
+  function schedule(g: number): void {
+    if (stepTimer !== null || g !== gen) return
+    let wait = STEP_MS
+    if (current?.live) wait = Math.max(0, Math.min(STEP_MS, current.slot.start + current.slot.dur - airNow()))
+    stepTimer = deps.setTimer(() => step(g), wait)
+  }
+
+  /** The next song on the air: the old one fades out under it (or stops, cold or early). */
+  async function changeSong(g: number, t: number, early: boolean, joining = false): Promise<void> {
+    const cur = current
+    if (!doc || !cur) return
+    const c = radioNextOnAir(doc, cur.slot, t, leadMs, early, playable)
+    if (!c && joining) {
+      // The clock's song is over in its file and nothing comes after it here.
       teardown()
       set({ status: 'nothing', track: null })
       return
     }
-    const old = current
-    if (old && old.slot.id === pos.slot.id && old.slot.start === pos.slot.start) {
-      // Still this song (a fresh plan moved the clock a hair): wait for its end again.
-      boundaryTimer = deps.setTimer(() => { boundaryTimer = null; refreshIfDue(g); void play(g) },
-        Math.max(0, old.slot.start + old.slot.dur - clockNow()))
-      return
-    }
+    if (!c) { void join(g); return }
     let deck: Deck
-    if (next && next.slot.id === pos.slot.id && next.slot.start === pos.slot.start) {
+    if (next && sameSlot(next.slot, c.slot)) {
       deck = next
-      next = null
     } else {
       release(next)
-      next = null
-      deck = openDeck(pos.slot)
+      deck = openDeck(c.slot)
     }
+    next = null
+    leadMs = c.leadMs
+    if (early) release(cur)
+    else fadeOut(cur)
     current = deck
-    if (old && old !== deck) fadeOut(old)
-    set({ track: deck.row, status: snap.status === 'on' ? 'on' : 'tuning' })
+    set({ track: deck.row })
+    stepFades()
     const ok = await deck.ready
     if (g !== gen || current !== deck) return
-    if (!ok) { void play(g); return }       // passed over: whatever the clock has next
-    sound(deck)
-    set({ status: 'on' })
-    boundaryTimer = deps.setTimer(() => { boundaryTimer = null; refreshIfDue(g); void play(g) },
-      Math.max(0, deck.slot.start + deck.slot.dur - clockNow()))
-    prepareNext()
+    if (!ok) { void join(g); return }        // nothing loaded in time: back to the clock
+    sound(deck, c.fileStartMs)
+    schedule(g)
+    prepareNext(g)
+  }
+
+  /** Back to the clock's song and place (tuning in, or after a rejoin). */
+  async function join(g0: number): Promise<void> {
+    if (g0 !== gen || !doc) return
+    const g = ++gen
+    teardown()
+    leadMs = 0
+    planTimer = deps.setTimer(() => lookAtPlan(g), PLAN_LOOK_MS)
+    for (let tries = 0; tries < 50; tries++) {
+      const pos = radioPosition(doc, offset, deps.now(), playable)
+      if (!pos) {
+        teardown()
+        set({ status: 'nothing', track: null })
+        return
+      }
+      const deck = openDeck(pos.slot)
+      current = deck
+      set({ track: deck.row, status: snap.status === 'on' ? 'on' : 'tuning' })
+      const ok = await deck.ready
+      if (g !== gen || current !== deck) return
+      if (!ok) { current = null; continue }   // passed over: whatever the clock has next
+      const at = fileMs(deck.slot)
+      if (pastItsEnd(deck, at)) {
+        // Nothing left of the clock's song in its file: the next song, from its start.
+        deck.live = true
+        await changeSong(g, airNow(), true, true)
+        set({ status: 'on' })
+        return
+      }
+      sound(deck, at)
+      set({ status: 'on' })
+      schedule(g)
+      prepareNext(g)
+      return
+    }
   }
 
   return {
@@ -254,6 +346,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
       teardown()
       const g = ++gen
       doc = null
+      leadMs = 0
       failed.clear()
       set({ stationId, station: null, status: 'tuning', track: null })
       const r = await deps.fetchStation(stationId).catch((): RadioStationResult => ({ ok: false, reason: 'unreachable' }))
@@ -263,8 +356,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
         return
       }
       adopt(r.doc)
-      planTimer = deps.setTimer(() => lookAtPlan(g), PLAN_LOOK_MS)
-      await play(g)
+      await join(g)
     },
 
     /** The radio off: every element let go, every timer cleared. */
@@ -273,6 +365,13 @@ export function createRadioEngine(deps: RadioEngineDeps) {
       teardown()
       doc = null
       if (snap.status !== 'off' || snap.stationId !== null) set(OFF)
+    },
+
+    /** The song on the air: how far in (from where its sound starts) and how long, for the toolbar pill. */
+    clock(): { elapsedMs: number; durationMs: number } | null {
+      if (!current?.live || snap.status !== 'on') return null
+      const elapsedMs = Math.max(0, Math.round(current.audio.currentTime * 1000 - (current.slot.in ?? 0)))
+      return { elapsedMs, durationMs: current.row.duration }
     },
 
     /** Jake's volume (the slider), 0…1. */

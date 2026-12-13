@@ -18,6 +18,7 @@ const VIEW_LABELS: Partial<Record<ViewName, string>> = {
   genres: 'Genres', qobuz: 'Qobuz', bandcamp: 'Bandcamp', musicman: 'The Music Man',
   'rock-dna': 'Rock DNA',
   device: 'iPod', 'cd-import': 'CD Import', scotus: 'SCOTUS Archive',
+  radio: 'Radio',
 }
 const SMART_LABELS: Record<string, string> = {
   'recently-added': 'Recently Added', 'recently-played': 'Recently Played',

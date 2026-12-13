@@ -16,15 +16,15 @@ const code = (p: string): string => read(p).replace(/\/\*[\s\S]*?\*\//g, '').rep
 describe('JakeTunes Radio: where it lives', () => {
   it('the sidebar row sits directly under Full Sets and opens the radio page', () => {
     const sb = read('renderer/components/sidebar/Sidebar.tsx')
-    assert.match(sb, /\{ label: 'Full Sets', view: 'concerts' \},\n(\s*\/\/.*\n)*\s*\{ label: 'JakeTunes Radio', view: 'radio' \},\n\s*\{ label: 'Genres'/)
+    assert.match(sb, /\{ label: 'Full Sets', view: 'concerts' \},\n(\s*\/\/.*\n)*\s*\{ label: 'Radio', view: 'radio' \},\n\s*\{ label: 'Genres'/)
     assert.match(sb, /\n\s*radio: \(\n\s*<svg width="14" height="14"/, 'the row has its icon')
   })
   it('a view of its own, drawn by MainContent, with a name for Back and for Go Anywhere', () => {
     assert.match(read('renderer/types.ts'), /export type ViewName = [^\n]*\| 'radio'/)
     const mc = read('renderer/components/MainContent.tsx')
     assert.match(mc, /case 'radio': viewElement = <RadioView \/>/)
-    assert.ok(GO_PAGES.some((p) => p.view === 'radio' && p.title === 'JakeTunes Radio'))
-    assert.equal(backLabelForLocation({ view: 'radio', playlistId: null, smartPlaylistId: null, artist: null, albumKey: null }), '← JakeTunes Radio')
+    assert.ok(GO_PAGES.some((p) => p.view === 'radio' && p.title === 'Radio'))
+    assert.equal(backLabelForLocation({ view: 'radio', playlistId: null, smartPlaylistId: null, artist: null, albumKey: null }), '← Radio')
   })
   it('the bridge is mounted once in the shell, so the radio plays on every page', () => {
     const mc = code('renderer/components/MainContent.tsx')
@@ -57,6 +57,8 @@ describe('JakeTunes Radio: a radio song is never a play (Jake, 2026-12-11)', () 
     'renderer/jtRadio.ts',
     'renderer/views/RadioView.tsx',
     'renderer/components/JakeTunesRadioBridge.tsx',
+    'renderer/components/playback/RadioNowPlaying.tsx',
+    'renderer/components/RadioStationLogo.tsx',
   ]
   // Every way a song becomes a play on this Mac or homemini: useAudio's
   // natural end (playCount + lastPlayedAt overrides, record-play), its skip
@@ -87,6 +89,49 @@ describe('JakeTunes Radio: a radio song is never a play (Jake, 2026-12-11)', () 
   it('no skip, no seek, no queue on the radio: tune, turn off, and the volume', () => {
     const api = code('renderer/jtRadioEngine.ts').split('return {\n    snapshot:')[1] ?? ''
     const methods = [...api.matchAll(/^ {4}(?:async )?([a-zA-Z]+)\(/gm)].map((m) => m[1]).sort()
-    assert.deepEqual(methods, ['setVolume', 'stop', 'subscribe', 'tune'])
+    assert.deepEqual(methods, ['clock', 'setVolume', 'stop', 'subscribe', 'tune'])
+  })
+})
+
+describe('Radio: the song once, in the pill (Jake: "station should appear in the now playing pill. with cant be redundant")', () => {
+  it('while the radio is on the toolbar pill is the radio\'s; the library\'s stays mounted under it', () => {
+    const tb = code('renderer/components/playback/Toolbar.tsx')
+    assert.match(tb, /\{radioOn && <RadioNowPlaying \/>\}/)
+    assert.match(tb, /display: radioOn \? 'none' : 'contents' \}\}><NowPlayingActions><NowPlaying \/><\/NowPlayingActions>/)
+  })
+  it('the pill shows the song, the artist, the station\'s logo and the clock', () => {
+    const pill = code('renderer/components/playback/RadioNowPlaying.tsx')
+    assert.match(pill, /now-playing-title">\{track\?\.title/)
+    assert.match(pill, /now-playing-artist">\{track\?\.artist/)
+    assert.match(pill, /<RadioStationLogo station=\{station\} size="mark" \/>/)
+    assert.match(pill, /formatScrubberClock\(/)
+  })
+  it('the Radio page shows the station, never a second copy of the song', () => {
+    const view = code('renderer/views/RadioView.tsx')
+    assert.doesNotMatch(view, /\.title\b|\.artist\b|\.album\b|AlbumArtImage/)
+    assert.match(view, /<RadioStationLogo station=\{shownStation\} size="display" \/>/)
+  })
+  it('the pill\'s buttons, Space, ⌘← ⌘→ and the media keys ask the radio first', () => {
+    const tc = code('renderer/components/playback/TransportControls.tsx')
+    assert.match(tc, /if \(!radioTransportNow\('previous'\)\) prevTrack\(\)/)
+    assert.match(tc, /if \(!radioTransportNow\('play-pause'\)\) togglePlayPause\(\)/)
+    assert.match(tc, /if \(!radioTransportNow\('next'\)\) nextTrack\(\)/)
+    const app = code('renderer/App.tsx')
+    for (const a of ["'play-pause': () => { if (!radioTransportNow('play-pause')) togglePlayPause() }",
+      "'previous': () => { if (!radioTransportNow('previous')) prevTrack() }",
+      "'next': () => { if (!radioTransportNow('next')) nextTrack() }",
+      "case 'play-pause': if (!radioTransportNow('play-pause')) togglePlayPause(); break",
+      "case 'next-track': if (!radioTransportNow('next')) nextTrack(); break",
+      "case 'prev-track': if (!radioTransportNow('previous')) prevTrack(); break"]) {
+      assert.ok(app.includes(a), a)
+    }
+  })
+  it('it is called Radio everywhere (Jake: "\'jaketunes radio\' should just say \'Radio\'")', () => {
+    for (const f of ['renderer/components/sidebar/Sidebar.tsx', 'renderer/goAnywhere.ts', 'renderer/utils/albumBackLabel.ts',
+      'renderer/components/chrome/Breadcrumb.tsx', 'renderer/views/RadioView.tsx', 'renderer/components/playback/RadioNowPlaying.tsx',
+      'renderer/components/playback/TransportControls.tsx']) {
+      assert.doesNotMatch(code(f), /JakeTunes Radio/, f)
+    }
+    assert.match(read('renderer/components/chrome/Breadcrumb.tsx'), /radio: 'Radio'/)
   })
 })

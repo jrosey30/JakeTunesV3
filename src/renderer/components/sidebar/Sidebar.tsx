@@ -112,8 +112,9 @@ const libraryItems: { label: string; view: ViewName; highlight?: string }[] = [
   { label: 'Artists', view: 'artists' },
   { label: 'Albums', view: 'albums' },
   { label: 'Full Sets', view: 'concerts' },
-  // JakeTunes Radio (2026-12-13, Jake: "jaketunes radio enters jaketunes under full sets in side bar").
-  { label: 'JakeTunes Radio', view: 'radio' },
+  // Radio (2026-12-13, Jake: "jaketunes radio enters jaketunes under full sets in side bar";
+  // then "'jaketunes radio' should just say 'Radio'").
+  { label: 'Radio', view: 'radio' },
   { label: 'Genres', view: 'genres' },
   { label: 'Top 1000 Quiz', view: 'top1000' },
   // Backlog 2026-06-06: "Listen to the List" + "New for You" merged into one

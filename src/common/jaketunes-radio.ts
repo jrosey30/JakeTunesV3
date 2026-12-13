@@ -30,6 +30,8 @@ export interface RadioStationInfo {
   id: string
   channel: number
   name: string
+  /** The station's logo, when homemini has one (http(s) or an image data: address). */
+  logo?: string
 }
 
 /** A full library row as homemini serves it (/api/tracks shape); the fields read here. */
@@ -181,6 +183,97 @@ export function radioPosition(doc: RadioStationDoc, clockOffset: number, deviceN
   }
 }
 
+/** Further than this from homemini's clock, the air goes back to the clock (JTRadioEngine.maxLeadMs). */
+export const MAX_LEAD_MS = 3_600_000
+/** A song behind the clock by more than this: the air waits for it (JTRadioEngine.followSlackMs). */
+export const FOLLOW_SLACK_MS = 80
+
+export interface RadioChange {
+  /** The song that goes on the air next. */
+  slot: RadioSlot
+  /** How far ahead of homemini's clock the air runs from here (ms; behind is negative). */
+  leadMs: number
+  /** Where in its file it starts. */
+  fileStartMs: number
+}
+
+/**
+ * The song after `cur`, at the moment the air (homemini's clock plus `leadMs`)
+ * is `airNowMs`. A song plays to its end, so the next one starts when it ends:
+ * at its slot's end, or now when its file ran out early (`early`). Its slot may
+ * start later (songs that can't play here passed over): the air moves to its
+ * start, and the lead carries that difference, so every later song still keeps
+ * its own length. Null: go back to the clock (nothing to play, the change came
+ * after the next song was already over, or the air is over an hour off).
+ *
+ * ⚠️ TWIN: JakeTunesMobile ios JTRadioEngine.swift changeSong / slot(after:) /
+ * fileMs (feat/home-radio, on Jake's phone; main's mix engine lays songs end to
+ * end by the same rule).
+ */
+export function radioNextOnAir(doc: RadioStationDoc, cur: RadioSlot, airNowMs: number, leadMs: number,
+  early: boolean, playable: (id: number) => boolean): RadioChange | null {
+  const boundary = slotEnd(cur)
+  const after = radioPosition(doc, 0, boundary, playable)
+  if (!after) return null
+  const n = after.slot
+  const startsAt = early ? airNowMs : boundary
+  const lead = leadMs + n.start - startsAt
+  const airThen = airNowMs + (lead - leadMs)
+  if (airThen >= slotEnd(n) || Math.abs(lead) > MAX_LEAD_MS) return null
+  const fileStartMs = (n.in ?? 0) + (early ? 0 : Math.max(0, airThen - n.start))
+  return { slot: n, leadMs: lead, fileStartMs }
+}
+
+/**
+ * The lead after a look at the song playing: a song that fell behind where the
+ * air says (a stall, a slow start) takes the air back with it, so the change
+ * never cuts it short. Never forward.
+ */
+export function radioFollow(leadMs: number, expectedFileMs: number, heardFileMs: number): number {
+  if (!Number.isFinite(heardFileMs) || !Number.isFinite(expectedFileMs)) return leadMs
+  const lag = expectedFileMs - heardFileMs
+  return lag > FOLLOW_SLACK_MS ? leadMs - lag : leadMs
+}
+
+/** The twelve stations, in the phone's order (RadioScreen.lineup). */
+export const RADIO_LINEUP: ReadonlyArray<RadioStationInfo> = [
+  { channel: 1, id: 'top100', name: 'Top 100' },
+  { channel: 2, id: 'plaid', name: 'Plaid Radio' },
+  { channel: 3, id: 'classic-rock', name: 'Classic Rock' },
+  { channel: 4, id: 'deep-cuts', name: 'Deep Cuts' },
+  { channel: 5, id: 'ax', name: 'AX Radio' },
+  { channel: 6, id: 'y2k', name: 'Y2K' },
+  { channel: 7, id: 'indie-sleaze', name: 'Indie Sleaze' },
+  { channel: 8, id: 'punk', name: 'Punk' },
+  { channel: 9, id: 'twelve-inch', name: '12" Radio' },
+  { channel: 10, id: 'one-hit-wonder', name: 'One Hit Wonder' },
+  { channel: 11, id: 'rocksurgence', name: 'Rocksurgence' },
+  { channel: 12, id: 'random', name: 'Random Radio' },
+]
+
+export interface RadioPreset extends RadioStationInfo {
+  /** homemini serves it, so it tunes. */
+  served: boolean
+}
+
+/** Every station in the lineup; one homemini serves takes its id and name by channel (RadioScreen.presets). */
+export function radioLineup(served: readonly RadioStationInfo[]): RadioPreset[] {
+  const byChannel = new Map<number, RadioStationInfo>()
+  for (const s of served) if (!byChannel.has(s.channel)) byChannel.set(s.channel, s)
+  return RADIO_LINEUP.map((slot) => {
+    const s = byChannel.get(slot.channel)
+    if (!s) return { ...slot, served: false }
+    const p: RadioPreset = { channel: slot.channel, id: s.id, name: s.name, served: true }
+    if (s.logo) p.logo = s.logo
+    return p
+  })
+}
+
+/** The display's two digits (RadioScreen.display). */
+export function radioDigits(channel: number | null | undefined): string {
+  return typeof channel === 'number' && Number.isFinite(channel) ? String(Math.trunc(channel)).padStart(2, '0') : '--'
+}
+
 const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0)
 
 /** A slot's gain as a level, held to -12…+6 dB like the phone. */
@@ -215,10 +308,15 @@ const num = (v: unknown): number | null => {
   return typeof n === 'number' && Number.isFinite(n) ? n : null
 }
 
+const LOGO_ADDRESS = /^(https?:\/\/|data:image\/)/i
+
 function parseStation(v: unknown): RadioStationInfo | null {
   if (!isObj(v) || typeof v.id !== 'string' || !v.id || typeof v.name !== 'string') return null
   const channel = num(v.channel)
-  return channel === null ? null : { id: v.id, channel, name: v.name }
+  if (channel === null) return null
+  const out: RadioStationInfo = { id: v.id, channel, name: v.name }
+  if (typeof v.logo === 'string' && LOGO_ADDRESS.test(v.logo)) out.logo = v.logo
+  return out
 }
 
 /** `GET /api/radio/stations`. Null when the answer isn't one. */

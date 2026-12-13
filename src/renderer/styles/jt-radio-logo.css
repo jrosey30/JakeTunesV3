@@ -1,0 +1,19 @@
+/* A Radio station's logo (components/RadioStationLogo.tsx). Until a station
+   has its own picture, its name in the dial's type. Names wrap, never clip. */
+.jt-station-logo {
+  font-family: 'pixChicago', var(--font-family);
+  text-transform: uppercase;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.jt-station-logo--display { font-size: clamp(26px, 3.4vw, 48px); }
+.jt-station-logo--mark { font-size: 10px; letter-spacing: 0.04em; }
+.jt-station-logo--image { display: block; object-fit: contain; }
+.jt-station-logo--display.jt-station-logo--image { height: clamp(48px, 7vw, 96px); width: auto; max-width: 100%; }
+.jt-station-logo--mark.jt-station-logo--image { display: inline-block; height: 12px; width: auto; vertical-align: -2px; }
+
+/* The toolbar pill while the Radio is on (components/playback/RadioNowPlaying.tsx):
+   the library pill's look; a click opens the Radio page; the bar only shows time. */
+.jt-radio-pill { cursor: pointer; }
+.jt-radio-pill-track { cursor: default; }
+.jt-radio-pill-station { display: inline-flex; align-items: center; }

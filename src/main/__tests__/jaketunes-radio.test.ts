@@ -127,6 +127,15 @@ describe('JakeTunes Radio: reading homemini\'s answers', () => {
     assert.deepEqual(s, [{ id: 'random', channel: 12, name: 'Random Radio' }, { id: 'top100', channel: 1, name: 'Top 100' }])
     assert.deepEqual(presetsInOrder(s!).map((x) => x.id), ['top100', 'random'])
     assert.equal(parseRadioStations('<html>'), null)
+    // A station's logo, when homemini has one: an address the window can load.
+    const withLogo = parseRadioStations({ stations: [
+      { id: 'punk', channel: 8, name: 'Punk', logo: 'https://homemini.example/logos/punk.png' },
+      { id: 'y2k', channel: 6, name: 'Y2K', logo: 'javascript:alert(1)' },
+      { id: 'ax', channel: 5, name: 'AX Radio', logo: 7 },
+    ] })!
+    assert.equal(withLogo[0].logo, 'https://homemini.example/logos/punk.png')
+    assert.equal('logo' in withLogo[1], false, 'only http(s) or an image data: address')
+    assert.equal('logo' in withLogo[2], false)
     assert.equal(parseRadioStations({}), null)
   })
   it('a station: slots with their marks, rows by number id', () => {

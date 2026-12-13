@@ -12,6 +12,8 @@ import { playStinger, randomPreStinger, randomEndStinger, STINGER_DURATIONS } fr
 import { RadioEngine, type SegmentRequest } from '../../radio/RadioEngine'
 import TransportControls from './TransportControls'
 import NowPlaying from './NowPlaying'
+import RadioNowPlaying from './RadioNowPlaying'
+import { useJtRadio } from '../../jtRadio'
 import { useLcdTicker } from './lcdTicker'
 import VolumeSlider from './VolumeSlider'
 import SearchPill from './SearchPill'
@@ -123,6 +125,8 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
   const { state: pb, dispatch: pbDispatch } = usePlayback()
   const { state: lib } = useLibrary()
   const { setDuck, playTrack, stopPlayback } = useAudio()
+  // Radio on: the pill is the radio's (RadioNowPlaying); the library's stays mounted under it.
+  const radioOn = useJtRadio().stationId !== null
   const [autoDj, setAutoDj] = useState(false)
   // 4.1.6: Radio Mode — continuous WJLR-style commentary between tracks.
   // Distinct from `autoDj` which is only on during a Music-Man-curated
@@ -1765,7 +1769,8 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
     <div className="toolbar" ref={toolbarRef}>
       <TransportControls />
       <div className="now-playing-group">
-        <NowPlayingActions><NowPlaying /></NowPlayingActions>
+        {radioOn && <RadioNowPlaying />}
+        <div style={{ display: radioOn ? 'none' : 'contents' }}><NowPlayingActions><NowPlaying /></NowPlayingActions></div>
         <div className="dj-btn-wrapper">
           <button
             className={`transport-toggle dj-btn ${djActive && !djModeActive ? 'dj-btn--active' : ''} ${djLoading && !djModeActive ? 'dj-btn--loading' : ''}`}
