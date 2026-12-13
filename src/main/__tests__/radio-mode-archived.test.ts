@@ -19,3 +19,9 @@ test('no menu item or shortcut', () => {
 test('no Start Artist Radio in the right-click menus', () => {
   assert.doesNotMatch(read('renderer/utils/libraryMenus.ts'), /jaketunes-start-artist-radio/)
 })
+
+// Jake (2026-12-13), on the round Record button beside it: "retire this button". It recorded the
+// WJLR broadcast; the code stays.
+test('no Record button on the top bar', () => {
+  assert.doesNotMatch(read('renderer/components/playback/Toolbar.tsx'), /className=\{`transport-toggle dj-btn record-btn/)
+})
