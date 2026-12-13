@@ -117,7 +117,6 @@ export function buildAppMenu(d: AppMenuDeps): MenuItemConstructorOptions[] {
         i('show-now-playing'),
         i('star-current-song'),
         sep,
-        i('radio-mode'),
         i('dj-mode'),
       ],
     },
