@@ -60,6 +60,7 @@ import { setEnhanceConfig } from './audio/audioEnhance'
 import { setUserAliases } from './utils/artistAlias'
 import { initDownloads } from './utils/downloadStore'
 import { ensureLiveSetsLoaded, reloadLiveSets } from './liveSets'
+import { useFullSetResume } from './fullsetResume'
 import { hydrateScrollCacheFromUiState } from './hooks/useScrollPersistence'
 import { restoreActionFor, savedLocation, locationOf } from './nav-history'
 import { enterSubjectOf } from './navSubjects'
@@ -134,6 +135,8 @@ function AppInner() {
   // call useAudio() for accessor functions. See useAudio.ts heartbeat
   // effect for the full rationale.
   const { togglePlayPause, nextTrack, prevTrack, seek, setVolume, stopPlayback } = useAudio({ primary: true })
+  // Full Sets pick up where Jake left off (fullsetResume.ts); songs are untouched.
+  useFullSetResume(seek)
   const { state: pbState } = usePlayback()
   // Live isPlaying for the 'pause' / 'play' menu actions below (pause-for-
   // calls in main sends those and expects them to be idempotent; useAudio
