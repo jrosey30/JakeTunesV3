@@ -1,0 +1,33 @@
+/* A Radio station's logo (components/RadioStationLogo.tsx): the bundled
+   picture (renderer/radioLogos.ts), or its name in the dial's type when it has
+   none. Names wrap, never clip. */
+.jt-station-logo {
+  font-family: 'pixChicago', var(--font-family);
+  text-transform: uppercase;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.jt-station-logo--display { font-size: clamp(26px, 3.4vw, 48px); }
+.jt-station-logo--mark { font-size: 10px; letter-spacing: 0.04em; }
+.jt-station-logo--image { display: block; object-fit: contain; }
+.jt-station-logo--display.jt-station-logo--image { height: clamp(120px, 14vw, 180px); width: auto; max-width: 100%; }
+.jt-station-logo--mark.jt-station-logo--image { width: 56px; height: 56px; }
+
+/* The toolbar pill while the Radio is on (components/playback/RadioNowPlaying.tsx):
+   the library pill's look; a click opens the Radio page; the bar only shows time. */
+.jt-radio-pill { cursor: pointer; }
+.jt-radio-pill-track { cursor: default; }
+/* The station's mark at the pill's left (Jake: "make the logos bigger"): 56 px
+   in the 68 px pill, 5 px of air above and below, centred on its height. The
+   song keeps equal room on both sides, so it stays centred; only the time
+   bar's left end moves, to start clear of the mark (6 + 56 = 62; it starts at 68). */
+.jt-radio-pill--marked .now-playing-info { padding: 0 48px; }
+.jt-radio-pill--marked .scrubber-row { margin-left: 46px; }
+.jt-radio-pill-mark {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  pointer-events: none;
+}
