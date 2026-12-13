@@ -369,7 +369,7 @@ describe('every sync goes through the rule, and a failure stops it', () => {
     assert.match(handed, /\}, \{ tracks, playlists, convertOptions, listOnly: listOnlyIpod, ipodName, ipodModel \}\)/, 'the activity sync is handed that same variable')
     const fullWrite = engine.slice(engine.indexOf('if (syncOpts?.wipeFirst)', run))
     assert.equal([...fullWrite.matchAll(/\bplaylists\s*=[^=]/g)].length, 0, 'the whole-library sync never reassigns it')
-    assert.match(fullWrite, /JSON\.stringify\(\{ tracks, playlists, masterName: ipodName \}\)/, 'and writes that same variable')
+    assert.match(fullWrite, /JSON\.stringify\(\{ tracks: namesForIpodDatabase\(tracks, ipodNames\), playlists, masterName: ipodName \}\)/, 'and writes that same variable')
   })
   test('the record is promoted only by a sync that came back ok', () => {
     const engine = readFileSync(join(ROOT, 'src/main/sync-engine/index.ts'), 'utf-8')

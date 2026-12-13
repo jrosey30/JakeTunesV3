@@ -136,6 +136,7 @@ import {
   readCardIdentity as readCardIdentityFromCard, waitForSameIpod,
   type CardStep, type DropFacts, type IpodCardIdentity, type PartialRow,
 } from './ipod-sync-drop.ts'
+import { namesForIpodDatabase } from './ipod-hebrew-names.ts'
 
 export interface ActivitySyncHost {
   pythonCmd: string
@@ -161,6 +162,8 @@ export interface ActivitySyncHost {
   buildAacMirror: (src: string, kbps: number, codec?: 'aac' | 'mp3') => Promise<string | null>
   buildIpodSafeAlacMirror: (src: string) => Promise<string | null>
   readIpodDatabase: () => Promise<{ tracks: Array<Record<string, unknown>>; playlists?: unknown[] }>
+  /** English names for Hebrew ones, by exact original (ipod-hebrew-names.ts). Absent = none: Hebrew is still spelled out in Latin. */
+  ipodNameTranslations?: () => Promise<Readonly<Record<string, string>>>
   writeJournal: (phase: string | null) => Promise<void>
   writeManifest: (payload: Record<string, unknown>) => Promise<void>
   writeSeal: (seal: TsaSeal) => Promise<void>
@@ -1735,10 +1738,13 @@ async function runActivitySyncHolding(
     const artArgs = host.resolveArtworkFile
       ? await prepareArtworkArgs(tracks, host.resolveArtworkFile, localArt, (line) => console.log(`activity-sync: ${line}`), { ipodStateDir: host.stateDir, usbFamily: host.artworkFamilyByUsb, usbDecides: host.artworkUsbDecides === true })
       : []
+    // Hebrew names become English (or readable Latin) in the song list only: no iPod draws
+    // Hebrew (2026-12-13, ipod-hebrew-names.ts). `tracks` itself keeps its names.
+    const ipodNameTranslations = host.ipodNameTranslations ?? (async () => ({}))
     const written = await spawnPythonJson(
       python,
       [host.coreScript('core/db_reader.py'), '--write', localDb, '--template', ipodDb, '--ipod-root', IPOD_MOUNT, ...artArgs],
-      JSON.stringify({ tracks, playlists, masterName: input.ipodName }),
+      JSON.stringify({ tracks: namesForIpodDatabase(tracks, await ipodNameTranslations()), playlists, masterName: input.ipodName }),
     )
     if (written.err && (written.err as NodeJS.ErrnoException).code === 'ENOENT') {
       return stop(false, { copied, copyErrors, error: host.pythonHint || PYTHON_INSTALL_HINT, target })
