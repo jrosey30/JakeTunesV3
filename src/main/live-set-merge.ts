@@ -200,7 +200,7 @@ export async function mergeLiveSet(
     // (2026-12-13: the GTA VI score's one offloaded song decoded as nothing).
     const sources = await localSourcesForMerge(tracks, join(scratchDir, 'fetched'), {
       fetchSong: deps.fetchSong,
-      onFetch: (t, n, of) => onProgress({ stage: 'decode', current: 0, total: tracks.length, label: `Getting ${of > 1 ? `${n}/${of} ` : ''}from homemini — ${t.title}` }),
+      onFetch: (t, n, of) => onProgress({ stage: 'decode', current: 0, total: tracks.length, label: `Getting ${of > 1 ? `${n}/${of} — ` : ''}${t.title}` }),
     })
 
     // ── Stage 1: decode every track to uniform PCM ──

@@ -135,10 +135,18 @@ describe('Radio: the song once, in the pill (Jake: "station should appear in the
     assert.match(css, /\.jt-radio-pill--marked \.now-playing-info \{ padding: 0 48px; \}/)
     assert.match(css, /\.jt-radio-pill--marked \.scrubber-row \{ margin-left: 46px; \}/)
   })
-  it('the Radio page shows the station, never a second copy of the song', () => {
+  it('the Radio page\'s display shows the station\'s logo and, beside it, the song on air (Jake: "song artist info etc should appear in that dead space")', () => {
     const view = code('renderer/views/RadioView.tsx')
-    assert.doesNotMatch(view, /\.title\b|\.artist\b|\.album\b|AlbumArtImage/)
     assert.match(view, /<RadioStationLogo station=\{shownStation\} size="display" \/>/)
+    assert.match(view, /const onAirSong = onAir && radio\.track && shownStation\?\.id === radio\.stationId \? radio\.track : null/,
+      'only the song of the station the needle is on, never while turning past another')
+    const song = view.slice(view.indexOf('className="jt-rx-song"'), view.indexOf('<div className="jt-rx-rule" />'))
+    assert.match(song, /onAirSong\.title/)
+    assert.match(song, /onAirSong\.artist/)
+    assert.match(song, /onAirSong\.album/)
+    assert.doesNotMatch(view, /AlbumArtImage/, 'the station\'s logo is the display\'s picture; no cover beside it')
+    const css = read('renderer/styles/jt-radio.css')
+    assert.match(css, /\.jt-rx-song \{[^}]*flex: 1 1 auto;[^}]*min-width: 0;/, 'the song takes the room right of the logo')
   })
   it('the pill\'s buttons, Space, ⌘← ⌘→ and the media keys ask the radio first', () => {
     const tc = code('renderer/components/playback/TransportControls.tsx')

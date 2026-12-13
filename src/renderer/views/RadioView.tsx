@@ -205,6 +205,8 @@ export default function RadioView(): JSX.Element {
   const onAir = powered && radio.status === 'on' && !scanning
   const shownChannel = scanning ? (isOnStation(needle) ? dialNearest(needle).channel : null) : (tunedChannel ?? null)
   const shownStation = shownChannel !== null ? presets.find((p) => p.channel === shownChannel) ?? null : null
+  // The song on air, beside the logo (Jake: "song artist info etc should appear in that dead space").
+  const onAirSong = onAir && radio.track && shownStation?.id === radio.stationId ? radio.track : null
   let line: string | null = null
   if (radio.status === 'unreachable' || (away && stations === null)) line = 'Can’t reach homemini'
   else if (radio.status === 'nothing') line = 'Nothing on right now'
@@ -224,6 +226,15 @@ export default function RadioView(): JSX.Element {
               <div className="jt-rx-station">
                 <span className="jt-rx-ch">CH</span>
                 <span className="jt-rx-station-logo">{lit && shownStation ? <RadioStationLogo station={shownStation} size="display" /> : '\u00a0'}</span>
+              </div>
+              <div className="jt-rx-song" aria-live="polite">
+                {onAirSong && (
+                  <>
+                    <div className="jt-rx-song-title">{onAirSong.title}</div>
+                    <div className="jt-rx-song-artist">{onAirSong.artist}</div>
+                    {onAirSong.album && <div className="jt-rx-song-album">{onAirSong.album}</div>}
+                  </>
+                )}
               </div>
             </div>
             <div className="jt-rx-rule" />
