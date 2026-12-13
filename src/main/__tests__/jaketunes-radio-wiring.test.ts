@@ -1,0 +1,92 @@
+// JakeTunes Radio on the desktop (2026-12-13; Jake: "jaketunes radio enters
+// jaketunes under full sets in side bar"): the sidebar row, the page, the way
+// to homemini, and the rule that a radio song is never a play.
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { GO_PAGES } from '../../renderer/goAnywhere.ts'
+import { backLabelForLocation } from '../../renderer/utils/albumBackLabel.ts'
+
+const SRC = join(import.meta.dirname, '..', '..')
+const read = (p: string): string => readFileSync(join(SRC, p), 'utf-8')
+/** Comments out, so a rule is about code, not about the words explaining it. */
+const code = (p: string): string => read(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1').replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+
+describe('JakeTunes Radio: where it lives', () => {
+  it('the sidebar row sits directly under Full Sets and opens the radio page', () => {
+    const sb = read('renderer/components/sidebar/Sidebar.tsx')
+    assert.match(sb, /\{ label: 'Full Sets', view: 'concerts' \},\n(\s*\/\/.*\n)*\s*\{ label: 'JakeTunes Radio', view: 'radio' \},\n\s*\{ label: 'Genres'/)
+    assert.match(sb, /\n\s*radio: \(\n\s*<svg width="14" height="14"/, 'the row has its icon')
+  })
+  it('a view of its own, drawn by MainContent, with a name for Back and for Go Anywhere', () => {
+    assert.match(read('renderer/types.ts'), /export type ViewName = [^\n]*\| 'radio'/)
+    const mc = read('renderer/components/MainContent.tsx')
+    assert.match(mc, /case 'radio': viewElement = <RadioView \/>/)
+    assert.ok(GO_PAGES.some((p) => p.view === 'radio' && p.title === 'JakeTunes Radio'))
+    assert.equal(backLabelForLocation({ view: 'radio', playlistId: null, smartPlaylistId: null, artist: null, albumKey: null }), '← JakeTunes Radio')
+  })
+  it('the bridge is mounted once in the shell, so the radio plays on every page', () => {
+    const mc = code('renderer/components/MainContent.tsx')
+    assert.equal(mc.match(/<JakeTunesRadioBridge \/>/g)?.length, 1)
+  })
+})
+
+describe('JakeTunes Radio: homemini through main', () => {
+  it('main registers both channels without growing index.ts, and preload exposes them', () => {
+    assert.match(code('main/ipc/mobile-reads-ipc.ts'), /registerJakeTunesRadioIpc\(ipc\)/)
+    assert.doesNotMatch(read('main/index.ts'), /jt-radio/)
+    const ipc = code('main/ipc/jaketunes-radio-ipc.ts')
+    assert.match(ipc, /ipc\.handle\('jt-radio:stations'/)
+    assert.match(ipc, /ipc\.handle\('jt-radio:station'/)
+    const pre = code('preload/index.ts')
+    assert.match(pre, /jtRadioStations: \(\): Promise<unknown> => ipcRenderer\.invoke\('jt-radio:stations'\)/)
+    assert.match(pre, /jtRadioStation: \(id: string\): Promise<unknown> => ipcRenderer\.invoke\('jt-radio:station', id\)/)
+  })
+  it('the client sends the companion header the shared way and logs nothing it was sent', () => {
+    const c = code('main/jaketunes-radio-client.ts')
+    assert.match(c, /withCompanionInit\(/)
+    assert.doesNotMatch(c, /MOBILE_API_TOKEN|X-JakeTunes-Companion|console\.log/)
+    assert.doesNotMatch(c, /method:\s*'(POST|PUT|PATCH|DELETE)'/, 'read-only toward homemini')
+  })
+})
+
+describe('JakeTunes Radio: a radio song is never a play (Jake, 2026-12-11)', () => {
+  const RADIO_FILES = [
+    'renderer/jtRadioEngine.ts',
+    'renderer/jtRadio.ts',
+    'renderer/views/RadioView.tsx',
+    'renderer/components/JakeTunesRadioBridge.tsx',
+  ]
+  // Every way a song becomes a play on this Mac or homemini: useAudio's
+  // natural end (playCount + lastPlayedAt overrides, record-play), its skip
+  // (record-skip), the library's player itself (playTrack / PLAY_TRACK, whose
+  // end counts), the play log and the "someone is listening" flag.
+  const PLAY_PATHS = [
+    /recordPlay/, /recordSkip/, /record-play/, /record-skip/,
+    /saveMetadataOverride/, /playCount/, /lastPlayedAt/,
+    /\bplayTrack\b/, /PLAY_TRACK/, /NEXT_TRACK/, /ADD_TO_QUEUE/, /PLAY_NEXT/,
+    /setPlaybackActive/, /usageLog/, /logAudioEvent/, /getPlayEventsPath/,
+  ]
+  for (const f of RADIO_FILES) {
+    it(`${f} reaches none of them`, () => {
+      const body = code(f)
+      for (const p of PLAY_PATHS) assert.doesNotMatch(body, p, `${f}: ${p}`)
+    })
+  }
+  it('the radio has its own <audio>: it never goes through the library\'s player', () => {
+    const engine = code('renderer/jtRadioEngine.ts')
+    assert.doesNotMatch(engine, /from ['"].*useAudio/)
+    assert.doesNotMatch(engine, /Howl/)
+    assert.match(code('renderer/jtRadio.ts'), /makeAudio: \(\) => new Audio\(\)/)
+    // The page only PAUSES the library before it tunes in.
+    const view = code('renderer/views/RadioView.tsx')
+    assert.match(view, /if \(pb\.isPlaying\) togglePlayPause\(\)\n\s*void jtRadio\.tune\(id\)/)
+    assert.equal(view.match(/togglePlayPause\(\)/g)?.length, 1)
+  })
+  it('no skip, no seek, no queue on the radio: tune, turn off, and the volume', () => {
+    const api = code('renderer/jtRadioEngine.ts').split('return {\n    snapshot:')[1] ?? ''
+    const methods = [...api.matchAll(/^ {4}(?:async )?([a-zA-Z]+)\(/gm)].map((m) => m[1]).sort()
+    assert.deepEqual(methods, ['setVolume', 'stop', 'subscribe', 'tune'])
+  })
+})

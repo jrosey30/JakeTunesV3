@@ -67,6 +67,15 @@ const LIBRARY_ICONS: Record<string, JSX.Element> = {
       <path d="M8 4.4l0.85 1.75 1.95 0.28-1.4 1.37 0.33 1.93L8 8.79l-1.73 0.91 0.33-1.93-1.4-1.37 1.95-0.28z" />
     </svg>
   ),
+  // JakeTunes Radio: a radio with its antenna, 14×14 in the row's 14px icon box.
+  radio: (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 5.5 11.5 2" />
+      <rect x="1.8" y="5.5" width="12.4" height="8.5" rx="1.4" />
+      <circle cx="10.6" cy="9.75" r="2.1" />
+      <path d="M4 8.3h3M4 10.1h3M4 11.9h3" />
+    </svg>
+  ),
   genres: <GenresIcon />,
   // Top 1000 Quiz: two bars facing off (this or that).
   top1000: (
@@ -103,6 +112,8 @@ const libraryItems: { label: string; view: ViewName; highlight?: string }[] = [
   { label: 'Artists', view: 'artists' },
   { label: 'Albums', view: 'albums' },
   { label: 'Full Sets', view: 'concerts' },
+  // JakeTunes Radio (2026-12-13, Jake: "jaketunes radio enters jaketunes under full sets in side bar").
+  { label: 'JakeTunes Radio', view: 'radio' },
   { label: 'Genres', view: 'genres' },
   { label: 'Top 1000 Quiz', view: 'top1000' },
   // Backlog 2026-06-06: "Listen to the List" + "New for You" merged into one

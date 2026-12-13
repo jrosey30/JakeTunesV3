@@ -1384,6 +1384,10 @@ const electronAPI = {
     ipcRenderer.on('listen-more-weekly-updated', handler)
     return () => { ipcRenderer.removeListener('listen-more-weekly-updated', handler) }
   },
+  // 2026-12-13 — JakeTunes Radio: homemini's stations and a station's live
+  // plan (src/main/jaketunes-radio-client.ts).
+  jtRadioStations: (): Promise<unknown> => ipcRenderer.invoke('jt-radio:stations'),
+  jtRadioStation: (id: string): Promise<unknown> => ipcRenderer.invoke('jt-radio:station', id),
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)
