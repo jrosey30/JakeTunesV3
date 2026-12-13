@@ -45,6 +45,8 @@ import { albumArtUrl, artRevision, bumpArtRevisions } from '../artRevision'
 import { posterMatte } from '../../common/concert-poster'
 import { setNotice } from '../activity'
 import PlayButton from '../components/PlayButton'
+import { subscribeFullSetSpots, getFullSetSpots, ensureFullSetSpotsLoaded, requestFullSetStartFromTop } from '../fullsetResume'
+import { resumeLine } from '../../common/fullset-resume'
 
 function mmss(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -77,8 +79,9 @@ function stripTicks(totalMs: number): number[] {
 export default function ConcertDetailView() {
   const { state: lib, dispatch: libDispatch } = useLibrary()
   const { state: pb, dispatch: pbDispatch } = usePlayback()
-  const { playTrack } = useAudio()
-  useEffect(() => { void ensureLiveSetsLoaded() }, [])
+  const { playTrack, togglePlayPause } = useAudio()
+  useEffect(() => { void ensureLiveSetsLoaded(); void ensureFullSetSpotsLoaded() }, [])
+  const spots = useSyncExternalStore(subscribeFullSetSpots, getFullSetSpots).spots
   const liveSetsLoaded = useSyncExternalStore(subscribeLiveSets, getLiveSetsSnapshot).loaded
   const albumKey = useSyncExternalStore(subscribeConcertKey, getConcertKey)
   const normalizedArtIndex = useMemo(() => buildNormalizedArtworkIndex(lib.artworkMap), [lib.artworkMap])
@@ -101,13 +104,14 @@ export default function ConcertDetailView() {
   const setPlaying = !!(mergedTrack && pb.nowPlaying?.id === mergedTrack.id)
   const activeCue = liveSet && setPlaying ? cueAt(liveSet, pb.position * 1000) : null
 
-  // A concert starts at the top. Full stop. Every click on this page's songs
-  // (a setlist row, a strip segment, the Play button) runs this one rule —
-  // the phone's LiveConcertsView startShow(): not playing → play the show
-  // from 0:00 (playTrack builds a fresh player at the top); already the
-  // current track → nothing.
+  // Every click on this page's songs (a setlist row, a strip segment, the Play
+  // button) runs this one rule (common/concert-start.ts): not playing → play
+  // the show; already the current track → nothing, except that a paused show
+  // carries on. Where it starts is fullset-resume's: where Jake left off
+  // (2026-12-13), or the top.
   const startShow = useCallback(() => {
     if (!mergedTrack) return
+    if (setPlaying && !pb.isPlaying) { togglePlayPause(); return }
     const plan = planConcertStart({ showIsCurrent: setPlaying, repeat: pb.repeat })
     if (plan.action === 'none') return
     // A stale repeat-one would loop the entire merged set.
@@ -118,7 +122,12 @@ export default function ConcertDetailView() {
     const queue = sets.map((e) => lib.tracks.find((t) => t.id === e.mergedTrackId)).filter(Boolean) as Track[]
     const idx = Math.max(0, queue.findIndex((t) => t.id === mergedTrack.id))
     playTrack(mergedTrack, queue.length ? queue : [mergedTrack], idx, undefined, true)
-  }, [mergedTrack, setPlaying, pb.repeat, pbDispatch, lib.tracks, playTrack])
+  }, [mergedTrack, setPlaying, pb.isPlaying, pb.repeat, pbDispatch, lib.tracks, playTrack, togglePlayPause])
+  const startFromTop = useCallback(() => {
+    if (!mergedTrack) return
+    requestFullSetStartFromTop(mergedTrack.id)
+    startShow()
+  }, [mergedTrack, startShow])
 
 
   const [cueCtx, setCueCtx] = useState<{ x: number; y: number; cue: LiveSetCue } | null>(null)
@@ -187,6 +196,8 @@ export default function ConcertDetailView() {
   }
 
   const posMs = pb.position * 1000
+  const spot = spots[String(mergedTrack.id)] ?? null
+  const showSpotLine = !!spot && !(setPlaying && pb.isPlaying)
   const promoted = new Set(liveSet.promotedTrackIds || [])
   const maxDurMs = Math.max(1, ...liveSet.cues.map((c) => c.durationMs))
   const allPromoted = liveSet.cues.every((c) => promoted.has(c.trackId))
@@ -238,12 +249,14 @@ export default function ConcertDetailView() {
             <div><span>{liveSet.cues.length} songs · {hms(liveSet.totalDurationMs)}</span></div>
           </div>
           <div className="cd-actions">
-            <PlayButton className="cd-btn cd-btn--play" name={setPlaying ? '' : 'Full Set'} label={setPlaying ? 'Playing' : undefined} onPlay={startShow} />
+            <PlayButton className="cd-btn cd-btn--play" name={setPlaying ? '' : 'Full Set'} label={setPlaying && pb.isPlaying ? 'Playing' : undefined} onPlay={startShow} />
+            {spot && <button className="cd-restart" onClick={startFromTop}>Start from the beginning</button>}
             <button
               className="cd-btn cd-btn--remove"
               onClick={() => setConfirmRemove(true)}
             >{REMOVE_CONCERT_LABEL}</button>
           </div>
+          {showSpotLine && spot && <div className="cd-resume-line">{resumeLine(spot, liveSet.cues, cleanTitle)}</div>}
         </div>
       </section>
 
@@ -306,7 +319,7 @@ export default function ConcertDetailView() {
                     onClick={startShow}
                     onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCueCtx({ x: e.clientX, y: e.clientY, cue }) }}
                     role="button"
-                    title={setPlaying ? 'Right-click a song to add it to your library' : 'Play the show from the top — right-click a song to add it to your library'}
+                    title={setPlaying ? 'Right-click a song to add it to your library' : 'Play the show — right-click a song to add it to your library'}
                   >
                     <div className="cj-rail">
                       <div className="cj-line cj-line--top" />

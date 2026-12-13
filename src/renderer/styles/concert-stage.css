@@ -97,6 +97,9 @@
 .cd-btn--crowd.is-busy { color: #8a8a8a; cursor: progress; }
 .cd-btn--remove { margin-left: auto; border-color: transparent; background: transparent; color: #9a9a9a; font-weight: 500; font-size: 13px; }
 .cd-btn--remove:hover { color: #a5342a; background: rgba(165,52,42,0.07); }
+.cd-restart { border: 0; background: none; padding: 4px 2px; color: #6e6e73; font-size: 13px; cursor: pointer; }
+.cd-restart:hover { color: #1d1d1f; text-decoration: underline; }
+.cd-resume-line { margin-top: 8px; font-size: 13px; color: #6e6e73; font-variant-numeric: tabular-nums; }
 .cd-stage .concert-crowd-panel { margin-top: 12px; max-width: 420px; background: #fff; border-color: #dcdcdc; }
 .cd-stage .ccp-title { color: #555; }
 .cd-stage .ccp-row > em { color: #7b7b7b; }
