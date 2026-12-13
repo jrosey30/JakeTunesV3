@@ -38,7 +38,7 @@ describe('one song menu, one album menu', () => {
     assert.match(songs, /songMenuEntries\(\{/)
     assert.doesNotMatch(songs, /'Fetch Artwork from Internet'|label: count > 1 \? `Delete \$\{count\} Songs`/)
     assert.match(albums, /albumMenuEntries\(\{/)
-    assert.doesNotMatch(albums, /'Declare Live Concert Mode'/)
+    assert.doesNotMatch(albums, /'Declare Full Set'/)
   })
   it('the Home opens the same two, with the song table\'s Get Info and delete confirmation', () => {
     assert.match(host, /songMenuEntries\(\{/)

@@ -38,7 +38,7 @@ export const GO_PAGES: readonly { title: string; view: string; also?: string }[]
   { title: 'Songs', view: 'songs' },
   { title: 'Albums', view: 'albums' },
   { title: 'Artists', view: 'artists' },
-  { title: 'Live Albums', view: 'concerts', also: 'live concerts recordings' },
+  { title: 'Full Sets', view: 'concerts', also: 'live albums live concerts recordings' },
   { title: 'Genres', view: 'genres' },
   { title: 'Record Shop', view: 'discovery', also: 'store discovery' },
   { title: 'Listening List', view: 'listen-to-the-list', also: 'listen to the list inbox recommendations' },

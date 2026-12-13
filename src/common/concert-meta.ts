@@ -115,7 +115,7 @@ export function declaredConcerts<E extends ConcertSetLike>(
     const first = entry.cues[0]
     const src = (first ? trackById(first.trackId) : undefined) ?? trackById(entry.mergedTrackId)
     const band = first?.artist || src?.artist || ''
-    const show = src?.album?.replace(/\s*\(Live Set\)\s*$/i, '') || albumKey.split('|||')[1] || 'Live Concert'
+    const show = src?.album?.replace(/\s*\(Live Set\)\s*$/i, '') || albumKey.split('|||')[1] || 'Full Set'
     const { venue, date } = parseConcertMeta(show, first?.title || '', entry.concert)
     const year = Number(src?.year) || 0
     out.push({

@@ -208,8 +208,8 @@ describe('review fixes (V7 #490)', () => {
       assert.doesNotMatch(body, /Math\.random/, fn)
     }
   })
-  it('a concert recording is a Live Album', () => {
-    assert.match(read('renderer/utils/libraryMenus.ts'), /label: 'Play Live Album'/)
+  it('a concert recording is a Full Set', () => {
+    assert.match(read('renderer/utils/libraryMenus.ts'), /label: 'Play Full Set'/)
     assert.doesNotMatch(read('renderer/utils/libraryMenus.ts'), /Play the Show/)
   })
   it('card motion uses the tokens', () => {

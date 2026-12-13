@@ -228,9 +228,9 @@ export default function AlbumDetailView() {
     setMergeLabel('Preparing…')
     try {
       await declareLiveSet({ albumKey, name: albumName, artist: albumArtist, genre, year, tracks }, { confirmedComplete })
-      setNotice(`Live album ready — ${albumName}`)
+      setNotice(`Full set ready — ${albumName}`)
     } catch (err) {
-      setNotice(`Live album failed: ${err instanceof Error ? err.message : String(err)}`)
+      setNotice(`Full set failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setMergeBusy(false)
       setMergeLabel('')
@@ -250,7 +250,7 @@ export default function AlbumDetailView() {
     libDispatch({ type: 'DELETE_TRACKS', ids: [liveSet.mergedTrackId] })
     await unregisterLiveSet(albumKey)
     setUndeclareConfirm(false)
-    setNotice('Live album removed. The songs are unchanged.')
+    setNotice('Full set removed. The songs are unchanged.')
   }, [liveSet, albumKey, libDispatch])
   const setPlaying = !!(mergedTrack && pb.nowPlaying?.id === mergedTrack.id)
   const activeCue = liveSet && setPlaying ? cueAt(liveSet, pb.position * 1000) : null
@@ -547,7 +547,7 @@ export default function AlbumDetailView() {
                         ? "Copy + merge this album's tracks into one continuous live set"
                         : "The files can't confirm the total — you'll be asked to confirm the show is complete"}
                   >
-                    {ICON_MIC}{mergeBusy ? (mergeLabel || 'Merging…') : 'Declare Live Concert Mode'}
+                    {ICON_MIC}{mergeBusy ? (mergeLabel || 'Merging…') : 'Declare Full Set'}
                   </button>
                 ))}
               </div>
@@ -675,7 +675,7 @@ export default function AlbumDetailView() {
                         className={`cj-song aps-row${state ? ` aps-row${state}` : ''}`}
                         onClick={startShow}
                         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCueCtx({ x: e.clientX, y: e.clientY, cue }) }}
-                        title={setPlaying ? 'Right-click a song to add it to your library' : 'Play the live album from the top — right-click a song to add it to your library'}
+                        title={setPlaying ? 'Right-click a song to add it to your library' : 'Play the full set from the top — right-click a song to add it to your library'}
                         role="button"
                       >
                         <span className="cj-num">{String(i + 1).padStart(2, '0')}</span>

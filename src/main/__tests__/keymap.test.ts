@@ -281,7 +281,7 @@ describe('the Mac menu bar — one wiring per shortcut', () => {
     ;(items[0].click as () => void)(); (items[1].click as () => void)()
     assert.deepEqual(sent, ['history-back', 'history-forward'])
     assert.deepEqual(items.filter((x) => x.accelerator).map((x) => `${x.label} ${x.accelerator}`), [
-      'Home CmdOrCtrl+1', 'Songs CmdOrCtrl+2', 'Albums CmdOrCtrl+3', 'Artists CmdOrCtrl+4', 'Live Albums CmdOrCtrl+5', 'Record Shop CmdOrCtrl+6',
+      'Home CmdOrCtrl+1', 'Songs CmdOrCtrl+2', 'Albums CmdOrCtrl+3', 'Artists CmdOrCtrl+4', 'Full Sets CmdOrCtrl+5', 'Record Shop CmdOrCtrl+6',
       'Go Anywhere… CmdOrCtrl+K',
     ])
   })
