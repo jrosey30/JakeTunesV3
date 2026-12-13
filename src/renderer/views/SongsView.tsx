@@ -7,7 +7,7 @@ import { initDownloads } from '../utils/downloadStore'
 import TrackGridView from '../components/TrackGridView'
 import CoverFlowView from './CoverFlowView'
 import { useViewMode } from '../context/ViewModeContext'
-import SongTable from '../components/SongTable'
+import SongTable, { type SongTableCoverFlowLink } from '../components/SongTable'
 import EmptyState from '../components/EmptyState'
 import type { SongSort } from '../utils/songTableRules'
 import '../styles/songs.css'
@@ -33,11 +33,8 @@ export default function SongsView() {
   const sort: SongSort | null = lib.sortColumn ? { column: lib.sortColumn, direction: lib.sortDirection } : null
   const onSort = useCallback((next: SongSort | null) => libDispatch({ type: 'SET_SORT_STATE', sort: next }), [libDispatch])
 
-  // V5 facelift: Grid / Cover Flow modes over THIS view's sorted/filtered tracks.
-  if (viewMode === 'grid') return <TrackGridView tracks={sorted} emptyNoun="songs" />
-  if (viewMode === 'coverflow') return <CoverFlowView tracks={sorted} emptyNoun="songs" stateKey="songs" />
-
-  return (
+  // The one table, in List mode and under the covers in Cover Flow (the iTunes split).
+  const table = (coverFlow?: SongTableCoverFlowLink) => (
     <SongTable
       listKey="songs"
       scrollKey="songs"
@@ -48,6 +45,12 @@ export default function SongsView() {
       follow="top"
       answersShowNowPlaying
       empty={<EmptyState query={lib.searchQuery} noun="songs" />}
+      coverFlow={coverFlow}
     />
   )
+
+  // V5 facelift: Grid / Cover Flow modes over THIS view's sorted/filtered tracks.
+  if (viewMode === 'grid') return <TrackGridView tracks={sorted} emptyNoun="songs" />
+  if (viewMode === 'coverflow') return <CoverFlowView tracks={sorted} emptyNoun="songs" stateKey="songs" list={table} />
+  return table()
 }

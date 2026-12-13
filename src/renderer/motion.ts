@@ -142,8 +142,6 @@ export const MEANINGFUL_SCRIPT_LOOPS: Readonly<Record<string, string>> = {
  */
 export const MOTION_EXEMPT_FILES: Readonly<Record<string, string>> = {
   'src/renderer/styles/motion.css': 'the tokens themselves and the Reduce Motion switch',
-  'src/renderer/styles/coverflow.css': 'Cover Flow stays as it is',
-  'src/renderer/views/CoverFlowView.tsx': 'Cover Flow stays as it is',
   'src/renderer/styles/disc-handoff.css': 'the Home hero: the disc grows into the album page, timed by common/jewel-case.ts',
   'src/renderer/styles/year-in-review.css': 'Year in Review: a show timed to the music, not a UI move',
   'src/renderer/components/SplashScreen.tsx': 'the launch screen: a show while the app starts',

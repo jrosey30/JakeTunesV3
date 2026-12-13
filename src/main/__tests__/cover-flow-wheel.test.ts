@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  createCoverWheel, replayWheel, COVER_WHEEL_DEFAULTS, JUKEBOX_WHEEL_OPTIONS,
+  createCoverWheel, replayWheel, COVER_WHEEL_DEFAULTS, LIBRARY_FLOW_WHEEL_OPTIONS,
   type WheelSample, type CoverWheelOptions,
 } from '../../common/cover-flow-wheel.ts'
 
@@ -299,30 +299,28 @@ describe('never a cover step', () => {
   })
 })
 
-describe('the library’s jukebox arc (CoverFlowView)', () => {
-  const J: CoverWheelOptions = JUKEBOX_WHEEL_OPTIONS
+describe('the library’s Cover Flow (CoverFlowView)', () => {
+  const J: CoverWheelOptions = LIBRARY_FLOW_WHEEL_OPTIONS
 
-  test('either axis flips: a vertical notch and a horizontal notch are one page each', () => {
+  test('either axis moves the covers: a vertical notch and a horizontal notch are one cover each', () => {
     assert.equal(replayWheel(vstream([40, 40], 200), J).total, 2)
     assert.equal(replayWheel(hstream([40, -40, -40], 200), J).total, -1)
-    assert.equal(replayWheel(vstream([4.000244140625], 0), J).total, 1, 'the slow 4 px Mac notch the old 48 px threshold needed twelve of')
+    assert.equal(replayWheel(vstream([4.000244140625], 0), J).total, 1, 'the slow 4 px Mac notch')
   })
 
-  test('every jukebox gesture is consumed — the stage owns the wheel', () => {
+  test('every gesture over the covers is consumed — the band owns the wheel', () => {
     assert.ok(replayWheel(vstream(FLICK, 16), J).consumed.every(Boolean))
   })
 
-  test('a flick runs on (no cap) but flips at most every 70 ms', () => {
-    const r = replayWheel(vstream(FLICK, 16), J)
-    assert.ok(r.total > 3, `jukebox flick = ${r.total}`)
-    const at = r.perSample.flatMap((s, i) => (s !== 0 ? [1000 + i * 16] : []))
-    for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= 70, `flips ${at[i - 1]} → ${at[i]}`)
-    assert.ok(r.perSample.every((s) => Math.abs(s) <= 1), 'one flip per event at most')
+  test('a flick runs on with its momentum: no cap and no damping (the covers glide, they never jump)', () => {
+    const r = replayWheel(hstream(FLICK, 16), J)
+    const travel = FLICK.reduce((a, b) => a + b, 0)
+    assert.ok(r.total >= Math.floor((travel - J.leadPx!) / J.stepPx!), `flick = ${r.total} covers for ${travel} px`)
   })
 
-  test('a stale partial scroll no longer tips a later, unrelated one into a flip', () => {
+  test('a stale partial scroll no longer tips a later, unrelated one into a step', () => {
     const r = replayWheel([...vstream([10, 10, 10, 10], 10, 1000), ...vstream([10], 0, 2000)], J)
-    assert.equal(r.total, 1, 'the late lone event is its own notch, the 40 px before it never flipped')
+    assert.equal(r.total, 1, 'the late lone event is its own notch, the 40 px before it never stepped')
   })
 })
 
@@ -343,11 +341,11 @@ describe('wiring (source locks)', () => {
     assert.match(hook, /Math\.max\(0, at - eventTime\)/)
   })
 
-  test('both Cover Flows use it; the jukebox’s passive React onWheel is gone', () => {
+  test('both Cover Flows use it; no passive React onWheel', () => {
     const home = read('renderer/components/TonightOnJakeTunes.tsx')
     const juke = read('renderer/views/CoverFlowView.tsx')
     assert.match(home, /useCoverFlowWheel\(stageRef,[\s\S]*?COVER_WHEEL_DEFAULTS, flow\.length > 0\)/)
-    assert.match(juke, /useCoverFlowWheel\(stageRef, go, JUKEBOX_WHEEL_OPTIONS, albums\.length > 0\)/)
+    assert.match(juke, /useCoverFlowWheel\(stageRef, go, LIBRARY_FLOW_WHEEL_OPTIONS, albums\.length > 0\)/)
     assert.doesNotMatch(juke, /onWheel=/)
     assert.match(juke, /ref=\{stageRef\}\s+className="coverflow-stage"/)
   })

@@ -52,7 +52,6 @@ const ALLOWED: Record<string, string> = {
   'styles/songs.css .songs-cell': 'Songs table column (resizable)',
   'styles/songs.css .title-row-text': 'Songs table column (resizable)',
   'styles/genres.css .genres-track-title, .genres-track-artist, .genres-track-album': 'track table column',
-  'styles/coverflow.css .coverflow-track-title, .coverflow-track-artist': 'track table column',
   // The broadcast caption types itself out word by word; a ticker would restart on every letter.
   'styles/toolbar.css .np-broadcast-line': 'a spoken caption, typed out live',
   // Reduce Motion: a ticker line holds still, shrunk; only then "…" (the pill's rule since V3 #228).

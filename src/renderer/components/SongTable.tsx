@@ -23,6 +23,11 @@
  *   playing     double-click or Return plays the row in this list's order
  *   long lists  only the rows in view are drawn (useRowWindow), so a
  *               10,000-song list costs a screenful
+ *   Cover Flow  under the covers (views/CoverFlowView.tsx, the iTunes 8-10
+ *               split) the table is linked to them (`coverFlow`): the covers
+ *               show an album's rows through a handle that scrolls and draws
+ *               a highlight band without re-rendering the table, and the
+ *               table says where its cursor went (click, ↑/↓, find, ⌘L)
  *
  * Selection is the library's (LibraryContext selectedTrackIds), as Songs and
  * the album page always had it, so New Mixtape from the selection sees it
@@ -60,6 +65,7 @@ import { hasPendingShowNowPlaying, takePendingShowNowPlaying } from '../nowPlayi
 import {
   ALWAYS_VISIBLE, ORIGINAL_ORDER, dragLabel, nextSort, scrollbarWidth, withoutPlayingColumn, type SongColumn, type SongSort,
 } from '../utils/songTableRules'
+import { scrollTopToShow, type RowRun } from '../../common/cover-flow-list'
 import { SpeakerPlayingIcon } from '../assets/icons/SpeakerIcon'
 import ContextMenu, { type MenuEntry } from './ContextMenu'
 import DeleteSongsDialog from './DeleteSongsDialog'
@@ -98,6 +104,19 @@ export interface SongTableRemoval {
   /** The Undo toast's line. */
   message: string
   undo: () => void
+}
+
+/** What Cover Flow can do to the table under it (the iTunes split). */
+export interface SongTableHandle {
+  /** Highlight these rows (an album's); with `scroll`, bring the first run into view unless it already is. */
+  showRows: (runs: readonly RowRun[], scroll: boolean) => void
+}
+
+/** The link between Cover Flow and the table under it. Stable for the table's life. */
+export interface SongTableCoverFlowLink {
+  attach: (handle: SongTableHandle | null) => void
+  /** The table's cursor moved to this row: a click, ↑/↓, type-to-find, ⌘L. */
+  onFocusRow: (idx: number) => void
 }
 
 export interface SongTableProps {
@@ -152,6 +171,8 @@ export interface SongTableProps {
   follow?: 'top' | 'nearest'
   /** ⌘L (show the playing song) lands here — Songs. */
   answersShowNowPlaying?: boolean
+  /** Cover Flow above this list (views/CoverFlowView.tsx). */
+  coverFlow?: SongTableCoverFlowLink
 }
 
 interface RowProps {
@@ -278,7 +299,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
   const {
     listKey, tracks, active, sort, onSort, lead, columns: fixedColumns, onRemove, removeLabel,
     deleteKeyDeletes = true, libraryDeleteInMenu = true, alsoLeaves, menuExtras, onReorder, onDropSongs, playFrom,
-    scroll = 'own', scrollKey, className, above, pinned, empty, follow = 'nearest', answersShowNowPlaying,
+    scroll = 'own', scrollKey, className, above, pinned, empty, follow = 'nearest', answersShowNowPlaying, coverFlow,
   } = props
   const { state: lib, dispatch: libDispatch } = useLibrary()
   const { state: pb, dispatch: pbDispatch } = usePlayback()
@@ -320,8 +341,8 @@ export default function SongTable(props: SongTableProps): JSX.Element {
   const [dragOverKey, setDragOverKey] = useState<string | null>(null)
 
   // Everything a stable handler reads, read at the moment it runs.
-  const live = useRef({ tracks, lib, pb, sort, onSort, onRemove, onReorder, onDropSongs, playFrom, playTrack })
-  live.current = { tracks, lib, pb, sort, onSort, onRemove, onReorder, onDropSongs, playFrom, playTrack }
+  const live = useRef({ tracks, lib, pb, sort, onSort, onRemove, onReorder, onDropSongs, playFrom, playTrack, coverFlow })
+  live.current = { tracks, lib, pb, sort, onSort, onRemove, onReorder, onDropSongs, playFrom, playTrack, coverFlow }
 
   // ── Selection: the library's; a new list (or a new order) starts clean ──
   const lastClickedIdx = useRef(-1)
@@ -362,6 +383,38 @@ export default function SongTable(props: SongTableProps): JSX.Element {
     else if (top < sc.scrollTop + head) sc.scrollTop = top - head
     else if (top + ROW_HEIGHT > sc.scrollTop + sc.clientHeight) sc.scrollTop = top + ROW_HEIGHT - sc.clientHeight
   }, [scroller, bodyTop, stickyHeight])
+
+  // ── Cover Flow above: an album's rows, highlighted and brought into view ──
+  // All of it on the DOM: the band is one element the table draws once, and
+  // its runs are placed here, so following the covers never re-renders rows
+  // (useRowWindow redraws only what a scroll brings into view, as always).
+  const bandRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!coverFlow) return
+    coverFlow.attach({
+      showRows: (runs, doScroll) => {
+        const band = bandRef.current
+        if (band) {
+          band.replaceChildren(...runs.map((r) => {
+            const el = document.createElement('div')
+            el.className = 'songs-cf-run'
+            el.style.top = `${r.from * ROW_HEIGHT}px`
+            el.style.height = `${(r.to - r.from) * ROW_HEIGHT}px`
+            return el
+          }))
+        }
+        const sc = scroller()
+        if (!doScroll || !sc || runs.length === 0) return
+        const top = scrollTopToShow(runs[0], {
+          scrollTop: sc.scrollTop, viewHeight: sc.clientHeight, rowHeight: ROW_HEIGHT, bodyTop: bodyTop(), head: stickyHeight(),
+        })
+        if (top === null) return
+        ourScrollAt.current = Date.now()
+        sc.scrollTop = top
+      },
+    })
+    return () => coverFlow.attach(null)
+  }, [coverFlow, scroller, bodyTop, stickyHeight])
 
   const followPlaying = useCallback((where: 'top' | 'nearest') => {
     const id = live.current.pb.nowPlaying?.id
@@ -417,6 +470,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
       lastClickedIdx.current = idx
       libDispatch({ type: 'SELECT_TRACK', id })
       scrollToIdx(idx, 'nearest')
+      live.current.coverFlow?.onFocusRow(idx)
     }
     window.addEventListener('jaketunes-show-now-playing', handler)
     // ⌘L pressed on another page: App switched here and left a flag. Acted on a
@@ -445,6 +499,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
       lastClickedIdx.current = idx
     }
     focusedIdx.current = idx
+    live.current.coverFlow?.onFocusRow(idx)
   }, [libDispatch])
 
   const onRowDoubleClick = useCallback((idx: number) => {
@@ -535,7 +590,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
     lastClickedIdx,
     selectOne: (id) => libDispatch({ type: 'SELECT_TRACK', id }),
     selectRange: (ids) => libDispatch({ type: 'SELECT_RANGE', ids }),
-    scrollToIdx: (idx) => { markActivity(); scrollToIdx(idx, 'nearest') },
+    scrollToIdx: (idx) => { markActivity(); scrollToIdx(idx, 'nearest'); live.current.coverFlow?.onFocusRow(idx) },
     play,
     getSelectedIds: () => live.current.lib.selectedTrackIds,
     hasNowPlaying: () => !!live.current.pb.nowPlaying,
@@ -785,6 +840,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
                 )
               })}
             </div>
+            {coverFlow && <div className="songs-cf-band" ref={bandRef} aria-hidden="true" />}
           </div>
           {dropAt === tracks.length && <div className="songs-drop-end" aria-hidden="true" />}
         </>
