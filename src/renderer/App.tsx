@@ -241,7 +241,7 @@ function AppInner() {
   const [uiReady, setUiReady] = useState(false)
   // The page the startup restore lands on is the FIRST page: the history
   // forgets the reducer's initial view, which only ever showed behind the
-  // splash — otherwise every launch offers Back (and the back pill) to a page
+  // splash — otherwise every launch offers Back (and the title bar's ‹) to a page
   // nobody saw. Runs in the commit that reveals the UI, after the restore.
   useEffect(() => { if (uiReady) beginHistory() }, [uiReady, beginHistory])
   // dx.nav (navDx.ts): reads its flag once; off by default, and then a no-op.
@@ -2148,7 +2148,7 @@ function AppInner() {
           <button onClick={() => setPreservedOrphanBanner(null)}>Dismiss</button>
         </div>
       )}
-      {/* V7: no ‹ › here. Back is the pill above each page, ⌘[ ⌘] and Go → Back / Forward. */}
+      {/* One way back: the ‹ at the left of the crumb (Breadcrumb.tsx), ⌘[ ⌘], Go → Back / Forward, the mouse and the swipe. */}
       <div className="titlebar">
         <Breadcrumb />
       </div>

@@ -685,20 +685,61 @@
 }
 .update-choices-button:disabled { opacity: 0.5; }
 
-/* Titlebar breadcrumb — replaces the static "JakeTunes" label. Left-aligned
-   beside the window buttons, which end at 66px (the ‹ › that stood between left
-   2026-11-25); opts out of the window drag region so segments are clickable. Names never clip (Jake's rule): a long one ticks
-   past (Breadcrumb.tsx useNameTicker, name-ticker.css). */
+/* Titlebar: the way back, then where you are (Breadcrumb.tsx; Jake 2026-12-13:
+   "it should be on top bar. make it logical up there"). Left-aligned beside the
+   window buttons, which end at 66px. The bar stays a drag region everywhere
+   but the buttons: only .titlebar-back and .titlebar-crumb-link opt out, so
+   the current page's name and the space around it still move the window.
+   Names never clip (Jake's rule): a long one ticks past (Breadcrumb.tsx
+   useNameTicker, name-ticker.css). */
 .titlebar-crumbs {
   position: absolute;
-  left: 80px;
-  max-width: calc(100% - 96px);
+  left: 73px;
+  max-width: calc(100% - 89px);
+  /* Room for the focus ring, which overflow: hidden would cut. */
+  padding: 3px;
   display: flex;
   align-items: center;
   gap: 4px;
-  -webkit-app-region: no-drag;
   overflow: hidden;
   white-space: nowrap;
+}
+/* The ‹: a 9×10 chevron in a 22×18 button, flat on the silver like the
+   window's own controls — no pill, no border until the pointer is on it. */
+.titlebar-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 18px;
+  margin-right: 4px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: #4a4438;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.6));
+}
+.titlebar-back:hover:not(:disabled) {
+  border-color: rgba(0, 0, 0, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.25));
+}
+.titlebar-back:active:not(:disabled) {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.10), rgba(0, 0, 0, 0.04));
+}
+.titlebar-back:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+/* Keyboard focus is visible (the app's focus ring); a mouse click shows none. */
+.titlebar-back:focus-visible,
+.titlebar-crumb-link:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--ring-focus);
 }
 .titlebar-crumb-seg {
   display: inline-flex;

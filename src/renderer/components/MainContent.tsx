@@ -41,14 +41,10 @@ import { foldName } from '../releaseKinds'
 import { navDxNavigated } from '../navDxDom'
 import { noteScreen } from '../usageLog'
 import { isHistoryArrival, settleHistoryNavigation, pageArrival } from '../navIntent'
-import { useNavigation } from '../context/NavigationContext'
 import { getConcertKey, subscribeConcertKey } from '../concertNav'
 import { getMixtapeId, subscribeMixtapes } from '../mixtapes'
 import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from '../ipodPlaylists'
 import { getActiveMixId, subscribeActiveMix } from '../utils/activeMix'
-import { useBackLabel } from '../hooks/useBackLabel'
-import { reservesBackStrip, showsSharedBack } from '../backPill'
-import BackButton from './chrome/BackButton'
 import '../styles/main-content.css'
 
 /**
@@ -115,15 +111,8 @@ export default function MainContent() {
   })
   const view = shown.view
 
-  // Jake, 2026-10-30 ("never used those arrows. make going back obvious on
-  // every page"): the shared back pill, in a strip above whatever view is
-  // showing, on every page without a back control of its own (backPill.ts) —
-  // hidden when there is nothing to go back to. Its label is the page Back
-  // lands on (useBackLabel: ONE naming with the album / artist / concert
-  // pages' own pills).
-  const { canGoBack, goBack } = useNavigation()
-  const backLabel = useBackLabel()
-  const backStrip = showsSharedBack(view, canGoBack) && backLabel !== null
+  // No back strip above the page: going back is the title bar's ‹
+  // (components/chrome/Breadcrumb.tsx; Jake 2026-12-13: "it should be on top bar").
 
   // For PlaylistView and SmartPlaylistView the "identity" of the view
   // is the active playlist id — we want a fresh fade-in when the user
@@ -244,19 +233,11 @@ export default function MainContent() {
   // have a transition key — it never re-mounts after first render, so
   // its fade-in fires once at app start and that's it. State
   // preservation > re-fade on every visit.
-  // The shell is a flex column: the back strip (flex: none) ABOVE the view's
-  // box (flex: 1 1 auto, min-height: 0), so the view's own height: 100% root
-  // keeps scrolling itself and the kept grid's absolute box sits under the
-  // strip, never behind it (main-content.css).
+  // The shell holds the view's box (flex: 1 1 auto, min-height: 0), so the
+  // view's own height: 100% root keeps scrolling itself and the kept grid's
+  // absolute box fills it (main-content.css).
   return (
     <div className="main-content-shell">
-      {/* The strip keeps its height whether or not the pill shows (backPill.ts
-          reservesBackStrip), so a page doesn't jump when history appears. */}
-      {reservesBackStrip(view) && (
-        <div className="view-back-strip">
-          {backStrip && <BackButton label={backLabel} onClick={goBack} />}
-        </div>
-      )}
       <div className="main-content-shell-view">
         {wantKept && (
           // Always the same box (absolute, full size) whether shown or parked:
