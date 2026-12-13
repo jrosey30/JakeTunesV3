@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   IPOD_MENU_VIEW, ipodMenuRows, ipodDeviceOf, ipodWords, ipodMenuKey, backToMenuKey, cameFromMenu,
-  ipodSubPlaylists, menuHighlight,
+  ipodSubPlaylists, menuHighlight, IPOD_PHOTO, IPOD_PHOTO_LCD, lcdBox, keepInView,
 } from '../../common/ipod-menu.ts'
 import { ipodSidebarRows, TOP_1000_PLAYLIST_ID } from '../../common/sidebar-ipods.ts'
 import { ipodListPlaylistId } from '../../common/ipod-list-doc.ts'
@@ -166,5 +166,51 @@ describe('the wiring', () => {
     assert.match(line, /ipodSubPlaylists\(/)
     assert.match(line, /if \(!items\.length\) return null/)
     assert.match(line, /setOpenIpodPlaylist\(/)
+  })
+})
+
+describe('the menu on Jake\'s iPod photo (2026-12-13: "put the screen on this image and really blend it in")', () => {
+  it('the photo is 1864 × 2000; its lit LCD is x 548–1269, y 101–684', () => {
+    assert.deepEqual(IPOD_PHOTO, { width: 1864, height: 2000 })
+    assert.deepEqual([IPOD_PHOTO_LCD.x, IPOD_PHOTO_LCD.y, IPOD_PHOTO_LCD.right, IPOD_PHOTO_LCD.bottom], [548, 101, 1269, 684])
+  })
+  it('the screen is placed by percentages of the photo, so it scales with it', () => {
+    const b = lcdBox()
+    const pct = (v: string): number => Number(v.replace('%', ''))
+    assert.ok(Math.abs(pct(b.left) - 29.40) < 0.01, b.left)
+    assert.ok(Math.abs(pct(b.top) - 5.05) < 0.01, b.top)
+    assert.ok(Math.abs(pct(b.width) - 38.68) < 0.01, b.width)
+    assert.ok(Math.abs(pct(b.height) - 29.15) < 0.01, b.height)
+    assert.ok(pct(b.left) + pct(b.width) <= 100 && pct(b.top) + pct(b.height) <= 100, 'inside the photo')
+    // Corners ~14px at full size, as a share of the photo's width (cqw of the photo).
+    assert.ok(Math.abs(b.radiusCqw - (14 / 1864) * 100) < 1e-9)
+  })
+  it('the highlighted row stays in view inside the screen', () => {
+    // a row below the window: scroll so its bottom is the window's bottom
+    assert.equal(keepInView({ rowTop: 300, rowHeight: 50, scrollTop: 0, viewHeight: 250 }), 100)
+    // above: its top is the window's top
+    assert.equal(keepInView({ rowTop: 50, rowHeight: 50, scrollTop: 120, viewHeight: 250 }), 50)
+    // already in view: nothing moves
+    assert.equal(keepInView({ rowTop: 100, rowHeight: 50, scrollTop: 50, viewHeight: 250 }), 50)
+  })
+  it('the page loads the photo from this Mac at run time (never from the repo) and keeps today\'s screen without it', () => {
+    const v = read('renderer/views/IpodMenuView.tsx')
+    assert.match(v, /useIpodMenuPhoto\(\)/)
+    assert.match(v, /photo \? /)
+    assert.doesNotMatch(v, /assets\/.*ipod-menu-photo/)
+    assert.match(read('renderer/ipodMenuPhoto.ts'), /ipodMenuPhoto\?\.\(\)/)
+    assert.match(read('preload/index.ts'), /ipcRenderer\.invoke\('ipod-menu-photo:get'\)/)
+    assert.match(read('main/index.ts'), /registerIpodMenuPhotoIpc\(ipc, app\.getPath\('userData'\)\)/)
+  })
+})
+
+describe('the Top 1000 row', () => {
+  it('has no count (2026-12-13, Jake: "no shit this has 1000 songs")', () => {
+    const src = read('renderer/components/sidebar/Sidebar.tsx')
+    const at = src.indexOf('const top1000Row =')
+    assert.ok(at > 0)
+    const row = src.slice(at, src.indexOf('\n  ))', at))
+    assert.match(row, /<SidebarItem/)
+    assert.doesNotMatch(row, /\bbadge=/)
   })
 })

@@ -112,3 +112,35 @@ export function ipodSubPlaylists(
   for (const p of stored) if (p.source !== 'on-the-go') out.push(row(p))
   return out
 }
+
+// ── The menu on Jake's iPod photo (2026-12-13) ──────────────────────────
+// Jake: "put the screen on this image and really blend it in so it looks like
+// its on that ipod. and make it bigger and take up more space". The photo is
+// Apple's 1st-gen iPod, kept only on his Mac (main/ipod-menu-photo.ts). The
+// menu is drawn into its LCD by percentages of the photo, so it scales with it.
+
+/** The photo, in pixels. */
+export const IPOD_PHOTO = { width: 1864, height: 2000 } as const
+/** The LCD's lit area on the photo, in its pixels (measured). Corners ~14px. */
+export const IPOD_PHOTO_LCD = { x: 548, y: 101, right: 1269, bottom: 684, radius: 14 } as const
+
+const pct = (n: number, of: number): string => `${((n / of) * 100).toFixed(4)}%`
+
+/** Where the screen goes, as CSS percentages of the photo; the corner as cqw of the photo's width. */
+export function lcdBox(): { left: string; top: string; width: string; height: string; radiusCqw: number } {
+  const L = IPOD_PHOTO_LCD
+  return {
+    left: pct(L.x, IPOD_PHOTO.width),
+    top: pct(L.y, IPOD_PHOTO.height),
+    width: pct(L.right - L.x, IPOD_PHOTO.width),
+    height: pct(L.bottom - L.y, IPOD_PHOTO.height),
+    radiusCqw: (L.radius / IPOD_PHOTO.width) * 100,
+  }
+}
+
+/** The list's scroll position that keeps a row whole in view (unchanged when it already is). */
+export function keepInView(r: { rowTop: number; rowHeight: number; scrollTop: number; viewHeight: number }): number {
+  if (r.rowTop < r.scrollTop) return r.rowTop
+  if (r.rowTop + r.rowHeight > r.scrollTop + r.viewHeight) return r.rowTop + r.rowHeight - r.viewHeight
+  return r.scrollTop
+}

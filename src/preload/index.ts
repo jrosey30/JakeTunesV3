@@ -1305,6 +1305,8 @@ const electronAPI = {
   top1000AuditAnswer: (input: { qid: string | number; choice: string }): Promise<unknown> => ipcRenderer.invoke('top1000-audit:answer', input),
   // Every non-Original iPod's list (2026-11-07) — homemini writes it; read-only here.
   ipodListsGet: (): Promise<unknown> => ipcRenderer.invoke('ipod-lists:get'),
+  // The iPod menu's photo (2026-12-13), a data URL, or null on a Mac without it.
+  ipodMenuPhoto: (): Promise<unknown> => ipcRenderer.invoke('ipod-menu-photo:get'),
   // The brain's picks waiting for Jake (2026-11-09): read, and Approve / Skip.
   ipodListProposals: (deviceId: string): Promise<unknown> => ipcRenderer.invoke('ipod-lists:proposals', deviceId),
   rocksurgenceWeek: (week?: string): Promise<unknown> => ipcRenderer.invoke('rocksurgence:week', week),

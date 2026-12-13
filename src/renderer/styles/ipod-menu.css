@@ -74,6 +74,8 @@
 .ipod-menu-battery > span { flex: 0 0 70%; background: var(--ipod-ink); }
 
 .ipod-menu-rows {
+  /* The rows' offsetParent, so the highlight's place is measured in the list (IpodMenuView keepInView). */
+  position: relative;
   list-style: none;
   margin: 0;
   padding: 2px 0 6px;
@@ -99,6 +101,113 @@
   overflow-wrap: anywhere;
 }
 .ipod-menu-arrow { flex: none; display: block; }
+
+/* On Jake's iPod photo (2026-12-13; Jake: "put the screen on this image and
+   really blend it in so it looks like its on that ipod. and make it bigger").
+   The photo (main/ipod-menu-photo.ts, never in the repo) is as tall as the page
+   allows, aspect kept, centred. The screen sits in its LCD by percentages set
+   inline from common/ipod-menu.ts lcdBox(), so it scales with the photo, and
+   everything inside it is sized in the LCD's own height (cqh): a 13% title bar
+   with a dark rule, then rows of about a seventh, five or six in view, as on
+   the photo. Colours measured off the photo's own screen. It covers the
+   photo's menu completely; an inner shade and a faint glare on top keep it in
+   the glass. */
+.ipod-menu-page--photo {
+  padding: 12px 16px;
+  overflow: hidden;
+  align-items: center;
+  container-type: size;
+}
+.ipod-photo {
+  position: relative;
+  flex: none;
+  aspect-ratio: 1864 / 2000;
+  height: min(100cqh, 100cqw * 2000 / 1864);
+  container-type: inline-size;
+}
+.ipod-photo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.ipod-menu-screen--on-photo {
+  --lcd: #e5e3dd;
+  --lcd-edge: #cfcdc7;
+  --lcd-ink: #3a3a3a;
+  --lcd-rule: #504d4e;
+  --lcd-on: #58585b;
+  position: absolute;
+  max-width: none;
+  border: 0;
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  color: var(--lcd-ink);
+  background: radial-gradient(ellipse 75% 70% at 50% 45%, var(--lcd) 60%, var(--lcd-edge) 100%);
+  /* Feathers the edge into the photo's own glass. */
+  box-shadow: 0 0 0.8cqw 0.15cqw rgba(207, 205, 199, 0.85);
+}
+/* Above the rows, never in the way: the glass's inner shade and a faint glare. */
+.ipod-menu-screen--on-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 2.4cqh rgba(60, 56, 52, 0.22), inset 0 0.6cqh 0.8cqh rgba(0, 0, 0, 0.08);
+  background: linear-gradient(168deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 38%, rgba(255, 255, 255, 0) 39%);
+}
+.ipod-menu-screen--on-photo .ipod-menu-titlebar {
+  flex: none;
+  grid-template-columns: 14cqh 1fr 14cqh;
+  height: 13cqh;
+  padding: 0 3cqh;
+  box-sizing: border-box;
+  border-bottom: max(1px, 0.45cqh) solid var(--lcd-rule);
+}
+.ipod-menu-screen--on-photo .ipod-menu-play { visibility: hidden; }
+.ipod-menu-screen--on-photo .ipod-menu-title {
+  font-size: 6.4cqh;
+  line-height: 1;
+}
+.ipod-menu-screen--on-photo .ipod-menu-battery {
+  width: 9cqh;
+  height: 4.6cqh;
+  border: max(1px, 0.6cqh) solid var(--lcd-ink);
+  border-radius: 0.6cqh;
+  padding: 0.5cqh;
+}
+.ipod-menu-screen--on-photo .ipod-menu-battery > span { flex-basis: 100%; background: var(--lcd-ink); }
+.ipod-menu-screen--on-photo .ipod-menu-rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 0;
+}
+.ipod-menu-screen--on-photo .ipod-menu-rows::-webkit-scrollbar { display: none; }
+.ipod-menu-screen--on-photo .ipod-menu-row {
+  min-height: 14.4cqh;
+  gap: 2cqh;
+  padding: 1.6cqh 3.2cqh 1.6cqh 3.6cqh;
+  font-size: 6.8cqh;
+  line-height: 1.3;
+  /* An LCD's pixels bleed a little. */
+  text-shadow: 0 0 0.25cqh rgba(58, 58, 58, 0.3);
+}
+.ipod-menu-screen--on-photo .ipod-menu-row--on {
+  background: var(--lcd-on);
+  color: var(--lcd);
+  text-shadow: none;
+}
+.ipod-menu-screen--on-photo .ipod-menu-arrow {
+  width: 3.4cqh;
+  height: 5.4cqh;
+}
+/* The photo's own › is a heavy pixel one. */
+.ipod-menu-screen--on-photo .ipod-menu-arrow path { stroke-width: 2.3; }
 
 /* The playlists on an iPod's page (components/IpodPlaylistLine.tsx): one quiet
    line under the header, small names with thin dots between them. */

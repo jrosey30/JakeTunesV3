@@ -739,6 +739,7 @@ export default function Sidebar() {
   const openSectionMenu = (e: React.MouseEvent, key: string) => setSectionCtxMenu({ x: e.clientX, y: e.clientY, key })
   // The Top 1000 is the exception (Jake, 2026-12-13: "the top 1000....however. should be the
   // exception to the rule"): its own row, right after "iPod", opening its page; not in the menu.
+  // No count on it (Jake: "no shit this has 1000 songs").
   const top1000Row = ipodRows.filter((r) => r.playlistId === TOP_1000_PLAYLIST_ID).map((r) => renamingIpodRow === r.playlistId ? (
     <div key={`${r.key}-rename`}>{ipodRenameField(r.playlistId)}</div>
   ) : (
@@ -746,7 +747,6 @@ export default function Sidebar() {
       <SidebarItem
         label={top1000Name}
         icon={<SmartIcon id={r.playlistId as SmartPlaylistId} />}
-        badge={r.count === null ? undefined : r.count.toLocaleString()}
         selected={(state.currentView === 'smart-playlist' && state.activeSmartPlaylist === r.playlistId) || onIpodPlaylistOf('top1000')}
         onClick={() => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: r.playlistId as SmartPlaylistId })}
       />
