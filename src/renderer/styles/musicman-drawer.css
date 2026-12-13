@@ -34,26 +34,6 @@
 }
 .mm-drawer-close:hover { background: rgba(0,0,0,0.06); color: #333; }
 
-.mm-drawer-context {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 6px 12px;
-  border-bottom: 1px solid #c4c4c4;
-  background: rgba(255,255,255,0.35);
-  font-size: 11px;
-  color: #4a4a4a;
-  line-height: 1.35;
-}
-.mm-drawer-context-label {
-  flex-shrink: 0;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: #FC5501;
-}
-.mm-drawer-context-text { display: block; overflow-wrap: anywhere; /* names wrap, never clip */ }
 
 /* Light-metal re-skin of the chat classes (the page paints them dark). */
 .mm-drawer .musicman-chat-layout--drawer { flex: 1; min-height: 0; display: flex; }
