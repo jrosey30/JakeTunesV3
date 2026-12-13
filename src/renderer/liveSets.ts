@@ -8,6 +8,7 @@
 // → the current setlist cue.
 
 import type { LiveSetEntry, LiveSetCue, Track } from './types'
+import { withEverySongKept } from '../common/concert-keep-songs'
 
 interface LiveSetsState {
   loaded: boolean
@@ -167,6 +168,20 @@ export async function promoteTrackToLibrary(albumKey: string, trackId: number): 
   if (promoted.has(trackId)) return
   promoted.add(trackId)
   const next: LiveSetEntry = { ...entry, promotedTrackIds: [...promoted] }
+  await window.electronAPI.saveLiveSet(albumKey, next)
+  setState({ ...state, sets: { ...state.sets, [albumKey]: next } })
+}
+
+/**
+ * Keep EVERY song of a show in the library as well (2026-12-13, Jake: "i want all 51 songs in my
+ * library still though"). Same sidecar field as promoteTrackToLibrary; rules in
+ * common/concert-keep-songs.ts.
+ */
+export async function keepEverySongInLibrary(albumKey: string): Promise<void> {
+  const entry = state.sets[albumKey]
+  if (!entry) return
+  const next = withEverySongKept(entry)
+  if (next === entry) return
   await window.electronAPI.saveLiveSet(albumKey, next)
   setState({ ...state, sets: { ...state.sets, [albumKey]: next } })
 }
