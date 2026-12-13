@@ -13,5 +13,7 @@ test('no explaining sentences under an iPod playlist', () => {
   for (const s of ['reaches the iPod', 'worked out from', 'brought home at a sync', 'Approved for', 'own list']) {
     assert.ok(!src.includes(s), s)
   }
-  assert.match(src, /const kindLine = own\?\.source === 'on-the-go' \? `On-The-Go · \$\{ipodName\}` : ipodName/)
+  // The iPod's name is already the eyebrow above the title (Jake: "why is there a second gen 1 above play??? waste").
+  assert.match(src, /const kindLine = own\?\.source === 'on-the-go' \? 'On-The-Go' : null/)
+  assert.match(src, /\{kindLine && <div className="album-page-creditline">\{kindLine\}<\/div>\}/)
 })

@@ -129,8 +129,8 @@ export default function IpodPlaylistView() {
   }
 
   const name = def?.name ?? own?.name ?? ''
-  // Names the iPod, nothing more (2026-12-13, Jake: "this is ai slop" on a line that explained the sync).
-  const kindLine = own?.source === 'on-the-go' ? `On-The-Go · ${ipodName}` : ipodName
+  // No explaining line (2026-12-13, Jake: "this is ai slop"; then "why is there a second gen 1 above play??? waste").
+  const kindLine = own?.source === 'on-the-go' ? 'On-The-Go' : null   // the iPod's name is the eyebrow already
   const minutes = Math.round(tracks.reduce((s, t) => s + (t.duration || 0), 0) / 60_000)
   const hold = own?.hold ?? null
   const holdTitles = hold?.kind === 'not-on-ipod' ? hold.trackIds.map((id) => byId.get(id)?.title || 'a song') : []
@@ -175,7 +175,7 @@ export default function IpodPlaylistView() {
           )}
           {renameError && <div className="album-page-creditline ipod-playlist-error" role="alert">{renameError}</div>}
           <div className="album-page-facts">{tracks.length.toLocaleString()} song{tracks.length === 1 ? '' : 's'}{minutes ? `, ${minutes.toLocaleString()} min` : ''}</div>
-          <div className="album-page-creditline">{kindLine}</div>
+          {kindLine && <div className="album-page-creditline">{kindLine}</div>}
           {own?.waiting && !hold && <div className="album-page-creditline ipod-playlist-waiting">Waiting for homemini. Saved on this Mac; it goes when homemini answers.</div>}
           <div className="album-page-actions">
             <PlayButton className="album-page-play" name={name} disabled={!tracks.length} onPlay={() => { if (tracks.length) playTrack(tracks[0], tracks, 0, undefined, true, true) }} />
