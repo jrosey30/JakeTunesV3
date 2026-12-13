@@ -230,8 +230,8 @@ describe('wiring', () => {
     assert.match(src, /s\.cookies\.flushStore\(\)/)
   })
 
-  it('both sessions that hold anything are flushed: the app\'s and the Bandcamp login', () => {
-    assert.match(src, /\[session\.defaultSession, session\.fromPartition\(BANDCAMP_PARTITION\)\]/)
+  it('every session that holds anything is flushed: the app\'s, the Bandcamp login and the Qobuz login', () => {
+    assert.match(src, /\[session\.defaultSession, session\.fromPartition\(BANDCAMP_PARTITION\), session\.fromPartition\(QOBUZ_PARTITION\)\]/)
   })
 
   it('before ready there is no session to ask (a second instance quits that early)', () => {
