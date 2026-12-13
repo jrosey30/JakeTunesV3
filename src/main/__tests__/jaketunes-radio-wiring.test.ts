@@ -59,6 +59,7 @@ describe('JakeTunes Radio: a radio song is never a play (Jake, 2026-12-11)', () 
     'renderer/components/JakeTunesRadioBridge.tsx',
     'renderer/components/playback/RadioNowPlaying.tsx',
     'renderer/components/RadioStationLogo.tsx',
+    'renderer/radioLogos.ts',
   ]
   // Every way a song becomes a play on this Mac or homemini: useAudio's
   // natural end (playCount + lastPlayedAt overrides, record-play), its skip
@@ -105,6 +106,26 @@ describe('Radio: the song once, in the pill (Jake: "station should appear in the
     assert.match(pill, /now-playing-artist">\{track\?\.artist/)
     assert.match(pill, /<RadioStationLogo station=\{station\} size="mark" \/>/)
     assert.match(pill, /formatScrubberClock\(/)
+  })
+  it('the logo is the bundled one, homemini\'s only an override, the name when there is neither (Jake: "put the logos in")', () => {
+    const maps = code('renderer/radioLogos.ts')
+    assert.match(maps, /export function radioLogoSrc\(station: Pick<RadioStationInfo, 'id' \| 'logo'>\): string \| null \{\n {2}return station\.logo \?\? bundledRadioLogo\(station\.id\)\n\}/)
+    const logo = code('renderer/components/RadioStationLogo.tsx')
+    assert.match(logo, /const src = radioLogoSrc\(station\)/)
+    assert.match(logo, /src\n?\s*\? <img[^>]*src=\{src\}/)
+    assert.match(logo, /: <span className=\{cls\}>\{station\.name\}<\/span>/)
+    // No other file matches a station to a picture.
+    for (const f of ['renderer/views/RadioView.tsx', 'renderer/components/playback/RadioNowPlaying.tsx', 'renderer/jtRadio.ts']) {
+      assert.doesNotMatch(code(f), /assets\/radio-logos|\.logo\b/, f)
+    }
+  })
+  it('the pill wears the 32 px mark at its left, and names the station once in words under the song', () => {
+    const pill = code('renderer/components/playback/RadioNowPlaying.tsx')
+    assert.match(pill, /const marked = station !== null && radioLogoSrc\(station\) !== null/)
+    assert.match(pill, /\{marked && station \? <span className="jt-radio-pill-mark"><RadioStationLogo station=\{station\} size="mark" \/><\/span> : null\}/)
+    assert.match(pill, /jt-radio-pill-station">\{station\?\.name \?\? ' '\}<\/span>/)
+    const css = code('renderer/styles/jt-radio-logo.css')
+    assert.match(css, /\.jt-station-logo--mark\.jt-station-logo--image \{[^}]*width: 32px;[^}]*height: 32px;/)
   })
   it('the Radio page shows the station, never a second copy of the song', () => {
     const view = code('renderer/views/RadioView.tsx')

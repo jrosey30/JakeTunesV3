@@ -3,8 +3,8 @@
  * appear in the now playing pill. with cant be redundant. cant be all over
  * the place"). The song and the artist are shown here, once, and nowhere else:
  * the Radio page is the receiver (dial, presets, lamps, the station's logo).
- * The third line is the station's logo (its name in the dial's type until it
- * has one), and the clock runs under it. No scrubber to drag: the radio is
+ * The station's logo is a 32 px mark at the pill's left (none when it has no
+ * picture), its name is the third line, and the clock runs under it. No scrubber to drag: the radio is
  * live. Click the pill for the Radio page; right-click the song to star it or
  * add it to a playlist (by hand only, Jake's rule).
  *
@@ -21,6 +21,7 @@ import { useLibrary } from '../../context/LibraryContext'
 import { jtRadio, useJtRadio, radioPresetsNow } from '../../jtRadio'
 import { formatScrubberClock } from '../../../common/scrubber-clock'
 import RadioStationLogo from '../RadioStationLogo'
+import { radioLogoSrc } from '../../radioLogos'
 import ContextMenu, { type MenuEntry } from '../ContextMenu'
 import { applyStarToggle } from '../StarRating'
 import { addToPlaylistEntry } from '../../utils/playlistMenu'
@@ -42,6 +43,7 @@ export default function RadioNowPlaying(): JSX.Element {
   }, [radio.track, radio.status])
 
   const station = radio.station ?? radioPresetsNow().find((p) => p.id === radio.stationId) ?? null
+  const marked = station !== null && radioLogoSrc(station) !== null
   const track = radio.status === 'on' ? radio.track : null
   const libTrack = useMemo(() => (track ? lib.tracks.find((t) => t.id === track.id) ?? null : null), [lib.tracks, track])
   const shown = clock && track ? formatScrubberClock(clock.elapsedMs / 1000, clock.durationMs / 1000) : null
@@ -54,7 +56,7 @@ export default function RadioNowPlaying(): JSX.Element {
 
   return (
     <div
-      className="now-playing-pill now-playing-pill--backlit jt-radio-pill"
+      className={`now-playing-pill now-playing-pill--backlit jt-radio-pill${marked ? ' jt-radio-pill--marked' : ''}`}
       onClick={(e) => {
         // A click in the song menu (a portal) bubbles here through React: not a click on the pill.
         if (!e.currentTarget.contains(e.target as Node)) return
@@ -62,6 +64,7 @@ export default function RadioNowPlaying(): JSX.Element {
       }}
       onContextMenu={(e) => { if (libTrack) { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) } }}
     >
+      {marked && station ? <span className="jt-radio-pill-mark"><RadioStationLogo station={station} size="mark" /></span> : null}
       <div className="now-playing-info now-playing-info--stacked">
         <div className="now-playing-line-primary">
           <span className="now-playing-title">{track?.title ?? ' '}</span>
@@ -70,9 +73,7 @@ export default function RadioNowPlaying(): JSX.Element {
           <span className="now-playing-artist">{track?.artist ?? ' '}</span>
         </div>
         <div className="now-playing-line-tertiary">
-          <span className="now-playing-album jt-radio-pill-station">
-            {station ? <RadioStationLogo station={station} size="mark" /> : null}
-          </span>
+          <span className="now-playing-album jt-radio-pill-station">{station?.name ?? ' '}</span>
         </div>
       </div>
       <div className="scrubber-row">
