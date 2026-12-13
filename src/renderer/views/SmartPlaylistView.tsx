@@ -49,7 +49,7 @@ import { filterSongs, sortSongs } from '../utils/songTableRules'
 const RANK_HORN_WIDTH = 17
 
 // Titles: SMART_PLAYLIST_TITLES (utils/smartPlaylists.ts) — one map for this
-// page's heading and the back pill's name for it.
+// page's heading and the title bar's ‹ name for it.
 
 export interface PicksData {
   name: string

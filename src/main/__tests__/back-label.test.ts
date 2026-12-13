@@ -13,7 +13,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { backLabelForLocation, albumDetailBackLabel } from '../../renderer/utils/albumBackLabel.ts'
+import { backLabelForLocation } from '../../renderer/utils/albumBackLabel.ts'
 
 const src = (...p: string[]): string => readFileSync(join(import.meta.dirname, '..', '..', 'renderer', ...p), 'utf-8')
 const loc = (view: string, artist: string | null = null) => ({ view, playlistId: null, smartPlaylistId: null, artist, albumKey: null })
@@ -27,7 +27,6 @@ const allViews = (): string[] => {
 describe('backLabelForLocation names where back actually lands', () => {
   it('Jake\'s case: the history step is Artists → "← Artists", whatever the stale return view says', () => {
     assert.equal(backLabelForLocation(loc('artists')), '← Artists')
-    assert.equal(albumDetailBackLabel('albums'), '← Albums', 'the stale value the old label used')
   })
   it('an artist page names the artist; an album page says Album', () => {
     assert.equal(backLabelForLocation(loc('artist-detail', 'Geese')), '← Geese')
@@ -82,19 +81,12 @@ describe('the back pill names every page you can come from (Jake 10/30: "make go
 })
 
 describe('wiring: label and click share one source', () => {
-  for (const f of ['ArtistDetailView.tsx', 'AlbumDetailView.tsx']) {
-    it(f, () => {
-      const s = src('views', f)
-      assert.match(s, /const navBackLabel = useBackLabel\(\)/)
-      assert.match(s, /const backLabel = \(canGoBack && navBackLabel\) \|\|/)
-      assert.match(s, /if \(canGoBack\) navBack\(\)/)
-    })
-  }
-  it('ConcertDetailView.tsx — the concert page joined the rule (its back used to be hard-wired to the list)', () => {
-    const s = src('views', 'ConcertDetailView.tsx')
-    assert.match(s, /const navBackLabel = useBackLabel\(\)/)
-    assert.match(s, /const backLabel = \(canGoBack && navBackLabel\) \|\| '← Full Sets'/)
-    assert.match(s, /if \(canGoBack\) navBack\(\)/)
+  // 2026-12-13: the pages' own pills are gone; the title bar's ‹ is the one
+  // back, named by useBackLabel and running the history step it names.
+  it('the title bar\'s ‹ takes its name from useBackLabel and its click from history', () => {
+    const s = src('components', 'chrome', 'Breadcrumb.tsx')
+    assert.match(s, /const back = backChevron\(canGoBack, useBackLabel\(\)\)/)
+    assert.match(s, /onClick=\{goBack\}/)
   })
   it('useBackLabel is the one place names are resolved, through backLabelForLocation', () => {
     const s = src('hooks', 'useBackLabel.ts')

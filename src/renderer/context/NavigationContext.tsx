@@ -42,7 +42,7 @@ interface NavigationApi {
   /** The UI is up (App.tsx, uiReady): the page showing now is the FIRST page.
    *  Forgets the placeholder recorded before the saved page was restored (the
    *  reducer's initial view, which only ever showed behind the splash) —
-   *  otherwise every launch offers Back, and the back pill, to a page nobody
+   *  otherwise every launch offers Back, and the title bar's ‹, to a page nobody
    *  saw. */
   beginHistory: () => void
 }
@@ -183,7 +183,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   // the mouse sends 'history-back' / 'history-forward', as the swipe below does.
 
   // 2026-10-21 — parity with the phone's swipe-back. Every input below runs
-  // the same goBack/goForward as the back pill and ⌘[ ⌘] (so the same smooth return).
+  // the same goBack/goForward as the title bar's ‹ and ⌘[ ⌘] (so the same smooth return).
   useEffect(() => {
     const go = (d: 'back' | 'forward' | null): void => { if (d === 'back') goBack(); else if (d === 'forward') goForward() }
     // Mouse side buttons (MX Master's thumb buttons): button 3 / 4. Swallow

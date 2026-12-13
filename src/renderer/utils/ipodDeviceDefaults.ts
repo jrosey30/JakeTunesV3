@@ -35,7 +35,7 @@ import type { Track } from '../types'
 import { assembleSyncPlaylists } from './workoutIpodSync.ts'
 import { BEST_OF_YEAR } from './smartPlaylists.ts'
 import { compareNames } from './artistSort.ts'
-import { devicePlaylistSet, type DevicePlaylistKind } from '../../common/ipod-device-playlists.ts'
+import { devicePlaylistSet, type DevicePlaylistKind, type MonthsInput } from '../../common/ipod-device-playlists.ts'
 
 export interface IpodDefaultPlaylist {
   /** Stable for this iPod: 'workout-sync', 'default-top-25-most-played', 'default-decade-1990', 'default-bpm-110'… */
@@ -58,6 +58,9 @@ export interface IpodDefaultsInput {
   original: boolean
   /** Verified foot-tap BPMs (homemini's nightly check), by song id. */
   verifiedBpm: ReadonlyMap<number, number>
+  /** Release months (2026-12-13), only for an iPod whose list says monthPlaylists (the iBandcamp).
+   *  Absent or null = no month lists, as the sync does. */
+  months?: MonthsInput | null
 }
 
 /** The iPod's songs as library rows, in list order, each once. */
@@ -87,6 +90,7 @@ export function ipodDefaultPlaylists(input: IpodDefaultsInput): IpodDefaultPlayl
     year: BEST_OF_YEAR,
     original: input.original,
     verifiedBpm: input.verifiedBpm,
+    months: input.months ?? null,
     onTheGo: [],
     assigned: [],
     compareNames,

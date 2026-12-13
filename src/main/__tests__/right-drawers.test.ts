@@ -57,7 +57,10 @@ describe('App.tsx: the View menu and the toolbar use the same toggle', () => {
       // directly there reads mount-time state (the old ⇧⌘M bug: open only).
       assert.match(app, new RegExp(`case '${action}': ${fn}Ref\\.current\\(\\); break`))
       assert.match(app, new RegExp(`\\n  ${fn}Ref\\.current = ${fn}\\n`))
-      assert.match(app, new RegExp(`${prop}=\\{${fn}\\}`))
+      // Lyrics' button moved to the sidebar (2026-12-13): it reaches the same toggle through the
+      // 'toggle-lyrics' window event, which goes through the same ref.
+      if (action === 'toggle-lyrics') assert.match(app, /addEventListener\('toggle-lyrics'/)
+      else assert.match(app, new RegExp(`${prop}=\\{${fn}\\}`))
       assert.match(app, new RegExp(`const ${fn} = \\(\\) =>[\\s\\S]{0,200}?toggleDrawer\\('`))
     })
   }

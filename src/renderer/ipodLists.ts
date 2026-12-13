@@ -38,6 +38,8 @@ export interface IpodListEntry {
   /** homemini's counts for the copy line (the phone's numbers); null = not sent. */
   songCount: number | null
   artistCount: number | null
+  /** Release-month playlists on this iPod (2026-12-13, the iBandcamp): its defaults gain one per month. */
+  monthPlaylists: boolean
 }
 
 export type IpodListsRole = 'hub' | 'replica'
@@ -83,6 +85,7 @@ export function refreshIpodLists(): Promise<void> {
         lastSyncedAt: typeof l.lastSyncedAt === 'string' && l.lastSyncedAt ? l.lastSyncedAt : null,
         songCount: typeof l.songCount === 'number' && Number.isInteger(l.songCount) && l.songCount >= 0 ? l.songCount : null,
         artistCount: typeof l.artistCount === 'number' && Number.isInteger(l.artistCount) && l.artistCount >= 0 ? l.artistCount : null,
+        monthPlaylists: l.monthPlaylists === true,
       }))
       for (const l of listeners) l()
     })

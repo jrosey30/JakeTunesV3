@@ -14,6 +14,7 @@ import { isAllowedQobuzNavUrl } from '../url-safety'
 import { registerStoreWindow, REAL_BROWSER_UA } from '../store-window'
 import { QOBUZ_HOME } from '../../common/qobuz-page'
 import { QOBUZ_PARTITION } from './partition'
+import { QOBUZ_SIGN_IN_HOSTS } from '../store-sign-in'
 
 export interface QobuzStoreDeps {
   ipc: IpcRegistrar
@@ -30,5 +31,8 @@ export function registerQobuzStore(deps: QobuzStoreDeps): void {
     partition: QOBUZ_PARTITION,
     home: QOBUZ_HOME,
     allowNav: isAllowedQobuzNavUrl,
+    // "Sign in with Google / Apple / Facebook" (Jake, 2026-12-13): their
+    // popups open in a sign-in window on this jar instead of Safari.
+    signInHosts: QOBUZ_SIGN_IN_HOSTS,
   })
 }

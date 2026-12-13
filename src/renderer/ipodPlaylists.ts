@@ -19,6 +19,8 @@ import type { Track } from './types'
 import type { IpodPlaylistRow, IpodPlaylistsAnswer } from '../common/ipod-playlists-view'
 import { ipodDefaultPlaylists, type IpodDefaultPlaylist } from './utils/ipodDeviceDefaults'
 import { createIpodPlaylistsLive } from './ipodPlaylistsLive'
+import { useIpodListsSnapshot } from './ipodLists'
+import { useReleaseMonths } from './releaseMonths'
 
 export type { IpodPlaylistRow }
 
@@ -127,25 +129,38 @@ function askBpm(ids: readonly number[]): void {
 
 const defaultsMemo = new Map<string, { key: string; value: IpodDefaultPlaylist[] }>()
 
+/** 'YYYY-MM' in New York, the clock homemini dates the release months by (as the sync's newYorkMonth). */
+function thisNewYorkMonth(): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit' }).formatToParts(new Date())
+  return `${parts.find((p) => p.type === 'year')?.value}-${parts.find((p) => p.type === 'month')?.value}`
+}
+
 /**
  * The iPod's own list and its defaults, as its Sync would write them today. Worked
  * out only while `enabled` (an expanded sidebar row, an open page), and kept until
- * the library, the list or the BPMs change.
+ * the library, the list, the BPMs or the release months change. An iPod whose list
+ * says monthPlaylists (the iBandcamp, 2026-12-13) gets one per release month, as the sync does.
  */
 export function useIpodDefaults(device: string | null, library: readonly Track[], ipodIds: readonly number[], setName: string, enabled = true): IpodDefaultPlaylist[] {
   const v = useSyncExternalStore(subscribe, getVersion)
+  const lists = useIpodListsSnapshot()
+  const wantsMonths = !!device && lists.some((l) => l.id === device && l.monthPlaylists)
+  const releaseMonths = useReleaseMonths()
+  const monthRows = wantsMonths ? releaseMonths?.tracks ?? null : null
   useEffect(() => { if (device && enabled) askBpm(ipodIds) }, [device, enabled, ipodIds])
   return useMemo(() => {
     if (!device || !enabled) return []
-    const key = `${ipodIds.length}:${ipodIds[0] ?? ''}:${ipodIds[ipodIds.length - 1] ?? ''}:${setName}:${bpm.size}:${library.length}`
+    const thisMonth = thisNewYorkMonth()
+    const key = `${ipodIds.length}:${ipodIds[0] ?? ''}:${ipodIds[ipodIds.length - 1] ?? ''}:${setName}:${bpm.size}:${library.length}:${monthRows ? `${monthRows.length}:${monthRows.reduce((h, r) => (h * 31 + Number(r[0]) * 13 + Number(String(r[1]).replace('-', ''))) | 0, 0)}:${thisMonth}` : 'no-months'}`
     const memo = defaultsMemo.get(device)
     if (memo && memo.key === key && memo.value) return memo.value
-    const value = ipodDefaultPlaylists({ library: library as Track[], ipodIds, setName, original: device === 'top1000', verifiedBpm: bpm })
+    const months = monthRows ? { rows: monthRows, thisMonth } : null
+    const value = ipodDefaultPlaylists({ library: library as Track[], ipodIds, setName, original: device === 'top1000', verifiedBpm: bpm, months })
     defaultsMemo.set(device, { key, value })
     return value
     // `v` moves when the BPMs arrive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [device, enabled, library, ipodIds, setName, v])
+  }, [device, enabled, library, ipodIds, setName, v, monthRows])
 }
 
 export const bpmIsKnown = (): boolean => bpmKnown
