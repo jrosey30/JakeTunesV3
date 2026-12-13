@@ -191,6 +191,15 @@ function AppInner() {
   }
   const toggleLyricsRef = useRef(toggleLyrics)
   toggleLyricsRef.current = toggleLyrics
+  // The sidebar's Lyrics button (2026-12-13) asks by event and is told whether the panel is open.
+  useEffect(() => {
+    const onToggle = (): void => toggleLyricsRef.current()
+    window.addEventListener('toggle-lyrics', onToggle)
+    return () => window.removeEventListener('toggle-lyrics', onToggle)
+  }, [])
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('lyrics-panel-state', { detail: { open: showLyrics } }))
+  }, [showLyrics])
   // Up Next (⌥⌘U, the toolbar button) and the Music Man (⇧⌘M): one drawer at
   // a time. Menu actions reach these through refs, so they read today's state.
   const toggleQueue = () => runDrawerStep(toggleDrawer('queue', drawersNow()))
@@ -2151,8 +2160,6 @@ function AppInner() {
           showQueue={showQueue}
           onToggleMusicMan={toggleMusicMan}
           showMusicMan={showMusicMan}
-          onToggleLyrics={toggleLyrics}
-          showLyrics={showLyrics}
         />
       </div>
       <div className="sidebar-area" style={{ width: sidebarWidth }}>
