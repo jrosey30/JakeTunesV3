@@ -10,7 +10,7 @@
 .jt-station-logo--display { font-size: clamp(26px, 3.4vw, 48px); }
 .jt-station-logo--mark { font-size: 10px; letter-spacing: 0.04em; }
 .jt-station-logo--image { display: block; object-fit: contain; }
-.jt-station-logo--display.jt-station-logo--image { height: clamp(120px, 14vw, 180px); width: auto; max-width: 100%; }
+.jt-station-logo--display.jt-station-logo--image { height: clamp(96px, 10vw, 136px); width: auto; max-width: 100%; }
 .jt-station-logo--mark.jt-station-logo--image { width: 56px; height: 56px; }
 
 /* The toolbar pill while the Radio is on (components/playback/RadioNowPlaying.tsx):

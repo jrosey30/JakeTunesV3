@@ -126,7 +126,7 @@ describe('Radio: the song once, in the pill (Jake: "station should appear in the
     assert.match(pill, /jt-radio-pill-station">\{station\?\.name \?\? ' '\}<\/span>/)
     const css = code('renderer/styles/jt-radio-logo.css')
     // The receiver's display: the logo stands taller than the channel digits.
-    assert.match(css, /\.jt-station-logo--display\.jt-station-logo--image \{ height: clamp\(120px, 14vw, 180px\);/)
+    assert.match(css, /\.jt-station-logo--display\.jt-station-logo--image \{ height: clamp\(96px, 10vw, 136px\);/)
     // 56 px in the 68 px pill (66 inside its bezel): 5 px of air above and below.
     assert.match(css, /\.jt-station-logo--mark\.jt-station-logo--image \{[^}]*width: 56px;[^}]*height: 56px;/)
     assert.match(css, /\.jt-radio-pill-mark \{[^}]*left: 6px;[^}]*top: 50%;[^}]*transform: translateY\(-50%\);/)
@@ -188,5 +188,14 @@ describe('Radio: turning the knob never moves the page (Jake: "turning it causes
     assert.match(v, /addEventListener\('wheel', [^,]+, \{ passive: false \}\)/)
     assert.match(v, /preventDefault\(\)/)
     assert.doesNotMatch(v, /onWheel=/, 'React\'s wheel handler is passive and can\'t stop the page')
+  })
+})
+
+describe('Radio: a receiver on the page, not the page (Jake: "make the radio a little smaller. its like too big")', () => {
+  it('the faceplate is at most 940 px wide and as tall as what is on it, never stretched to the window', () => {
+    const css = read('renderer/styles/jt-radio.css')
+    const face = css.match(/\.jt-rx \{([^}]*)\}/)?.[1] ?? ''
+    assert.match(face, /width: min\(100%, 940px\);/)
+    assert.doesNotMatch(face, /min-height/)
   })
 })
