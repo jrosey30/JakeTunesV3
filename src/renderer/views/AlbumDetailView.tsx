@@ -33,7 +33,6 @@ import { setNotice } from '../activity'
 import { usePlaysElsewhere } from '../playsElsewhere'
 // V5 Live Concert Mode — declared-set store + declare orchestration.
 import { subscribeLiveSets, getLiveSetsSnapshot, ensureLiveSetsLoaded, liveSetFor, unregisterLiveSet, cueAt, promoteTrackToLibrary, cleanLiveTitle } from '../liveSets'
-import { attachConcert, detachConcert, subscribeConcertCrowd, isConcertCrowdEnabled, setConcertCrowdEnabled } from '../concertCrowd'
 import { declareLiveSet, isDeclareInFlight } from '../liveSetDeclare'
 import { verifyLiveSetCompleteness } from '../utils/liveSetCompleteness'
 import type { Track, LiveSetCue } from '../types'
@@ -255,17 +254,6 @@ export default function AlbumDetailView() {
   const setPlaying = !!(mergedTrack && pb.nowPlaying?.id === mergedTrack.id)
   const activeCue = liveSet && setPlaying ? cueAt(liveSet, pb.position * 1000) : null
 
-  // LC-7 crowd ambience: load "that night's crowd" for this concert while the
-  // page is open; the engine only swells it when the set is playing + toggled on.
-  const crowdOn = useSyncExternalStore(subscribeConcertCrowd, isConcertCrowdEnabled)
-  const crowdMergedId = mergedTrack?.id
-  const crowdCues = liveSet?.cues
-  const crowdTotalMs = liveSet?.totalDurationMs
-  useEffect(() => {
-    if (crowdMergedId == null || !crowdCues || !crowdTotalMs) return
-    void attachConcert(crowdMergedId, crowdCues.map((c) => c.startMs / 1000), crowdTotalMs / 1000)
-    return () => { detachConcert() }
-  }, [crowdMergedId, crowdCues, crowdTotalMs])
   // A concert starts at the top. Full stop (common/concert-start.ts — the
   // phone's LiveConcertsView startShow()). The setlist below is a map, not a
   // menu: a row click, like Play Live Set, starts the show from 0:00, and
@@ -525,14 +513,7 @@ export default function AlbumDetailView() {
                 {!isLiveSetAlbumPage && <span className="apd-ctrls-gap" aria-hidden="true" />}
                 {!isLiveSetAlbumPage && (liveSet && mergedTrack ? (
                   <>
-                    <button type="button" className="apd-btn apd-btn--orange album-page-liveset-play" onClick={startShow}>{ICON_PLAY}Play Live Album</button>
-                    <button
-                      type="button"
-                      className={`apd-btn album-page-liveset-crowd${crowdOn ? ' album-page-liveset-crowd--on' : ''}`}
-                      onClick={() => setConcertCrowdEnabled(!crowdOn)}
-                    >
-                      {crowdOn ? '◉ Crowd on' : '◎ Crowd'}
-                    </button>
+                    <button type="button" className="apd-btn apd-btn--orange album-page-liveset-play" onClick={startShow}>{ICON_PLAY}Play Full Set</button>
                     <button type="button" className="apd-btn album-page-liveset-undeclare" onClick={() => setUndeclareConfirm(true)}>{REMOVE_CONCERT_LABEL}</button>
                   </>
                 ) : (

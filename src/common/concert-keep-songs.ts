@@ -21,3 +21,19 @@ export function withEverySongKept<E extends KeepEntry>(entry: E): E {
   for (const c of entry.cues) if (!seen.has(c.trackId)) { seen.add(c.trackId); kept.push(c.trackId) }
   return { ...entry, promotedTrackIds: kept }
 }
+
+/**
+ * Every declared show keeps all its songs in the library (2026-12-13; Jake: "i think we release the
+ * live concert tracks into the library as well as keep the full set mode. but full set mode still
+ * needs to work"). The shows that still hide a song, each with every song kept; the full set (its
+ * merged recording) is untouched. Pure.
+ */
+export function showsToKeepWhole<E extends KeepEntry>(sets: Record<string, E>): Array<[string, E]> {
+  const out: Array<[string, E]> = []
+  for (const [key, entry] of Object.entries(sets)) {
+    if (!entry || !Array.isArray(entry.cues)) continue
+    const whole = withEverySongKept(entry)
+    if (whole !== entry) out.push([key, whole])
+  }
+  return out
+}
