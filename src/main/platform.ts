@@ -7,6 +7,8 @@ import { join } from 'path'
 import { open, readdir, stat } from 'fs/promises'
 import { execFile, execSync } from 'child_process'
 import { pythonEnv } from './python-env.ts'
+import { existsSync, readdirSync } from 'fs'
+import { HOMEBREW_OPT, pythonCandidatesMac } from './python-candidates.ts'
 import { promisify } from 'util'
 import { remountUnmountArgSets } from './remount-unmount-args.ts'
 import { withFileWriteLock } from './audio-write-guard.ts'
@@ -44,11 +46,12 @@ export const IS_WINDOWS = process.platform === 'win32'
 // (or the bare fallback, matching pre-010b behavior).
 // ────────────────────────────────────────────────────────────────────
 
-const PYTHON_CANDIDATES_MAC = [
-  '/opt/homebrew/bin/python3',  // Apple Silicon Homebrew
-  '/usr/local/bin/python3',     // Intel Homebrew or python.org
-  '/usr/bin/python3',           // macOS system Python (Xcode-bundled)
-]
+// The usual three, then every versioned Homebrew Python still installed (python-candidates.ts:
+// a Homebrew update once moved `python3` to a 3.15 with no packages, 2026-12-12).
+const PYTHON_CANDIDATES_MAC = pythonCandidatesMac(
+  (() => { try { return readdirSync(HOMEBREW_OPT) } catch { return [] } })(),
+  (path) => existsSync(path),
+)
 
 function tryPython(cmd: string): { ok: boolean; version?: string; error?: string } {
   try {
