@@ -19,7 +19,7 @@
  * ← / → tune the station before / after; Space is power. No skip, no queue,
  * no thumbs. The rules are common/radio-dial.ts; the player is renderer/jtRadio.ts.
  */
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { usePlayback } from '../context/PlaybackContext'
 import { useAudio } from '../hooks/useAudio'
 import { jtRadio, useJtRadio, useRadioStations, refreshRadioStations } from '../jtRadio'
@@ -171,7 +171,7 @@ export default function RadioView(): JSX.Element {
     setNeedle(dialPosition(ch))
     if (d.wasOn) tuneChannel(ch)
   }
-  const knobWheel = (e: ReactWheelEvent<HTMLDivElement>): void => {
+  const knobWheel = (e: WheelEvent): void => {
     wheel.current += e.deltaY
     const ch = dialFromWheel(served, fromChannel(), wheel.current)
     if (ch === null || ch === fromChannel()) {
@@ -181,6 +181,19 @@ export default function RadioView(): JSX.Element {
     wheel.current = 0
     tuneSoon(ch)
   }
+  // A scroll on the knob tunes; it must never scroll the page under it.
+  // React's onWheel is passive and can't stop that, so the listener is the
+  // element's own, not passive, and always reads this render's knobWheel.
+  const knobRef = useRef<HTMLDivElement>(null)
+  const onKnobWheel = useRef(knobWheel)
+  onKnobWheel.current = knobWheel
+  useEffect(() => {
+    const el = knobRef.current
+    if (!el) return
+    const on = (e: WheelEvent): void => { e.preventDefault(); onKnobWheel.current(e) }
+    el.addEventListener('wheel', on, { passive: false })
+    return () => el.removeEventListener('wheel', on)
+  }, [])
   // A click on the glass: the needle to the nearest station there.
   const dialClick = (e: ReactMouseEvent<HTMLDivElement>): void => {
     const r = dialRef.current?.getBoundingClientRect()
@@ -281,13 +294,13 @@ export default function RadioView(): JSX.Element {
             })}
           </div>
           <div
+            ref={knobRef}
             className={`jt-rx-knob${scanning ? ' jt-rx-knob--turning' : ''}`}
             role="presentation"
             onPointerDown={knobDown}
             onPointerMove={knobMove}
             onPointerUp={knobUp}
             onPointerCancel={knobUp}
-            onWheel={knobWheel}
           >
             <div className="jt-rx-knob-cap" style={{ transform: `rotate(${knobAngle(needle)}deg)` }}>
               <span className="jt-rx-knob-mark" />

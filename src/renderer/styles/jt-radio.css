@@ -101,7 +101,17 @@
   flex: 1 1 auto;
 }
 .jt-rx-ch { font-size: 14px; opacity: 0.55; letter-spacing: 0.06em; }
-.jt-rx-station-logo { min-width: 0; color: inherit; }
+/* The logo's place is always the logo's height (jt-radio-logo.css), logo or
+   not: passing a station between two others used to grow and shrink it by
+   ~150 px, and the centred faceplate jumped with it ("the page jiggles"). */
+.jt-rx-station-logo {
+  min-width: 0;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  height: clamp(120px, 14vw, 180px);
+  overflow: hidden;
+}
 .jt-rx-rule {
   height: 1px;
   margin: 14px 0 12px;
