@@ -11,6 +11,7 @@ import ConcertDetailView from '../views/ConcertDetailView'
 import MixtapeView from '../views/MixtapeView'
 import MixDetailView from '../views/MixDetailView'
 import IpodPlaylistView from '../views/IpodPlaylistView'
+import IpodMenuView from '../views/IpodMenuView'
 import GenresPage from '../views/GenresPage'
 import DiscoveryView from '../views/DiscoveryView'
 import DJView from '../views/DJView'
@@ -208,6 +209,7 @@ export default function MainContent() {
     case 'concert-detail': viewElement = <ConcertDetailView />; break
     case 'mixtape-detail': viewElement = <MixtapeView />; break
     case 'ipod-playlist': viewElement = <IpodPlaylistView />; break
+    case 'ipod-menu': viewElement = <IpodMenuView />; break   // every iPod but the Top 1000 (2026-12-13)
     case 'mix-detail': viewElement = <MixDetailView />; break
     case 'genres': viewElement = <GenresPage />; break   // Browse (GenresView, untouched) | Icebergs
     case 'discovery': viewElement = <DiscoveryView />; break

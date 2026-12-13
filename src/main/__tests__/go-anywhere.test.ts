@@ -42,6 +42,12 @@ describe('Go anywhere', () => {
     assert.ok(!searchGo(items, 'shows').some((i) => i.target.kind === 'page' && i.target.view === 'concerts'), '"shows" is the tickets page, not Full Sets')
     for (const v of ['home', 'songs', 'albums', 'artists', 'concerts', 'discovery']) assert.ok(GO_PAGES.some((p) => p.view === v), v)
   })
+  it('"iPod" is the iPod menu (2026-12-13); the plugged-in iPod is still found as one', () => {
+    assert.deepEqual(first('ipod')!.target, { kind: 'page', view: 'ipod-menu' })
+    assert.ok(searchGo(items, 'ipod').some((i) => i.target.kind === 'page' && i.target.view === 'device'))
+    assert.deepEqual(first('plugged in')!.target, { kind: 'page', view: 'device' })
+    assert.equal(GO_PAGES.filter((p) => p.title === 'iPod').length, 1)
+  })
   it('⌘Return plays what can play; a page or a setting only opens', () => {
     assert.equal(goAction(first('abbey')!, true), 'play')
     assert.equal(goAction(first('abbey')!, false), 'open')

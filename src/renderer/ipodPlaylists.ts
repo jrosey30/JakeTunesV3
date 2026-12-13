@@ -243,7 +243,7 @@ export interface KnownIpod {
   defaultNames: readonly string[] | null
 }
 const known = new Map<string, KnownIpod>()
-/** The sidebar's iPODS rows say which iPods there are, in their order. */
+/** The sidebar says which iPods there are, in their order (and each iPod's page adds its defaults' names). */
 export function rememberIpod(k: KnownIpod): void {
   const was = known.get(k.device)
   known.set(k.device, { ...k, defaultNames: k.defaultNames ?? was?.defaultNames ?? null })
