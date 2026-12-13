@@ -1795,14 +1795,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
           >
             <MicIcon />
           </button>
-          {/* Radio Mode (WJLR) archived 2026-12-13: JakeTunes Radio replaces it. The code below stays. */}
-          <button
-            className={`transport-toggle dj-btn record-btn ${recording ? 'record-btn--on' : ''}`}
-            onClick={handleRecordToggle}
-            title={recording ? `Recording — click to stop and save as MP3 (${Math.floor(recElapsed/60)}:${String(recElapsed%60).padStart(2,'0')})` : 'Record — capture this broadcast (music + banter) to an MP3 file'}
-          >
-            <RecordIcon active={recording} />
-          </button>
+          {/* Radio Mode (WJLR) and its Record button archived 2026-12-13: JakeTunes Radio replaces them. The code stays. */}
           {/* 4.5: external "ON AIR · WJLR 330.9 · time" pill removed —
               the info now paints inside the now-playing pill via the
               activity store's radio status (setRadio in Toolbar →
