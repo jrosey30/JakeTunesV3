@@ -264,3 +264,19 @@ LLM nights**. Recommendation unchanged: option (a), with
 `grounding_parser: v2` annotation from apply night. Still Jake-gated — this
 remains the second-highest-value Jake ask after gemma4 pricing (it corrupts
 the printed v1 grounding series roughly every other night).
+
+**2026-12-13 update — the flake class spread to a SECOND probe: grd-001
+(first-ever appearance off grd-005).** v1 printed grounding 0.900; true =
+1.000. raw_excerpt: ```json fence wrapping a well-formed object citing 3
+Red Hot Chili Peppers tracks (Under the Bridge / Give It Away /
+Californication) — ALL THREE verified present in library.json by
+artist+title during the run (zero fabrication, behavior correct; option
+(a)'s fence-strip would have scored it 1.0). grd-005 itself was CLEAN
+tonight. Flake tally: **14 nights** (10-14, 10-18, 10-22, 10-24, 11-22,
+11-23, 11-25, 11-28, 11-29, 12-04, 12-05, 12-08, 12-10, 12-13); the class
+is now 9 of the last 16 LLM nights, and tonight proves it is
+probe-AGNOSTIC transport/formatting, not a grd-005 prompt quirk —
+strengthening option (a) (a fence-strip fixes every probe at once).
+Recommendation unchanged: option (a), with `grounding_parser: v2`
+annotation from apply night. Still Jake-gated — second-highest-value Jake
+ask after gemma4 pricing.
