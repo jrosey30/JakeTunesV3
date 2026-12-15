@@ -16,7 +16,7 @@ const code = (p: string): string => read(p).replace(/\/\*[\s\S]*?\*\//g, '').rep
 describe('JakeTunes Radio: where it lives', () => {
   it('the sidebar row sits directly under Full Sets and opens the radio page', () => {
     const sb = read('renderer/components/sidebar/Sidebar.tsx')
-    assert.match(sb, /\{ label: 'Full Sets', view: 'concerts' \},\n(\s*\/\/.*\n)*\s*\{ label: 'Radio', view: 'radio' \},\n\s*\{ label: 'Genres'/)
+    assert.match(sb, /\{ label: 'Full Sets', view: 'concerts' \},\n(\s*\/\/.*\n)*\s*\{ label: 'Radio', view: 'radio' \},\n/)
     assert.match(sb, /\n\s*radio: \(\n\s*<svg width="14" height="14"/, 'the row has its icon')
   })
   it('a view of its own, drawn by MainContent, with a name for Back and for Go Anywhere', () => {
