@@ -154,7 +154,7 @@ export interface Mixtape {
   seasonal?: string
 }
 
-export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'made-for-you' | 'music-news' | 'shows' | 'radio'
+export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'made-for-you' | 'music-news' | 'shows' | 'radio'
 
 // V5 Live Concert Mode — a declared album's merged "live set". Key'd by
 // albumKey (artist|||album) in live-sets.json; the merged file is a REAL
@@ -1343,6 +1343,7 @@ declare global {
       top1000LiveList?: () => Promise<{ ok: true; value: { progress: import('../common/top1000-doc').QuizProgress; list: import('../common/top1000-doc').QuizListEntry[] } } | { ok: false; error: string }>
       // 2026-11-07 — every non-Original iPod's list (homemini writes it; src/main/ipc/ipod-lists-ipc.ts)
       ipodRegistryList?: () => Promise<{ ok: boolean; devices?: Array<{ id: string; name: string; color: string | null; primary: boolean }>; error?: string }>
+      ipodMenuPhoto?: () => Promise<{ ok: boolean; photo: string | null }>
       ipodListsGet?: () => Promise<{ ok: boolean; role?: 'hub' | 'replica'; lists?: Array<{ id: string; name: string; color: string | null; model?: string; purpose: string | null; ids: number[]; source: 'homemini' | 'local' | 'cache'; note: string | null; updatedAt: string | null; registered?: boolean; headline?: string | null; story?: string | null; cap?: number | null; lastSyncedAt?: string | null; songCount?: number | null; artistCount?: number | null; monthPlaylists?: boolean }> }>
       ipodWantedShelf?: (force?: boolean) => Promise<{ ok: boolean; shelves?: Array<{ listId: string; listName: string; title: string; cards: Array<{ lane: 'ipod-wanted'; type: 'album' | 'song'; artist: string; title: string; year?: string; why: string; artUrl?: string; previewUrl?: string }> }>; error?: string }>
       ipodListProposals?: (deviceId: string) => Promise<{ ok: boolean; proposals?: Array<{ id: number; why: string; at: string; artist?: string; title?: string; album?: string }>; proposedAt?: string | null; queued?: number; offline?: boolean; error?: string }>

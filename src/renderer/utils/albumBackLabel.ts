@@ -31,6 +31,7 @@ const BACK_LABELS: Record<ViewName, string> = {
   'year-in-review': '← Year in Review',
   top1000: '← Top 1000 Quiz',
   'ipod-playlist': '← iPod Playlist',
+  'ipod-menu': '← iPod',
   'made-for-you': '← Made for You',
   'music-news': '← Music News',
   shows: '← Shows',
