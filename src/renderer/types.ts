@@ -1233,6 +1233,7 @@ declare global {
       streamripStatus: () => Promise<{ ok: boolean; installed?: boolean; version?: string; reason?: string }>
       streamripDownload: (url: string) => Promise<{ ok: boolean; imported?: number; dupes?: number; error?: string }>
       streamripSearch?: (opts: { query: string; source?: string; mediaType?: string; numResults?: number }) => Promise<{ ok: boolean; results?: Array<{ source: string; mediaType: string; id: string; desc: string }>; error?: string }>
+      qobuzAlbumSongs?: (albumId: string) => Promise<{ ok: boolean; songs?: Array<{ id: string; number: string; title: string; artist: string; guest: string; length: string; playable: boolean }>; error?: string }>
       streamripDownloadId?: (source: string, mediaType: string, id: string, addedVia?: string, jobId?: string) => Promise<{ ok: boolean; imported?: number; dupes?: number; error?: string }>
       /** Does Qobuz have this album edition? Asked before an album job downloads (Brief 255). */
       checkQobuzAlbum?: (opts: import('../common/album-preflight').AlbumPreflightRequest) => Promise<import('../common/album-preflight').AlbumPreflight>

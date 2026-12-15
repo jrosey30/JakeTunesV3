@@ -50,6 +50,7 @@ import { qobuzHitsOf, losslessScope, LOSSLESS_CONCURRENCY, LOSSLESS_FAIL_QUIET_M
 import { PREFLIGHT_BUDGET_MS, type AlbumPreflight, type AlbumPreflightRequest } from '../../common/album-preflight.ts'
 import { createRateWindow, deezerIsrc, deezerSearchPath, deezerUpc, explicitSibling, isQobuzId, pickDeezer, planKey, planRowFrom, resolvePlan, DEEZER_MAX_PER_WINDOW, DEEZER_WINDOW_MS, PLAN_CONCURRENCY, PLAN_FAIL_QUIET_MS, PLAN_MAX_ENTRIES, PLAN_ROWS_PER_ASK, PLAN_TTL_MS, type ByIdFallback, type PlanHow, type PlanRow, type QobuzPlan } from '../../common/shop-qobuz-id.ts'
 import { displayAlbumTitle } from '../../common/shop-search.ts'
+import { qobuzSongRows, type QobuzSong } from '../../common/qobuz-page.ts'
 import { cancelJobs, clearLanding, currentJob, importOneAtATime, markShelfSave, runInJob, stopAllJobsNow, sweepOrphanedStaging, watchLanding } from './rip-jobs.ts'
 import type { FinishedJob } from '../../common/download-lanes.ts'
 
@@ -1776,6 +1777,16 @@ export function registerStreamripStore(deps: StreamripDeps): void {
       return { ok: false, error: 'Unsupported media type.' }
     }
     return runDownload(['id', source, mediaType, id], shareSourceKey(addedVia))
+  }, { refuse: REFUSED_SENDER })
+
+  // The songs of the album the Qobuz window is on, for its Songs list (Jake, 2026-12-15).
+  ipc.handle('streamrip:qobuz-album-songs', async (_e, albumId: string): Promise<{ ok: boolean; songs?: QobuzSong[]; error?: string }> => {
+    const id = String(albumId || '')
+    if (!isQobuzId(id)) return { ok: false, error: 'Couldn’t load the songs.' }
+    const heard = { answered: false, gone: false }
+    const album = await qobuzAlbumTrackList(id, heard)
+    if (!album.tracks.length) return { ok: false, error: heard.gone ? 'Qobuz doesn’t have this album anymore.' : 'Couldn’t load the songs.' }
+    return { ok: true, songs: qobuzSongRows(album) }
   }, { refuse: REFUSED_SENDER })
 
   // Download a pasted streaming link directly.

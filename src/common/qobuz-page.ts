@@ -10,6 +10,8 @@
  * Downloads panel like every other.
  */
 
+import { formatDuration } from './format-duration.ts'
+
 /** Where the Qobuz window opens: the web player. */
 export const QOBUZ_HOME = 'https://play.qobuz.com/'
 
@@ -68,3 +70,43 @@ export function qobuzPageName(title: string | undefined | null, mediaType: Qobuz
     .trim()
   return t && !/^qobuz$/i.test(t) ? t : WHAT[mediaType]
 }
+
+// ── One song from an album (Jake, 2026-12-15) ───────────────────────────
+
+/** A song as main's listing of a Qobuz album gives it. */
+export interface QobuzListingTrack { id: string; title: string; durationSec?: number; streamable?: boolean; trackNumber?: number; discNumber?: number; performer?: string }
+
+export interface QobuzSong {
+  id: string
+  /** "7", or "2-7" on a set of more than one disc. */
+  number: string
+  title: string
+  artist: string
+  /** The song's artist when it isn't the album's. */
+  guest: string
+  length: string
+  /** False when Qobuz says it can't send this one. */
+  playable: boolean
+}
+
+/** A Qobuz album's songs as the list beside its page shows them, in the record's order. */
+export function qobuzSongRows(album: { artist?: string; tracks: readonly QobuzListingTrack[] }): QobuzSong[] {
+  const discs = new Set(album.tracks.map((t) => t.discNumber ?? 1)).size
+  const by = (album.artist ?? '').trim()
+  return album.tracks.map((t, i) => {
+    const artist = (t.performer ?? '').trim() || by
+    const n = t.trackNumber ?? i + 1
+    return {
+      id: t.id,
+      number: discs > 1 ? `${t.discNumber ?? 1}-${n}` : String(n),
+      title: t.title,
+      artist,
+      guest: artist.toLowerCase() === by.toLowerCase() ? '' : artist,
+      length: formatDuration((t.durationSec ?? 0) * 1000),
+      playable: t.streamable !== false,
+    }
+  })
+}
+
+/** What one song is called in Downloads, the way a page's title reads. */
+export const qobuzSongName = (s: { title: string; artist: string }): string => (s.artist ? `${s.title} by ${s.artist}` : s.title)
