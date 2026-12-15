@@ -7,6 +7,8 @@
  *   - the playlists assigned to it on homemini (GET /api/ipod-playlists?device=):
  *     AI ones Jake approved and the ones he made himself
  *   - its On-The-Go read-backs (this Mac's ipod-otg-playlists.json)
+ *   - for an iPod whose list says `monthPlaylists` (the iBandcamp, 2026-12-13), this
+ *     Mac's copy of homemini's release months (release-months.ts), for the month lists
  * and hands them, with what the renderer passed, to devicePlaylistSet. The
  * rule holds on every iPod (2026-11-14): there is no per-iPod switch.
  *
@@ -42,6 +44,7 @@ import {
   type DevicePlaylist,
   type DevicePlaylistResult,
   type DeviceTrack,
+  type MonthsInput,
 } from '../common/ipod-device-playlists.ts'
 
 export const BPM_CACHE_FILE = 'ipod-bpm-verified-cache.json'
@@ -55,6 +58,16 @@ export interface DevicePlaylistsDeps {
   timeoutMs?: number
   now?: () => Date
   warn?: (msg: string) => void
+  /** This Mac's copy of homemini's release months (release-months.ts currentReleaseMonths): the
+   *  rows, in release order. Null = no copy yet. Read only for an iPod whose list says monthPlaylists. */
+  releaseMonths?: () => { tracks: ReadonlyArray<ReadonlyArray<unknown>> } | null
+}
+
+const NEW_YORK_MONTH = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit' })
+/** 'YYYY-MM' of an instant in New York, the clock homemini dates the months by. */
+export function newYorkMonth(at: Date): string {
+  const parts = NEW_YORK_MONTH.formatToParts(at)
+  return `${parts.find((p) => p.type === 'year')?.value}-${parts.find((p) => p.type === 'month')?.value}`
 }
 
 async function readJson<T>(path: string): Promise<T | null> {
@@ -148,23 +161,25 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
   }
 
   /**
-   * Is this an Everything iPod (the Classic: Jake, 2026-12-13, "classic gets every song in the
-   * library. its basically an itunes backup")? Its list's purpose says so (homemini's grower,
-   * util/ipodListGrower.ts EVERYTHING_PURPOSE). Asked fresh, else the answer kept from last time;
-   * never asked for the Original.
+   * What this iPod's list on homemini says about its playlists. `everything`: an Everything iPod
+   * (the Classic: Jake, 2026-12-13, "classic gets every song in the library. its basically an
+   * itunes backup"), by its list's purpose (homemini's grower, util/ipodListGrower.ts
+   * EVERYTHING_PURPOSE). `months`: release-month lists (the list's `monthPlaylists`, the
+   * iBandcamp). Asked fresh, else the answer kept from last time; never asked for the Original.
    */
-  async function everything(stateDir: string, deviceKey: string, original: boolean, preview: boolean): Promise<boolean> {
-    if (original) return false
+  async function listFlags(stateDir: string, deviceKey: string, original: boolean, preview: boolean): Promise<{ everything: boolean; months: boolean }> {
+    if (original) return { everything: false, months: false }
     const cachePath = join(stateDir, EVERYTHING_CACHE_FILE)
     const r = await get(`/api/ipod-lists/${encodeURIComponent(deviceKey)}`)
-    const purpose = r?.status === 200 ? (r.body as { purpose?: unknown } | null)?.purpose : undefined
-    if (typeof purpose === 'string') {
-      const yes = purpose.trim().toLowerCase() === 'everything'
+    const list = r?.status === 200 ? (r.body as { purpose?: unknown; monthPlaylists?: unknown } | null) : null
+    if (typeof list?.purpose === 'string') {
+      const flags = { everything: list.purpose.trim().toLowerCase() === 'everything', months: list.monthPlaylists === true }
       // A cache that can't be written only means the next offline sync asks homemini again; said once.
-      if (!preview) await writeJson(cachePath, { everything: yes }).catch((e) => console.warn(`[ipod-playlists] everything cache not saved: ${e instanceof Error ? e.message : String(e)}`))
-      return yes
+      if (!preview) await writeJson(cachePath, flags).catch((e) => console.warn(`[ipod-playlists] everything cache not saved: ${e instanceof Error ? e.message : String(e)}`))
+      return flags
     }
-    return (await readJson<{ everything?: unknown }>(cachePath))?.everything === true
+    const kept = await readJson<{ everything?: unknown; months?: unknown }>(cachePath)
+    return { everything: kept?.everything === true, months: kept?.months === true }
   }
 
   /** Verified BPM per id: homemini's answer, else the kept copy, else null = unknown. */
@@ -249,12 +264,13 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
       if (otgRead.repaired) notes.push(otgRead.repaired)
       otg = otgRead.playlists
     }
-    const [bpm, mine, last, isEverything] = await Promise.all([
+    const [bpm, mine, last, flags] = await Promise.all([
       verifiedBpm(input.stateDir, tracks.map((t) => t.id), preview),
       assigned(input.stateDir, input.deviceKey, otg, preview),
       readLastSyncPlaylists(input.stateDir),
-      everything(input.stateDir, input.deviceKey, input.original, preview),
+      listFlags(input.stateDir, input.deviceKey, input.original, preview),
     ])
+    const isEverything = flags.everything
     // An Everything iPod carries the library's own playlists, every one, iTunes' automatic ones
     // too (Jake: "classic has the real jaketunes playlists. not the mixtapes, not the ipod
     // playlist. just the playlists"; "no it does not skip itunes auto ones"). They are written
@@ -282,6 +298,20 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
         ? `homemini ${mine.note} for this iPod’s playlists and no copy was kept, so the ${assignedNow.length} assigned playlist(s) the last sync wrote are written again.`
         : `homemini ${mine.note} for this iPod’s playlists, and this Mac has no record of any from an earlier sync, so none are written this time.`)
     }
+    // The release months, for an iPod whose list asks for them. No copy on this Mac yet: the
+    // month lists the last sync wrote are written again, as they were (unknown is not empty).
+    let months: MonthsInput | null = null
+    if (flags.months) {
+      const rm = deps.releaseMonths?.() ?? null
+      if (rm) months = { rows: rm.tracks, thisMonth: newYorkMonth(now) }
+      else {
+        const kept = lastOf((p) => p.kind === 'default' && p.id.startsWith('default-month-'))
+        months = { rows: kept.flatMap((p) => p.trackIds.map((id) => [id, p.id.slice('default-month-'.length)])), thisMonth: '9999-12' }
+        notes.push(kept.length
+          ? `This Mac has no copy of the release months yet, so the ${kept.length} month playlist(s) the last sync wrote are written again.`
+          : 'This Mac has no copy of the release months yet, so no month playlists are written this time.')
+      }
+    }
     const lastBpm = bpm.bpm ? [] : lastOf((p) => p.kind === 'default' && p.id.startsWith('default-bpm-'))
     if (!bpm.bpm) {
       notes.push(last
@@ -295,6 +325,7 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
       year: now.getFullYear(),
       original: input.original,
       verifiedBpm: bpm.bpm ?? new Map(),
+      months,
       // One On-The-Go: homemini's and this Mac's read-backs, merged (oneOnTheGo).
       onTheGo: (() => { const one = oneOnTheGo(assignedNow, otg); return one ? [one] : [] })(),
       assigned: [...assignedNow.filter((p) => !isOtgId(p.id) && !otg.some((o) => o.id === p.id)), ...libraryPlaylists],

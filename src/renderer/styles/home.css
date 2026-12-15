@@ -25,27 +25,6 @@
   isolation: isolate;
 }
 
-/* The back pill (components/chrome/BackButton.tsx; Jake 2026-10-30: "make
-   going back obvious on every page"). Home carries its own, over the hero's
-   empty top band, at the same spot the shell's strip puts it on every other
-   page (16px, 6px), so the launch page doesn't move down 36px when there is
-   a page to go back to. A zero-height row at the top of the scroll content:
-   the pill scrolls away with the hero. With no hero on the page (an empty
-   library — launch page G needs an album, an island or a digging card), the
-   row takes the strip's 36px instead, so the pill never sits on the first
-   section's heading. */
-.home-back {
-  position: relative;
-  z-index: 3;
-  height: 0;
-}
-.home-back .back-pill {
-  position: absolute;
-  top: 6px;
-  left: 16px;
-}
-.home-view:not(:has(.tn)) .home-back { height: 36px; }
-
 /* Welcome band — greeting + invite, then the library shelf grid.
    Shelves live in this band so they read as the shop directory under
    the sign, not a second sidebar or a leftover chip row. */
@@ -2001,9 +1980,9 @@
 }
 
 /* V7 (2026-11-24): the pages that took what left the Home. Made for You opens
-   on launch page G's island band, under the shell's back strip — so its top
-   is the 24px every page starts at, not the 72px G kept clear for the Home's
-   own back pill. News sits under the Record Shop's tabs. */
+   on launch page G's island band, so its top is the 24px every page starts
+   at, not the 72px G keeps clear at the Home's top. News sits under the
+   Record Shop's tabs. */
 .mfy-view .tn-inner { padding-top: 24px; }
 .news-view { padding-top: 24px; }
 .news-view-empty {

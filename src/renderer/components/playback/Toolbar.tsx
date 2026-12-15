@@ -3,7 +3,6 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { audioFromBase64Mpeg } from '../../audio/base64-audio'
 import { usePlayback } from '../../context/PlaybackContext'
 import NowPlayingActions from './NowPlayingActions'
-import LyricsToggle from './LyricsToggle'
 import { useLibrary } from '../../context/LibraryContext'
 import { useAudio, setAutoDjMode, DUCK_LIFTED_EVENT } from '../../hooks/useAudio'
 import { duckAt, DUCK_LEVEL } from '../../audio/volumeModel'
@@ -12,6 +11,8 @@ import { playStinger, randomPreStinger, randomEndStinger, STINGER_DURATIONS } fr
 import { RadioEngine, type SegmentRequest } from '../../radio/RadioEngine'
 import TransportControls from './TransportControls'
 import NowPlaying from './NowPlaying'
+import RadioNowPlaying from './RadioNowPlaying'
+import { useJtRadio } from '../../jtRadio'
 import { useLcdTicker } from './lcdTicker'
 import VolumeSlider from './VolumeSlider'
 import SearchPill from './SearchPill'
@@ -119,10 +120,12 @@ const BUBBLE_SPEAKER_VERB: Record<BubbleSpeaker, string> = {
   djhands: 'is on the decks',
 }
 
-export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggleMusicMan, showMusicMan, onToggleLyrics, showLyrics }: { onToggleQueue: () => void; onOpenQueue: () => void; showQueue: boolean; onToggleMusicMan: () => void; showMusicMan: boolean; onToggleLyrics: () => void; showLyrics: boolean }) {
+export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggleMusicMan, showMusicMan }: { onToggleQueue: () => void; onOpenQueue: () => void; showQueue: boolean; onToggleMusicMan: () => void; showMusicMan: boolean }) {
   const { state: pb, dispatch: pbDispatch } = usePlayback()
   const { state: lib } = useLibrary()
   const { setDuck, playTrack, stopPlayback } = useAudio()
+  // Radio on: the pill is the radio's (RadioNowPlaying); the library's stays mounted under it.
+  const radioOn = useJtRadio().stationId !== null
   const [autoDj, setAutoDj] = useState(false)
   // 4.1.6: Radio Mode — continuous WJLR-style commentary between tracks.
   // Distinct from `autoDj` which is only on during a Music-Man-curated
@@ -1765,7 +1768,8 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
     <div className="toolbar" ref={toolbarRef}>
       <TransportControls />
       <div className="now-playing-group">
-        <NowPlayingActions><NowPlaying /></NowPlayingActions>
+        {radioOn && <RadioNowPlaying />}
+        <div style={{ display: radioOn ? 'none' : 'contents' }}><NowPlayingActions><NowPlaying /></NowPlayingActions></div>
         <div className="dj-btn-wrapper">
           <button
             className={`transport-toggle dj-btn ${djActive && !djModeActive ? 'dj-btn--active' : ''} ${djLoading && !djModeActive ? 'dj-btn--loading' : ''}`}
@@ -1894,9 +1898,6 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
           <path d="M6 7.5h8M6 10h5" />
         </svg>
       </button>
-      {/* Lyrics (parity audit #6): the phone's Now Playing Lyrics button —
-          opens the song's sheet in the right-hand panel slot. */}
-      <LyricsToggle open={showLyrics} onToggle={onToggleLyrics} />
       <button
         className={`transport-toggle queue-toggle ${showQueue ? 'queue-toggle--active' : ''}`}
         onClick={onToggleQueue}

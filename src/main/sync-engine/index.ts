@@ -23,7 +23,7 @@ import { pythonEnv } from '../python-env.ts'
 import { createHash } from 'crypto'
 import { copyFile, lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'fs/promises'
 import { join } from 'path'
-import { IS_MAC, IS_WINDOWS, PYTHON_CMD, PYTHON_INSTALL_HINT, findIpodMount, isIpodMount, remountVolume } from '../platform'
+import { IS_MAC, IS_WINDOWS, PYTHON_CMD, PYTHON_INSTALL_HINT, TAG_PYTHON_CMD, findIpodMount, isIpodMount, remountVolume } from '../platform'
 import { STATE_DIR } from '../state-dir'
 import { writeJsonAtomic } from '../atomic-write'
 import { safeIpcError } from '../safe-ipc-error'
@@ -61,6 +61,7 @@ import { uniqueTmpPath, type RoundTripHost } from './roundtrip.ts'
 import { deviceKeyOf } from '../../common/ipod-device-playlists.ts'
 import { applyDevicePlaylists, type ForSyncInput, type ForSyncResult } from '../ipod-device-playlists-run.ts'
 import { promotePlannedPlaylists } from '../ipod-playlist-rule.ts'
+import { namesForIpodDatabase, readIpodNameTranslations } from '../ipod-hebrew-names.ts'
 import type { IpodDeviceMarker } from '../../common/ipod-identity.ts'
 import type { IpodUsbFacts } from '../../common/ipod-onboarding.ts'
 import { CLASSIC_ON_TRIAL, type IpodCapabilities, type IpodHardware } from '../../common/ipod-capabilities.ts'
@@ -656,6 +657,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         buildAacMirror,
         buildIpodSafeAlacMirror,
         readIpodDatabase,
+        ipodNameTranslations: () => readIpodNameTranslations(STATE_DIR),
         writeJournal: writeSyncJournal,
         writeManifest: writeLastSyncManifest,
         writeSeal: writeTsaSealFile,
@@ -1153,7 +1155,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
       try {
         const tagReaderScript = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/tag_reader.py')
         const read = await new Promise<string>((resolve, reject) => {
-          const py = spawn(PYTHON_CMD ?? 'python3', [tagReaderScript], { env: pythonEnv() })
+          const py = spawn(TAG_PYTHON_CMD, [tagReaderScript], { env: pythonEnv() })
           let stdout = ''
           let stderr = ''
           py.stdout.on('data', (d: Buffer) => { stdout += d.toString() })
@@ -2114,8 +2116,11 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
     const artArgs = await prepareArtworkArgs(tracks, testing.resolveArtworkFile ?? resolveArtworkFile, localArt,
       (line) => console.log(`sync-to-ipod: ${line}`),
       { ipodStateDir: syncStateDir, usbFamily: () => artworkFamilyByUsb(IPOD_MOUNT, deviceProbe.usb) })
+    // Hebrew names become English (or readable Latin) in the song list only: no iPod draws
+    // Hebrew (2026-12-13, ipod-hebrew-names.ts). `tracks` itself keeps its names.
+    const ipodNames = await readIpodNameTranslations(STATE_DIR)
     return await new Promise((resolve) => {
-      const input = JSON.stringify({ tracks, playlists, masterName: ipodName })
+      const input = JSON.stringify({ tracks: namesForIpodDatabase(tracks, ipodNames), playlists, masterName: ipodName })
       const py = spawn(PYTHON_CMD ?? 'python3', [
         scriptPath, '--write', localDb, '--template', ipodDb, '--ipod-root', IPOD_MOUNT,
         ...artArgs,

@@ -7,9 +7,6 @@
   overflow-y: auto;
   height: 100%;
 }
-/* The back pill is the shared one (styles/back-pill.css); this only keeps its
-   place at the top of the page. */
-.concert-back { margin-bottom: 14px; }
 
 /* Hero */
 .concert-hero {

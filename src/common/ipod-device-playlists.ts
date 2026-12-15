@@ -12,6 +12,8 @@
  *        Top 25 Most Played, Starred, Recently Added, Recently Played,
  *        Best of <year>            (evaluated by renderer/utils/smartPlaylists.ts
  *                                   against the iPod's songs, kept here by name)
+ *        January 2026 …            (release months: only on an iPod whose list on
+ *                                   homemini says monthPlaylists; monthPlaylists below)
  *        60's Music … 2020's Music (a decade with DECADE_MIN songs or more; decadeName)
  *        BPM 060-089 … BPM 170+    (verified foot-tap BPM only)
  *   2. On-The-Go read-backs, in the order they were numbered
@@ -157,6 +159,47 @@ export function bpmPlaylists(tracks: DeviceTrack[], verifiedBpm: ReadonlyMap<num
     .filter((p) => p.trackIds.length > 0)
 }
 
+/**
+ * Release-month lists (2026-12-13; Jake, on the iBandcamp: "the month and year sections from
+ * the side bar in the ibandcamp", then yes to making them automatic, so they stay in calendar
+ * order and pick up new songs). Only for an iPod whose list on homemini says
+ * `monthPlaylists: true`: the caller hands `months` in only then.
+ *
+ * One list per release month that holds any of the iPod's songs, named as the sidebar names
+ * it ("January 2026"), in calendar order (oldest first, as the sidebar and the decades read),
+ * each month's songs in release order (homemini's rows already are: date, album, disc, track).
+ * A month after `thisMonth` (an album announced for later) waits for its month.
+ */
+export interface MonthsInput {
+  /** homemini's release-month rows: [song id, 'YYYY-MM', …], in release order. */
+  rows: ReadonlyArray<ReadonlyArray<unknown>>
+  /** 'YYYY-MM' of today (New York): no list for a month after it. */
+  thisMonth: string
+}
+
+const MONTH_WORDS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const isMonth = (ym: unknown): ym is string => typeof ym === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(ym)
+
+/** 'September 2026'. ⚠️ Twins the sidebar's monthPlaylistName (pinned by each repo's test). */
+export function monthListName(ym: string): string {
+  return `${MONTH_WORDS[Number(ym.slice(5, 7)) - 1] ?? ym} ${ym.slice(0, 4)}`
+}
+
+/** One list per release month with any of the iPod's songs, oldest month first; songs in release order. */
+export function monthPlaylists(tracks: DeviceTrack[], months: MonthsInput): DevicePlaylist[] {
+  const onIpod = new Set(tracks.map((t) => t.id))
+  const byMonth = new Map<string, number[]>()
+  for (const r of months.rows) {
+    const ym = r?.[1]
+    const id = Number(r?.[0])
+    if (!isMonth(ym) || ym > months.thisMonth || !Number.isInteger(id) || !onIpod.has(id)) continue
+    const ids = byMonth.get(ym)
+    if (!ids) byMonth.set(ym, [id])
+    else if (!ids.includes(id)) ids.push(id)
+  }
+  return [...byMonth.keys()].sort().map((ym) => ({ id: `default-month-${ym}`, name: monthListName(ym), trackIds: byMonth.get(ym) ?? [] }))
+}
+
 /** The verified BPMs out of homemini's GET /api/bpm-key answer (`tracks` by id). */
 export function verifiedBpmFrom(tracks: unknown): Map<number, number> {
   const out = new Map<number, number>()
@@ -193,6 +236,8 @@ export interface DevicePlaylistInput {
    *  iPod: its own list is the whole iPod, so it is never written as a playlist. */
   original: boolean
   verifiedBpm: ReadonlyMap<number, number>
+  /** Release months, handed in only for an iPod whose list says monthPlaylists. Absent or null = no month lists. */
+  months?: MonthsInput | null
   /** On-The-Go read-backs, in the order they were numbered (1, 2, 3 …). */
   onTheGo: DevicePlaylist[]
   /** Every other playlist assigned to this iPod: AI ones Jake approved and the
@@ -261,7 +306,9 @@ export function devicePlaylistSet(input: DevicePlaylistInput): DevicePlaylistRes
     const ids = passedByName.get(name)
     if (ids && worthWriting(ids.length)) push({ id: `default-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name, trackIds: ids }, 'default')
   }
-  for (const p of [...decadePlaylists(input.tracks), ...bpmPlaylists(input.tracks, input.verifiedBpm)]) {
+  // The release months sit with Best of <year>, before the decades.
+  const months = input.months ? monthPlaylists(input.tracks, input.months) : []
+  for (const p of [...months, ...decadePlaylists(input.tracks), ...bpmPlaylists(input.tracks, input.verifiedBpm)]) {
     if (worthWriting(p.trackIds.length)) push(p, 'default')
   }
   // 2 and 3. On-The-Go and assigned playlists are Jake's own: written whenever

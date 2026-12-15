@@ -9,9 +9,6 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import HomeShows from '../components/HomeShows'
-import BackButton from '../components/chrome/BackButton'
-import { useNavigation } from '../context/NavigationContext'
-import { useBackLabel } from '../hooks/useBackLabel'
 import { useScrollPersistence } from '../hooks/useScrollPersistence'
 import { getCached, setCached } from '../homeCache'
 import { asConcertsState, type ConcertsFeedState } from '../../common/concerts-feed'
@@ -19,8 +16,6 @@ import '../styles/home.css'
 
 export default function ShowsView(): JSX.Element {
   const [state, setState] = useState<ConcertsFeedState | null>(() => getCached('concerts') ?? null)
-  const { canGoBack, goBack } = useNavigation()
-  const backLabel = useBackLabel()
   const pageRef = useRef<HTMLDivElement>(null)
   useScrollPersistence('shows-page', pageRef)
 
@@ -47,7 +42,6 @@ export default function ShowsView(): JSX.Element {
 
   return (
     <div className="home-view shows-view" ref={pageRef}>
-      {canGoBack && backLabel !== null && <div className="home-back"><BackButton label={backLabel} onClick={goBack} /></div>}
       <section className="home-section home-section--shows">
         <div className="home-section-header">
           <h2 className="home-section-title">Shows</h2>

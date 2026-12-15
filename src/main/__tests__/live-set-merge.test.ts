@@ -26,10 +26,14 @@ import { bufferRmsDb, mixSeam } from '../live-set-seams.ts'
 // runs the real core/tag_writer.py, as the headless merger does.
 register('../../../scripts/concert/electron-hooks.mjs', import.meta.url)
 const { mergeLiveSet } = await import('../live-set-merge.ts')
+const { convertAudio, TAG_PYTHON_CMD } = await import('../platform.ts')
 
 const RATE = 44100
 const FRAME = 4
 const FFMPEG_MISSING = (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0 || spawnSync('ffprobe', ['-version'], { stdio: 'ignore' }).status !== 0) && 'ffmpeg or ffprobe is not on PATH'
+// The merge refuses a file the tagger didn't name, so with no mutagen every merge would fail.
+const NO_TAGGER = spawnSync(TAG_PYTHON_CMD, ['-c', 'import mutagen'], { stdio: 'ignore' }).status !== 0 && 'no Python with mutagen here'
+const SKIP = FFMPEG_MISSING || NO_TAGGER
 
 /** A deterministic bed of filtered noise: nothing repeats, so a misplaced
  *  sample can't compare equal by luck. `gain` is per frame. */
@@ -136,7 +140,7 @@ function atomMap(file: Buffer): { top: string[]; padding: string[]; firstChunk: 
   return { top, padding, firstChunk, mdat, moovEnd }
 }
 
-describe('mergeLiveSet, ffmpeg-made AAC (three plain joins worth of padding)', { skip: FFMPEG_MISSING }, () => {
+describe('mergeLiveSet, ffmpeg-made AAC (three plain joins worth of padding)', { skip: SKIP }, () => {
   let dir = ''
   let result: Awaited<ReturnType<typeof merge>>
   let merged: Buffer
@@ -170,7 +174,7 @@ describe('mergeLiveSet, ffmpeg-made AAC (three plain joins worth of padding)', {
   })
 })
 
-describe('mergeLiveSet, sources that declare their own length', { skip: FFMPEG_MISSING }, () => {
+describe('mergeLiveSet, sources that declare their own length', { skip: SKIP }, () => {
   test('iTunes AAC: the iTunSMPB count decides where the song ends', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jt-merge-smpb-'))
     try {
@@ -224,7 +228,7 @@ describe('mergeLiveSet, sources that declare their own length', { skip: FFMPEG_M
   })
 })
 
-describe('mergeLiveSet, the overlap rule', { skip: FFMPEG_MISSING }, () => {
+describe('mergeLiveSet, the overlap rule', { skip: SKIP }, () => {
   test('a tail that drops 14 dB but stays in the room joins plainly, nothing laid over anything', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jt-merge-false-'))
     try {
@@ -289,7 +293,7 @@ describe('mergeLiveSet, the overlap rule', { skip: FFMPEG_MISSING }, () => {
   })
 })
 
-describe('mergeLiveSet, where the marker goes in an overlap', { skip: FFMPEG_MISSING }, () => {
+describe('mergeLiveSet, where the marker goes in an overlap', { skip: SKIP }, () => {
   const frames = 882000
   const faded = (depthFrames: number, f: number): number => (f >= depthFrames ? 0 : 1 - f / depthFrames)
 
@@ -329,7 +333,7 @@ describe('mergeLiveSet, where the marker goes in an overlap', { skip: FFMPEG_MIS
   })
 })
 
-describe('mergeLiveSet, joins that would leave a hole or a click', { skip: FFMPEG_MISSING }, () => {
+describe('mergeLiveSet, joins that would leave a hole or a click', { skip: SKIP }, () => {
   const frames = 882000
   /** A bed whose edges curve up from nothing over 1-2 ms, as Nassau's songs do. */
   const softBed = (seed: number, tailRamp: number, headRamp: number): Buffer =>
@@ -423,7 +427,7 @@ describe('mergeLiveSet, joins that would leave a hole or a click', { skip: FFMPE
   })
 })
 
-describe('mergeLiveSet, what it only says in the log', { skip: FFMPEG_MISSING }, () => {
+describe('mergeLiveSet, what it only says in the log', { skip: SKIP }, () => {
   /** A song that fades out and in as deep as any real pair, if anyone were measuring it. */
   const fading = (frames: number, seed: number): Buffer => bed(frames, seed, 0.1, (f) => {
     const fromEdge = Math.min(f, frames - 1 - f) / RATE
@@ -489,8 +493,8 @@ describe('mergeLiveSet, what it only says in the log', { skip: FFMPEG_MISSING },
   })
 })
 
-describe('mergeLiveSet, the finished file', { skip: FFMPEG_MISSING }, () => {
-  test('the moov carries no padding: audio, tags and moov-first all as they were', async (t) => {
+describe('mergeLiveSet, the finished file', { skip: SKIP }, () => {
+  test('the moov carries no padding: audio, tags and moov-first all as they were', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jt-merge-moov-'))
     try {
       const frames = 882000
@@ -499,8 +503,6 @@ describe('mergeLiveSet, the finished file', { skip: FFMPEG_MISSING }, () => {
       const result = await merge(dir, [{ path: a, frames }, { path: b, frames }])
       const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=title,album,artist,album_artist,track', '-of', 'json', result.mergedPath], { encoding: 'utf8' })) as { format?: { tags?: Record<string, string> } }
       const tags = probe.format?.tags ?? {}
-      // No mutagen on this machine: the tagger never ran, so there is no padding to prove anything about.
-      if (!tags.title) { t.skip('the tagger did not run (mutagen missing?)'); return }
       assert.equal(tags.title, 'Test Show — Full Set')
       assert.equal(tags.album, 'Test Show (Live Set)')
       assert.equal(tags.artist, 'Test Band')
@@ -511,6 +513,35 @@ describe('mergeLiveSet, the finished file', { skip: FFMPEG_MISSING }, () => {
       assert.ok(map.top.indexOf('moov') < map.top.indexOf('mdat'), `moov first: ${map.top.join(',')}`)
       assert.ok(map.firstChunk > map.moovEnd && map.firstChunk >= map.mdat + 8, `chunk offsets land in mdat (${map.firstChunk}, mdat at ${map.mdat})`)
       assertSameBytes(decode(result.mergedPath), Buffer.concat([decode(a), decode(b)]), 'merged audio')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('mergeLiveSet, a Full Set with no name inside', { skip: FFMPEG_MISSING }, () => {
+  // 2026-12-13: the tagger's Python had no mutagen. The merge handed back a file with no
+  // tags, the import named it after its filename, and the declare waited 5 minutes for a
+  // song called "<show> — Full Set" that never came. Now the merge says so at once.
+  test('a merge whose tags never landed fails with a plain message, and leaves nothing behind', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jt-merge-untagged-'))
+    try {
+      const frames = 20 * RATE
+      const a = encode(dir, 'a.flac', bed(frames, 301, 0.1), FLAC)
+      const b = encode(dir, 'b.flac', bed(frames, 302, 0.1), FLAC)
+      const inputs = [a, b].map((path, i) => ({ id: i + 1, title: `Song ${i + 1}`, artist: 'Test Band', absPath: path, durationMs: (frames / RATE) * 1000 }))
+      const scratch = join(dir, 'scratch')
+      // The encoder as it ran that night: the audio, and no tags.
+      const untagged: typeof convertAudio = (src, dest, fmt, _tags, opts) => convertAudio(src, dest, fmt, undefined, opts)
+      await assert.rejects(
+        mergeLiveSet(inputs, { name: 'Test Show', artist: 'Test Band' }, scratch, () => undefined, { convertAudio: untagged }),
+        (err: Error) => {
+          assert.match(err.message, /Test Show — Full Set/)
+          assert.match(err.message, /tag/i)
+          return true
+        },
+      )
+      assert.equal(spawnSync('test', ['-e', scratch]).status, 1, 'the scratch dir is gone')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

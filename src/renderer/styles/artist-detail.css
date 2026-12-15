@@ -50,13 +50,6 @@
 .artist-detail a { color: var(--ad-orange-dark); text-decoration: underline; text-underline-offset: 1px; }
 .artist-detail a:hover { color: var(--ad-orange-border); }
 
-/* The back pill over the dark header — the shared pill (styles/back-pill.css),
-   this rule only places it where the page's own dark one sat. */
-.artist-detail-back {
-  position: absolute;
-  top: 14px; left: 18px;
-  z-index: 3;
-}
 .artist-detail-empty { color: var(--ad-text-3); font-style: italic; padding: 24px 28px; }
 
 /* ── Header: the band photo full-bleed on the right, fading into ink ── */

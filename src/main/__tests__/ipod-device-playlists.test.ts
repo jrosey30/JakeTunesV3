@@ -27,8 +27,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   BPM_RANGES, DECADE_MIN, NEARLY_ALL, SET_PLAYLIST_ID, bpmPlaylists, bpmRangeIndex, builtinDefaultNames, decadeName,
-  decadePlaylists, devicePlaylistSet, deviceKeyOf, stillAnIpodPlaylist, verifiedBpmFrom, type DevicePlaylist, type DeviceTrack,
+  decadePlaylists, devicePlaylistSet, deviceKeyOf, monthListName, monthPlaylists, stillAnIpodPlaylist, verifiedBpmFrom,
+  type DevicePlaylist, type DeviceTrack,
 } from '../../common/ipod-device-playlists.ts'
+import { monthPlaylistName } from '../../common/release-months.ts'
+import { parseIpodList } from '../../common/ipod-list-doc.ts'
 import { compareIpodArtistNames } from '../ipod-artist-sort.ts'
 import { compareNames } from '../../renderer/utils/artistSort.ts'
 import { conformCatalogIdOrder } from '../ipod-catalog-order.ts'
@@ -127,6 +130,62 @@ describe('what one iPod gets', () => {
     for (const n of builtinDefaultNames(2026).slice(0, 4)) assert.ok(src.includes(`name: '${n}'`), `${n} is a built-in smart playlist`)
     assert.ok(src.includes('`Best of ${BEST_OF_YEAR}`'))
     assert.ok(readFileSync(join(ROOT, 'src/renderer/utils/workoutIpodSync.ts'), 'utf-8').includes(`id: '${SET_PLAYLIST_ID}'`))
+  })
+})
+
+// Jake (2026-12-13), on the iBandcamp: "the month and year sections from the side bar in the
+// ibandcamp", then yes to making them automatic, so they stay in calendar order and pick up new songs.
+describe('release-month lists (an iPod whose list says monthPlaylists)', () => {
+  // homemini's rows: [id, 'YYYY-MM', date, source], in release order.
+  const rows: Array<[string, string, string, string]> = [
+    ['5', '2026-01', '2026-01-09', 'mb'], ['3', '2026-01', '2026-01-23', 'mb'],
+    ['900', '2026-02', '2026-02-02', 'mb'],                     // not on this iPod: February is empty
+    ['7', '2026-03', '2026-03-01', 'added'], ['2', '2026-03', '2026-03-20', 'mb'], ['7', '2026-03', '2026-03-20', 'mb'],
+    ['1', '2026-12', '2026-12-04', 'mb'],
+    ['4', '2027-01', '2027-01-15', 'mb'],                       // announced for later: waits for its month
+    ['6', 'nonsense', '', 'mb'], ['x', '2026-04', '2026-04-01', 'mb'],
+  ]
+  const tracks = songs(range(40), 2026)
+  test('named exactly as the sidebar names them', () => {
+    for (let m = 1; m <= 12; m++) {
+      const ym = `2026-${String(m).padStart(2, '0')}`
+      assert.equal(monthListName(ym), monthPlaylistName(ym))
+    }
+    assert.equal(monthListName('2027-09'), 'September 2027')
+  })
+  test('one list per month with any of the iPod’s songs, calendar order, songs in release order, none after this month', () => {
+    const got = monthPlaylists(tracks, { rows, thisMonth: '2026-12' })
+    assert.deepEqual(got.map((p) => [p.id, p.name, p.trackIds]), [
+      ['default-month-2026-01', 'January 2026', [5, 3]],
+      ['default-month-2026-03', 'March 2026', [7, 2]],
+      ['default-month-2026-12', 'December 2026', [1]],
+    ])
+    assert.deepEqual(names(monthPlaylists(tracks, { rows, thisMonth: '2027-01' })).slice(-1), ['January 2027'])
+    assert.deepEqual(names(monthPlaylists(tracks, { rows, thisMonth: '2026-02' })), ['January 2026'])
+  })
+  test('in the set: after the built-ins, before the decades and BPM; only when months are handed in', () => {
+    const t = [...songs(range(20), 1994), ...songs(range(20, 21), 2004)]
+    const passed = [{ id: 'smart-top', name: 'Top 25 Most Played', trackIds: [1, 2] }]
+    const withMonths = set({ tracks: t, passed, verifiedBpm: new Map([[1, 100]]), months: { rows, thisMonth: '2026-12' } })
+    assert.deepEqual(names(withMonths.playlists), [
+      'Top 25 Most Played', 'January 2026', 'March 2026', 'December 2026', "90's Music", "2000's Music", 'BPM 090-109',
+    ])
+    assert.ok(withMonths.playlists.filter((p) => p.name.endsWith('2026') && p.name !== 'Best of 2026').every((p) => p.kind === 'default'))
+    assert.deepEqual(names(set({ tracks: t, passed, verifiedBpm: new Map([[1, 100]]) }).playlists), ['Top 25 Most Played', "90's Music", "2000's Music", 'BPM 090-109'])
+    assert.deepEqual(names(set({ tracks: t, passed, months: null }).playlists), ['Top 25 Most Played', "90's Music", "2000's Music"])
+  })
+  test('a month that is nearly the whole iPod is just Songs again, like every default', () => {
+    const t = songs(range(10), 2026)
+    const all: Array<[string, string, string, string]> = range(10).map((id) => [String(id), '2026-05', '2026-05-01', 'mb'])
+    assert.deepEqual(names(set({ tracks: t, months: { rows: all, thisMonth: '2026-12' } }).playlists), [])
+  })
+  test('homemini’s list carries the switch; only a plain true turns it on', () => {
+    const raw = { id: 'a7f82840-2f4a-4efc-9707-28fc08b7a8f3', name: 'Best of Bandcamp', purpose: 'x', cap: 10000, ids: [1], adds: [], removed: [], updatedAt: '2026-12-13T00:00:00.000Z', brain: { enabled: true, perDay: 1 } }
+    assert.equal(parseIpodList({ ...raw, monthPlaylists: true })?.monthPlaylists, true)
+    for (const v of [false, 'true', 1, undefined]) assert.equal(parseIpodList({ ...raw, monthPlaylists: v })?.monthPlaylists, undefined)
+  })
+  test('a month list is still an iPod playlist to an earlier sync’s record', () => {
+    assert.equal(stillAnIpodPlaylist({ kind: 'default', id: 'default-month-2026-01' }, false), true)
   })
 })
 
@@ -310,7 +369,7 @@ describe('every sync goes through the rule, and a failure stops it', () => {
     assert.match(handed, /\}, \{ tracks, playlists, convertOptions, listOnly: listOnlyIpod, ipodName, ipodModel \}\)/, 'the activity sync is handed that same variable')
     const fullWrite = engine.slice(engine.indexOf('if (syncOpts?.wipeFirst)', run))
     assert.equal([...fullWrite.matchAll(/\bplaylists\s*=[^=]/g)].length, 0, 'the whole-library sync never reassigns it')
-    assert.match(fullWrite, /JSON\.stringify\(\{ tracks, playlists, masterName: ipodName \}\)/, 'and writes that same variable')
+    assert.match(fullWrite, /JSON\.stringify\(\{ tracks: namesForIpodDatabase\(tracks, ipodNames\), playlists, masterName: ipodName \}\)/, 'and writes that same variable')
   })
   test('the record is promoted only by a sync that came back ok', () => {
     const engine = readFileSync(join(ROOT, 'src/main/sync-engine/index.ts'), 'utf-8')
@@ -422,6 +481,35 @@ describe('gathering an iPod’s playlists for a sync', () => {
     const punk = await createDevicePlaylists(list('Red Hot Rock')).forSync({ ...ask(dir2), passed: lib })
     assert.deepEqual(names(punk.playlists).filter((n) => n === 'Bops' || n === 'Baseball'), [])
     assert.deepEqual(punk.removed, ['Bops', 'Baseball', 'Nothing Here'])
+  })
+  // Jake (2026-12-13): the sidebar's month playlists on the iBandcamp, automatic.
+  test('an iPod whose list says monthPlaylists gets the release months; any other never does; no copy yet = the last sync’s', async () => {
+    const rm = { tracks: [['3', '2026-01', '2026-01-02', 'mb'], ['1', '2026-01', '2026-01-09', 'mb'], ['20', '2026-11', '2026-11-30', 'mb'], ['2', '2099-01', '2099-01-01', 'mb']] }
+    const list = (monthPlaylists: unknown, months: typeof rm | null = rm) => ({
+      baseUrl: 'http://hub', warn: () => {}, now: () => new Date('2026-12-13T12:00:00Z'), releaseMonths: () => months,
+      fetchImpl: async (url: string) => url.includes('/api/ipod-lists/')
+        ? reply(200, { id: 'dev-1', name: 'Best of Bandcamp', purpose: 'Bandcamp', cap: 10000, ids: range(30), monthPlaylists })
+        : url.includes('/api/bpm-key') ? reply(200, { tracks: {} }) : reply(200, { playlists: [] }),
+    })
+    const dir = mkdtempSync(join(tmpdir(), 'ipod-pl-'))
+    const r = await createDevicePlaylists(list(true)).forSync({ ...ask(dir), ipodName: 'Best of Bandcamp' })
+    assert.deepEqual(r.playlists.map((p) => [p.name, p.trackIds]), [
+      ['January 2026', [3, 1]], ['November 2026', [20]], ["90's Music", range(15)], ["2000's Music", range(15, 16)],
+    ])
+    for (const off of [false, undefined, 'yes']) {
+      const other = await createDevicePlaylists(list(off)).forSync(ask(mkdtempSync(join(tmpdir(), 'ipod-pl-'))))
+      assert.deepEqual(names(other.playlists), ["90's Music", "2000's Music"], `monthPlaylists: ${String(off)}`)
+    }
+    // The last sync finished; then this Mac loses its copy and homemini is away: the switch and the months are the kept ones.
+    await promotePlannedPlaylists(dir)
+    const away = await createDevicePlaylists({ ...offline, now: () => new Date('2026-12-13T12:00:00Z'), releaseMonths: () => null }).forSync(ask(dir))
+    assert.deepEqual(away.playlists.filter((p) => p.id.startsWith('default-month-')).map((p) => [p.name, p.trackIds]), [['January 2026', [3, 1]], ['November 2026', [20]]])
+    assert.ok(away.notes.some((n) => /month playlist\(s\) the last sync wrote are written again/.test(n)), away.notes.join('\n'))
+  })
+  test('this month is New York’s', async () => {
+    const { newYorkMonth } = await import('../ipod-device-playlists-run.ts')
+    assert.equal(newYorkMonth(new Date('2027-01-01T03:00:00Z')), '2026-12')
+    assert.equal(newYorkMonth(new Date('2027-01-01T06:00:00Z')), '2027-01')
   })
   test('the Original: Top 1000 first, then the same defaults', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ipod-pl-'))
