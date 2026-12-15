@@ -67,6 +67,10 @@ describe('Songs, beside Download', () => {
     assert.match(view, /enqueue\(\{ kind: 'id', source: 'qobuz', mediaType: 'track', id: song\.id, desc: qobuzSongName\(song\), artist: song\.artist, title: song\.title \}\)/)
     assert.match(panel, /onClick=\{\(\) => onPick\(song\)\}/)
   })
+  it('with no Qobuz account, opening Songs says so (the list could never load)', () => {
+    assert.match(view, /const toggleSongs = \(\): void => \{\s*if \(!songsOpen\) \{ setNotConnected\(false\); void connected\(\) \}\s*setSongsOpen\(!songsOpen\)/)
+    assert.match(view, /aria-expanded=\{songsOpen\} onClick=\{toggleSongs\}/)
+  })
   it('an answer for a page Jake has left is dropped', () => {
     assert.match(panel, /let live = true/)
     assert.match(panel, /return \(\) => \{ live = false \}/)

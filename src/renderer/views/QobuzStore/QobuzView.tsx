@@ -49,6 +49,10 @@ export default function QobuzView() {
     setNotConnected(true)
     return false
   }
+  const toggleSongs = (): void => {
+    if (!songsOpen) { setNotConnected(false); void connected() }
+    setSongsOpen(!songsOpen)
+  }
   const downloadSong = async (song: QobuzSong): Promise<void> => {
     setNotConnected(false)
     if (!await connected()) return
@@ -70,7 +74,7 @@ export default function QobuzView() {
         <StoreNavButtons store={store} api={QOBUZ_API} />
         <button type="button" className="qobuz-download" onClick={() => void download()} disabled={!target || busy || done}>{label}</button>
         {albumId ? (
-          <button type="button" className="qobuz-songs-toggle" aria-expanded={songsOpen} onClick={() => setSongsOpen((o) => !o)}>Songs</button>
+          <button type="button" className="qobuz-songs-toggle" aria-expanded={songsOpen} onClick={toggleSongs}>Songs</button>
         ) : null}
         {notConnected ? (
           <span className="qobuz-line">
