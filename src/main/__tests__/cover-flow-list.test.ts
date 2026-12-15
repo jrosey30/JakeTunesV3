@@ -3,8 +3,9 @@
 // list below in its own order; moving one moves the other.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
-  listAlbumOrder, rowRuns, albumAtRow, scrollTopToShow, clampDivider, parseCoverFlowSplit,
+  listAlbumOrder, sameListAlbums, rowRuns, albumAtRow, scrollTopToShow, clampDivider, parseCoverFlowSplit,
   COVER_FLOW_SPLIT_DEFAULT, COVER_FLOW_SPLIT_MIN, COVER_FLOW_LIST_MIN,
 } from '../../common/cover-flow-list.ts'
 
@@ -90,5 +91,24 @@ describe('the divider between the covers and the list', () => {
     assert.equal(parseCoverFlowSplit(-4), null)
     assert.equal(parseCoverFlowSplit(99999), null)
     assert.equal(parseCoverFlowSplit(undefined), null)
+  })
+})
+
+describe('a library change that moves no song leaves both halves alone', () => {
+  const view = readFileSync(new URL('../../renderer/views/CoverFlowView.tsx', import.meta.url), 'utf8')
+  test('a play or a star is the same list; a new order, a new song or a moved song is not', () => {
+    const a = listAlbumOrder(['a', 'a', 'b', 'c'])
+    assert.ok(sameListAlbums(a, listAlbumOrder(['a', 'a', 'b', 'c'])))
+    assert.ok(!sameListAlbums(a, listAlbumOrder(['b', 'a', 'a', 'c'])))
+    assert.ok(!sameListAlbums(a, listAlbumOrder(['a', 'a', 'b', 'c', 'c'])))
+    assert.ok(!sameListAlbums(a, listAlbumOrder(['a', 'b', 'a', 'c'])), 'same albums, another row')
+    assert.ok(!sameListAlbums(a, listAlbumOrder(['a', 'a', 'b', 'd'])))
+  })
+  test('the view keeps the index it has, so nothing scrolls, jumps or cuts a drag short', () => {
+    assert.match(view, /if \(!sameListAlbums\(kept\.current, grouped\.index\)\) kept\.current = grouped\.index\s+const index = kept\.current/)
+  })
+  test('the search box keeps its arrows, and Return on a button presses it', () => {
+    assert.match(view, /overlayOpen\(\) \|\| isTypingTarget\(e\.target as HTMLElement\)\) return/)
+    assert.match(view, /e\.key === 'Enter' && !e\.defaultPrevented && !\(e\.target as HTMLElement\)\.closest\('button, a'\)/)
   })
 })

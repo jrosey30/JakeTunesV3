@@ -39,6 +39,12 @@ export function listAlbumOrder(keys: readonly string[]): ListAlbumIndex {
   return { order, albumOfRow, rowsOf }
 }
 
+/** The same albums on the same rows: the library changed (a play, a star), the list did not. */
+export function sameListAlbums(a: ListAlbumIndex, b: ListAlbumIndex): boolean {
+  return a === b || (a.order.length === b.order.length && a.albumOfRow.length === b.albumOfRow.length
+    && a.order.every((k, i) => k === b.order[i]) && a.albumOfRow.every((v, i) => v === b.albumOfRow[i]))
+}
+
 /** The cover a row belongs to (−1 for no such row). */
 export function albumAtRow(index: ListAlbumIndex, row: number): number {
   if (!Number.isInteger(row) || row < 0 || row >= index.albumOfRow.length) return -1

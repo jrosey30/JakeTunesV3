@@ -21,7 +21,7 @@ import type { SongTableCoverFlowLink, SongTableHandle } from '../components/Song
 import { LIBRARY_FLOW_WHEEL_OPTIONS } from '../../common/cover-flow-wheel'
 import { coverFlowGeometry, coverWindow, cubicBezier, parseCubicBezier, visibleSides, type CoverFlowGeometry } from '../../common/cover-flow-stage'
 import {
-  albumAtRow, rowRuns, clampDivider, parseCoverFlowSplit,
+  albumAtRow, rowRuns, sameListAlbums, clampDivider, parseCoverFlowSplit,
   COVER_FLOW_SPLIT_DEFAULT, COVER_FLOW_SPLIT_KEY, type ListAlbumIndex,
 } from '../../common/cover-flow-list'
 import { CoverFlowEngine } from '../utils/coverFlowEngine'
@@ -29,6 +29,7 @@ import { useCoverFlowWheel } from '../hooks/useCoverFlowWheel'
 import { useArrowKeyOwner } from '../hooks/useArrowKeyOwner'
 import { dragClickGuard } from '../../common/drag-click'
 import { overlayOpen } from '../utils/arrowKeyOwner'
+import { isTypingTarget } from '../utils/trackListKeys'
 import { MOTION_EASE, motionMs } from '../motion'
 
 /// Cover Flow, the iTunes 8-10 way (2026-12-13). Jake, on the jukebox arc it
@@ -90,7 +91,13 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
   const { dispatch: pbDispatch } = usePlayback()
   const { playTrack } = useAudio()
 
-  const { albums, index } = useMemo(() => groupTracksInListOrder(tracks), [tracks])
+  const grouped = useMemo(() => groupTracksInListOrder(tracks), [tracks])
+  const { albums } = grouped
+  // Every play and star makes a new `tracks`. While no song moved, the index
+  // stays the same object, so the list keeps its scroll and a drag goes on.
+  const kept = useRef(grouped.index)
+  if (!sameListAlbums(kept.current, grouped.index)) kept.current = grouped.index
+  const index = kept.current
   const startAt = (): number => {
     const saved = savedFlowKey.get(stateKey)
     const at = saved ? index.order.indexOf(saved) : -1
@@ -300,10 +307,10 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
   // ←/→ as previous/next track. ⌘/Ctrl/⌥ + arrow is the transport's; with a
   // menu or dialog open the flow keeps its hands off.
   const onKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || overlayOpen()) return
+    if (e.metaKey || e.ctrlKey || e.altKey || overlayOpen() || isTypingTarget(e.target as HTMLElement)) return
     if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(-1) }
     else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); go(1) }
-    else if (e.key === 'Enter' && !e.defaultPrevented) {
+    else if (e.key === 'Enter' && !e.defaultPrevented && !(e.target as HTMLElement).closest('button, a')) {
       // The list's Return plays its cursor row (and says so with preventDefault);
       // with no row picked, Return opens the album in the middle, like a click.
       e.preventDefault()
