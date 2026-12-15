@@ -108,7 +108,7 @@ describe('a library change that moves no song leaves both halves alone', () => {
     assert.match(view, /if \(!sameListAlbums\(kept\.current, grouped\.index\)\) kept\.current = grouped\.index\s+const index = kept\.current/)
   })
   test('the search box keeps its arrows, and Return on a button presses it', () => {
-    assert.match(view, /overlayOpen\(\) \|\| isTypingTarget\(e\.target as HTMLElement\)\) return/)
+    assert.match(view, /overlayOpen\(\)\) return\s+if \(isTypingTarget\(e\.target as HTMLElement\)\) return/)
     assert.match(view, /e\.key === 'Enter' && !e\.defaultPrevented && !\(e\.target as HTMLElement\)\.closest\('button, a'\)/)
   })
 })

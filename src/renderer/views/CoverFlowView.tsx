@@ -307,7 +307,8 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
   // ←/→ as previous/next track. ⌘/Ctrl/⌥ + arrow is the transport's; with a
   // menu or dialog open the flow keeps its hands off.
   const onKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || overlayOpen() || isTypingTarget(e.target as HTMLElement)) return
+    if (e.metaKey || e.ctrlKey || e.altKey || overlayOpen()) return
+    if (isTypingTarget(e.target as HTMLElement)) return
     if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(-1) }
     else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); go(1) }
     else if (e.key === 'Enter' && !e.defaultPrevented && !(e.target as HTMLElement).closest('button, a')) {
