@@ -11,6 +11,7 @@ import { CynthiaProvider } from './context/CynthiaContext'
 import { NavigationProvider, useNavigation } from './context/NavigationContext'
 import { ViewModeProvider } from './context/ViewModeContext'
 import { useAudio } from './hooks/useAudio'
+import { radioTransportNow } from './jtRadio'
 import { stepVolume } from './audio/volumeModel'
 import Toolbar from './components/playback/Toolbar'
 import Sidebar from './components/sidebar/Sidebar'
@@ -713,9 +714,10 @@ function AppInner() {
   // ⌘1–⌘6, ⌘[ ⌘] …) arrive as menu actions below and never as keys.
   const keyActionsRef = useRef<Record<string, () => void>>({})
   keyActionsRef.current = {
-    'play-pause': () => togglePlayPause(),
-    'previous': () => prevTrack(),
-    'next': () => nextTrack(),
+    // While the Radio is on these are its: power, and the station before / after.
+    'play-pause': () => { if (!radioTransportNow('play-pause')) togglePlayPause() },
+    'previous': () => { if (!radioTransportNow('previous')) prevTrack() },
+    'next': () => { if (!radioTransportNow('next')) nextTrack() },
     'volume-up': () => setVolume(stepVolume(pbStateRef.current.volume, 1)),
     'volume-down': () => setVolume(stepVolume(pbStateRef.current.volume, -1)),
     // ⌘[ ⌘] are the renderer's, so they never fire while typing.
@@ -1726,13 +1728,13 @@ function AppInner() {
       const pickedIpod = parseOpenIpodListAction(action)
       if (pickedIpod) { dispatch({ type: 'VIEW_SMART_PLAYLIST', id: ipodListPlaylistId(pickedIpod) as SmartPlaylistId }); return }
       switch (action) {
-        case 'play-pause': togglePlayPause(); break
+        case 'play-pause': if (!radioTransportNow('play-pause')) togglePlayPause(); break
         // Distinct, idempotent pause / play — sent by pause-for-calls (main)
-        // through the same media-key path a hardware key uses.
-        case 'pause': if (isPlayingRef.current) togglePlayPause(); break
+        // through the same media-key path a hardware key uses. A call turns the Radio off too.
+        case 'pause': if (!radioTransportNow('play-pause') && isPlayingRef.current) togglePlayPause(); break
         case 'play': if (!isPlayingRef.current) togglePlayPause(); break
-        case 'next-track': nextTrack(); break
-        case 'prev-track': prevTrack(); break
+        case 'next-track': if (!radioTransportNow('next')) nextTrack(); break
+        case 'prev-track': if (!radioTransportNow('previous')) prevTrack(); break
         case 'volume-up': setVolume(stepVolume(pbStateRef.current.volume, 1)); break
         case 'volume-down': setVolume(stepVolume(pbStateRef.current.volume, -1)); break
         case 'get-info': window.dispatchEvent(new Event('jaketunes-get-info')); break

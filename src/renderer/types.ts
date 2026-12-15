@@ -154,7 +154,7 @@ export interface Mixtape {
   seasonal?: string
 }
 
-export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'made-for-you' | 'music-news' | 'shows'
+export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'made-for-you' | 'music-news' | 'shows' | 'radio'
 
 // V5 Live Concert Mode — a declared album's merged "live set". Key'd by
 // albumKey (artist|||album) in live-sets.json; the merged file is a REAL
@@ -1392,6 +1392,9 @@ declare global {
       listenMoreWeeklyGet?: () => Promise<{ ok: boolean; state?: import('../common/listen-more-weekly').ListenMoreWeeklyState }>
       listenMoreWeeklyRefresh?: () => Promise<{ ok: boolean; state?: import('../common/listen-more-weekly').ListenMoreWeeklyState }>
       onListenMoreWeeklyUpdated?: (callback: (state: import('../common/listen-more-weekly').ListenMoreWeeklyState) => void) => () => void
+      // 2026-12-13 — JakeTunes Radio; see src/main/jaketunes-radio-client.ts.
+      jtRadioStations?: () => Promise<import('../common/jaketunes-radio').RadioStationsResult>
+      jtRadioStation?: (id: string) => Promise<import('../common/jaketunes-radio').RadioStationResult>
     }
   }
 }
