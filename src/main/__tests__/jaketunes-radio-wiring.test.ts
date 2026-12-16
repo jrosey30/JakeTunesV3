@@ -16,7 +16,10 @@ const code = (p: string): string => read(p).replace(/\/\*[\s\S]*?\*\//g, '').rep
 describe('JakeTunes Radio: where it lives', () => {
   it('the sidebar row sits directly under Full Sets and opens the radio page', () => {
     const sb = read('renderer/components/sidebar/Sidebar.tsx')
-    assert.match(sb, /\{ label: 'Full Sets', view: 'concerts' \},\n(\s*\/\/.*\n)*\s*\{ label: 'Radio', view: 'radio' \},\n\s*\{ label: 'Genres'/)
+    // Radio is the next LIBRARY row after Full Sets. The iPod page sits
+    // beside it, before Genres (locked in ipod-menu.test.ts): the merge that
+    // put the two pages together is "Radio beside the new iPod page".
+    assert.match(sb, /\{ label: 'Full Sets', view: 'concerts' \},\n(\s*\/\/.*\n)*\s*\{ label: 'Radio', view: 'radio' \},\n(\s*\/\/.*\n)*\s*\{ label: 'iPod', view: 'ipod-menu' \},/)
     assert.match(sb, /\n\s*radio: \(\n\s*<svg width="14" height="14"/, 'the row has its icon')
   })
   it('a view of its own, drawn by MainContent, with a name for Back and for Go Anywhere', () => {
