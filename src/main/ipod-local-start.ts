@@ -106,6 +106,13 @@ export async function notHomeminisFile(partPath: string, remote: { size: number;
   return sha1.digest('hex') === String(remote.sha1).toLowerCase() ? null : 'its sha1 isn’t the one homemini gave for it'
 }
 
+/** A request for a copy of a song: homemini hears it is a copy, not someone listening, and gets the companion header. */
+export function copyFetchInit(init: RequestInit): RequestInit {
+  const headers = new Headers(init.headers)
+  headers.set('X-JakeTunes-Purpose', 'copy')   // homemini: a copy, not someone listening
+  return withCompanionInit({ ...init, headers }) ?? { ...init, headers }
+}
+
 const FIRST_RUN_MS = 3 * 60 * 1000
 const EVERY_MS = 30 * 60 * 1000
 
@@ -231,11 +238,7 @@ export function startIpodLocal(host: IpodLocalHost): IpodLocal {
     return { ...m, mtimeMs: after.mtimeMs }
   }
 
-  const copyInit = (init: RequestInit): RequestInit => {
-    const headers = new Headers(init.headers)
-    headers.set('X-JakeTunes-Purpose', 'copy')   // homemini: a copy, not someone listening
-    return withCompanionInit({ ...init, headers }) ?? { ...init, headers }
-  }
+  const copyInit = copyFetchInit
 
   // Jake's Wait while a pass is running: one more pass, right after it, as his request.
   let askedWhileRunning = false

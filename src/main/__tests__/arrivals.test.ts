@@ -181,6 +181,6 @@ describe('wired', () => {
     assert.doesNotMatch(mod, /fetchAlbumArt\([^)]*true/)
   })
   it('a concert merge is imported quietly', () => {
-    assert.match(src('renderer/liveSetDeclare.ts'), /enqueueFiles\(\[mergedPath\], 'alac', \{ quiet: true \}\)/)
+    assert.match(src('renderer/liveSetDeclare.ts'), /importOwnFile\(mergedPath, 'alac', \{ quiet: true \}\)/)
   })
 })
