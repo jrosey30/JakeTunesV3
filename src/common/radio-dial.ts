@@ -106,6 +106,11 @@ export function radioTransport(radioOn: boolean, served: readonly number[], chan
   action: RadioTransportAction): RadioTransportRoute {
   if (!radioOn) return { to: 'library' }
   if (action === 'play-pause') return { to: 'off' }
-  const next = dialStep(served, channel, action === 'next' ? 1 : -1)
-  return next === null || next === channel ? { to: 'stay' } : { to: 'tune', channel: next }
+  // Round the end of the dial: Next on the last station is the first (2026-12-16; it did nothing).
+  const order = [...served].sort((x, y) => x - y)
+  if (order.length === 0) return { to: 'stay' }
+  const dir = action === 'next' ? 1 : -1
+  const step = dialStep(order, channel, dir)
+  const next = step !== null && step !== channel ? step : dir > 0 ? order[0] : order[order.length - 1]
+  return next === channel ? { to: 'stay' } : { to: 'tune', channel: next }
 }

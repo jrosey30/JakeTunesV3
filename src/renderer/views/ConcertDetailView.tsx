@@ -42,7 +42,7 @@ import { posterMatte } from '../../common/concert-poster'
 import { ConcertWords, showTitleParts, showFacts, showTitleSize } from '../../common/concert-words'
 import { bumpArtRevisions } from '../artRevision'
 import { setNotice } from '../activity'
-import { PlayIcon } from '../components/TransportIcons'
+import { PauseIcon, PlayIcon } from '../components/TransportIcons'
 import { SpeakerPlayingIcon } from '../assets/icons/SpeakerIcon'
 import { subscribeFullSetSpots, getFullSetSpots, ensureFullSetSpotsLoaded, requestFullSetStartFromTop } from '../fullsetResume'
 
@@ -105,6 +105,12 @@ export default function ConcertDetailView() {
     const idx = Math.max(0, queue.findIndex((t) => t.id === mergedTrack.id))
     playTrack(mergedTrack, queue.length ? queue : [mergedTrack], idx, undefined, true)
   }, [mergedTrack, setPlaying, pb.isPlaying, pb.repeat, pbDispatch, lib.tracks, playTrack, togglePlayPause])
+  // The page's button is the show's play and pause (2026-12-16; Jake: "when i press play on a
+  // full set, shouldnt it show the pause bars? and vice versa?"). The songs still only start it.
+  const toggleShow = useCallback(() => {
+    if (setPlaying && pb.isPlaying) togglePlayPause()
+    else startShow()
+  }, [setPlaying, pb.isPlaying, togglePlayPause, startShow])
   const startFromTop = useCallback(() => {
     if (!mergedTrack) return
     requestFullSetStartFromTop(mergedTrack.id)
@@ -216,8 +222,8 @@ export default function ConcertDetailView() {
             {parts.quiet && <div className="fs-quiet">{parts.quiet}</div>}
             <div className="apd-facts">{facts.map((f, i) => <span key={i}>{f}</span>)}</div>
             <div className="apd-ctrls">
-              <button type="button" className="apd-btn apd-btn--orange" onClick={startShow}>
-                <PlayIcon size={10} />{setPlaying && pb.isPlaying ? ConcertWords.playing : ConcertWords.play}
+              <button type="button" className="apd-btn apd-btn--orange" onClick={toggleShow}>
+                {setPlaying && pb.isPlaying ? <><PauseIcon size={10} />{ConcertWords.pause}</> : <><PlayIcon size={10} />{ConcertWords.play}</>}
               </button>
               {spot && <button type="button" className="apd-btn" onClick={startFromTop}>{ConcertWords.startOver}</button>}
               <button type="button" className="apd-btn fs-more" onClick={openMenuAt} aria-label={ConcertWords.more} title={ConcertWords.more}>…</button>

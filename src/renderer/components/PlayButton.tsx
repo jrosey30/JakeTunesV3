@@ -8,8 +8,8 @@
  *             on hover (the Artists tile's disc, Jake's pick 2026-10-21)
  *   pill    — the labelled button on a page's header: ▶ Play
  */
-import { PlayIcon } from './TransportIcons'
-import { PLAY_LABEL, playTitle } from '../../common/card-rules'
+import { PauseIcon, PlayIcon } from './TransportIcons'
+import { PLAY_LABEL, pauseTitle, playTitle } from '../../common/card-rules'
 import '../styles/card.css'
 
 interface PlayButtonProps {
@@ -17,6 +17,8 @@ interface PlayButtonProps {
   /** What it plays, for the tooltip and screen readers ("Play Abbey Road"). */
   name?: string
   variant?: 'overlay' | 'pill'
+  /** It is playing now: the bars, and the press pauses (the caller's onPlay does it). */
+  playing?: boolean
   /** Pill only; "Play" unless the page needs a state word ("Playing"). */
   label?: string
   disabled?: boolean
@@ -25,8 +27,9 @@ interface PlayButtonProps {
   title?: string
 }
 
-export default function PlayButton({ onPlay, name = '', variant = 'pill', label = PLAY_LABEL, disabled, className, title }: PlayButtonProps): JSX.Element {
-  const tip = title ?? playTitle(name)
+export default function PlayButton({ onPlay, name = '', variant = 'pill', playing = false, label = PLAY_LABEL, disabled, className, title }: PlayButtonProps): JSX.Element {
+  const tip = playing ? pauseTitle(name) : title ?? playTitle(name)
+  const Icon = playing ? PauseIcon : PlayIcon
   return (
     <button
       type="button"
@@ -42,7 +45,7 @@ export default function PlayButton({ onPlay, name = '', variant = 'pill', label 
       onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation() }}
       draggable={false}
     >
-      <PlayIcon size={variant === 'overlay' ? 16 : 12} className="jt-play-icon" />
+      <Icon size={variant === 'overlay' ? 16 : 12} className={playing ? 'jt-pause-icon' : 'jt-play-icon'} />
       {variant === 'pill' && <span className="jt-play-label">{label}</span>}
     </button>
   )

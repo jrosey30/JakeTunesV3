@@ -13,11 +13,12 @@
   cursor: pointer;
 }
 .jt-play:disabled { cursor: default; opacity: 0.5; }
-.jt-play-icon { display: block; flex: none; }
+.jt-play-icon, .jt-pause-icon { display: block; flex: none; }
 
 .jt-play--overlay {
-  position: absolute; inset: 0; margin: auto; z-index: 3;
-  width: clamp(32px, 28%, 46px); height: clamp(32px, 28%, 46px);
+  /* Round on a tall poster too: a % height is the poster's, so it was an egg there (2026-12-16). */
+  position: absolute; top: 50%; left: 50%; translate: -50% -50%; z-index: 3;
+  width: clamp(32px, 28%, 46px); aspect-ratio: 1;
   border-radius: 50%; border: 0; padding: 0;
   background: #fff; color: var(--brand-orange, #FC5501);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);

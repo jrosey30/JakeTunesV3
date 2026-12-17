@@ -138,7 +138,8 @@ describe('the shared Card', () => {
     assert.match(card, /<PlayButton variant="overlay"/)
     const btn = read('renderer/components/PlayButton.tsx')
     assert.match(btn, /e\.stopPropagation\(\); e\.preventDefault\(\); onPlay\(\)/)
-    assert.match(btn, /<PlayIcon /, 'a drawn triangle, not a typed character')
+    assert.match(btn, /const Icon = playing \? PauseIcon : PlayIcon/, 'a drawn triangle (or bars), not a typed character')
+    assert.match(btn, /<Icon /)
   })
 })
 

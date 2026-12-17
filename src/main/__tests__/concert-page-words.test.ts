@@ -128,7 +128,7 @@ describe('every action is still reachable', () => {
   it('the page', () => {
     const s = page()
     for (const re of [
-      /onClick=\{startShow\}/,                             // Play Full Set
+      /onClick=\{toggleShow\}/,                            // Play Full Set / Pause
       /onClick=\{startFromTop\}/,                          // Start from the beginning
       /onDrop=\{onPosterDrop\}/,                           // drop a poster
       /label: ConcertWords\.choosePoster, onClick: choosePoster/,

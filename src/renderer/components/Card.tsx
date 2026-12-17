@@ -25,6 +25,8 @@ export interface CardProps {
   onOpen: () => void
   /** The hover ▶. Omitted: no ▶ (nothing to play). */
   onPlay?: () => void
+  /** What it plays is playing now: the ▶ is the pause bars, and onPlay pauses. */
+  playing?: boolean
   /** Right-click: open this card's menu at the event. */
   onMenu?: (e: React.MouseEvent) => void
   /** The songs a drag carries, in order (asked at drag time). */
@@ -82,7 +84,7 @@ export default function Card(p: CardProps): JSX.Element {
     >
       <div className={`jt-card-art ${p.artClassName}`} style={p.artStyle}>
         {p.art}
-        {p.onPlay && <PlayButton variant="overlay" className="jt-card-play" name={p.name} title={p.playTitle} onPlay={p.onPlay} />}
+        {p.onPlay && <PlayButton variant="overlay" className="jt-card-play" name={p.name} title={p.playTitle} playing={p.playing} onPlay={p.onPlay} />}
       </div>
       {p.children}
     </div>
