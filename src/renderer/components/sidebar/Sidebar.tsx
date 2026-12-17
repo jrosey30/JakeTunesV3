@@ -79,6 +79,13 @@ const LIBRARY_ICONS: Record<string, JSX.Element> = {
     </svg>
   ),
   genres: <GenresIcon />,
+  samples: (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true">
+      <path d="M4 11.5a5.2 5.2 0 1 1 7.5-7.2" />
+      <circle cx="9.5" cy="9.5" r="5.2" />
+      <circle cx="9.5" cy="9.5" r="1.6" />
+    </svg>
+  ),
   // The iPod menu (2026-12-13): an iPod, its screen and its wheel.
   'ipod-menu': (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
@@ -128,6 +135,7 @@ const libraryItems: { label: string; view: ViewName; highlight?: string }[] = [
   // The iPod menu (2026-12-13, common/ipod-menu.ts): every iPod's page. The Top 1000 is drawn right after it.
   { label: 'iPod', view: 'ipod-menu' },
   { label: 'Genres', view: 'genres' },
+  { label: 'Samples', view: 'samples' },
   { label: 'Top 1000 Quiz', view: 'top1000' },
   // Backlog 2026-06-06: "Listen to the List" + "New for You" merged into one
   // teal "Discovery" entry (two-tab toggle inside). Teal is distinct from the

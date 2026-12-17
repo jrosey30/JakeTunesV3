@@ -289,6 +289,9 @@ const electronAPI = {
   getAlbumInfo: (artist: string, album: string, year?: string) => ipcRenderer.invoke('get-album-info', artist, album, year),
   // 2026-10-30 — album page Personnel: who played and produced what (MusicBrainz, cached on disk).
   getAlbumPersonnel: (artist: string, album: string) => ipcRenderer.invoke('get-album-personnel', artist, album),
+  getSampleCatalog: () => ipcRenderer.invoke('get-sample-catalog'),
+  getSamplePreview: (artist: string, title: string, provider: 'apple' | 'deezer', alternate?: boolean) =>
+    ipcRenderer.invoke('get-sample-preview', artist, title, provider, alternate),
   getAlbumBlurb: (artist: string, album: string, year?: string | number) => ipcRenderer.invoke('get-album-blurb', artist, album, year),
   // 4.5.0-117 — library backup/restore (Phase 0).
   listBackups: () => ipcRenderer.invoke('list-backups'),

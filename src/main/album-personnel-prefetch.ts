@@ -15,7 +15,8 @@
  * Jake's Macs do this behind one home IP), and goes through the shared
  * throttle like every other caller. ~2,600 albums × ≤ 3 requests × 2.5 s ≈
  * 5.4 h at worst for a cold cache; every later pass only fills what is new
- * or stale.
+ * or stale. Releases cached before sample credits were added need just one
+ * request apiece, reusing the release already chosen for their personnel.
  *
  * It remembers where it was (userData/album-personnel-prefetch.json: how many
  * done, the last album, when it started) so a relaunch carries on after the
@@ -31,7 +32,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeJsonAtomic } from './atomic-write.ts'
-import { isPersonnelStale, personnelCacheKey, type AlbumPersonnel, type GetOptions, type PersonnelCacheEntry } from './album-personnel.ts'
+import { isPersonnelStale, needsSampleCredits, personnelCacheKey, type AlbumPersonnel, type GetOptions, type PersonnelCacheEntry } from './album-personnel.ts'
 
 export const PREFETCH_ENV = 'JT_PERSONNEL_PREFETCH'
 /** The app settles first: library loaded, the first page painted, the hub ticks begun. */
@@ -116,6 +117,8 @@ export interface PrefetchCursor {
   lastKey: string
   /** Set when the pass reached the end of the plan; the next pass is a day later. */
   finishedAt?: number
+  /** The completed pass included releases missing sample credits. */
+  samplePass?: true
 }
 
 export const prefetchCursorPath = (dir: string): string => join(dir, PREFETCH_CURSOR_FILE)
@@ -128,6 +131,7 @@ export function normalizePrefetchCursor(raw: unknown): PrefetchCursor | null {
   if (!isTime(c.startedAt) || !isTime(c.done) || !Number.isInteger(c.done) || typeof c.lastKey !== 'string') return null
   const out: PrefetchCursor = { v: 1, startedAt: c.startedAt, done: c.done, lastKey: c.lastKey }
   if (isTime(c.finishedAt)) out.finishedAt = c.finishedAt
+  if (c.samplePass === true) out.samplePass = true
   return out
 }
 
@@ -142,12 +146,13 @@ export async function readPrefetchCursor(file: string, log: (m: string) => void)
 
 // ── Planning (pure) ────────────────────────────────────────────────────────
 
-export type AlbumStatus = 'fresh' | 'stale' | 'missing'
+export type AlbumStatus = 'fresh' | 'stale' | 'missing' | 'samples'
 
 /** What the cache knows about an album: nothing, an answer, or an answer due a re-check. */
 export function albumStatus(entry: PersonnelCacheEntry | undefined, now: number): AlbumStatus {
   if (!entry) return 'missing'
-  return isPersonnelStale(entry, now) ? 'stale' : 'fresh'
+  if (isPersonnelStale(entry, now)) return 'stale'
+  return needsSampleCredits(entry) ? 'samples' : 'fresh'
 }
 
 /**
@@ -186,6 +191,7 @@ export interface PrefetchService {
   get(artist: string, album: string, opts?: GetOptions): Promise<AlbumPersonnel>
   peek(artist: string, album: string): Promise<PersonnelCacheEntry | undefined>
   busy(): boolean
+  flush?(): Promise<void>
 }
 
 export interface PrefetchDeps {
@@ -256,6 +262,15 @@ export function startAlbumPersonnelPrefetch(deps: PrefetchDeps): PrefetchHandle 
     return progressLine(statuses)
   }
 
+  // A pre-upgrade pass may have finished minutes ago. Let the existing
+  // loop collect samples on launch, then keep its normal daily retry pace.
+  const hasOlderReleases = async (): Promise<boolean> => {
+    for (const a of await deps.listAlbums()) {
+      if (needsSampleCredits(await deps.service.peek(a.artist, a.album))) return true
+    }
+    return false
+  }
+
   const runPass = async (cursor: PrefetchCursor | null): Promise<void> => {
     const albums = await deps.listAlbums()
     const status = new Map<string, AlbumStatus>()
@@ -267,12 +282,12 @@ export function startAlbumPersonnelPrefetch(deps: PrefetchDeps): PrefetchHandle 
     let failures = 0
     for (const a of plan) {
       while (deps.service.busy() && !stopped) await wait(busyPollMs)
-      if (stopped) return
+      if (stopped) break
       const r = await deps.service.get(a.artist, a.album, { background: true })
       if (r.ok) {
         failures = 0
         try {
-          await deps.fillCredits?.(a)
+          if (status.get(libraryAlbumKey(a)) !== 'samples') await deps.fillCredits?.(a)
         } catch (err) {
           log(`[album-personnel] prefetch: credits for ${a.artist} — ${a.album} not filled: ${err instanceof Error ? err.message : String(err)}`)
         }
@@ -285,9 +300,12 @@ export function startAlbumPersonnelPrefetch(deps: PrefetchDeps): PrefetchHandle 
       cur.lastKey = libraryAlbumKey(a)
       await writeCursor(cur)
       if (cur.done % PREFETCH_LOG_EVERY === 0) log(`[album-personnel] prefetch: ${await progress(albums)}`)
-      if (stopped) return
+      if (stopped) break
     }
+    await deps.service.flush?.()
+    if (stopped) return
     cur.finishedAt = now()
+    cur.samplePass = true
     await writeCursor(cur)
     log(`[album-personnel] prefetch: ${await progress(albums)} — pass complete, next in ${Math.round(rerunMs / 3600_000)} h`)
   }
@@ -298,7 +316,7 @@ export function startAlbumPersonnelPrefetch(deps: PrefetchDeps): PrefetchHandle 
       try {
         const cursor = await readPrefetchCursor(file, log)
         const delay = nextPassDelay(cursor, now(), rerunMs)
-        if (delay > 0) {
+        if (delay > 0 && (cursor?.samplePass || !(await hasOlderReleases()))) {
           await wait(delay)
           continue
         }

@@ -20,11 +20,12 @@
  *        variants (empty disambiguation first), then id — deterministic.
  *        The labels ride along (album-label.ts picks the record's own), so
  *        the page's Label line needs no MusicBrainz round of its own
- *   3. the release            GET /ws/2/release/<id>?inc=artist-rels+recordings+recording-level-rels
+ *   3. the release            GET /ws/2/release/<id>?inc=artist-rels+recordings+recording-level-rels+recording-rels+artist-credits
  *      → relations on the release itself and on every track's recording:
  *        who did what, and on which tracks (Jake 2026-10-30: "i want to know
  *        which personnel sings on which tracks and does other stuff on
- *        certain tracks … wikipedia even does this well")
+ *        certain tracks … wikipedia even does this well"), and the
+ *        original recordings sampled by each track
  *
  * Measured cold (2026-10-30, Songs for the Deaf): three requests, ~4.3 s wall
  * with the two throttle waits. MusicBrainz answers 503 "server busy" / rate
@@ -52,7 +53,8 @@ import { join } from 'node:path'
 import { isBandMember } from '../common/band-member.ts'
 import { nameKey } from '../common/fold-text.ts'
 import { isProductionCredit } from '../common/personnel-roles.ts'
-import { acceptedReleaseGroups, releaseGroupSearchUrl, type MbReleaseGroup } from './release-kinds.ts'
+import type { SampleCatalog, SampleCredit } from '../common/sample-credit.ts'
+import { acceptedReleaseGroups, releaseGroupSearchUrl, type MbArtistCredit, type MbReleaseGroup } from './release-kinds.ts'
 import { mbReleaseLabel } from './album-label.ts'
 import { writeJsonAtomic } from './atomic-write.ts'
 
@@ -111,22 +113,24 @@ const TIMEOUT_MS = 10_000
 
 export interface MbRelation {
   type?: string
+  'type-id'?: string
   direction?: string
   'target-type'?: string
+  recording?: MbRecording
   /** Instrument / voice names and credit qualifiers ("guitar", "lead vocals", "assistant"). */
   attributes?: string[]
   artist?: { id?: string; name?: string }
   /** The name as printed on this release, when it differs from the artist's MusicBrainz name. */
   'target-credit'?: string
 }
-export interface MbRecording { id?: string; title?: string; relations?: MbRelation[] }
+export interface MbRecording { id?: string; title?: string; 'artist-credit'?: MbArtistCredit[]; relations?: MbRelation[] }
 export interface MbReleaseDetail {
   id?: string
   title?: string
   status?: string
   date?: string
   relations?: MbRelation[]
-  media?: Array<{ position?: number; tracks?: Array<{ position?: number; title?: string; recording?: MbRecording }> }>
+  media?: Array<{ position?: number; tracks?: Array<{ position?: number; title?: string; 'artist-credit'?: MbArtistCredit[]; recording?: MbRecording }> }>
 }
 /** A release as the browse endpoint lists it (with inc=labels, its labels). */
 export interface MbReleaseSummary { id?: string; title?: string; status?: string; date?: string; disambiguation?: string; 'label-info'?: Array<{ label?: { name?: string } }> }
@@ -224,6 +228,7 @@ export function peopleFromRelease(release: MbReleaseDetail): AlbumPerson[] {
   const acc = new Map<string, PersonAcc>()
   let seq = 0
   const credit = (rel: MbRelation, recordingKey: string | null, trackNo: number | null): void => {
+    if (!rel || typeof rel !== 'object') return
     const roles = relationRoles(rel)
     const name = String(rel.artist?.name ?? '').trim()
     if (!roles || !name) return
@@ -271,6 +276,67 @@ export function peopleFromRelease(release: MbReleaseDetail): AlbumPerson[] {
   })
   people.sort((a, b) => Number(b.isPerformer) - Number(a.isPerformer) || b.tracks - a.tracks || a.name.localeCompare(b.name, 'en'))
   return people.slice(0, MAX_PEOPLE).map(({ name, roles, tracks, credits }) => ({ name, roles, tracks, credits }))
+}
+
+// ── Sample credits ────────────────────────────────────────────────────────
+
+// https://musicbrainz.org/relationship/9efd9ce9-e702-448b-8e76-641515e8fe62
+const SAMPLES_MATERIAL = '9efd9ce9-e702-448b-8e76-641515e8fe62'
+const isMbid = (id: unknown): id is string =>
+  typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+const text = (value: unknown): string => typeof value === 'string' ? value.trim() : ''
+
+function artistCredit(credits: MbArtistCredit[] | undefined): string {
+  if (!Array.isArray(credits)) return ''
+  let result = ''
+  for (const credit of credits) {
+    const name = text(credit?.name) || text(credit?.artist?.name)
+    if (!name) return ''
+    result += name + (typeof credit.joinphrase === 'string' ? credit.joinphrase : '')
+  }
+  return result.trim()
+}
+
+/** Use the same checks and return only these fields from either WS2 or disk. */
+function sampleCredit(raw: unknown): SampleCredit | undefined {
+  if (!raw || typeof raw !== 'object') return
+  const c = raw as Partial<SampleCredit>
+  const { recordingId, originalId } = c
+  if (!isMbid(recordingId) || !isMbid(originalId) || recordingId.toLowerCase() === originalId.toLowerCase()) return
+  const artist = text(c.artist), title = text(c.title)
+  const originalArtist = text(c.originalArtist), originalTitle = text(c.originalTitle)
+  if (!artist || !title || !originalArtist || !originalTitle) return
+  return { artist, title, recordingId, originalArtist, originalTitle, originalId }
+}
+
+/** A reverse link would suggest the song that sampled this one. Only take
+ *  forward recording → recording credits, never artist links or remixes.
+ *  An unusable release is retryable, distinct from a checked empty list. */
+function samplesFromRelease(body: unknown, releaseId: string): SampleCredit[] | undefined {
+  const release = body as MbReleaseDetail | null
+  if (!isMbid(releaseId) || release?.id !== releaseId || !Array.isArray(release.media)) return
+  const found = new Map<string, SampleCredit>()
+  let hasRecording = false
+  for (const medium of release.media) {
+    if (!Array.isArray(medium?.tracks)) continue
+    for (const track of medium.tracks) {
+      const song = track?.recording
+      if (!isMbid(song?.id)) continue
+      hasRecording = true
+      if (!Array.isArray(song.relations)) continue
+      for (const rel of song.relations) {
+        if (rel?.['type-id'] !== SAMPLES_MATERIAL || rel.direction !== 'forward' || rel['target-type'] !== 'recording') continue
+        const original = rel.recording
+        const credit = sampleCredit({
+          recordingId: song.id, title: text(track.title) || song.title,
+          artist: artistCredit(track['artist-credit']) || artistCredit(song['artist-credit']),
+          originalId: original?.id, originalTitle: original?.title, originalArtist: artistCredit(original?.['artist-credit']),
+        })
+        if (credit) found.set(credit.recordingId + '/' + credit.originalId, credit)
+      }
+    }
+  }
+  return hasRecording ? [...found.values()] : undefined
 }
 
 // ── Choosing the group and the release ─────────────────────────────────────
@@ -323,7 +389,7 @@ export function pickRelease(releases: readonly MbReleaseSummary[]): MbReleaseSum
 export const mbReleasesUrl = (groupId: string): string =>
   `https://musicbrainz.org/ws/2/release?release-group=${encodeURIComponent(groupId)}&inc=labels&fmt=json&limit=100`
 export const mbReleaseUrl = (releaseId: string): string =>
-  `https://musicbrainz.org/ws/2/release/${encodeURIComponent(releaseId)}?inc=artist-rels+recordings+recording-level-rels&fmt=json`
+  `https://musicbrainz.org/ws/2/release/${encodeURIComponent(releaseId)}?inc=artist-rels+recordings+recording-level-rels+recording-rels+artist-credits&fmt=json`
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
@@ -397,6 +463,7 @@ export interface LookupFound {
   ok: true
   people: AlbumPerson[]
   trackCount: number
+  samples?: SampleCredit[]
   releaseMbid?: string
   /** The release group's first-release-date (an album's release date). */
   released?: string
@@ -432,15 +499,16 @@ export async function lookupAlbumPersonnel(artist: string, album: string, deps: 
   const detail = await get(mbReleaseUrl(release.id))
   if (!detail.ok) return detail
   const body = detail.body && typeof detail.body === 'object' ? (detail.body as MbReleaseDetail) : {}
-  return { ok: true, people: peopleFromRelease(body), trackCount: releaseTrackCount(body), releaseMbid: release.id, ...facts }
+  return { ok: true, people: peopleFromRelease(body), trackCount: releaseTrackCount(body), releaseMbid: release.id, samples: samplesFromRelease(body, release.id), ...facts }
 }
 
 // ── The disk cache + service ───────────────────────────────────────────────
 
 /** One remembered answer. `trackCount`, `released` and `label` arrived with
  *  per-track credits (file v2); a v1 entry has none of them and is dropped at
- *  load so it is asked again. */
-export interface PersonnelCacheEntry { people: AlbumPerson[]; trackCount: number; releaseMbid?: string; released?: string; label?: string; at: number }
+ *  load so it is asked again. Older v2 entries lack `samples`; an empty array
+ *  means we already checked that release. */
+export interface PersonnelCacheEntry { people: AlbumPerson[]; trackCount: number; releaseMbid?: string; released?: string; label?: string; samples?: SampleCredit[]; at: number }
 export interface PersonnelCacheFile { v: 2; entries: Record<string, PersonnelCacheEntry> }
 
 export const personnelCachePath = (dir: string): string => join(dir, PERSONNEL_CACHE_FILE)
@@ -470,7 +538,7 @@ export function normalizePersonnelCache(raw: unknown): PersonnelCacheFile {
   if (!entries || typeof entries !== 'object') return out
   for (const [k, v] of Object.entries(entries as Record<string, unknown>)) {
     if (!v || typeof v !== 'object') continue
-    const e = v as { people?: unknown; trackCount?: unknown; releaseMbid?: unknown; released?: unknown; label?: unknown; at?: unknown }
+    const e = v as { people?: unknown; trackCount?: unknown; releaseMbid?: unknown; released?: unknown; label?: unknown; samples?: unknown; at?: unknown }
     if (!Array.isArray(e.people) || !e.people.every(isPerson) || typeof e.at !== 'number' || !Number.isFinite(e.at)) continue
     if (typeof e.trackCount !== 'number' || !Number.isInteger(e.trackCount) || e.trackCount < 0) continue
     const entry: PersonnelCacheEntry = {
@@ -480,6 +548,10 @@ export function normalizePersonnelCache(raw: unknown): PersonnelCacheFile {
     }
     const releaseMbid = optionalString(e.releaseMbid)
     if (releaseMbid) entry.releaseMbid = releaseMbid
+    if (isMbid(releaseMbid) && Array.isArray(e.samples)) {
+      const samples = e.samples.map(sampleCredit)
+      if (samples.every((s): s is SampleCredit => !!s)) entry.samples = samples
+    }
     const released = optionalString(e.released)
     if (released) entry.released = released
     const label = optionalString(e.label)
@@ -492,6 +564,10 @@ export function normalizePersonnelCache(raw: unknown): PersonnelCacheFile {
 /** A found list stays until the file is deleted; an empty one is asked again after 30 days. */
 export function isPersonnelStale(entry: PersonnelCacheEntry, now: number): boolean {
   return entry.people.length === 0 && now - entry.at > PERSONNEL_EMPTY_RECHECK_MS
+}
+
+export function needsSampleCredits(entry: PersonnelCacheEntry | undefined): boolean {
+  return isMbid(entry?.releaseMbid) && entry.samples === undefined
 }
 
 /**
@@ -542,6 +618,8 @@ export interface AlbumPersonnelService {
   get(artist: string, album: string, opts?: GetOptions): Promise<AlbumPersonnel>
   /** What the cache holds for this album, fresh or stale, without any lookup. */
   peek(artist: string, album: string): Promise<PersonnelCacheEntry | undefined>
+  /** Read only what the shared cache has learned so far. Never starts a lookup. */
+  sampleCatalog(): Promise<SampleCatalog>
   /** True while a page's lookup (not a background one) is in flight. */
   busy(): boolean
   /** Wait for queued cache writes (tests, quit path). */
@@ -592,12 +670,14 @@ export function createAlbumPersonnelService(deps: AlbumPersonnelServiceDeps): Al
   // when it RUNS, so answers landing while a write is queued ride along.
   let writeChain: Promise<void> = Promise.resolve()
   let writeQueued = false
+  let backfills = 0
   const scheduleWrite = (): void => {
     if (writeQueued) return
     writeQueued = true
     writeChain = writeChain.then(async () => {
       writeQueued = false
       if (!state) return
+      backfills = 0
       try {
         await writeJsonAtomic(file, state)
       } catch (err) {
@@ -655,7 +735,8 @@ export function createAlbumPersonnelService(deps: AlbumPersonnelServiceDeps): Al
     const key = personnelCacheKey(artist, album)
     const cache = await load()
     const hit = cache.entries[key]
-    if (hit && !isPersonnelStale(hit, now())) return answer(hit)
+    const fresh = hit && !isPersonnelStale(hit, now())
+    if (fresh && (!background || !needsSampleCredits(hit))) return answer(hit)
     let pending = inflight.get(key)?.lookup
     if (!pending) {
       // A page arriving while the prefetch is already on this album shares
@@ -663,6 +744,17 @@ export function createAlbumPersonnelService(deps: AlbumPersonnelServiceDeps): Al
       // and the gate waits only on pages with a lookup of their own.
       const throttle = background ? backgroundGate(key) : pageThrottle
       pending = (async (): Promise<AlbumPersonnel> => {
+        if (fresh && hit.releaseMbid) {
+          // Only prefetch comes here. Keep the saved people, facts and age,
+          // and use the accepted release directly, skipping search and browse.
+          const detail = await mbGetter({ ...deps, throttle })(mbReleaseUrl(hit.releaseMbid))
+          const samples = detail.ok && samplesFromRelease(detail.body, hit.releaseMbid)
+          if (!samples) return { ok: false, people: [], trackCount: 0, error: detail.ok ? 'api-failed' : detail.error }
+          hit.samples = samples
+          // Batch rewrites of the whole library during the one-time backfill.
+          if (++backfills >= 20) scheduleWrite()
+          return answer(hit)
+        }
         const r = await lookupAlbumPersonnel(artist, album, { ...deps, throttle })
         if (!r.ok) {
           log(`[album-personnel] ${artist} — ${album}: MusicBrainz did not answer (${r.error}); will retry next time`)
@@ -670,6 +762,7 @@ export function createAlbumPersonnelService(deps: AlbumPersonnelServiceDeps): Al
         }
         const entry: PersonnelCacheEntry = { people: r.people, trackCount: r.trackCount, at: now() }
         if (r.releaseMbid) entry.releaseMbid = r.releaseMbid
+        if (r.samples) entry.samples = r.samples
         if (r.released) entry.released = r.released
         if (r.label) entry.label = r.label
         cache.entries[key] = entry
@@ -699,7 +792,20 @@ export function createAlbumPersonnelService(deps: AlbumPersonnelServiceDeps): Al
       if (typeof artist !== 'string' || typeof album !== 'string') return undefined
       return (await load()).entries[personnelCacheKey(artist, album)]
     },
+    sampleCatalog: async () => {
+      const releases = new Set<string>()
+      const credits = new Map<string, SampleCredit>()
+      for (const { releaseMbid, samples } of Object.values((await load()).entries)) {
+        if (!releaseMbid || !samples) continue
+        releases.add(releaseMbid)
+        for (const credit of samples) credits.set(credit.recordingId + '/' + credit.originalId, credit)
+      }
+      return { checked: releases.size, credits: [...credits.values()] }
+    },
     busy: () => pageWaits.size > 0,
-    flush: () => writeChain,
+    flush: () => {
+      if (backfills) scheduleWrite()
+      return writeChain
+    },
   }
 }
