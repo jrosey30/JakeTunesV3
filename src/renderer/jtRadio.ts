@@ -66,7 +66,7 @@ export function useRadioStations(): { stations: RadioStationInfo[] | null; away:
   )
 }
 
-/** The twelve presets in the phone's order, with homemini's own names where it serves them. */
+/** The twelve presets in the dial's order, with homemini's own names where it serves them. */
 export function radioPresetsNow(): RadioPreset[] {
   return radioLineup(stations ?? [])
 }
@@ -81,14 +81,14 @@ export function radioPresetsNow(): RadioPreset[] {
 export function radioTransportNow(action: RadioTransportAction): boolean {
   const snap = jtRadio.snapshot()
   const presets = radioPresetsNow()
-  const channel = snap.station?.channel ?? presets.find((p) => p.id === snap.stationId)?.channel ?? null
-  const route = radioTransport(snap.stationId !== null, presets.filter((p) => p.served).map((p) => p.channel), channel, action)
+  const place = presets.find((p) => p.id === snap.stationId || p.channel === snap.station?.channel)?.place ?? null
+  const route = radioTransport(snap.stationId !== null, presets.filter((p) => p.served).map((p) => p.place), place, action)
   switch (route.to) {
     case 'library': return false
     case 'off': jtRadio.stop(); return true
     case 'stay': return true
     case 'tune': {
-      const p = presets.find((x) => x.channel === route.channel)
+      const p = presets.find((x) => x.place === route.place)
       if (p?.served) void jtRadio.tune(p.id)
       return true
     }

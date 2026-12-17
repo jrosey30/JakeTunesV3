@@ -251,27 +251,59 @@ export const RADIO_LINEUP: ReadonlyArray<RadioStationInfo> = [
   { channel: 12, id: 'random', name: 'Random Radio' },
 ]
 
+/**
+ * Each station's place on the dial, by channel: the number on its own sticker (2026-12-16,
+ * Jake: "assign each station its respective FM number"). TWIN of the phone's RadioDial.numbers.
+ */
+export const RADIO_NUMBERS: Readonly<Record<number, { number: string; band: 'FM' | 'AM' }>> = {
+  1: { number: '100.0', band: 'FM' },
+  2: { number: '91.2', band: 'FM' },
+  3: { number: '103.8', band: 'FM' },
+  4: { number: '88.2', band: 'FM' },
+  5: { number: '137.5', band: 'FM' },
+  6: { number: '102.4', band: 'FM' },
+  7: { number: '95.4', band: 'FM' },
+  8: { number: '89.8', band: 'FM' },
+  9: { number: '106.0', band: 'FM' },
+  10: { number: '1111', band: 'AM' },
+  11: { number: '105.6', band: 'FM' },
+  12: { number: '107.8', band: 'FM' },
+}
+
+/** A name without the number it is shown beside: "WAXB 137.5 FM" is "WAXB". */
+export function radioShortName(name: string, channel: number): string {
+  const n = RADIO_NUMBERS[channel]
+  return (n && name.replace(` ${n.number} ${n.band}`, '')) || name
+}
+
 export interface RadioPreset extends RadioStationInfo {
+  /** Where it sits on the dial, 1 (left) to 12: FM low to high, then AM. */
+  place: number
+  number: string
+  band: 'FM' | 'AM'
   /** homemini serves it, so it tunes. */
   served: boolean
 }
 
-/** Every station in the lineup; one homemini serves takes its id and name by channel (RadioScreen.presets). */
+/** Every station in the dial's order; one homemini serves takes its id and name by channel (RadioScreen.presets). */
 export function radioLineup(served: readonly RadioStationInfo[]): RadioPreset[] {
   const byChannel = new Map<number, RadioStationInfo>()
   for (const s of served) if (!byChannel.has(s.channel)) byChannel.set(s.channel, s)
-  return RADIO_LINEUP.map((slot) => {
+  const at = (c: number): number => Number(RADIO_NUMBERS[c].number) + (RADIO_NUMBERS[c].band === 'AM' ? 10_000 : 0)
+  return [...RADIO_LINEUP].sort((a, b) => at(a.channel) - at(b.channel)).map((slot, i) => {
     const s = byChannel.get(slot.channel)
-    if (!s) return { ...slot, served: false }
-    const p: RadioPreset = { channel: slot.channel, id: s.id, name: s.name, served: true }
+    const dial = { place: i + 1, ...RADIO_NUMBERS[slot.channel] }
+    if (!s) return { ...slot, ...dial, name: radioShortName(slot.name, slot.channel), served: false }
+    const p: RadioPreset = { channel: slot.channel, id: s.id, ...dial, name: radioShortName(s.name, slot.channel), served: true }
     if (s.logo) p.logo = s.logo
     return p
   })
 }
 
-/** The display's two digits (RadioScreen.display). */
-export function radioDigits(channel: number | null | undefined): string {
-  return typeof channel === 'number' && Number.isFinite(channel) ? String(Math.trunc(channel)).padStart(2, '0') : '--'
+/** The display's four digit cells, a point lit after the one it follows: "88.2" is [" ", "8", "8.", "2"]. */
+export function radioDigits(number: string | null | undefined): string[] {
+  const cells = number ? number.match(/\d\.?/g) ?? [] : ['-', '-']
+  return [...Array<string>(Math.max(0, 4 - cells.length)).fill(' '), ...cells]
 }
 
 const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0)

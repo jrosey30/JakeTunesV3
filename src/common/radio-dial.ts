@@ -1,14 +1,15 @@
 /**
  * The receiver's dial on the desktop's JakeTunes Radio page (2026-12-13; Jake:
- * "make it like a fucking radio"). A glass window with the twelve channels
+ * "make it like a fucking radio"). A glass window with the twelve stations
  * printed across it, a needle, a big knob that snaps to stations, ← and →.
- * Positions are 0…1 across the glass. Pure: renderer/views/RadioView.tsx draws
+ * Positions are 0…1 across the glass; a station's
+ * `place` is its order along it, 1 to 12 (jaketunes-radio.ts radioLineup). Pure: renderer/views/RadioView.tsx draws
  * it; src/main/__tests__/radio-dial.test.ts holds the rules.
  */
 
-/** Channel 1 and 12 sit this far in from the glass's ends. */
+/** Places 1 and 12 sit this far in from the glass's ends. */
 export const DIAL_EDGE = 0.05
-/** Closer than this (in channels) the needle is on a station; past it, quiet. */
+/** Closer than this (in places) the needle is on a station; past it, quiet. */
 export const DIAL_CAPTURE = 0.25
 const FIRST = 1
 const LAST = 12
@@ -18,16 +19,16 @@ const WHEEL_NOTCH = 100
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
 const gap = (1 - 2 * DIAL_EDGE) / (LAST - FIRST)
 
-/** Where a channel sits on the glass. */
-export function dialPosition(channel: number): number {
-  return DIAL_EDGE + (clamp(channel, FIRST, LAST) - FIRST) * gap
+/** Where a place sits on the glass. */
+export function dialPosition(place: number): number {
+  return DIAL_EDGE + (clamp(place, FIRST, LAST) - FIRST) * gap
 }
 
-/** The station nearest the needle, and how far off it is, in channels. */
-export function dialNearest(pos: number): { channel: number; off: number } {
+/** The station nearest the needle, and how far off it is, in places. */
+export function dialNearest(pos: number): { place: number; off: number } {
   const exact = FIRST + (clamp(pos, 0, 1) - DIAL_EDGE) / gap
-  const channel = clamp(Math.round(exact), FIRST, LAST)
-  return { channel, off: Math.abs(exact - channel) }
+  const place = clamp(Math.round(exact), FIRST, LAST)
+  return { place, off: Math.abs(exact - place) }
 }
 
 /** The needle is on a station (lamps lit, sound) rather than between two. */
@@ -68,8 +69,8 @@ export function dialFromWheel(served: readonly number[], from: number | null, de
   return at
 }
 
-/** The channel under the needle, a fraction between stations. */
-export function dialChannel(pos: number): number {
+/** The place under the needle, a fraction between stations. */
+export function dialPlace(pos: number): number {
   return FIRST + (clamp(pos, 0, 1) - DIAL_EDGE) / gap
 }
 
@@ -95,14 +96,14 @@ export function sevenSegment(ch: string): string {
 }
 
 export type RadioTransportAction = 'play-pause' | 'next' | 'previous'
-export type RadioTransportRoute = { to: 'library' } | { to: 'off' } | { to: 'stay' } | { to: 'tune'; channel: number }
+export type RadioTransportRoute = { to: 'library' } | { to: 'off' } | { to: 'stay' } | { to: 'tune'; place: number }
 
 /**
  * The toolbar pill's buttons (and Space, ⌘← ⌘→, the media keys) while the
  * radio is on: play/pause is power, next / previous tune the next / previous
  * station homemini serves. A song is never skipped. Radio off: the library's.
  */
-export function radioTransport(radioOn: boolean, served: readonly number[], channel: number | null,
+export function radioTransport(radioOn: boolean, served: readonly number[], place: number | null,
   action: RadioTransportAction): RadioTransportRoute {
   if (!radioOn) return { to: 'library' }
   if (action === 'play-pause') return { to: 'off' }
@@ -110,7 +111,7 @@ export function radioTransport(radioOn: boolean, served: readonly number[], chan
   const order = [...served].sort((x, y) => x - y)
   if (order.length === 0) return { to: 'stay' }
   const dir = action === 'next' ? 1 : -1
-  const step = dialStep(order, channel, dir)
-  const next = step !== null && step !== channel ? step : dir > 0 ? order[0] : order[order.length - 1]
-  return next === channel ? { to: 'stay' } : { to: 'tune', channel: next }
+  const step = dialStep(order, place, dir)
+  const next = step !== null && step !== place ? step : dir > 0 ? order[0] : order[order.length - 1]
+  return next === place ? { to: 'stay' } : { to: 'tune', place: next }
 }

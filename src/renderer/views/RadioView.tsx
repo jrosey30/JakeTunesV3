@@ -4,15 +4,15 @@
  * radio", "'jaketunes radio' should just say 'Radio'"). A hi-fi receiver that
  * fills the page, after the phone's mockup A (JakeTunesMobile Dr. Claude/
  * radio-A-receiver.png):
- *   - a lit display: the channel in seven-segment digits and the station's
+ *   - a lit display: the station's number in seven-segment digits and the station's
  *     logo (its name in the dial's type until it has one);
- *   - a glass dial with the twelve channels printed across it and a needle
+ *   - a glass dial with the twelve stations' numbers printed across it and a needle
  *     that glides to the station tuned;
  *   - a big knob: drag it (the needle drifts with it, quiet between stations)
  *     and it snaps to the nearest station when let go; scroll it a station at
  *     a time;
- *   - the twelve presets under the dial, in the phone's order
- *     (RadioScreen.lineup), the ones homemini doesn't serve dimmed;
+ *   - the twelve presets under the dial, in the dial's order, FM then AM
+ *     (RADIO_NUMBERS), the ones homemini doesn't serve dimmed;
  *   - POWER, and the TUNED and STEREO lamps.
  * The song and artist are NOT here: they are shown once, in the toolbar pill
  * (components/playback/RadioNowPlaying.tsx; Jake: "cant be redundant").
@@ -27,21 +27,21 @@ import { stopPreview } from '../previewPlayer'
 import { stopSnippet } from '../concertSnippet'
 import { addKeyLayer, focusStateOf } from '../keyboard'
 import RadioStationLogo from '../components/RadioStationLogo'
-import { radioLineup, radioDigits, RADIO_LINEUP } from '../../common/jaketunes-radio'
+import { radioLineup, radioDigits } from '../../common/jaketunes-radio'
 import {
-  dialPosition, dialNearest, dialChannel, dialStep, dialSnap, dialFromDrag, dialFromWheel,
+  dialPosition, dialNearest, dialPlace, dialStep, dialSnap, dialFromDrag, dialFromWheel,
   isOnStation, knobAngle, sevenSegment,
 } from '../../common/radio-dial'
 import '../styles/jt-radio.css'
 
 /** Where the needle was left, so the dial opens where Jake left it. */
-let lastNeedle = dialPosition(12)
+let lastNeedle = dialPosition(1)
 /** A scroll or an arrow waits this long for the next before tuning in. */
 const SETTLE_MS = 250
 
 /** One seven-segment digit, unlit segments ghosted behind the lit ones. */
 function Digit({ ch }: { ch: string }): JSX.Element {
-  const lit = sevenSegment(ch)
+  const lit = sevenSegment(ch[0])
   // a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle
   const seg: Record<string, string> = {
     a: 'M14 4 L50 4 L44 10 L20 10 Z',
@@ -57,6 +57,7 @@ function Digit({ ch }: { ch: string }): JSX.Element {
       {Object.entries(seg).map(([k, d]) => (
         <path key={k} d={d} className={lit.includes(k) ? 'jt-rx-seg jt-rx-seg--on' : 'jt-rx-seg'} transform="skewX(-6) translate(6 0)" />
       ))}
+      <circle cx={61} cy={93} r={4.5} className={ch.endsWith('.') ? 'jt-rx-seg jt-rx-seg--on' : 'jt-rx-seg'} />
     </svg>
   )
 }
@@ -81,14 +82,14 @@ export default function RadioView(): JSX.Element {
   }, [])
 
   const presets = useMemo(() => radioLineup(stations ?? []), [stations])
-  const served = useMemo(() => presets.filter((p) => p.served).map((p) => p.channel), [presets])
+  const served = useMemo(() => presets.filter((p) => p.served).map((p) => p.place), [presets])
   const powered = radio.stationId !== null
-  const tunedChannel = radio.station?.channel ?? presets.find((p) => p.id === radio.stationId)?.channel ?? null
+  const tunedPlace = presets.find((p) => p.id === radio.stationId || p.channel === radio.station?.channel)?.place ?? null
 
   // The needle goes to the station that's on (a preset, the knob let go, the phone's lineup).
   useEffect(() => {
-    if (!scanning && tunedChannel !== null) setNeedle(dialPosition(tunedChannel))
-  }, [tunedChannel, scanning])
+    if (!scanning && tunedPlace !== null) setNeedle(dialPosition(tunedPlace))
+  }, [tunedPlace, scanning])
 
   const start = (id: string): void => {
     // One sound at a time: the library, a preview and a snippet stop first.
@@ -98,38 +99,38 @@ export default function RadioView(): JSX.Element {
     void jtRadio.tune(id)
   }
 
-  /** Tune a channel: a served one plays; one homemini doesn't serve is quiet. */
-  const tuneChannel = (channel: number): void => {
+  /** Tune a place on the dial: a served one plays; one homemini doesn't serve is quiet. */
+  const tunePlace = (place: number): void => {
     if (settle.current !== null) { window.clearTimeout(settle.current); settle.current = null }
-    setNeedle(dialPosition(channel))
-    const p = presets.find((x) => x.channel === channel)
+    setNeedle(dialPosition(place))
+    const p = presets.find((x) => x.place === place)
     if (!p?.served) { jtRadio.stop(); return }
     if (radio.stationId === p.id && radio.status !== 'unreachable') return
     start(p.id)
   }
 
   /** The needle moves at once; the station comes on when the scrolling stops. */
-  const tuneSoon = (channel: number): void => {
-    setNeedle(dialPosition(channel))
+  const tuneSoon = (place: number): void => {
+    setNeedle(dialPosition(place))
     if (settle.current !== null) window.clearTimeout(settle.current)
-    settle.current = window.setTimeout(() => { settle.current = null; tuneChannel(channel) }, SETTLE_MS)
+    settle.current = window.setTimeout(() => { settle.current = null; tunePlace(place) }, SETTLE_MS)
   }
 
-  const fromChannel = (): number | null => {
-    if (tunedChannel !== null) return tunedChannel
-    return isOnStation(needle) ? dialNearest(needle).channel : dialChannel(needle)
+  const fromPlace = (): number | null => {
+    if (tunedPlace !== null) return tunedPlace
+    return isOnStation(needle) ? dialNearest(needle).place : dialPlace(needle)
   }
 
   const power = (): void => {
     if (powered) { jtRadio.stop(); return }
     const ch = dialSnap(served, needle)
-    if (ch !== null) tuneChannel(ch)
+    if (ch !== null) tunePlace(ch)
   }
 
   // ← / → the station before / after; Space is power. Not while typing in a field.
   const keys = useRef({ step: (_d: 1 | -1) => {}, power: () => {} })
   keys.current = {
-    step: (d) => { const ch = dialStep(served, fromChannel(), d); if (ch !== null) tuneSoon(ch) },
+    step: (d) => { const ch = dialStep(served, fromPlace(), d); if (ch !== null) tuneSoon(ch) },
     power,
   }
   useEffect(() => addKeyLayer('jt-radio', (e) => {
@@ -159,7 +160,7 @@ export default function RadioView(): JSX.Element {
     if (!d) return
     const pos = dialFromDrag(d.pos, e.clientX - d.x, e.clientY - d.y, span())
     setNeedle(pos)
-    if (powered && (!isOnStation(pos) || dialNearest(pos).channel !== tunedChannel)) jtRadio.stop()
+    if (powered && (!isOnStation(pos) || dialNearest(pos).place !== tunedPlace)) jtRadio.stop()
   }
   const knobUp = (): void => {
     const d = drag.current
@@ -169,12 +170,12 @@ export default function RadioView(): JSX.Element {
     const ch = dialSnap(served, lastNeedle)
     if (ch === null) return
     setNeedle(dialPosition(ch))
-    if (d.wasOn) tuneChannel(ch)
+    if (d.wasOn) tunePlace(ch)
   }
   const knobWheel = (e: WheelEvent): void => {
     wheel.current += e.deltaY
-    const ch = dialFromWheel(served, fromChannel(), wheel.current)
-    if (ch === null || ch === fromChannel()) {
+    const ch = dialFromWheel(served, fromPlace(), wheel.current)
+    if (ch === null || ch === fromPlace()) {
       if (Math.abs(wheel.current) >= 100) wheel.current = 0
       return
     }
@@ -199,19 +200,19 @@ export default function RadioView(): JSX.Element {
     const r = dialRef.current?.getBoundingClientRect()
     if (!r || r.width <= 0) return
     const ch = dialSnap(served, (e.clientX - r.left) / r.width)
-    if (ch !== null) tuneChannel(ch)
+    if (ch !== null) tunePlace(ch)
   }
 
   const onAir = powered && radio.status === 'on' && !scanning
-  const shownChannel = scanning ? (isOnStation(needle) ? dialNearest(needle).channel : null) : (tunedChannel ?? null)
-  const shownStation = shownChannel !== null ? presets.find((p) => p.channel === shownChannel) ?? null : null
+  const shownPlace = scanning ? (isOnStation(needle) ? dialNearest(needle).place : null) : (tunedPlace ?? null)
+  const shownStation = shownPlace !== null ? presets.find((p) => p.place === shownPlace) ?? null : null
   // The song on air, beside the logo (Jake: "song artist info etc should appear in that dead space").
   const onAirSong = onAir && radio.track && shownStation?.id === radio.stationId ? radio.track : null
   let line: string | null = null
   if (radio.status === 'unreachable' || (away && stations === null)) line = 'Can’t reach homemini'
   else if (radio.status === 'nothing') line = 'Nothing on right now'
   const lit = powered || scanning || line !== null
-  const digits = lit ? radioDigits(shownChannel) : '  '
+  const digits = lit ? radioDigits(shownStation?.number) : [' ', ' ', ' ', ' ']
 
   return (
     <div className="jt-radio-view">
@@ -219,12 +220,11 @@ export default function RadioView(): JSX.Element {
         <div className="jt-rx-top">
           <div className={`jt-rx-display${lit ? ' jt-rx-display--lit' : ''}`}>
             <div className="jt-rx-display-head">
-              <div className="jt-rx-digits" aria-label={shownChannel !== null ? `Channel ${shownChannel}` : undefined}>
-                <Digit ch={digits[0]} />
-                <Digit ch={digits[1]} />
+              <div className="jt-rx-digits" aria-label={shownStation ? `${shownStation.number} ${shownStation.band}` : undefined}>
+                {digits.map((ch, i) => <Digit key={i} ch={ch} />)}
               </div>
               <div className="jt-rx-station">
-                <span className="jt-rx-ch">CH</span>
+                <span className="jt-rx-ch">{shownStation?.band ?? 'FM'}</span>
                 <span className="jt-rx-station-logo">{lit && shownStation ? <RadioStationLogo station={shownStation} size="display" /> : '\u00a0'}</span>
               </div>
               <div className="jt-rx-song" aria-live="polite">
@@ -260,7 +260,8 @@ export default function RadioView(): JSX.Element {
           aria-label="Tuning"
           aria-valuemin={1}
           aria-valuemax={12}
-          aria-valuenow={Math.round(dialChannel(needle))}
+          aria-valuenow={Math.round(dialPlace(needle))}
+          aria-valuetext={shownStation ? `${shownStation.number} ${shownStation.band}, ${shownStation.name}` : undefined}
           onClick={dialClick}
         >
           <svg className="jt-rx-scale" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
@@ -271,13 +272,9 @@ export default function RadioView(): JSX.Element {
             })}
             <line x1={dialPosition(1) * 1000} x2={dialPosition(12) * 1000} y1={80} y2={80} className="jt-rx-tick" />
           </svg>
-          {RADIO_LINEUP.map((s) => (
-            <span
-              key={s.channel}
-              className={`jt-rx-mark${presets[s.channel - 1]?.served ? '' : ' jt-rx-mark--dim'}`}
-              style={{ left: `${dialPosition(s.channel) * 100}%` }}
-            >
-              {radioDigits(s.channel)}
+          {presets.map((p) => (
+            <span key={p.channel} className={`jt-rx-mark${p.served ? '' : ' jt-rx-mark--dim'}`} style={{ left: `${dialPosition(p.place) * 100}%` }}>
+              {p.number}
             </span>
           ))}
           <div className={`jt-rx-needle${scanning ? ' jt-rx-needle--scanning' : ''}`} style={{ left: `${needle * 100}%` }} />
@@ -295,10 +292,10 @@ export default function RadioView(): JSX.Element {
                   className={`jt-rx-preset${on ? ' jt-rx-preset--on' : ''}`}
                   aria-pressed={on}
                   disabled={!p.served}
-                  onClick={() => tuneChannel(p.channel)}
+                  onClick={() => tunePlace(p.place)}
                 >
                   <span className="jt-rx-preset-lamp" />
-                  <span className="jt-rx-preset-ch">{radioDigits(p.channel)}</span>
+                  <span className="jt-rx-preset-ch">{p.number}</span>
                   <span className="jt-rx-preset-name">{p.name}</span>
                 </button>
               )
