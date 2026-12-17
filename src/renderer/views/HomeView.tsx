@@ -30,9 +30,6 @@ import { buildNormalizedArtworkIndex } from '../utils/artworkLookup'
 import YirHomeCard from '../components/yir/YirHomeCard'
 import HomeHero from '../components/HomeHero'
 import HomeShelves from '../components/HomeShelves'
-import { useNavigation } from '../context/NavigationContext'
-import { useBackLabel } from '../hooks/useBackLabel'
-import BackButton from '../components/chrome/BackButton'
 import { HomeItemMenusProvider, useHomeItemMenusHost } from '../components/HomeItemMenus'
 import HomeShows from '../components/HomeShows'
 import { asConcertsState, type ConcertsFeedState } from '../../common/concerts-feed'
@@ -49,12 +46,6 @@ export default function HomeView() {
   const { playTrack } = useAudio()
   // Right-click menus for the Home's songs and albums (components/HomeItemMenus.tsx).
   const homeMenus = useHomeItemMenusHost(playTrack)
-
-  // Jake, 2026-10-30 ("make going back obvious on every page"): Home carries
-  // its own back pill at the spot the shell's strip puts it on every other page
-  // (16px, 6px; backPill.ts). Hidden when there is nowhere to go back to.
-  const { canGoBack: canNavBack, goBack: navBack } = useNavigation()
-  const navBackLabel = useBackLabel()
 
   // Scroll position survives leaving the view (4.4.13 hook).
   const rootRef = useRef<HTMLDivElement>(null)
@@ -112,12 +103,6 @@ export default function HomeView() {
     // menus and sheets render beside .home-view, outside its stacking context.
     <HomeItemMenusProvider value={homeMenus.api}>
     <div className="home-view" ref={rootRef}>
-      {canNavBack && navBackLabel !== null && (
-        // A zero-height row at the top of the scroll content (home.css); with
-        // no art band under it, it takes the strip's 36px.
-        <div className="home-back"><BackButton label={navBackLabel} onClick={navBack} /></div>
-      )}
-
       {sections.includes('welcome') && (
         <section className="home-welcome-empty" aria-label="Start your library">
           <div className="home-welcome-empty-mark" aria-hidden="true">
