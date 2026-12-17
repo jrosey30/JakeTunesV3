@@ -34,11 +34,11 @@ export default async function radioDial(h) {
   await h.screenshot('random-on')
   await h.page(`document.querySelector('.jt-rx').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`)
   await h.waitFor(`${shown} === '111.1 FM'`, { timeout: 5000, what: 'the next along the dial' })
-  await h.clickText('WAXB')
-  await h.waitFor(`${shown} === '137.5 FM'`, { timeout: 5000, what: 'the last one' })
+  await h.clickText('Rocksurgence')
+  await h.waitFor(`${shown} === '330.9 FM'`, { timeout: 5000, what: 'the last one' })
   await h.settle()
-  await h.screenshot('waxb-on')
-  const want = ['88.2', '89.8', '91.2', '95.4', '100.0', '102.4', '103.8', '105.6', '106.0', '107.8', '111.1', '137.5']
+  await h.screenshot('rocksurgence-on')
+  const want = ['88.2', '89.8', '91.2', '95.4', '100.0', '102.4', '103.8', '106.0', '107.8', '111.1', '137.5', '330.9']
   const pass = !seen.overlap && JSON.stringify(seen.marks) === JSON.stringify(want) && JSON.stringify(seen.presets) === JSON.stringify(want)
   h.note('radioDial', { pass, ...seen })
   console.log(`radio dial: ${pass ? 'PASS' : 'FAIL'} ${JSON.stringify(seen)}`)

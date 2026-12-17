@@ -266,7 +266,7 @@ export const RADIO_NUMBERS: Readonly<Record<number, { number: string; band: 'FM'
   8: { number: '89.8', band: 'FM' },
   9: { number: '106.0', band: 'FM' },
   10: { number: '111.1', band: 'FM' },
-  11: { number: '105.6', band: 'FM' },
+  11: { number: '330.9', band: 'FM' },
   12: { number: '107.8', band: 'FM' },
 }
 
