@@ -19,7 +19,7 @@ import { copyFileSync, lstatSync, mkdtempSync, readFileSync, readlinkSync, rmSyn
 import { register } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { addSmpb } from './m4a-itunsmpb.ts'
+import { addSmpb, setSampleTotal } from './m4a-itunsmpb.ts'
 import { bufferRmsDb, mixSeam } from '../live-set-seams.ts'
 
 // `electron` -> a stub whose app root is the repo, so platform.ts's tag step
@@ -67,6 +67,51 @@ const FLAC = ['-c:a', 'flac']
 /** The engine's own decode arguments. What a song's samples "are". */
 function decode(path: string): Buffer {
   return execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-i', path, '-map', '0:a:0', '-ac', '2', '-ar', String(RATE), '-sample_fmt', 's16', '-f', 's16le', '-'], { maxBuffer: 2 ** 30 })
+}
+
+/** The same samples as a plain 16-bit stereo WAV. */
+function wav(pcm: Buffer): Buffer {
+  const h = Buffer.alloc(44)
+  h.write('RIFF', 0, 'latin1')
+  h.writeUInt32LE(36 + pcm.length, 4)
+  h.write('WAVEfmt ', 8, 'latin1')
+  h.writeUInt32LE(16, 16)
+  h.writeUInt16LE(1, 20)
+  h.writeUInt16LE(2, 22)
+  h.writeUInt32LE(RATE, 24)
+  h.writeUInt32LE(RATE * FRAME, 28)
+  h.writeUInt16LE(FRAME, 32)
+  h.writeUInt16LE(16, 34)
+  h.write('data', 36, 'latin1')
+  h.writeUInt32LE(pcm.length, 40)
+  return Buffer.concat([h, pcm])
+}
+
+/**
+ * A decoder that leaves the encoder's padding in, whichever ffmpeg is installed: up to
+ * 8.1 the real one did, 9.1 cuts it itself. `leavePadding` writes what the decoder answers
+ * for a source (the song, then silence); while `work` runs, an `ffmpeg` ahead of the real
+ * one on PATH hands that over, and every other call goes to the real ffmpeg. If the merge
+ * ever stops asking this way it gets the source's own audio, and the test fails.
+ */
+function leavePadding(source: string, song: Buffer, paddingFrames: number): void {
+  writeFileSync(`${source}.decoded.wav`, wav(Buffer.concat([song, Buffer.alloc(paddingFrames * FRAME)])))
+}
+async function withPaddingDecoder<T>(dir: string, work: () => Promise<T>): Promise<T> {
+  const real = execFileSync('/bin/sh', ['-c', 'command -v ffmpeg'], { encoding: 'utf8' }).trim()
+  const bin = mkdtempSync(join(dir, 'bin-'))
+  writeFileSync(join(bin, 'ffmpeg'), `#!/bin/sh
+for out; do :; done
+if [ "$2" = -i ] && [ -f "$3.decoded.wav" ]; then exec cp "$3.decoded.wav" "$out"; fi
+exec "${real}" "$@"
+`, { mode: 0o755 })
+  const path = process.env.PATH
+  process.env.PATH = `${bin}:${path}`
+  try {
+    return await work()
+  } finally {
+    process.env.PATH = path
+  }
 }
 
 async function merge(dir: string, sources: Array<{ path: string; frames: number }>) {
@@ -140,7 +185,10 @@ function atomMap(file: Buffer): { top: string[]; padding: string[]; firstChunk: 
   return { top, padding, firstChunk, mdat, moovEnd }
 }
 
-describe('mergeLiveSet, ffmpeg-made AAC (three plain joins worth of padding)', { skip: SKIP }, () => {
+// The real encoder and the real decoder. Up to ffmpeg 8.1 the decode runs past each song and
+// the merge cuts it; 9.1 stops at the song by itself. The show is the same either way. The
+// clamp has its own tests below, with padding no ffmpeg can take away.
+describe('mergeLiveSet, ffmpeg-made AAC', { skip: SKIP }, () => {
   let dir = ''
   let result: Awaited<ReturnType<typeof merge>>
   let merged: Buffer
@@ -151,7 +199,7 @@ describe('mergeLiveSet, ffmpeg-made AAC (three plain joins worth of padding)', {
     dir = mkdtempSync(join(tmpdir(), 'jt-merge-aac-'))
     const sources = real.map((frames, i) => ({ path: encode(dir, `song${i}.m4a`, bed(frames, 11 + i, 0.1), AAC), frames }))
     const decoded = sources.map((s) => decode(s.path))
-    decoded.forEach((d, i) => assert.ok(d.length / FRAME - real[i] >= 300, `fixture: song ${i} decodes with padding (${d.length / FRAME} vs ${real[i]})`))
+    decoded.forEach((d, i) => assert.ok(d.length / FRAME >= real[i], `fixture: song ${i} decodes whole (${d.length / FRAME} vs ${real[i]})`))
     expected = Buffer.concat(decoded.map((d, i) => d.subarray(0, real[i] * FRAME)))
     result = await merge(dir, sources)
     merged = decode(result.mergedPath)
@@ -175,20 +223,44 @@ describe('mergeLiveSet, ffmpeg-made AAC (three plain joins worth of padding)', {
 })
 
 describe('mergeLiveSet, sources that declare their own length', { skip: SKIP }, () => {
+  const framesB = 882000
+  /** One recording cut into two songs, so the join has no hole or click of its own to close. */
+  const cutInTwo = (frames: number, seed: number): [Buffer, Buffer] => {
+    const tape = bed(frames + framesB, seed, 0.1)
+    return [tape.subarray(0, frames * FRAME), tape.subarray(frames * FRAME)]
+  }
+
+  test('the sample table decides where the song ends: the padding after it never reaches the show', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jt-merge-table-'))
+    try {
+      const frames = 881764
+      const [song, next] = cutInTwo(frames, 25)
+      const a = encode(dir, 'a.m4a', song, AAC)
+      setSampleTotal(a, 1024 + frames)
+      leavePadding(a, song, 924)
+      const b = encode(dir, 'b.flac', next, FLAC)
+      const result = await withPaddingDecoder(dir, () => merge(dir, [{ path: a, frames }, { path: b, frames: framesB }]))
+      assertSameBytes(decode(result.mergedPath), Buffer.concat([song, next]), 'merged audio')
+      assert.deepEqual(result.cues.map((c) => c.startMs), [0, msOf(frames)])
+      assert.equal(result.totalDurationMs, msOf(frames + framesB))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   test('iTunes AAC: the iTunSMPB count decides where the song ends', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jt-merge-smpb-'))
     try {
-      const framesA = 881764
-      const a = encode(dir, 'a.m4a', bed(framesA, 21, 0.1), AAC)
-      addSmpb(a, 1024, 0, 1)
-      const decodedA = decode(a)
+      const frames = 881764
+      const song = bed(frames, 21, 0.1)
+      const a = encode(dir, 'a.m4a', song, AAC)
       // Not the sample table's answer: only the tag can say this count.
-      const declared = framesA - 777
-      rmSync(a)
-      encode(dir, 'a.m4a', bed(framesA, 21, 0.1), AAC)
-      addSmpb(a, 1024, decodedA.length / FRAME - declared, declared)
-      const result = await merge(dir, [{ path: a, frames: framesA }])
-      assertSameBytes(decode(result.mergedPath), decodedA.subarray(0, declared * FRAME), 'merged audio')
+      const declared = frames - 777
+      setSampleTotal(a, 1024 + frames)
+      addSmpb(a, 1024, 777 + 924, declared)
+      leavePadding(a, song, 924)
+      const result = await withPaddingDecoder(dir, () => merge(dir, [{ path: a, frames }]))
+      assertSameBytes(decode(result.mergedPath), song.subarray(0, declared * FRAME), 'merged audio')
       assert.equal(result.totalDurationMs, msOf(declared))
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -199,14 +271,16 @@ describe('mergeLiveSet, sources that declare their own length', { skip: SKIP }, 
     const dir = mkdtempSync(join(tmpdir(), 'jt-merge-rate-'))
     try {
       const frames48k = 960000 + 100
-      const a = encode(dir, 'a.m4a', bed(frames48k, 31, 0.1), [...AAC, '-ar', '48000'], 48000)
-      const b = encode(dir, 'b.flac', bed(882000, 32, 0.1), FLAC)
       const real = Math.round((frames48k * RATE) / 48000)
-      const decodedA = decode(a)
-      assert.ok(decodedA.length / FRAME > real, 'fixture: the 44.1k decode runs past the song')
-      const result = await merge(dir, [{ path: a, frames: real }, { path: b, frames: 882000 }])
-      const expected = Buffer.concat([decodedA.subarray(0, real * FRAME), decode(b)])
-      assertSameBytes(decode(result.mergedPath), expected, 'merged audio')
+      const a = encode(dir, 'a.m4a', bed(frames48k, 31, 0.1), [...AAC, '-ar', '48000'], 48000)
+      setSampleTotal(a, 1024 + frames48k)
+      // What a decode to 44.1k is: the song at the merge's rate, then the padding.
+      const [song, next] = cutInTwo(real, 33)
+      leavePadding(a, song, 850)
+      const b = encode(dir, 'b.flac', next, FLAC)
+      const result = await withPaddingDecoder(dir, () => merge(dir, [{ path: a, frames: real }, { path: b, frames: framesB }]))
+      assertSameBytes(decode(result.mergedPath), Buffer.concat([song, next]), 'merged audio')
+      assert.equal(result.cues[1].startMs, msOf(real))
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
