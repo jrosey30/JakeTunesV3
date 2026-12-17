@@ -1,6 +1,6 @@
 // The receiver wears each station's FM number (2026-12-16; Jake: "assign each station its
 // respective FM number"): the dial, the presets and the display say the same one, and Next goes
-// along the dial. With --shots, a screenshot of 107.8 on and of the AM station.
+// along the dial. With --shots, a screenshot of 107.8 on and of the last one.
 //
 // Run: npm run rig -- --library 15k --scenario tools/renderer-rig/scenarios/radio-dial.mjs --shots
 const STATIONS = [[1, 'top100', 'Top 100'], [2, 'plaid', 'Plaid Radio'], [3, 'classic-rock', 'Classic Rock'], [4, 'deep-cuts', 'Deep Cuts'],
@@ -33,12 +33,12 @@ export default async function radioDial(h) {
   const seen = { marks: await h.page(marks), presets: await h.page(presets), overlap: await h.page(overlap) }
   await h.screenshot('random-on')
   await h.page(`document.querySelector('.jt-rx').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`)
-  await h.waitFor(`${shown} === '137.5 FM'`, { timeout: 5000, what: 'the next along the dial' })
-  await h.clickText('One Hit Wonder')
-  await h.waitFor(`${shown} === '1111 AM'`, { timeout: 5000, what: 'the AM station' })
+  await h.waitFor(`${shown} === '111.1 FM'`, { timeout: 5000, what: 'the next along the dial' })
+  await h.clickText('WAXB')
+  await h.waitFor(`${shown} === '137.5 FM'`, { timeout: 5000, what: 'the last one' })
   await h.settle()
-  await h.screenshot('am-on')
-  const want = ['88.2', '89.8', '91.2', '95.4', '100.0', '102.4', '103.8', '105.6', '106.0', '107.8', '137.5', '1111']
+  await h.screenshot('waxb-on')
+  const want = ['88.2', '89.8', '91.2', '95.4', '100.0', '102.4', '103.8', '105.6', '106.0', '107.8', '111.1', '137.5']
   const pass = !seen.overlap && JSON.stringify(seen.marks) === JSON.stringify(want) && JSON.stringify(seen.presets) === JSON.stringify(want)
   h.note('radioDial', { pass, ...seen })
   console.log(`radio dial: ${pass ? 'PASS' : 'FAIL'} ${JSON.stringify(seen)}`)

@@ -253,7 +253,7 @@ export const RADIO_LINEUP: ReadonlyArray<RadioStationInfo> = [
 
 /**
  * Each station's place on the dial, by channel: the number on its own sticker (2026-12-16,
- * Jake: "assign each station its respective FM number"). TWIN of the phone's RadioDial.numbers.
+ * Jake: "assign each station its respective FM number"); all FM (2026-12-17, "One hit wonders shouldn't be AM"). TWIN of the phone's RadioDial.numbers.
  */
 export const RADIO_NUMBERS: Readonly<Record<number, { number: string; band: 'FM' | 'AM' }>> = {
   1: { number: '100.0', band: 'FM' },
@@ -265,7 +265,7 @@ export const RADIO_NUMBERS: Readonly<Record<number, { number: string; band: 'FM'
   7: { number: '95.4', band: 'FM' },
   8: { number: '89.8', band: 'FM' },
   9: { number: '106.0', band: 'FM' },
-  10: { number: '1111', band: 'AM' },
+  10: { number: '111.1', band: 'FM' },
   11: { number: '105.6', band: 'FM' },
   12: { number: '107.8', band: 'FM' },
 }

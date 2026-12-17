@@ -253,15 +253,15 @@ describe('phone twin: RadioScreen.lineup / presets', () => {
     assert.equal(logo[1].logo, 'https://x.example/punk.png', 'a logo, when homemini has one, rides along')
   })
 
-  it('along the dial: FM low to high, then AM, by the number on each sticker', () => {
+  it('along the dial, low to high, by the number on each sticker', () => {
     assert.deepEqual(radioLineup([]).map((p) => `${p.place} ${p.number} ${p.band} ${p.id}`), [
       '1 88.2 FM deep-cuts', '2 89.8 FM punk', '3 91.2 FM plaid', '4 95.4 FM indie-sleaze', '5 100.0 FM top100', '6 102.4 FM y2k',
-      '7 103.8 FM classic-rock', '8 105.6 FM rocksurgence', '9 106.0 FM twelve-inch', '10 107.8 FM random', '11 137.5 FM ax', '12 1111 AM one-hit-wonder',
+      '7 103.8 FM classic-rock', '8 105.6 FM rocksurgence', '9 106.0 FM twelve-inch', '10 107.8 FM random', '11 111.1 FM one-hit-wonder', '12 137.5 FM ax',
     ])
   })
 
   it('a name is not shown beside its own number', () => {
-    assert.equal(radioLineup([{ id: 'ax', channel: 5, name: 'WAXB 137.5 FM' }])[10].name, 'WAXB')
+    assert.equal(radioLineup([{ id: 'ax', channel: 5, name: 'WAXB 137.5 FM' }])[11].name, 'WAXB')
   })
 
   it('the display\'s digits: four cells, the point with the digit before it, or -- with nothing tuned', () => {
