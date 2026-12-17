@@ -19,10 +19,13 @@ export function SceneHeader({ label, detail, progress, peaks, fraction = 0 }: {
   const pos = Math.floor(fraction * (peaks?.length || 0))
   return <>
     <div className="passage-header">
-      <span className="passage-meter" aria-hidden="true">
-        {Array.from({ length: 8 }, (_, i) => <i key={i} style={{ transform: 'scaleY(' + (.2 + .8 * (peaks?.[pos + i - 4] ?? .55)) + ')' }} />)}
+      <strong>{label}</strong>
+      <span className="passage-lcd">
+        <span className="passage-meter" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => <i key={i} style={{ transform: 'scaleY(' + (.2 + .8 * (peaks?.[pos + i - 4] ?? .55)) + ')' }} />)}
+        </span>
+        {detail}
       </span>
-      <strong>{label}</strong><span>{detail}</span>
     </div>
     <div className="passage-rule" aria-hidden="true"><i style={{ transform: 'scaleX(' + Math.min(1, Math.max(0, progress)) + ')' }} /></div>
   </>
@@ -230,8 +233,12 @@ export default function PassageShow({ song, original, result, close, autoStart }
     </div>
     <div className="passage-transport">
       <div className="passage-controls">
-        <button className="samples-hear" onClick={() => playing ? stop() : play()}>
-          {playing ? 'Stop' : blocked || !started ? 'Play sample' : 'Replay sample'}
+        <button className="passage-toggle" onClick={() => playing ? stop() : play()}
+          aria-label={playing ? 'Stop' : blocked || !started ? 'Play sample' : 'Replay sample'}
+          title={playing ? 'Stop' : blocked || !started ? 'Play sample' : 'Replay sample'}>
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <path fill="currentColor" d={playing ? 'M4 4h12v12H4z' : 'M5 2l13 8-13 8z'} />
+          </svg>
         </button>
         {steps.map(c => <button className="passage-row" data-lane={c.scene} key={c.scene}
           aria-label={'Play ' + labels[c.scene] + ' · ' + (c.scene === 'song' ? song.title : original.title)}

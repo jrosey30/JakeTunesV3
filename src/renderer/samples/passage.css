@@ -6,29 +6,37 @@
 }
 .samples-detail .samples-cue .samples-notice[role=status] { color:#923709; font-weight:600 }
 .samples-page button.samples-hear {
-  background:linear-gradient(#363636,#161616); color:white; font-size:13px; font-weight:650;
-  padding:8px 21px; border-radius:22px; border:1px solid #101010; box-shadow:inset 0 1px #fff3,0 1px 2px #0002;
+  background:linear-gradient(var(--brand-orange-light),var(--brand-orange-dark)); color:white; text-shadow:0 -1px var(--brand-orange-border); font-size:13px; font-weight:650;
+  padding:8px 21px; border-radius:22px; border:1px solid var(--brand-orange-border); box-shadow:inset 0 1px #fff3,0 1px 2px #0002;
   cursor:pointer; line-height:1.15; display:inline-flex; align-items:center; gap:8px; white-space:nowrap
 }
-.samples-page button.samples-hear:hover { background:#464646 }
-.samples-hear svg { color:#ff964c }
+.samples-page button.samples-hear:hover { filter:brightness(1.06) }
+.samples-hear svg { color:var(--brand-cream) }
 .passage-layout {
-  --green:#036c57; container-type:inline-size; color:#111; background:white;
-  font:normal 14px/1.16 "Helvetica Neue",Helvetica,Arial,sans-serif;
+  container-type:inline-size; color:var(--text-primary); background:var(--white);
+  font:normal 14px/1.16 var(--font-family);
 }
 .passage, .passage-intro { width:min(100%, max(305px,calc(73vh - 126px)),600px); margin:auto }
 .passage-intro { width:min(100%,55vh,520px); --jacket-size:min(72cqw,38vh) }
 .passage-header, .passage-credit, .passage-top, .passage-controls {
   display:flex; align-items:center; justify-content:space-between
 }
-.passage-header { height:6cqw; min-height:23px; font-size:clamp(14px,3.85cqw,24px); letter-spacing:-.028em }
-.passage-header > span:last-child {
-  margin-left:auto; color:#616161; font:clamp(11px,3cqw,18px)/1 ui-monospace,Menlo,monospace; letter-spacing:0
+.passage-header { height:6.5cqw; min-height:23px; gap:1.8cqw; font-size:clamp(14px,3.8cqw,24px); letter-spacing:-.028em }
+.passage-header::before {
+  content:''; width:6.45cqw; height:6.45cqw; background:center / contain no-repeat url('../assets/jaketunes-logo.png')
 }
-.passage-meter { display:flex; justify-content:space-between; width:6.6cqw; height:5.5cqw; margin-right:2.6cqw }
-.passage-meter i { width:8.7%; background:#121212 }
-.passage-rule { margin:2.9cqw 0 5.1cqw; height:1px; background:#d7d7d7; position:relative }
-.passage-rule i { position:absolute; inset:-.5px 0; background:var(--green); transform-origin:left center }
+.passage-lcd {
+  margin-left:auto; color:#37341c; display:flex; align-items:center; justify-content:center; gap:1.7cqw;
+  padding:.9cqw 1.8cqw; min-height:22px; min-width:max(123px,32cqw); font:600 clamp(10px,2.6cqw,16px)/1.2 Menlo,monospace; letter-spacing:-.04em;
+  background:repeating-linear-gradient(0deg,#3c381e0b 0 1px,transparent 1px 3px),
+    repeating-linear-gradient(90deg,#3c381e09 0 1px,transparent 1px 3px),
+    linear-gradient(var(--pill-top) 35%,var(--pill-bottom));
+  border:1px solid #565239; border-radius:4px; box-shadow:inset 0 1px 2px #0002,inset 0 0 10px #f6f4c659,0 1px 0 white
+}
+.passage-meter { display:flex; justify-content:space-between; width:5.35cqw; height:3.5cqw }
+.passage-meter i { width:8.7%; background:currentColor }
+.passage-rule { margin:2.4cqw 0 4.7cqw; height:3px; background:#dedfdf; box-shadow:inset 0 1px 1px #0002; position:relative; border-radius:2px }
+.passage-rule i { position:absolute; inset:0; background:var(--brand-orange); border-radius:2px; transform-origin:left center }
 .passage-layout .passage-heading {
   margin:0; color:#111; font-size:clamp(24px,9.3cqw,60px); font-weight:700;
   line-height:1.04; letter-spacing:-.042em; white-space:nowrap; text-overflow:ellipsis; overflow:hidden
@@ -39,7 +47,7 @@
 .passage-credit strong { flex:1 }
 .passage-credit span { font-size:clamp(12px,3.35cqw,21px); color:#626262; letter-spacing:-.018em; max-width:54% }
 .passage-layout .passage-note {
-  margin:4.65cqw 0 0; font:400 clamp(14px,4.08cqw,25px)/1.22 "Helvetica Neue",Helvetica,Arial,sans-serif;
+  margin:4.65cqw 0 0; font:400 clamp(14px,4.08cqw,25px)/1.22 var(--font-family);
   letter-spacing:-.02em; color:#646464; text-wrap:pretty
 }
 .passage-jacket {
@@ -86,9 +94,12 @@
 .passage-slice[data-live=true] { background:color-mix(in srgb,currentColor 19%,transparent) }
 .passage-slice b { position:absolute; top:calc(100% + 1.15cqw); left:0; font-size:clamp(11px,3.35cqw,21px) }
 .passage-main-wave { display:block; height:20.5cqw; margin:7.3cqw 0 0 }
-.passage-headroom { position:absolute; inset:-7% -1px; overflow:hidden; pointer-events:none }
-.passage-cursor { position:absolute; inset:0 1px }
-.passage-cursor::after { position:absolute; content:''; height:100%; width:2px; background:var(--green); left:-1px }
+.passage-headroom { position:absolute; inset:-7% -4px; overflow:hidden; pointer-events:none }
+.passage-cursor { position:absolute; inset:0 4px }
+.passage-cursor::after { position:absolute; content:''; height:100%; width:2px; background:var(--brand-orange); left:-1px }
+.passage-main-wave .passage-cursor::before {
+  content:''; position:absolute; left:-4px; top:0; border:4px solid transparent; border-top:6px solid var(--brand-orange)
+}
 .passage-stage { min-height:132cqw; padding-top:2cqw; --jacket-size:72cqw }
 .passage-stage .passage-note {
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden
@@ -100,28 +111,47 @@
 .passage-compare:first-of-type { opacity:.48 }
 .passage-compare:first-of-type:hover { opacity:.8 }
 .passage-compare > span:first-child { display:flex; align-items:center; justify-content:space-between; font-size:4.45cqw; letter-spacing:-.03em }
-.passage-compare b { color:var(--green); font-size:3.4cqw }
+.passage-compare > span:first-child b { color:var(--accent-text); font-size:3.4cqw }
 .passage-compare .passage-main-wave { margin-top:3.4cqw; height:21cqw }
 .passage-stack { margin-top:7cqw }
 .passage-stack button { display:flex; width:100%; align-items:center; height:11.8cqw; text-align:left; font-size:4cqw; letter-spacing:-.035em }
 .passage-stack button:hover { background:#f8f8f8 }
 .passage-stack button > b { flex:0 0 27% }
 .passage-stack .passage-wave { height:90%; background:repeating-linear-gradient(to right,#e8e8e8 0 1px,transparent 1px 25%) }
-.passage-stack .passage-headroom { inset:-6% -1px }
-.passage-stack .passage-cursor::after { background:#111 }
-.passage-transport { border-top:1px solid #dcdcdc; margin-top:2.4cqw; padding:1.65cqw 0 0 }
-.passage-controls { gap:6px; flex-wrap:wrap; position:relative }
-.samples-page .passage-controls .samples-hear {
-  min-width:23%; display:block; font-size:12px; padding:8px 10px
+.passage-stack .passage-headroom { inset:-6% -4px }
+.passage-stack .passage-cursor::after { background:var(--brand-orange) }
+/* Same silver transport and recessed segments as the rest of JakeTunes. */
+.passage-transport { margin-top:2.2cqw }
+.passage-controls {
+  padding:6px 9px; border-radius:9px; border:1px solid var(--border-subtle);
+  background:linear-gradient(var(--chrome-top),var(--chrome-bottom)); box-shadow:inset 0 1px white,0 1px 2px #0001;
+  flex-wrap:wrap; position:relative; font-family:var(--font-family)
 }
-.passage-controls .passage-row { padding:3px 0; flex:1; position:relative; color:#555; min-width:20%; font-size:clamp(10px,2.55cqw,14px) }
+.passage-controls .passage-toggle {
+  display:grid; place-items:center; width:clamp(31px,8.2cqw,42px); aspect-ratio:1; border-radius:50%; margin-right:2cqw;
+  background:radial-gradient(circle at 50% 26%,#ffffffe6,transparent 46%),
+    repeating-linear-gradient(90deg,#ffffff1a 0 1px,#787c820f 1px 2px),linear-gradient(#f1f2f4,#d6d8db 55%,#c6c9cd);
+  border:1px solid #9599a0; box-shadow:0 1px 2px #0003,inset 0 0 0 1px #ffffff59,inset 0 -2px 3px #0001,inset 0 1px #fffc;
+  color:#2f3237
+}
+.passage-controls button:active { box-shadow:inset 0 1px 4px #0003 }
+.passage-controls button:hover { filter:brightness(1.04) }
+.passage-controls .passage-row {
+  padding:4px 0; flex:1; color:#36393e; min-width:20%; font-size:clamp(10px,2.55cqw,14px);
+  background:linear-gradient(#fcfcfc,#e8e8e8); border:1px solid #a2a2a2; border-right:0;
+  box-shadow:inset 0 1px #fffb,0 1px #fffa; text-shadow:0 1px white
+}
+.passage-row[data-lane=source] { border-radius:6px 0 0 6px }
+.passage-controls .passage-row[data-lane=song] { border-radius:0 6px 6px 0; border-right:1px solid #a2a2a2 }
 .passage-row b,.passage-row small { display:block; white-space:nowrap }
-.passage-row small { font:clamp(9px,2.3cqw,13px) Menlo,monospace; margin-top:3px }
-.passage-controls .passage-row[aria-current],.passage-row:hover { color:var(--green) }
-.passage-row[aria-current]::before { content:''; position:absolute; inset:calc(-1.65cqw - 1px) 0 auto; height:2px; background:currentColor }
+.passage-row small { font:clamp(9px,2.2cqw,12px) Menlo,monospace; margin-top:2px }
+.passage-controls .passage-row[aria-current] {
+  color:white; text-shadow:0 -1px #0004; background:linear-gradient(var(--selection-top),var(--selection-bottom));
+  box-shadow:inset 0 1px 3px #0003,0 1px #fffa; border-color:#516887
+}
 .passage-controls [role=status]:empty { display:none }
 .passage-controls [role=status] { width:100%; color:#923709 }
-.passage-top { margin-top:1.5cqw; padding-bottom:12px; font:12px var(--font-family); color:#575c62 }
+.passage-top { margin-top:1cqw; padding-bottom:9px; font:12px var(--font-family); color:#575c62 }
 .passage-top button { font-weight:600; padding:4px 0 }
 .passage-top button:hover { text-decoration:underline }
 .samples-detail [role=status]:empty { min-height:0; margin:0 }
