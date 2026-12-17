@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MAX_PADDING_FRAMES, audioTableFromMoov, readDeclaredLength, realSegmentBytes, type DeclaredLength } from '../live-set-source-length.ts'
-import { addSmpb } from './m4a-itunsmpb.ts'
+import { addSmpb, setSampleTotal } from './m4a-itunsmpb.ts'
 
 const FFMPEG_MISSING = (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0 || spawnSync('ffprobe', ['-version'], { stdio: 'ignore' }).status !== 0) && 'ffmpeg or ffprobe is not on PATH'
 const FB = 4
@@ -108,8 +108,21 @@ describe('readDeclaredLength', { skip: FFMPEG_MISSING }, () => {
   test('ffmpeg-made AAC: the sample table total minus the edit list\'s start is the input\'s length', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jt-source-aac-'))
     try {
+      const path = make(dir, 'a.m4a', 100100, ['-c:a', 'aac'])
+      setSampleTotal(path, 1024 + 100100)
+      assert.deepEqual(await readDeclaredLength(path), { frames: 100100, sampleRate: 44100, source: 'sample-table' })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('as this ffmpeg writes it, the sample table never says less than the song, so the clamp can\'t cut music', async () => {
+    // 8.1 writes the real remainder; 9.1 rounds up to the whole packet (100352) and trims in the decoder.
+    const dir = mkdtempSync(join(tmpdir(), 'jt-source-aac-raw-'))
+    try {
       const declared = await readDeclaredLength(make(dir, 'a.m4a', 100100, ['-c:a', 'aac']))
-      assert.deepEqual(declared, { frames: 100100, sampleRate: 44100, source: 'sample-table' })
+      assert.equal(declared?.source, 'sample-table')
+      assert.ok(declared.frames >= 100100 && declared.frames < 100100 + 1024, `${declared.frames} frames declared for 100100`)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -130,6 +143,7 @@ describe('readDeclaredLength', { skip: FFMPEG_MISSING }, () => {
     const dir = mkdtempSync(join(tmpdir(), 'jt-source-smpb0-'))
     try {
       const path = make(dir, 'a.m4a', 100100, ['-c:a', 'aac'])
+      setSampleTotal(path, 1024 + 100100)
       addSmpb(path, 0, 400, 99999)
       assert.equal((await readDeclaredLength(path))?.frames, 100100)
     } finally {
