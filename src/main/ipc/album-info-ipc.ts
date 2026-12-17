@@ -148,8 +148,8 @@ export function registerAlbumInfoIpc(ipc: IpcRegistrar, host: AlbumInfoHost = {}
   ipc.handle('get-album-personnel', async (_e, artist: string, album: string): Promise<AlbumPersonnel> => personnel.get(artist, album),
     { refuse: { ok: false, people: [], trackCount: 0, error: REFUSED_SENDER.error } })
   ipc.handle('get-sample-catalog', () => personnel.sampleCatalog(), { refuse: null })
-  ipc.handle('get-sample-preview', (_e, artist: string, title: string, provider: 'apple' | 'deezer') =>
-    getSamplePreview(artist, title, provider), { refuse: { ok: false, reason: 'unavailable' } })
+  ipc.handle('get-sample-preview', (_e, artist: string, title: string, provider: 'apple' | 'deezer', alternate?: boolean) =>
+    getSamplePreview(artist, title, provider, alternate), { refuse: { ok: false, reason: 'unavailable' } })
 
   // The facts the personnel lookup already carries — the album's first
   // release date, the record's label, the main producer — when it found the

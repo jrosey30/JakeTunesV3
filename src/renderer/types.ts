@@ -830,8 +830,8 @@ declare global {
       // ⚠️ TWIN: src/main/album-personnel.ts AlbumPersonnel (the handler's return type).
       getAlbumPersonnel: (artist: string, album: string) => Promise<AlbumPersonnel>
       getSampleCatalog: () => Promise<import('../common/sample-credit').SampleCatalog | null>
-      getSamplePreview: (artist: string, title: string, provider: 'apple' | 'deezer') =>
-        Promise<{ ok: true; bytes: Uint8Array } | { ok: false; reason: 'missing' | 'timeout' | 'unavailable' }>
+      getSamplePreview: (artist: string, title: string, provider: 'apple' | 'deezer', alternate?: boolean) =>
+        Promise<{ ok: true; bytes: Uint8Array; alternate?: true } | { ok: false; reason: 'missing' | 'timeout' | 'unavailable' }>
       getAlbumBlurb: (artist: string, album: string, year?: string | number) => Promise<{ ok: boolean; blurb?: string; error?: string }>
       // 4.5.0-117 — library backup/restore (Phase 0).
       listBackups: () => Promise<{ ok: boolean; backups: Array<{ file: string; date: string; mtimeMs: number; trackCount: number; sizeBytes: number; reason: string }> }>

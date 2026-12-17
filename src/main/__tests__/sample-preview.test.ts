@@ -113,3 +113,14 @@ test('one 6.5 second deadline includes the search and a stalled audio body', asy
   assert.deepEqual(await result, { ok: false, reason: 'timeout' })
   assert.equal(signal?.aborted, true)
 })
+
+test('offers a second exact edition with a different excerpt, never a live cut or the same signed path', async t => {
+  const other = apple.replace('clip.m4a', 'other.m4a')
+  const results = () => Response.json({ results: [row, { ...row, previewUrl: apple + '?x=2' },
+    { ...row, trackName: 'Love (Live)', previewUrl: apple + '.live' }, { ...row, previewUrl: other }] })
+  const calls = serve(t, results(), new Response(m4a), results(), new Response(m4a))
+  assert.deepEqual(await get(), { ok: true, bytes: m4a, alternate: true })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(await getSamplePreview('Bjork', 'Love', 'apple', true), { ok: true, bytes: m4a })
+  assert.equal(calls[3].url.href, other)
+})

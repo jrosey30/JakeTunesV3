@@ -4,13 +4,17 @@ import type { Track } from '../types'
 import type { Original } from './discovery'
 import type { makePair, Passage, Pcm } from './pairAudio'
 import { previewSources, sampleStep, SampleProblem } from './previewSource'
+import { listeningCue } from './score'
 
 export interface MatchedPassage {
   match: Passage
   pair: ReturnType<typeof makePair>
   hasEdit: boolean
   preview: boolean
+  guided?: boolean
 }
+// A store clip is playable on its own. It has no pair or album offset.
+export interface StorePreview { storePreview: Blob }
 const limit = 128 * 1024 * 1024
 const rate = 44100
 
@@ -78,7 +82,7 @@ async function connect(signal: AbortSignal) {
 
 /** A preview's zero is the start of the excerpt, never the album time. */
 export async function locatePassage(song: Track, source: Original, signal: AbortSignal,
-  progress: (s: string) => void): Promise<MatchedPassage | null> {
+  progress: (s: string) => void): Promise<MatchedPassage | StorePreview | null> {
   const local = source.owned[0]
   const worker = await connect(signal)
   const task = new AbortController()
@@ -102,7 +106,7 @@ export async function locatePassage(song: Track, source: Original, signal: Abort
           worker.onmessage = e => resolve(e.data ? { ...e.data, preview: !local } : null)
           worker.onerror = worker.onmessageerror = () => reject(new SampleProblem('Audio comparison stopped. Try again.'))
           const buffers = [...(input ?? []), ...original].map(c => c.buffer as ArrayBuffer)
-          worker.postMessage({ song: input, source: original }, buffers)
+          worker.postMessage({ song: input, source: original, cue: local ? listeningCue(song, source) : undefined }, buffers)
           input = undefined
         }))
       compared = true
@@ -116,6 +120,7 @@ export async function locatePassage(song: Track, source: Original, signal: Abort
     }
     progress('Looking for the original preview…')
     let best: MatchedPassage | null = null
+    let store: StorePreview | undefined
     for await (const clip of previewSources(source.artist, source.title, task.signal)) {
       progress('Opening the preview…')
       let audio: Pcm
@@ -123,13 +128,20 @@ export async function locatePassage(song: Track, source: Original, signal: Abort
         audio = await sampleStep(task.signal, 4000, 'The preview couldn’t be decoded.',
           s => decode(clip.slice().buffer as ArrayBuffer, true, s))
       } catch { task.signal.throwIfAborted(); continue }
+      // Keep just the first playable clip on this page. The signed link may
+      // expire while matching. Never fetch it again or send it to Add.
+      if (!store) {
+        const type = clip[4] === 0x66 && clip[5] === 0x74 ? 'audio/mp4' :
+          clip[0] === 0x52 && clip[1] === 0x49 ? 'audio/wav' : 'audio/mpeg'
+        store = { storePreview: new Blob([clip.slice().buffer as ArrayBuffer], { type }) }
+      }
       const match = await compare(audio)
       if (match && (!best || match.match.seconds > best.match.seconds)) best = match
       if (best && best.match.seconds >= 2) return best
       progress('Checking for another preview…')
     }
-    if (!compared) throw new SampleProblem('No playable preview for this recording. Try Find on Qobuz.')
-    return best
+    if (!store) throw new SampleProblem('No playable preview for this recording. Try Find on Qobuz.')
+    return best ?? store
   } finally {
     signal.removeEventListener('abort', stop)
     task.abort()

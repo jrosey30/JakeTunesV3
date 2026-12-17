@@ -2,7 +2,7 @@ import { recordingKey } from '../common/sample-identity.ts'
 
 type Provider = 'apple' | 'deezer'
 export type SamplePreviewResult =
-  | { ok: true; bytes: Uint8Array }
+  | { ok: true; bytes: Uint8Array; alternate?: true }
   | { ok: false; reason: 'missing' | 'timeout' | 'unavailable' }
 
 // The renderer can play a cross-origin URL with <audio> even when it cannot
@@ -49,7 +49,7 @@ async function read(url: URL, signal: AbortSignal, audio: boolean): Promise<Uint
   return bytes
 }
 
-async function resolvePreview(query: string, key: string, provider: Provider, signal: AbortSignal): Promise<SamplePreviewResult> {
+async function resolvePreview(query: string, key: string, provider: Provider, alternate: boolean, signal: AbortSignal): Promise<SamplePreviewResult> {
   const apple = provider === 'apple'
   const search = new URL(apple ? 'https://itunes.apple.com/search?entity=song' : 'https://api.deezer.com/search')
   search.searchParams.set(apple ? 'term' : 'q', query)
@@ -57,12 +57,20 @@ async function resolvePreview(query: string, key: string, provider: Provider, si
   const data = JSON.parse(new TextDecoder().decode(await read(search, signal, false)))
   const rows = apple ? data?.results : data?.data
   if (!Array.isArray(rows)) return { ok: false, reason: 'unavailable' }
+  // Different releases can contain different excerpts. Try only one
+  // additional edition on demand. A signed URL change alone is not one.
+  const choices: URL[] = []
   for (const row of rows.slice(0, 25)) {
     const artist = apple ? row?.artistName : row?.artist?.name
     const title = apple ? row?.trackName : row?.title
     if (typeof artist !== 'string' || typeof title !== 'string' || recordingKey(artist, title) !== key) continue
     const url = clipUrl(apple ? row.previewUrl : row.preview, provider)
-    if (!url) continue
+    if (!url || choices.some(x => x.pathname === url.pathname)) continue
+    choices.push(url)
+    if (choices.length === 2) break
+  }
+  const url = choices[alternate ? 1 : 0]
+  if (url) {
     const bytes = await read(url, signal, true)
     // M4A, ID3 or MPEG/ADTS sync. A CDN error page can have an audio MIME
     // type. Web Audio still has to decode the clip and check its duration.
@@ -70,15 +78,15 @@ async function resolvePreview(query: string, key: string, provider: Provider, si
     const id3 = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33
     const sync = bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0
     if (bytes.length < 12 || !(mp4 || id3 || sync)) return { ok: false, reason: 'unavailable' }
-    return { ok: true, bytes }
+    return !alternate && choices.length > 1 ? { ok: true, bytes, alternate: true } : { ok: true, bytes }
   }
   return { ok: false, reason: 'missing' }
 }
 
 /** One deadline for search, download and both bodies. A slow first provider
  * must leave time for the other one. Nothing is persisted or imported. */
-export async function getSamplePreview(artist: string, title: string, provider: Provider): Promise<SamplePreviewResult> {
-  if ((provider !== 'apple' && provider !== 'deezer') || typeof artist !== 'string' || typeof title !== 'string'
+export async function getSamplePreview(artist: string, title: string, provider: Provider, alternate = false): Promise<SamplePreviewResult> {
+  if (typeof alternate !== 'boolean' || (provider !== 'apple' && provider !== 'deezer') || typeof artist !== 'string' || typeof title !== 'string'
     || artist.length > 384 || title.length > 384) return { ok: false, reason: 'missing' }
   const key = recordingKey(artist, title)
   if (!key) return { ok: false, reason: 'missing' }
@@ -88,7 +96,7 @@ export async function getSamplePreview(artist: string, title: string, provider: 
     timer = setTimeout(() => resolve({ ok: false, reason: 'timeout' }), 6500)
   })
   try {
-    return await Promise.race([timeout, resolvePreview(artist.trim() + ' ' + title.trim(), key, provider, controller.signal)])
+    return await Promise.race([timeout, resolvePreview(artist.trim() + ' ' + title.trim(), key, provider, alternate, controller.signal)])
   } catch {
     return { ok: false, reason: 'unavailable' }
   } finally {

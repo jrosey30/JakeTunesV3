@@ -1,4 +1,5 @@
 import { recordingKey } from './identity.ts'
+import type { Passage } from './pairAudio.ts'
 import type { Track } from '../types'
 
 export type Source = 0 | 1 | 2 | 3 | 'sub' | 'chords'
@@ -22,6 +23,38 @@ export interface RecordCue {
   pattern?: string
 }
 export interface Study { power: boolean; bpm: number; records: RecordCue[] }
+
+// Listening guides for full recordings. Offsets are approximate and playback
+// stays at native speed. Preview excerpts have a different starting point.
+const harder = recordingKey('Daft Punk', 'Harder, Better, Faster, Stronger')
+const listeningGuides = [
+  // https://cover.info/en/song/487900/I-Love-You-More/George-Duke
+  // https://samplesamplesample.com/sample/digital-love-samples-i-love-you-more
+  { source: recordingKey('George Duke', 'I Love You More'), song: recordingKey('Daft Punk', 'Digital Love'),
+    sourceStart: 0, songStart: 8, seconds: 8 },
+  // https://blog.directmusicservice.com/2012/08/music-who-sampled-16/
+  { source: recordingKey('Edwin Birdsong', 'Cola Bottle Baby'), song: harder,
+    sourceStart: 5, songStart: 0, seconds: 8 },
+  // https://samplesamplesample.com/sample/stronger-samples-harder-better-faster-stronger
+  { source: harder, song: recordingKey('Kanye West', 'Stronger'),
+    sourceStart: 20, songStart: 0, seconds: 10 },
+  // https://samplesamplesample.com/sample/one-more-time-samples-more-spell-on-you
+  { source: recordingKey('Eddie Johns', 'More Spell on You'), song: recordingKey('Daft Punk', 'One More Time'),
+    sourceStart: 18, songStart: 0, seconds: 10 },
+  // https://samplesamplesample.com/sample/i-wonder-samples-my-song
+  { source: recordingKey('Labi Siffre', 'My Song'), song: recordingKey('Kanye West', 'I Wonder'),
+    sourceStart: 23, songStart: 24, seconds: 10 },
+]
+
+type Recording = { artist: string; title: string }
+export function listeningCue(song: Recording, source: Recording): Passage | undefined {
+  const songKey = recordingKey(song.artist, song.title)
+  const sourceKey = recordingKey(source.artist, source.title)
+  const guide = listeningGuides.find(g => g.song === songKey && g.source === sourceKey)
+  if (!guide) return undefined
+  const { songStart, sourceStart, seconds } = guide
+  return { songStart, sourceStart, seconds, speed: 1 }
+}
 
 export const reference = 'https://x.com/mfd00mbr/status/2131729812775460921'
 const chantPart = 120 / 77 * 1.19

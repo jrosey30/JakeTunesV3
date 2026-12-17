@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cueProblem, score, startStudy } from '../../renderer/samples/score.ts'
+import { cueProblem, listeningCue, score, startStudy } from '../../renderer/samples/score.ts'
 import type { Track } from '../../renderer/types.ts'
 
 const song = (id: number, artist: string, title: string) => ({ id, artist, title, path: '/test/' + id }) as Track
@@ -10,6 +10,27 @@ const drums = song(3, 'Cold Grits', "It's Your Thing")
 const voice = song(4, 'King Crimson', '21st Century Schizoid Man (Including Mirrors)')
 const library = [chant, drums, voice]
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-7, a + ' vs ' + b)
+
+test('full-record listening guides preserve independent offsets and native speed in one direction', () => {
+  const harder = song(5, 'Daft Punk', 'Harder, Better, Faster, Stronger')
+  const cases = [
+    [song(6, 'Daft Punk', 'Digital Love'), song(7, 'George Duke', 'I Love You More'), 8, 0, 8],
+    [harder, song(8, 'Edwin Birdsong', 'Cola Bottle Baby'), 0, 5, 8],
+    [song(9, 'Kanye West', 'Stronger'), harder, 0, 20, 10],
+    [song(10, 'Daft Punk', 'One More Time'), song(11, 'Eddie Johns', 'More Spell On You'), 0, 18, 10],
+    [song(12, 'Kanye West', 'I Wonder'), song(13, 'Labi Siffre', 'My Song'), 24, 23, 10],
+  ] as const
+  for (const [track, source, songStart, sourceStart, seconds] of cases) {
+    assert.deepEqual(listeningCue(track, source), { songStart, sourceStart, seconds, speed: 1 })
+    assert.equal(listeningCue(source, track), undefined)
+    assert.equal(listeningCue({ ...track, artist: 'Other artist' }, source), undefined)
+    assert.equal(listeningCue(track, { ...source, artist: 'Cover artist' }), undefined)
+    assert.equal(listeningCue({ ...track, title: track.title + ' (Live)' }, source), undefined)
+    assert.equal(listeningCue(track, { ...source, title: source.title + ' (Remix)' }), undefined)
+  }
+  assert.equal(listeningCue(cases[0][0], cases[1][1]), undefined)
+  assert.equal(listeningCue(power, chant), undefined)
+})
 
 test('the guide selects unique playable recordings and leaves ambiguous or live editions out', () => {
   const other = startStudy({ ...power, title: 'POWER (Live)' }, library)

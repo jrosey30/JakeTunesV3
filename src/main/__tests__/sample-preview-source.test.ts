@@ -66,3 +66,19 @@ test('cancel discards pending providers and prevents further work', async () => 
   await assert.rejects(sampleStep(work.signal, 10, '', async () => { started = true }), { name: 'AbortError' })
   assert.equal(started, false)
 })
+
+test('another edition is only requested on a miss and never requested twice', async () => {
+  let asked = 0
+  const clips = () => previewSources('Artist', 'Title', new AbortController().signal,
+    async (_, __, provider, alternate) => {
+      if (provider === 'deezer') return { ok: false, reason: 'missing' }
+      if (alternate) asked++
+      return { ok: true, bytes: new Uint8Array([alternate ? 2 : 1]), alternate: true }
+    })
+  for await (const clip of clips()) { assert.equal(clip[0], 1); break }
+  assert.equal(asked, 0)
+  const list = []
+  for await (const clip of clips()) list.push(clip[0])
+  assert.deepEqual(list, [1, 2])
+  assert.equal(asked, 1)
+})

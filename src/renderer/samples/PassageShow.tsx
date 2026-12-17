@@ -74,7 +74,8 @@ export default function PassageShow({ song, original, result, close, autoStart }
   return <section className="passage" aria-label="Sample comparison">
     <div className="passage-top">
       <button onClick={close}>‹ Both records</button>
-      <span>{preview ? 'Matched in a preview' : 'Matched in your library'}</span>
+      <span>{result.guided ? 'Listening guide · approximate times' :
+        preview ? 'Matched in a preview' : 'Matched in your library'}</span>
     </div>
     <div className="passage-stage" key={scene}>
       <div className="passage-jacket">{record.sleeve}</div>

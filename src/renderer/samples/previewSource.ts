@@ -23,28 +23,33 @@ export function sampleStep<T>(parent: AbortSignal, ms: number, message: string,
 
 type Provider = 'apple' | 'deezer'
 type Reply = Awaited<ReturnType<Window['electronAPI']['getSamplePreview']>>
-type Search = (artist: string, title: string, provider: Provider) => Promise<Reply>
+type Search = (artist: string, title: string, provider: Provider, alternate?: boolean) => Promise<Reply>
 
 /** Only the button requests audio. The shop's slower artwork and edition
  * search is independent. A failed first provider never wins the race. */
 export async function* previewSources(artist: string, title: string, signal: AbortSignal,
   search: Search = window.electronAPI.getSamplePreview) {
   const providers: Provider[] = ['apple', 'deezer']
-  const pending = new Map(providers.map(provider => {
-    const request = sampleStep(signal, 7500, 'Preview timed out.', () => search(artist, title, provider))
+  const requestClip = (provider: Provider, alternate: boolean) => {
+    const request = sampleStep(signal, 7500, 'Preview timed out.', () => search(artist, title, provider, alternate))
       .catch((err): Reply => ({ ok: false, reason: err instanceof SampleProblem ? 'timeout' : 'unavailable' }))
-    return [provider, request.then(reply => ({ provider, reply }))] as const
-  }))
+    return request.then(reply => ({ provider, reply, alternate }))
+  }
+  const pending = new Map(providers.map(provider => [provider, requestClip(provider, false)] as const))
   let clips = 0
   let timeout = false
   let unavailable = false
   while (pending.size) {
-    const { provider, reply } = await Promise.race(pending.values())
+    const { provider, reply, alternate } = await Promise.race(pending.values())
     signal.throwIfAborted()
     pending.delete(provider)
     if (reply.ok && reply.bytes?.length) {
       clips++
       yield reply.bytes
+      // The caller only resumes after rejecting or being unable to decode
+      // a clip. A successful comparison never makes this extra request.
+      signal.throwIfAborted()
+      if (reply.alternate && !alternate) pending.set(provider, requestClip(provider, true))
     } else if (!reply.ok) {
       timeout ||= reply.reason === 'timeout'
       unavailable ||= reply.reason === 'unavailable'
