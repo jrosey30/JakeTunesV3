@@ -24,6 +24,8 @@ export default function PassageShow({ song, original, result, close, autoStart }
   const steps = useMemo(() => timeline(match, hasEdit, pair.gap), [match, hasEdit, pair])
   const [solo, setSolo] = useState<Scene>()
   const [time, setTime] = useState(0)
+  const [blocked, setBlocked] = useState(false)
+  const [started, setStarted] = useState(false)
   const id = useSyncExternalStore(subscribePreview, current)
   const url = useRef('')
   const mine = useRef('')
@@ -35,6 +37,8 @@ export default function PassageShow({ song, original, result, close, autoStart }
   }
   function play(which?: Scene, offset = 0) {
     stop()
+    setBlocked(false)
+    setStarted(true)
     setTime(offset)
     setSolo(which)
     const clip = which ? pair[which] : pair.show
@@ -42,7 +46,7 @@ export default function PassageShow({ song, original, result, close, autoStart }
     mine.current = 'samples/passage/' + url.current
     const record = which === 'song' ? song : original
     playPreview(mine.current, url.current, which ? record.title : original.title + ' → ' + song.title,
-      which ? record.artist : original.artist + ' → ' + song.artist)
+      which ? record.artist : original.artist + ' → ' + song.artist, () => setBlocked(true))
     if (offset) seekPreview(offset)
   }
   useEffect(() => {
@@ -102,9 +106,10 @@ export default function PassageShow({ song, original, result, close, autoStart }
     </div>
     <div className="passage-controls">
       <button className="samples-hear" onClick={() => playing ? stop() : play()}>
-        {playing ? 'Stop' : 'Replay sample'}
+        {playing ? 'Stop' : blocked || !started ? 'Play sample' : 'Replay sample'}
       </button>
-      <span>{playing ? 'Tap a waveform to switch at the same point.' : original.artist + ' → ' + song.artist}</span>
+      <span role="status">{blocked ? 'Playback didn’t start. Click Play sample to retry.' :
+        playing ? 'Tap a waveform to switch at the same point.' : original.artist + ' → ' + song.artist}</span>
     </div>
   </section>
 }

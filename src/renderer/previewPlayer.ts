@@ -22,6 +22,19 @@ export interface PreviewState {
 let state: PreviewState = { playingId: null, title: '', artist: '', position: 0, duration: 0 }
 const listeners = new Set<() => void>()
 let audio: HTMLAudioElement | null = null
+let onFailure: (() => void) | undefined
+let startTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearStartTimer(): void {
+  clearTimeout(startTimer)
+  startTimer = undefined
+}
+
+function failed(): void {
+  const notify = onFailure
+  stopPreview()
+  notify?.()
+}
 
 function emit(): void {
   for (const l of listeners) l()
@@ -46,7 +59,7 @@ function ensureAudio(): HTMLAudioElement {
     // so the next occurrence is diagnosable from the console.
     const err = a.error
     console.warn(`[preview] media error code=${err?.code ?? '?'} msg=${err?.message || ''} src=${(a.src || '').slice(0, 90)}`)
-    stopPreview()
+    failed()
   })
   audio = a
   return a
@@ -83,7 +96,10 @@ function startFadedIn(a: HTMLAudioElement, id: string): void {
     a.volume = x * x * (id.startsWith('samples/') ? sampleVolume : 1)
     if (x >= 1) stopFade()
   }, 10)
-  a.play().catch(() => { if (state.playingId === id) stopPreview() })
+  const owner = onFailure
+  const same = () => state.playingId === id && onFailure === owner
+  if (owner) startTimer = setTimeout(() => { if (same()) failed() }, 10_000)
+  a.play().then(() => { if (same()) clearStartTimer() }, () => { if (same()) failed() })
 }
 
 export function subscribePreview(cb: () => void): () => void {
@@ -95,8 +111,10 @@ export function getPreviewSnapshot(): PreviewState {
   return state
 }
 
-export function playPreview(id: string, url: string, title: string, artist: string): void {
+export function playPreview(id: string, url: string, title: string, artist: string, onError?: () => void): void {
   const a = ensureAudio()
+  clearStartTimer()
+  onFailure = onError
   setState({ playingId: id, title, artist, position: 0, duration: 0 })
   // Deezer preview URLs are SIGNED + TIME-LIMITED — the ones cached on
   // discovery cards expire on the shelf and 403 (media error code 4, the
@@ -146,6 +164,8 @@ export function togglePreviewByName(id: string, title: string, artist: string): 
     return
   }
   const a = ensureAudio()
+  clearStartTimer()
+  onFailure = undefined
   try { a.pause() } catch { /* ignore */ }
   setState({ playingId: id, title, artist, position: 0, duration: 0 })
   const lookup = window.electronAPI?.refreshDeezerPreview
@@ -166,6 +186,8 @@ export function togglePreviewByName(id: string, title: string, artist: string): 
 }
 
 export function stopPreview(): void {
+  clearStartTimer()
+  onFailure = undefined
   stopFade()
   if (audio) {
     try { audio.pause() } catch { /* ignore */ }

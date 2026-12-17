@@ -15,6 +15,7 @@ import { STATE_DIR } from '../state-dir'
 import { nameKey } from '../../common/fold-text'
 import { mbReleaseLabel } from '../album-label'
 import { createAlbumPersonnelService, type AlbumPersonnel } from '../album-personnel.ts'
+import { getSamplePreview } from '../sample-preview.ts'
 import { albumCreditsKey, createAlbumCreditsStore, creditsFromPersonnel, type AlbumCredits } from '../album-credits.ts'
 import { rankLibraryAlbums, startAlbumPersonnelPrefetch, type LibraryAlbum } from '../album-personnel-prefetch.ts'
 import { registerRecordShopIpc } from './record-shop-ipc.ts'
@@ -147,6 +148,8 @@ export function registerAlbumInfoIpc(ipc: IpcRegistrar, host: AlbumInfoHost = {}
   ipc.handle('get-album-personnel', async (_e, artist: string, album: string): Promise<AlbumPersonnel> => personnel.get(artist, album),
     { refuse: { ok: false, people: [], trackCount: 0, error: REFUSED_SENDER.error } })
   ipc.handle('get-sample-catalog', () => personnel.sampleCatalog(), { refuse: null })
+  ipc.handle('get-sample-preview', (_e, artist: string, title: string, provider: 'apple' | 'deezer') =>
+    getSamplePreview(artist, title, provider), { refuse: { ok: false, reason: 'unavailable' } })
 
   // The facts the personnel lookup already carries — the album's first
   // release date, the record's label, the main producer — when it found the

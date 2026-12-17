@@ -235,7 +235,7 @@ function verify(a: Float32Array, b: Float32Array, center: number, line: Line, ra
   // Confirm the same line on 20 ms slices without allowing each to seek.
   // Require many high-correlation slices and trim weak edges at both ends.
   const hits: number[] = []
-  let strong = 0
+  const strong: number[] = []
   for (let x = lo; x + step <= hi; x += step) {
     let aa = 0, bb = 0, ab = 0
     for (let i = 0; i < step; i++) {
@@ -245,12 +245,17 @@ function verify(a: Float32Array, b: Float32Array, center: number, line: Line, ra
     }
     const score = ab / Math.sqrt(aa * bb + 1e-14)
     if (score > 0.44) hits.push(x)
-    if (score > 0.71) strong++
+    if (score > 0.71) strong.push(x)
   }
   let i = 0, j = hits.length - 1
   while (i + 4 < j && hits[i + 4] - hits[i] > 6 * step) i++
   while (j - 4 > i && hits[j] - hits[j - 4] > 6 * step) j--
-  if (j - i < 17 || strong < 13 || (hits[j] - hits[i] + step) / rate < 0.79 || hits[j] - hits[i] > step * (j - i) * 2.1) return null
+  if (j - i < 17 || strong.length < 13 || (hits[j] - hits[i] + step) / rate < 0.79 || hits[j] - hits[i] > step * (j - i) * 2.1) return null
+  // A similar drum or chord can correlate for one beat in unrelated
+  // recordings. Short cues need sustained evidence inside the trimmed cut.
+  const slices = (hits[j] - hits[i]) / step + 1
+  if (slices * step < rate * 1.5 &&
+    strong.filter(x => x >= hits[i] && x <= hits[j]).length < slices * 0.7) return null
   const songStart = Math.max(hits[i], Math.ceil(-corrected.offset / speed)) / rate
   const sourceStart = Math.max(0, songStart * speed + corrected.offset / rate)
   const seconds = Math.min((hits[j] + step) / rate - songStart, (b.length / rate - sourceStart) / speed)

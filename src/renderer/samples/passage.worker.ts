@@ -33,3 +33,6 @@ self.onmessage = (event: MessageEvent<{ song?: Pcm; source: Pcm }>) => {
   // No full recordings leave this worker. Only clips for the current page.
   self.postMessage({ match, pair, hasEdit: pair.show !== pair.both })
 }
+
+// Confirm that the worker script itself loaded, before decoding any audio.
+self.postMessage('ready')

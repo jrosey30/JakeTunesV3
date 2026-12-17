@@ -17,6 +17,7 @@ import { getPreviewSnapshot, playPreview, setSamplePreviewVolume, stopPreview, s
 import { discoverSamples, filterSamples, modes, studyFor, type Mode, type Original, type SamplingSong } from '../samples/discovery'
 import PassageShow from '../samples/PassageShow'
 import { locatePassage, type MatchedPassage } from '../samples/passage'
+import { SampleProblem } from '../samples/previewSource'
 import { recordingKey } from '../samples/identity'
 import type { ItunesSuggestion, Track } from '../types'
 import { albumKeyOf } from '../utils/albumKey'
@@ -115,6 +116,16 @@ function AddOriginal({ original, info }: { original: Original; info?: ItunesSugg
   </>
 }
 
+function Progress({ stage }: { stage: string }) {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    const start = Date.now()
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return <>{stage}{seconds > 0 && <span aria-hidden="true"> {seconds}s</span>}</>
+}
+
 function Comparison({ row, original, onStudy }: {
   row: SamplingSong; original: Original; onStudy: (cue?: MatchedPassage['match']) => void
 }) {
@@ -134,15 +145,15 @@ function Comparison({ row, original, onStudy }: {
   const canMix = guided ? row.originals.some(o => o.owned.length === 1) : owned.length === 1
   const [found, setFound] = useState<MatchedPassage | null>(null)
   const [watching, setWatching] = useState(false)
+  const [autoStart, setAutoStart] = useState(true)
   const [checking, setChecking] = useState('')
   const work = useRef<AbortController | null>(null)
-  const lookup = useRef<Promise<ItunesSuggestion | undefined> | null>(null)
-
-  function originalInfo() {
-    return lookup.current ??= window.electronAPI.searchItunes(artist + ' ' + title)
-      .then(r => r.ok ? r.results.find(s => recordingKey(s.artist, s.song) === key) : undefined)
-      .catch(() => undefined)
-  }
+  const cue = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (watching) panel.current?.scrollIntoView({ block: 'nearest' })
+    else if (notice || checking) cue.current?.scrollIntoView({ block: 'nearest' })
+  }, [watching, notice, checking])
 
   // Only ask for the original the listener is looking at. A search result
   // for another song by the right artist is not its artwork or its preview.
@@ -150,7 +161,11 @@ function Comparison({ row, original, onStudy }: {
     if (local) return
     let live = true
     const timer = window.setTimeout(() => {
-      void originalInfo().then(value => { if (live) setInfo(value) })
+      void window.electronAPI.searchItunes(artist + ' ' + title).then(r => {
+        if (!live || !r.ok) return
+        const exact = r.results.filter(s => recordingKey(s.artist, s.song) === key)
+        setInfo(exact.find(s => s.previewUrl) ?? exact[0])
+      }).catch(() => { /* Artwork is optional and never gates playback. */ })
     }, 300)
     return () => { live = false; window.clearTimeout(timer) }
   }, [artist, title, key, local])
@@ -169,7 +184,7 @@ function Comparison({ row, original, onStudy }: {
     setLooking('')
     setNotice('')
     stopSamples()
-    if (found) { setWatching(true); return }
+    if (found) { setAutoStart(true); setWatching(true); return }
     const previous = playing()
     const controller = new AbortController()
     work.current = controller
@@ -179,26 +194,26 @@ function Comparison({ row, original, onStudy }: {
         cancelCheck()
         setNotice('Matching took too long. Try again.')
       }
-    }, 60000)
-    setChecking('Looking for the sample…')
+    }, 45000)
+    setChecking('Starting the sample player…')
     try {
-      const remote = local ? undefined : await originalInfo()
-      signal.throwIfAborted()
-      const result = await locatePassage(song, original, remote?.previewUrl, signal, note => {
+      const result = await locatePassage(song, original, signal, note => {
         if (!signal.aborted) setChecking(note)
       })
       signal.throwIfAborted()
       if (result) {
         setFound(result)
-        // Never start a delayed comparison over a different preview.
-        if (playing() === previous) setWatching(true)
+        // Always show the result, but never play over a newer preview.
+        setAutoStart(playing() === previous)
+        setWatching(true)
       } else {
-        setNotice(local ? 'No reliable match in these recordings. You can still listen to both.' :
-          'No matching passage in the available previews. Add the original to check the full recording.')
+        setNotice(local ? (guided && canMix
+          ? 'No automatic match. Hear breakdown uses approximate cues from the video.'
+          : 'No reliable match in these recordings. You can still play them separately.') :
+          'No matching passage in the available previews. You can still preview the original.')
       }
-    } catch {
-      if (!signal.aborted) setNotice(local ? 'Could not compare these recordings. You can still play them separately.' :
-        'Could not compare the preview. Add the original to check the full recording.')
+    } catch (error) {
+      if (!signal.aborted) setNotice(error instanceof SampleProblem ? error.message : 'Couldn’t compare these recordings. Try again.')
     } finally {
       window.clearTimeout(timer)
       if (work.current === controller) cancelCheck()
@@ -225,7 +240,9 @@ function Comparison({ row, original, onStudy }: {
       }
       if (token !== attempt.current || (playing() && playing() !== previous)) return
       if (!url) { stopSamples(); setNotice(track ? 'Audio unavailable.' : 'No preview available. Try Qobuz.'); return }
-      playPreview(which, url, track?.title ?? title, track?.artist ?? artist)
+      playPreview(which, url, track?.title ?? title, track?.artist ?? artist, () => {
+        if (token === attempt.current) setNotice(track ? 'Playback failed for this recording.' : 'The preview couldn’t play. Try Find on Qobuz.')
+      })
     } catch { if (token === attempt.current) setNotice('Could not load the recording.') }
     finally { if (token === attempt.current) setLooking('') }
   }
@@ -252,10 +269,10 @@ function Comparison({ row, original, onStudy }: {
     </svg>} {looking === which ? 'Cancel' : id === which ? 'Stop' : track ? 'Play' : 'Preview'}
   </button>
   return <>
-    {watching && found ? <PassageShow result={found} autoStart close={() => { setWatching(false); setNotice('') }}
+    {watching && found ? <div ref={panel}><PassageShow result={found} autoStart={autoStart} close={() => { setWatching(false); setNotice('') }}
       song={{ title: song.title, artist: song.artist, year: song.year, sleeve: <Sleeve track={song} /> }}
       original={{ title, artist, year: local?.year || info?.releaseYear, sleeve: <Sleeve track={local} art={info?.artworkUrl} /> }}
-    /> : <>
+    /></div> : <>
     <div className="samples-pair">
       <div>
         <h3>Your song</h3>
@@ -273,13 +290,15 @@ function Comparison({ row, original, onStudy }: {
         {play(second, local)}
       </div>
     </div>
-    <div className="samples-cue">
+    <div className="samples-cue" ref={cue}>
       <button className="samples-hear" onClick={() => void compare()}>
         {!checking && <svg width="16" height="15" viewBox="0 0 16 15" aria-hidden="true">
           <path stroke="currentColor" strokeWidth="2" d="M1 5v5M4.5 2v11M8 0v15M11.5 3v9M15 5v5" />
         </svg>}{checking ? 'Cancel' : 'Hear the sample'}
       </button>
-      <small aria-live="polite">{checking || 'Hear the original passage, then the same part in your song.'}</small>
+      <small role="status" className={notice ? 'samples-notice' : undefined}>
+        {checking ? <Progress stage={checking} /> : notice || 'Hear the original passage, then the same part in your song.'}
+      </small>
     </div>
     </>}
     <div className="samples-actions">
@@ -300,7 +319,7 @@ function Comparison({ row, original, onStudy }: {
         <path fill="none" stroke="currentColor" strokeWidth="1.5" d="M1 9L9 1M2 1H9V8" />
       </svg></button>
     </div>
-    <div role="status">{notice || (watching && found?.preview ? 'Original timing is relative to the preview.' : '')}</div>
+    {watching && <div role="status">{notice || (found?.preview ? 'Original timing is relative to the preview.' : '')}</div>}
   </>
 }
 
