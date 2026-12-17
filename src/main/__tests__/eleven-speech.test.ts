@@ -550,7 +550,7 @@ describe('finishTake leaves nothing behind', () => {
   })
 })
 
-describe('finishing real audio', { skip: !hasFfmpeg }, () => {
+describe('finishing real audio', { skip: !hasFfmpeg && 'ffmpeg is not on PATH' }, () => {
   /** An mp3 of a steady tone peaking at `amp`, `seconds` long. (lavfi's sine is 1/8 of full scale.) */
   function tone(dir: string, name: string, amp: number, seconds: number): Buffer {
     const path = join(dir, name)
