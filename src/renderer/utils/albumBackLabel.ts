@@ -12,6 +12,7 @@ const BACK_LABELS: Record<ViewName, string> = {
   albums: '← Albums',
   'album-detail': '← Album',
   genres: '← Genres',
+  samples: '← Samples',
   musicman: '← The Music Man',
   playlist: '← Playlist',
   'smart-playlist': '← Playlist',

@@ -58,6 +58,16 @@ function ensureAudio(): HTMLAudioElement {
  *  correctly"; measured on three clips). */
 export const PREVIEW_FADE_IN_MS = 200
 let fade: ReturnType<typeof setInterval> | null = null
+let sampleVolume = 0
+
+/** Only the Samples page uses the preview element for full local songs. */
+export function setSamplePreviewVolume(volume: number): void {
+  sampleVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0
+  if (audio && state.playingId?.startsWith('samples/')) {
+    // A mute also takes effect immediately during the short opening fade.
+    audio.volume = fade ? Math.min(audio.volume, sampleVolume) : sampleVolume
+  }
+}
 
 function stopFade(): void {
   if (fade) { clearInterval(fade); fade = null }
@@ -70,7 +80,7 @@ function startFadedIn(a: HTMLAudioElement, id: string): void {
   const t0 = Date.now()
   fade = setInterval(() => {
     const x = Math.min(1, (Date.now() - t0) / PREVIEW_FADE_IN_MS)
-    a.volume = x * x
+    a.volume = x * x * (id.startsWith('samples/') ? sampleVolume : 1)
     if (x >= 1) stopFade()
   }, 10)
   a.play().catch(() => { if (state.playingId === id) stopPreview() })
@@ -168,4 +178,10 @@ export function seekPreview(seconds: number): void {
   if (!audio) return
   audio.currentTime = seconds
   setState({ position: seconds })
+}
+
+/** Read the same playback clock as the scrubber between timeupdate events.
+ * An old view must never follow a new preview. */
+export function previewTimeFor(id: string): number {
+  return audio && state.playingId === id ? audio.currentTime : 0
 }

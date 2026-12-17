@@ -71,11 +71,14 @@ describe('planning a pass', () => {
   const fresh = new Set(['a|2'])
   const status = (a: LibraryAlbum) => (fresh.has(libraryAlbumKey(a)) ? 'fresh' as const : a.album === '4' ? 'stale' as const : 'missing' as const)
 
-  test('albumStatus: nothing cached is missing; an empty answer past 30 days is stale; anything else is fresh', () => {
+  test('albumStatus distinguishes missing, stale, fresh and unchecked sample credits', () => {
     assert.equal(albumStatus(undefined, NOW), 'missing')
     assert.equal(albumStatus(entry(3, NOW - 1000 * DAY), NOW), 'fresh')
     assert.equal(albumStatus(entry(0, NOW - 29 * DAY), NOW), 'fresh')
     assert.equal(albumStatus(entry(0, NOW - PERSONNEL_EMPTY_RECHECK_MS - DAY), NOW), 'stale')
+    const known = { ...entry(3), releaseMbid: '0fb96892-3890-40d8-b374-43b7e5c67d27' }
+    assert.equal(albumStatus(known, NOW), 'samples')
+    assert.equal(albumStatus({ ...known, samples: [] }, NOW), 'fresh')
   })
 
   test('a fresh pass: every album not fresh in the cache, in rank order (stale ones included)', () => {
@@ -278,6 +281,24 @@ describe('the loop', () => {
     await live.done
     assert.deepEqual(w2.gets, ['a|5', 'a|7'])
     assert.ok(!w2.logs.some((m) => /resuming/.test(m)), 'a finished cursor is a new pass, not a resume')
+  })
+
+  test('an older pass can fill sample credits after the startup delay, even if personnel finished an hour ago', async () => {
+    const w = world()
+    let flushed = 0
+    w.service.flush = async () => { flushed++ }
+    const releaseMbid = '0fb96892-3890-40d8-b374-43b7e5c67d27'
+    w.cache.set('a|1', { ...entry(3), releaseMbid })
+    w.cache.set('a|2', { ...entry(1), releaseMbid: 'invalid' })
+    w.cache.set('a|3', { ...entry(3), releaseMbid, samples: [] })
+    writeFileSync(prefetchCursorPath(w.dir), JSON.stringify({ v: 1, startedAt: NOW - DAY, done: 3, lastKey: 'a|3', finishedAt: NOW - 3600_000 }))
+    live = start(w, [album('A', '1'), album('A', '2'), album('A', '3')])
+    await live.done
+    assert.deepEqual(w.waits, [PREFETCH_START_DELAY_MS, PREFETCH_RERUN_MS])
+    assert.deepEqual(w.gets, ['a|1'])
+    assert.deepEqual(w.fills, [])
+    assert.equal(flushed, 1)
+    assert.equal(cursor(w).samplePass, true)
   })
 
   test('a pass that finished an hour ago waits the rest of the day before looking again', async () => {

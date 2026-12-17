@@ -13,6 +13,7 @@ import MixDetailView from '../views/MixDetailView'
 import IpodPlaylistView from '../views/IpodPlaylistView'
 import IpodMenuView from '../views/IpodMenuView'
 import GenresPage from '../views/GenresPage'
+import SamplesView from '../views/SamplesView'
 import QobuzView from '../views/QobuzStore/QobuzView'
 import StoreView from '../views/BandcampStore/StoreView'
 import ListenToTheListView from '../views/ListenToTheListView'
@@ -206,6 +207,7 @@ export default function MainContent() {
     case 'ipod-menu': viewElement = <IpodMenuView />; break   // every iPod but the Top 1000 (2026-12-13)
     case 'mix-detail': viewElement = <MixDetailView />; break
     case 'genres': viewElement = <GenresPage />; break   // Browse (GenresView, untouched) | Icebergs
+    case 'samples': viewElement = <SamplesView />; break
     // STORE (2026-12-13): Qobuz and Bandcamp are the real sites in the
     // embedded window. The Record Shop page and its For You are gone; a session
     // saved on either reopens on Home (nav-history.ts savedLocation).

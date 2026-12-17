@@ -154,7 +154,7 @@ export interface Mixtape {
   seasonal?: string
 }
 
-export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'made-for-you' | 'music-news' | 'shows' | 'radio'
+export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'made-for-you' | 'music-news' | 'shows' | 'radio' | 'samples'
 
 // V5 Live Concert Mode — a declared album's merged "live set". Key'd by
 // albumKey (artist|||album) in live-sets.json; the merged file is a REAL
@@ -829,6 +829,7 @@ declare global {
       // did not answer this time (nothing cached, the next visit retries).
       // ⚠️ TWIN: src/main/album-personnel.ts AlbumPersonnel (the handler's return type).
       getAlbumPersonnel: (artist: string, album: string) => Promise<AlbumPersonnel>
+      getSampleCatalog: () => Promise<import('../common/sample-credit').SampleCatalog | null>
       getAlbumBlurb: (artist: string, album: string, year?: string | number) => Promise<{ ok: boolean; blurb?: string; error?: string }>
       // 4.5.0-117 — library backup/restore (Phase 0).
       listBackups: () => Promise<{ ok: boolean; backups: Array<{ file: string; date: string; mtimeMs: number; trackCount: number; sizeBytes: number; reason: string }> }>

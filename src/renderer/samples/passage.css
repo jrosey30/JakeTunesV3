@@ -1,0 +1,65 @@
+.samples-cue { display:flex; flex-direction:column; align-items:center; gap:5px; margin:14px auto 0 }
+.samples-cue small { font-size:12px; color:#58616b; max-width:440px; text-align:center }
+.samples-page button.samples-hear {
+  background:linear-gradient(#363636,#161616); color:white; font-size:13px; font-weight:650;
+  padding:8px 21px; border-radius:22px; border:1px solid #101010; box-shadow:inset 0 1px #fff3,0 1px 2px #0002;
+  cursor:pointer; line-height:1.15; display:inline-flex; align-items:center; gap:8px; white-space:nowrap
+}
+.samples-page button.samples-hear:hover { background:#464646 }
+.samples-hear svg { color:#ff964c }
+.passage { max-width:670px; margin:auto; color:#151515 }
+.passage-top,.passage-controls { display:flex; align-items:center; gap:12px; font-size:12px; color:#525966 }
+.passage-top { justify-content:space-between }
+.passage-top button { color:#373f4b; font-weight:600; padding:5px 0 }
+.passage-top button:hover { text-decoration:underline }
+.passage-stage {
+  display:grid; grid-template-columns:36% 1fr; align-items:center; gap:5%; min-height:200px;
+  padding:18px 4%; animation:passage-in var(--motion-normal) var(--motion-ease) both
+}
+@keyframes passage-in { from { opacity:0; transform:translateY(4px) } to {opacity:1;transform:translateY(0)} }
+.passage-stage h3 { color:var(--accent-text); font-size:11px; margin-bottom:6px }
+.passage-stage h2 { font-size:clamp(23px,3.1cqw,34px); letter-spacing:-.045em; line-height:1.06 }
+.passage-stage p { font-size:15px; margin:7px 0 13px; color:#3e4246 }
+.passage-time,.passage-label small { color:#535a63; font:12px Menlo,monospace; font-variant-numeric:tabular-nums }
+.passage-jacket { width:100%; max-width:220px; position:relative }
+.passage-jacket::before {
+  content:''; position:absolute; inset:2% 1% 2% auto; aspect-ratio:1; border-radius:50%;
+  box-shadow:1px 3px 7px #0003;
+  background:radial-gradient(circle, #fff 1%,#c44f12 2% 17%,transparent 18%),
+    conic-gradient(#fff0 8%,#fff2 20%,#fff0 32%,#fff0 55%,#fff2 70%,#fff0 85%),
+    repeating-radial-gradient(circle,#111 0 1px,#282828 1px 2px)
+}
+.passage-jacket .samples-cover { width:76%; box-shadow:0 6px 12px #0002,0 1px 3px #0003 }
+.passage-traces { border-block:1px solid #d8dadd; background:#fff }
+.passage-row {
+  --ink:#246991; display:grid; grid-template-columns:23px 102px 1fr; width:100%; gap:11px;
+  align-items:center; text-align:left; padding:10px 13px; color:#373b3f; cursor:pointer
+}
+.passage-row[data-lane=fitted] { --ink:#85619a }
+.passage-row[data-lane=song] { --ink:#181818 }
+.passage-row + .passage-row { border-top:1px solid #e4e5e7 }
+.passage-row:hover,.passage-row[aria-current] { background:#f6f7f9 }
+.passage-number { color:white; background:var(--ink); border-radius:50%; font:bold 11px/23px var(--font-family); text-align:center }
+.passage-label b,.passage-label small { display:block }
+.passage-label b { font-size:13px; margin-bottom:3px }
+.passage-label small { font-size:11px }
+.passage-wave { height:50px; position:relative; color:var(--ink); opacity:.5 }
+.passage-row[aria-current] .passage-wave,.passage-row:hover .passage-wave { opacity:1 }
+.passage-wave svg { width:100%; height:100% }
+.passage-cursor { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--brand-orange) }
+.passage-played { position:absolute; inset:0 auto 0 0; background:#fa6a0814 }
+.passage-controls { margin-top:15px; justify-content:center }
+@container (width < 690px) {
+  .passage-stage { min-height:145px; padding:15px 0 }
+  .passage-stage h2 { font-size:clamp(18px,5.1cqw,23px) }
+  .passage-stage p { font-size:13px; margin:5px 0 8px }
+  .passage-row { grid-template-columns:20px 90px 1fr; gap:6px; padding:8px 4px }
+  .passage-number { line-height:20px }
+  .passage-label b { font-size:12px }
+  .passage-wave { height:39px }
+  .passage-controls { font-size:11px; margin-top:10px }
+}
+
+.passage-row:not([aria-current]) .passage-cursor { width:0; border-left:1px dashed #b0490d }
+.samples-page .passage-stage h3 { color:var(--accent-text) }
+.samples-detail [role=status]:empty { min-height:0; margin:0 0 14px }

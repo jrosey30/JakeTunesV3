@@ -98,7 +98,7 @@ export function registerAlbumInfoIpc(ipc: IpcRegistrar, host: AlbumInfoHost = {}
     // the persona); this pulls STRUCTURED release-group data. Best-effort,
     // single timeout-bounded pass. MB asks for a descriptive User-Agent, and
     // for one request a second: every call waits its turn at the shared door.
-    const headers = { 'User-Agent': `JakeTunes/${app.getVersion()} (jacobrosenbaum@gmail.com)` }
+    const headers = { 'User-Agent': `JakeTunes/${app.getVersion()} (https://github.com/jrosey30/JakeTunesV3)` }
     const mb = async (url: string): Promise<Response> => { await host.mbThrottle?.(); return fetch(url, { headers }) }
     try {
       const q = `releasegroup:"${album}" AND artist:"${artist}"`
@@ -140,12 +140,13 @@ export function registerAlbumInfoIpc(ipc: IpcRegistrar, host: AlbumInfoHost = {}
   // missing `people`.
   const personnel = createAlbumPersonnelService({
     dir: app.getPath('userData'),
-    userAgent: `JakeTunes/${app.getVersion()} (jacobrosenbaum@gmail.com)`,
+    userAgent: `JakeTunes/${app.getVersion()} (https://github.com/jrosey30/JakeTunesV3)`,
     throttle: host.mbThrottle,
     membersOf: artistMembers,
   })
   ipc.handle('get-album-personnel', async (_e, artist: string, album: string): Promise<AlbumPersonnel> => personnel.get(artist, album),
     { refuse: { ok: false, people: [], trackCount: 0, error: REFUSED_SENDER.error } })
+  ipc.handle('get-sample-catalog', () => personnel.sampleCatalog(), { refuse: null })
 
   // The facts the personnel lookup already carries — the album's first
   // release date, the record's label, the main producer — when it found the

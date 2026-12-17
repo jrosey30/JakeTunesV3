@@ -436,7 +436,7 @@ describe('the lookup — three requests on recorded answers', () => {
 
   test('the request URLs are MusicBrainz WS2 JSON with the credits included — and the labels on the browse', () => {
     assert.equal(mbReleasesUrl(GROUP_ID), `https://musicbrainz.org/ws/2/release?release-group=${GROUP_ID}&inc=labels&fmt=json&limit=100`)
-    assert.equal(mbReleaseUrl(RELEASE_ID), `https://musicbrainz.org/ws/2/release/${RELEASE_ID}?inc=artist-rels+recordings+recording-level-rels&fmt=json`)
+    assert.equal(mbReleaseUrl(RELEASE_ID), `https://musicbrainz.org/ws/2/release/${RELEASE_ID}?inc=artist-rels+recordings+recording-level-rels+recording-rels+artist-credits&fmt=json`)
     assert.match(releaseGroupSearchUrl(ALBUM, ARTIST), /^https:\/\/musicbrainz\.org\/ws\/2\/release-group\?query=releasegroup%3A%22Songs%20for%20the%20Deaf%22%20AND%20artist%3A%22Queens%20of%20the%20Stone%20Age%22&fmt=json&limit=10$/)
   })
 
@@ -573,7 +573,7 @@ describe('the disk cache', () => {
     assert.equal(onDisk.v, 2)
     const entry = onDisk.entries[personnelCacheKey(ARTIST, ALBUM)]
     assert.equal(personnelCacheKey(ARTIST, ALBUM), 'queens of the stone age|songs for the deaf')
-    assert.deepEqual(entry, { people: first.people, trackCount: 17, releaseMbid: RELEASE_ID, released: '2002-08-17', at: NOW })
+    assert.deepEqual(entry, { people: first.people, trackCount: 17, releaseMbid: RELEASE_ID, released: '2002-08-17', samples: [], at: NOW })
     assert.equal(first.trackCount, 17)
     assert.deepEqual(await a.peek(ARTIST, ALBUM), entry, 'peek is the entry, facts and all')
     assert.deepEqual(readdirSync(dir).filter((f) => f.endsWith('.tmp')), [], 'no staging litter')
@@ -769,6 +769,32 @@ describe('two kinds of caller — a page goes first, the prefetch keeps its dist
   const QOTSA = { [releaseGroupSearchUrl(ALBUM, ARTIST)]: FIXTURE.search, [mbReleasesUrl(GROUP_ID)]: FIXTURE.releases, [mbReleaseUrl(RELEASE_ID)]: FIXTURE.release }
   const BEATLES = { [releaseGroupSearchUrl(ABBEY.album, ABBEY.artist)]: ABBEY.search, [mbReleasesUrl(ABBEY.groupId)]: ABBEY.releases, [mbReleaseUrl(ABBEY.releaseId)]: ABBEY.release }
 
+  test('an older, known release needs one background request; a page never waits for it', async () => {
+    const dir = tempDir()
+    const key = personnelCacheKey(ARTIST, ALBUM)
+    const preserved = { people: peopleFromRelease(FIXTURE.release), trackCount: 17, releaseMbid: RELEASE_ID, at: NOW - DAY, label: 'Keep this' }
+    writeFileSync(personnelCachePath(dir), JSON.stringify({ v: 2, entries: { [key]: preserved } }))
+    const { fetchFn, calls, requestParked, answerNext } = gatedFetch(QOTSA)
+    let throttled = 0
+    const svc = createAlbumPersonnelService({ ...lookupDeps(fetchFn), dir, now: () => NOW, throttle: async () => { throttled++ } })
+    await svc.get(ARTIST, ALBUM)
+    assert.equal(calls.length, 0)
+    assert.deepEqual(await svc.sampleCatalog(), { checked: 0, credits: [] })
+    const work = svc.get(ARTIST, ALBUM, { background: true })
+    const duplicate = svc.get(ARTIST, ALBUM, { background: true })
+    await requestParked()
+    assert.deepEqual((await svc.get(ARTIST, ALBUM)).people, preserved.people)
+    await answerNext()
+    assert.ok((await work).ok && (await duplicate).ok)
+    await svc.flush()
+    assert.deepEqual(calls, [mbReleaseUrl(RELEASE_ID)])
+    assert.equal(throttled, 1)
+    const restart = createAlbumPersonnelService({ ...lookupDeps(neverFetch), dir })
+    assert.deepEqual(await restart.peek(ARTIST, ALBUM), { ...preserved, samples: [] })
+    assert.deepEqual(await restart.sampleCatalog(), { checked: 1, credits: [] })
+    assert.ok((await restart.get(ARTIST, ALBUM, { background: true })).ok)
+  })
+
   test('busy() is true while a page\'s lookup is in flight, never for a background one', async () => {
     const { fetchFn, requestParked, answerNext } = gatedFetch(QOTSA)
     const svc = createAlbumPersonnelService({ dir: tempDir(), userAgent: 'JakeTunes/test', fetchFn, throttle: async () => {}, retryDelayMs: 0, now: () => NOW, wait: sleepByTurns(), log: quiet })
@@ -902,7 +928,7 @@ describe('wiring — the registrar, the preload and the renderer twin', () => {
   test('get-album-personnel is registered inside registerAlbumInfoIpc through the registrar with a full-shape refusal', () => {
     assert.match(ipc, /ipc\.handle\('get-album-personnel', async \(_e, artist: string, album: string\): Promise<AlbumPersonnel> => personnel\.get\(artist, album\),\s*\{ refuse: \{ ok: false, people: \[\], trackCount: 0, error: REFUSED_SENDER\.error \} \}\)/)
     assert.doesNotMatch(ipc, /ipcMain\.handle/)
-    assert.match(ipc, /createAlbumPersonnelService\(\{[\s\S]*?dir: app\.getPath\('userData'\),[\s\S]*?userAgent: `JakeTunes\/\$\{app\.getVersion\(\)\} \(jacobrosenbaum@gmail\.com\)`,[\s\S]*?throttle: host\.mbThrottle,[\s\S]*?\}\)/)
+    assert.match(ipc, /createAlbumPersonnelService\(\{[\s\S]*?dir: app\.getPath\('userData'\),[\s\S]*?userAgent: `JakeTunes\/\$\{app\.getVersion\(\)\} \(https:\/\/github\.com\/jrosey30\/JakeTunesV3\)`,[\s\S]*?throttle: host\.mbThrottle,[\s\S]*?\}\)/)
     assert.match(ipc, /export function registerAlbumInfoIpc\(ipc: IpcRegistrar, host: AlbumInfoHost = \{\}\)/, 'index.ts keeps its one-argument call')
     assert.throws(() => assertIpcRegisterOptions('get-album-personnel', undefined), /must pass \{ refuse \} or \{ public: true \}/)
   })
@@ -968,5 +994,75 @@ describe('wiring — the registrar, the preload and the renderer twin', () => {
     const r = await svc.get('Nirvana', 'Nevermind')
     assert.deepEqual(r.people.filter((p) => p.member).map((p) => p.name), ['Chris Novoselic', 'David Grohl', 'Kurt Cobain'])
     assert.deepEqual(r.people.filter((p) => !p.member).map((p) => p.name), ['Kirk Canning'])
+  })
+})
+
+describe('recording sample credits', () => {
+  const recordingId = 'f42e84ef-f23e-4b8c-b3a1-8f407be68ea5'
+  const originalId = '7dd3f76d-504d-4621-8f64-9cbf6a3fd1e2'
+  const sample = {
+    'type-id': '9efd9ce9-e702-448b-8e76-641515e8fe62', direction: 'forward', 'target-type': 'recording',
+    recording: { id: originalId, title: 'Original', 'artist-credit': [{ artist: { name: 'Band' } }] },
+  }
+  const expected = { recordingId, originalId, title: 'Song', artist: 'Act feat. Guest', originalTitle: 'Original', originalArtist: 'Band' }
+
+  test('only direct forward samples with credited recordings survive a restart; no extra request', async () => {
+    const dir = tempDir()
+    const other = { ...sample, recording: { ...sample.recording, id: '9bb3f76d-504d-4621-8f64-9cbf6a3fd1e2' } }
+    const recording = { id: recordingId, title: 'Song', relations: [
+      sample, sample, null, { ...other, direction: 'backward' }, { ...other, 'target-type': 'artist' },
+      { ...other, 'type-id': 'remix', type: 'samples material' }, { ...other, recording: undefined },
+      ...[{ id: 'bad' }, { id: recordingId }, { title: ' ' }, { 'artist-credit': [] }].map(fields =>
+        ({ ...other, recording: { ...other.recording, ...fields } })),
+    ] }
+    const track = { recording, 'artist-credit': [{ name: 'Act', joinphrase: ' feat. ' }, { name: 'Guest' }] }
+    const release = { id: RELEASE_ID, media: [{ tracks: [track, track] }] }
+    const { fetchFn, calls } = recordedFetch({ release })
+    const svc = createAlbumPersonnelService({ ...lookupDeps(fetchFn), dir })
+    assert.ok((await svc.get(ARTIST, ALBUM)).ok)
+    assert.equal(calls.length, 3)
+    await svc.flush()
+    const restart = createAlbumPersonnelService({ ...lookupDeps(neverFetch), dir })
+    assert.deepEqual(await restart.sampleCatalog(), { checked: 1, credits: [expected] })
+  })
+
+  test('a backfill reads multiple originals from recording credits and deduplicates across releases', async () => {
+    const dir = tempDir()
+    const originalId2 = 'd7c48bf8-a397-45ae-9b87-0112b5219fc4'
+    const second = { ...sample, recording: { ...sample.recording, id: originalId2, title: 'Another' } }
+    const recording = { id: recordingId, title: 'Song', 'artist-credit': [{ name: expected.artist }], relations: [sample, second] }
+    const detail = { id: RELEASE_ID, media: [{ tracks: [{ recording }] }] }
+    const key = personnelCacheKey(ARTIST, ALBUM)
+    const known = { people: [], trackCount: 1, at: NOW, releaseMbid: RELEASE_ID }
+    writeFileSync(personnelCachePath(dir), JSON.stringify({ v: 2, entries: {
+      [key]: known, 'another|edition': { ...known, releaseMbid: ABBEY.releaseId, samples: [expected] },
+    } }))
+    const { fetchFn, calls } = scriptedFetch({ [mbReleaseUrl(RELEASE_ID)]: [jsonResponse(detail)] })
+    const svc = createAlbumPersonnelService({ ...lookupDeps(fetchFn), dir, now: () => NOW })
+    assert.ok((await svc.get(ARTIST, ALBUM, { background: true })).ok)
+    assert.equal(calls.length, 1)
+    const credits = [expected, { ...expected, originalId: originalId2, originalTitle: 'Another' }]
+    assert.deepEqual(await svc.sampleCatalog(), { checked: 2, credits })
+    await svc.flush()
+    const restart = createAlbumPersonnelService({ ...lookupDeps(neverFetch), dir })
+    assert.deepEqual(await restart.sampleCatalog(), { checked: 2, credits })
+  })
+
+  test('malformed cached credits and failed lookups do not poison personnel or count as checked', async () => {
+    const key = personnelCacheKey(ARTIST, ALBUM)
+    const base = { at: NOW, people: peopleFromRelease(FIXTURE.release), trackCount: 17, releaseMbid: RELEASE_ID }
+    const dir = tempDir()
+    writeFileSync(personnelCachePath(dir), JSON.stringify({ v: 2, entries: { [key]: { ...base, samples: [{ ...expected, originalId: 'invalid' }] } } }))
+    const { fetchFn, calls } = scriptedFetch({ [mbReleaseUrl(RELEASE_ID)]: [jsonResponse({}, 404), jsonResponse({ ...FIXTURE.release, id: ABBEY.releaseId }), jsonResponse(FIXTURE.release)] })
+    const svc = createAlbumPersonnelService({ ...lookupDeps(fetchFn), dir, backgroundGapMs: 0 })
+    for (let i = 0; i < 2; i++) {
+      assert.equal((await svc.get(ARTIST, ALBUM, { background: true })).ok, false)
+      assert.deepEqual(await svc.peek(ARTIST, ALBUM), base)
+      assert.deepEqual(await svc.sampleCatalog(), { checked: 0, credits: [] })
+    }
+    assert.ok((await svc.get(ARTIST, ALBUM, { background: true })).ok)
+    assert.equal(calls.length, 3)
+    assert.deepEqual(await svc.sampleCatalog(), { checked: 1, credits: [] })
+    await svc.flush()
   })
 })
