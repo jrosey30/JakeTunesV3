@@ -109,15 +109,17 @@ export const COVER_WHEEL_DEFAULTS = {
   pagePx: 800,
 }
 
-/** The library's jukebox arc (CoverFlowView): either axis, one flip per
- *  48 px as before, flips at most every 70 ms (its anti-glitch damping),
- *  and no per-push cap: a flick through hundreds of albums may run on. */
-export const JUKEBOX_WHEEL_OPTIONS: CoverWheelOptions = {
+/** The library's Cover Flow (CoverFlowView, 2026-12-13): either axis, a cover
+ *  per 48 px, no per-push cap and no damping. The covers glide on their own
+ *  clock (utils/coverFlowEngine.ts), so a trackpad flick and its momentum tail
+ *  run on smoothly instead of being held to one cover per 70 ms, the old
+ *  jukebox arc's guard against CSS transitions that never resolved. */
+export const LIBRARY_FLOW_WHEEL_OPTIONS: CoverWheelOptions = {
   axis: 'both',
   leadPx: 48,
   stepPx: 48,
   maxSteps: Infinity,
-  minStepGapMs: 70,
+  minStepGapMs: 0,
 }
 
 /** |a| must beat |b| by this to count as a's axis (x gesture, or a switch). */
