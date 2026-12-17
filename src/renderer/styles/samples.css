@@ -75,7 +75,7 @@
 .samples-pair > div:last-child { grid-column:1; grid-row:1 }
 .samples-pair .samples-cover { width:42px }
 .samples-pair strong,.samples-pair span:not(.samples-cover),.samples-pair h3 {
-  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block;
+  overflow-wrap:anywhere; display:block;
 }
 .samples-pair h3 { font-size:9px; letter-spacing:.09em; margin-bottom:2px }
 .samples-pair strong { font-size:14px; letter-spacing:-.025em; line-height:1.25 }

@@ -75,9 +75,9 @@
 .sb-compare-label { margin-bottom:2.8cqw }
 .sb-compare-label span, .sb-source span:last-child { margin-left:auto; font-size:clamp(12px,3.3cqw,17px); color:var(--accent-text) }
 .sb-source { border-top:1px solid #dedede; font-size:clamp(13px,3.7cqw,18px); padding-top:2cqw }
-.sb-source .samples-cover { width:8cqw }
+.sb-source .samples-cover { width:8cqw; flex:none }
 .sb-source span:last-child { color:#444 }
-.sb-source :is(strong,span:last-child) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.sb-source :is(strong,span:last-child) { min-width:0; overflow-wrap:anywhere }
 .sb-lanes, .sb-grid { margin-block:auto; width:100% }
 .sb-row, .sb-strip { display:flex; align-items:center; gap:12px }
 .sb-strip { flex:0 0 30%; gap:4px; font-size:clamp(14px,3.7cqw,19px); letter-spacing:-.03em }
