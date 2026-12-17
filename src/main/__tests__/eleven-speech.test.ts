@@ -559,19 +559,27 @@ describe('finishing real audio', { skip: !hasFfmpeg && 'ffmpeg is not on PATH' }
     return readFileSync(path)
   }
 
-  /** Decoded samples of an mp3, between two times if given. */
-  function pcm(mp3: Buffer, dir: string, range: string[] = []): Float32Array {
+  /** Decoded samples. No `-ss`: seeking before `-i` lands on different instants
+   *  in the 128k source and the 192k finished file, so a window on the edge of
+   *  a gap reads a different piece of each (the Mac check, 2026-12-17: the
+   *  first sound "changed -2.06 dB" when the gain was a steady -3). */
+  function pcm(mp3: Buffer, dir: string): Float32Array {
     const path = join(dir, `decode-${Math.random()}.mp3`)
     writeFileSync(path, mp3)
-    const raw = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', ...range, '-i', path, '-ac', '1', '-f', 'f32le', 'pipe:1'], { maxBuffer: 64 * 1024 * 1024 })
+    const raw = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', path, '-ac', '1', '-f', 'f32le', 'pipe:1'], { maxBuffer: 64 * 1024 * 1024 })
     return new Float32Array(new Uint8Array(raw).buffer, 0, Math.floor(raw.length / 4))
   }
 
+  // The tones above are generated at 44.1 kHz, and finishTake keeps that rate.
+  const RATE = 44_100
+
   function rmsDb(mp3: Buffer, dir: string, fromSec: number, toSec: number): number {
-    const s = pcm(mp3, dir, ['-ss', String(fromSec), '-to', String(toSec)])
+    const s = pcm(mp3, dir)
+    const a = Math.floor(fromSec * RATE)
+    const b = Math.floor(toSec * RATE)
     let sum = 0
-    for (const v of s) sum += v * v
-    return 10 * Math.log10(sum / s.length)
+    for (let i = a; i < b; i++) sum += s[i] * s[i]
+    return 10 * Math.log10(sum / (b - a))
   }
 
   function peak(mp3: Buffer, dir: string): number {
