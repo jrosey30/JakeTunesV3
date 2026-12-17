@@ -106,6 +106,11 @@ export type HomeRowId = keyof typeof HOME_ROW_TITLE
 
 /** The one Play button's words. */
 export const PLAY_LABEL = 'Play'
+/** The same button while the thing it plays is playing: the bars, and a click pauses. */
+export function pauseTitle(name: string): string {
+  const n = name.trim()
+  return n ? `Pause ${n}` : 'Pause'
+}
 export function playTitle(name: string): string {
   const n = name.trim()
   return n ? `Play ${n}` : PLAY_LABEL

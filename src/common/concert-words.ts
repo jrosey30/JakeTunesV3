@@ -19,7 +19,7 @@ export const ConcertWords = {
   listEmpty: 'No Full Sets yet. Choose Declare Full Set on a live album.',
   gone: 'This Full Set is no longer here.',
   play: 'Play Full Set',
-  playing: 'Playing',
+  pause: 'Pause',
   startOver: 'Start from the beginning',
   more: 'More',
   choosePoster: 'Choose Poster…',

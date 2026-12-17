@@ -116,6 +116,8 @@ the first render needs). The driver `h`:
 | `artist-pages.mjs` | Desktop Artist Experience (2026-12-04): 19 artist visits — first visits from a cold launch and by Related chips, Back/Forward, repeats, three rapid hops then Back ×3, a relaunch, offline — against a fake main in its `before` or `after` shape (`RIG_ARTIST_MAIN`). Records every picture the header SHOWED, when the bio / members / related / More from appeared, shifts, and the heap after a full GC (`h.gcHeapMB()`). Side by side: `node tools/renderer-rig/scenarios/artist-pages-report.mjs <before run.json> <after run.json>` |
 | `jewel-case-clicks.mjs` | Step 4: clicks while the jewel case moves: the sidebar during the open and the close morph, the album page's Play while it fades up, a double click on the cover, the sidebar while the case opens; every page change and every call that plays something, with a real Play as the control (P3-1) |
 | `qobuz-songs.mjs` | Songs on a Qobuz album: the list opens beside the page (which shrinks), a clicked song says Downloading, a failed load offers Try again |
+| `radio-cover.mjs` | The sidebar's bottom-left cover is the song on the radio while the radio is on, and the library's song again when it is off |
+| `full-set-pause.mjs` | A Full Set's button, on its card and on its page: play starts it and turns to the pause bars, pause pauses it and turns back |
 | `ranked-playing-row.mjs` | The Top 1000 and Top 25 row that is playing keeps its rank and movement, with the speaker before them |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.

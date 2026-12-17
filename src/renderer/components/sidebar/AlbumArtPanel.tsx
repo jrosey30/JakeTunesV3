@@ -11,6 +11,9 @@ import { useHomeItemMenusHost } from '../HomeItemMenus'
 import { mergedTrackIndex } from '../../liveSets'
 import { shuffle } from '../../../common/shuffle'
 import LyricsToggle from '../playback/LyricsToggle'
+import { useJtRadio } from '../../jtRadio'
+import { coverPanelSong } from '../../../common/cover-panel-song'
+import type { Track } from '../../types'
 
 export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () => void }) {
   const { state } = usePlayback()
@@ -36,9 +39,15 @@ export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () =>
     return () => window.removeEventListener('lyrics-panel-state', handler)
   }, [])
 
-  const artist = state.nowPlaying?.artist || ''
-  const album = state.nowPlaying?.album || ''
-  const artKey = state.nowPlaying
+  // Radio on: the song on the air, not the library's paused one (cover-panel-song.ts).
+  const radio = useJtRadio()
+  const { song, radioOn } = useMemo(
+    () => coverPanelSong(radio, libState.tracks, state.nowPlaying),
+    [radio, libState.tracks, state.nowPlaying],
+  )
+  const artist = song?.artist || ''
+  const album = song?.album || ''
+  const artKey = song
     ? `${artist.toLowerCase().trim()}|||${album.toLowerCase().trim()}`
     : null
   const normalizedArtIndex = useMemo(
@@ -51,14 +60,14 @@ export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () =>
 
   // Resolve missing art from disk (fast) before falling back to network fetch.
   useEffect(() => {
-    if (!state.nowPlaying || !artKey || artHash) return
+    if (!song || !artKey || artHash) return
     if (!artist || !album) return
     requestArtworkResolution(artist, album, libDispatch)
-  }, [artKey, artHash, artist, album, state.nowPlaying, libDispatch])
+  }, [artKey, artHash, artist, album, song, libDispatch])
 
   // Auto-fetch from internet only when disk resolve also misses.
   useEffect(() => {
-    if (!state.nowPlaying || !artKey || artHash) return
+    if (!song || !artKey || artHash) return
     if (fetchedRef.current.has(artKey)) return
     if (!artist || !album) return
 
@@ -75,7 +84,7 @@ export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () =>
     }, 800)
 
     return () => window.clearTimeout(timer)
-  }, [artKey, artHash, artist, album, state.nowPlaying, libDispatch])
+  }, [artKey, artHash, artist, album, song, libDispatch])
 
   const handleRemoveArtwork = useCallback(async () => {
     if (!artist || !album || !artKey) return
@@ -132,26 +141,29 @@ export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () =>
   // its locked-cover confirmation — stays this panel's.
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
-    const playing = state.nowPlaying
-    if (!playing) return
+    if (!song) return
+    // A radio song this library doesn't have: nothing to star, queue or edit.
+    if (radioOn && !libState.tracks.some((t) => t.id === song.id)) return
+    const playing = song as Track
     // The library's copy: the playing snapshot doesn't see a Star or an edit
     // made since it started.
     const track = libState.tracks.find((t) => t.id === playing.id) ?? playing
-    const queue = state.queue.length ? state.queue : [track]
+    // The library's queue isn't the radio's.
+    const queue = !radioOn && state.queue.length ? state.queue : [track]
     const at = Math.max(0, queue.findIndex((t) => t.id === track.id))
     songMenus.openSongMenu(e, track, () => playTrack(track, queue, at), [track], 0, {
       // A live concert's merged recording: removing the show is the concert page's job.
       omitDelete: mergedTrackIndex().has(track.id),
       extra: artHash ? [{ label: 'Remove Artwork', onClick: () => { void handleRemoveArtwork() } }] : [],
     })
-  }, [state.nowPlaying, state.queue, libState.tracks, songMenus, playTrack, artHash, handleRemoveArtwork])
+  }, [song, radioOn, state.queue, libState.tracks, songMenus, playTrack, artHash, handleRemoveArtwork])
 
   return (
     <div className="album-art-panel">
       <div
         className={`album-art-square${dragOver ? ' album-art-drop-active' : ''}`}
         onContextMenu={handleContextMenu}
-        onDragOver={(e) => { e.preventDefault(); if (state.nowPlaying) setDragOver(true) }}
+        onDragOver={(e) => { e.preventDefault(); if (song) setDragOver(true) }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
       >
@@ -162,7 +174,7 @@ export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () =>
             className="album-art-image"
             priority
           />
-        ) : state.nowPlaying ? (
+        ) : song ? (
           <div className="album-art-placeholder">
             <svg width="40" height="40" viewBox="0 0 40 40" fill="#999">
               <circle cx="20" cy="20" r="18" fill="none" stroke="#999" strokeWidth="1.5" />

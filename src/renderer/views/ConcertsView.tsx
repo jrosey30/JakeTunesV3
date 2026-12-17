@@ -43,8 +43,8 @@ function bandKey(band: string): string {
 
 export default function ConcertsView() {
   const { state: lib, dispatch: libDispatch } = useLibrary()
-  const { dispatch: pbDispatch } = usePlayback()
-  const { playTrack } = useAudio()
+  const { state: pb, dispatch: pbDispatch } = usePlayback()
+  const { playTrack, togglePlayPause } = useAudio()
   const snap = useSyncExternalStore(subscribeLiveSets, getLiveSetsSnapshot)
   const normalizedArtIndex = useMemo(() => buildNormalizedArtworkIndex(lib.artworkMap), [lib.artworkMap])
 
@@ -77,6 +77,8 @@ export default function ConcertsView() {
           {concerts.map((c) => {
             const merged = byId.get(c.entry.mergedTrackId)
             const title = showTitleParts(c.show).title
+            // The show that is on: the button pauses it, and carries on from there when paused.
+            const current = !!merged && pb.nowPlaying?.id === merged.id
             return (
               <Card
                 key={c.albumKey}
@@ -87,7 +89,8 @@ export default function ConcertsView() {
                 artStyle={{ background: posterMatte(c.entry.concert) }}
                 data={{ 'album-key': c.albumKey }}
                 onOpen={() => openConcert(c.albumKey)}
-                onPlay={merged ? () => playTrack(merged, [merged], 0, undefined, true) : undefined}
+                playing={current && pb.isPlaying}
+                onPlay={merged ? () => { if (current) togglePlayPause(); else playTrack(merged, [merged], 0, undefined, true) } : undefined}
                 onMenu={merged ? (e) => setCtxMenu({ x: e.clientX, y: e.clientY, row: c, merged }) : undefined}
                 dragIds={merged ? () => [merged.id] : undefined}
                 art={c.artHash
