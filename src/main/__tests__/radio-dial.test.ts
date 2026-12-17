@@ -5,27 +5,27 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   dialPosition, dialNearest, dialStep, knobAngle, dialFromDrag, dialFromWheel, isOnStation,
-  dialSnap, dialChannel, sevenSegment, radioTransport, DIAL_EDGE, DIAL_CAPTURE,
+  dialSnap, dialPlace, sevenSegment, radioTransport, DIAL_EDGE, DIAL_CAPTURE,
 } from '../../common/radio-dial.ts'
 
 const served = [1, 3, 8, 12]
 
 describe('the dial', () => {
-  it('channels 1 to 12 sit evenly across the glass, inside its edges', () => {
+  it('places 1 to 12 sit evenly across the glass, inside its edges', () => {
     assert.equal(dialPosition(1), DIAL_EDGE)
     assert.ok(Math.abs(dialPosition(12) - (1 - DIAL_EDGE)) < 1e-9)
     const gap = dialPosition(2) - dialPosition(1)
     for (let c = 2; c <= 12; c++) assert.ok(Math.abs(dialPosition(c) - dialPosition(c - 1) - gap) < 1e-9)
   })
 
-  it('the nearest station to the needle, and how far off it is (in channels)', () => {
-    assert.deepEqual(dialNearest(dialPosition(8)), { channel: 8, off: 0 })
+  it('the nearest station to the needle, and how far off it is (in places)', () => {
+    assert.deepEqual(dialNearest(dialPosition(8)), { place: 8, off: 0 })
     const between = (dialPosition(3) + dialPosition(4)) / 2
     const n = dialNearest(between + 0.001)
-    assert.equal(n.channel, 4)
+    assert.equal(n.place, 4)
     assert.ok(n.off > 0.4 && n.off < 0.5)
-    assert.equal(dialNearest(-1).channel, 1, 'past the left end: 1')
-    assert.equal(dialNearest(2).channel, 12, 'past the right end: 12')
+    assert.equal(dialNearest(-1).place, 1, 'past the left end: 1')
+    assert.equal(dialNearest(2).place, 12, 'past the right end: 12')
   })
 
   it('on a station only near it: between stations is quiet', () => {
@@ -75,9 +75,9 @@ describe('the dial', () => {
     assert.equal(dialSnap([], 0.5), null)
   })
 
-  it('the channel under the needle, between stations too', () => {
-    assert.ok(Math.abs(dialChannel(dialPosition(7)) - 7) < 1e-9)
-    assert.ok(Math.abs(dialChannel((dialPosition(7) + dialPosition(8)) / 2) - 7.5) < 1e-9)
+  it('the place under the needle, between stations too', () => {
+    assert.ok(Math.abs(dialPlace(dialPosition(7)) - 7) < 1e-9)
+    assert.ok(Math.abs(dialPlace((dialPosition(7) + dialPosition(8)) / 2) - 7.5) < 1e-9)
   })
 })
 
@@ -100,10 +100,10 @@ describe('the toolbar pill\'s buttons while the radio is on (Jake: "station shou
   })
   it('play/pause is power; next / previous tune the next / previous station, never skip a song', () => {
     assert.deepEqual(radioTransport(true, served, 8, 'play-pause'), { to: 'off' })
-    assert.deepEqual(radioTransport(true, served, 8, 'next'), { to: 'tune', channel: 12 })
-    assert.deepEqual(radioTransport(true, served, 8, 'previous'), { to: 'tune', channel: 3 })
-    assert.deepEqual(radioTransport(true, served, 12, 'next'), { to: 'tune', channel: served[0] }, 'round to the first')
-    assert.deepEqual(radioTransport(true, served, served[0], 'previous'), { to: 'tune', channel: 12 }, 'and back to the last')
+    assert.deepEqual(radioTransport(true, served, 8, 'next'), { to: 'tune', place: 12 })
+    assert.deepEqual(radioTransport(true, served, 8, 'previous'), { to: 'tune', place: 3 })
+    assert.deepEqual(radioTransport(true, served, 12, 'next'), { to: 'tune', place: served[0] }, 'round to the first')
+    assert.deepEqual(radioTransport(true, served, served[0], 'previous'), { to: 'tune', place: 12 }, 'and back to the last')
     assert.deepEqual(radioTransport(true, [8], 8, 'next'), { to: 'stay' }, 'only one station')
     assert.deepEqual(radioTransport(true, [], 8, 'next'), { to: 'stay' })
   })
