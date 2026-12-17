@@ -46,6 +46,8 @@ import { getConcertKey, subscribeConcertKey } from '../concertNav'
 import { getMixtapeId, subscribeMixtapes } from '../mixtapes'
 import { getOpenIpodPlaylistKey, subscribeOpenIpodPlaylist } from '../ipodPlaylists'
 import { getActiveMixId, subscribeActiveMix } from '../utils/activeMix'
+import RadioView from '../views/RadioView'
+import JakeTunesRadioBridge from './JakeTunesRadioBridge'
 import '../styles/main-content.css'
 
 /**
@@ -192,6 +194,7 @@ export default function MainContent() {
     case 'albums': viewElement = <AlbumsView />; break
     case 'album-detail': viewElement = <AlbumDetailView />; break
     case 'concerts': viewElement = <ConcertsView />; break
+    case 'radio': viewElement = <RadioView />; break   // JakeTunes Radio (2026-12-13)
     case 'shows': viewElement = <ShowsView />; break   // V7: Home's Shows See All
     case 'year-in-review': viewElement = <YearInReviewView />; break
     case 'made-for-you': viewElement = <MadeForYouView />; break
@@ -240,6 +243,8 @@ export default function MainContent() {
   // absolute box fills it (main-content.css).
   return (
     <div className="main-content-shell">
+      {/* JakeTunes Radio plays on every page; this follows the volume and ends it when the library plays. */}
+      <JakeTunesRadioBridge />
       <div className="main-content-shell-view">
         {wantKept && (
           // Always the same box (absolute, full size) whether shown or parked:

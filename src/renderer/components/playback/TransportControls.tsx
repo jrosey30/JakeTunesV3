@@ -8,6 +8,7 @@ import RepeatIcon from '../../assets/icons/RepeatIcon'
 import ShuffleIcon from '../../assets/icons/ShuffleIcon'
 import { subscribeMixtapes, getTapeSession } from '../../mixtapes'
 import { useSyncExternalStore } from 'react'
+import { useJtRadio, radioTransportNow } from '../../jtRadio'
 import type { RepeatMode } from '../../types'
 
 export default function TransportControls() {
@@ -20,6 +21,13 @@ export default function TransportControls() {
   // stopping the tape is allowed, jumping around inside it is not.
   useSyncExternalStore(subscribeMixtapes, getTapeSession)
   const onTape = !!getTapeSession()
+  // Radio on (2026-12-13): these act on the radio. Play/pause is power,
+  // previous / next tune the station before / after; a song is never skipped.
+  const radioOn = useJtRadio().stationId !== null
+  const prev = () => { if (!radioTransportNow('previous')) prevTrack() }
+  const playPause = () => { if (!radioTransportNow('play-pause')) togglePlayPause() }
+  const next = () => { if (!radioTransportNow('next')) nextTrack() }
+  const showPause = radioOn || state.isPlaying
 
   const cycleRepeat = () => {
     const modes: RepeatMode[] = ['off', 'all', 'one']
@@ -30,15 +38,15 @@ export default function TransportControls() {
   return (
     <div className="transport-controls">
       <div className="transport-main">
-        <button className="transport-btn" onClick={prevTrack} disabled={onTape}
-          title={onTape ? 'A tape plays start to finish — no skipping' : 'Previous'}>
+        <button className="transport-btn" onClick={prev} disabled={onTape && !radioOn}
+          title={radioOn ? 'Previous station' : onTape ? 'A tape plays start to finish — no skipping' : 'Previous'}>
           <PrevIcon size={18} />
         </button>
-        <button className="transport-btn transport-btn--play" onClick={togglePlayPause} title={state.isPlaying ? 'Pause' : 'Play'}>
-          {state.isPlaying ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
+        <button className="transport-btn transport-btn--play" onClick={playPause} title={radioOn ? 'Turn off the Radio' : state.isPlaying ? 'Pause' : 'Play'}>
+          {showPause ? <PauseIcon size={22} /> : <PlayIcon size={22} />}
         </button>
-        <button className="transport-btn" onClick={nextTrack} disabled={onTape}
-          title={onTape ? 'A tape plays start to finish — no skipping' : 'Next'}>
+        <button className="transport-btn" onClick={next} disabled={onTape && !radioOn}
+          title={radioOn ? 'Next station' : onTape ? 'A tape plays start to finish — no skipping' : 'Next'}>
           <NextIcon size={18} />
         </button>
       </div>
