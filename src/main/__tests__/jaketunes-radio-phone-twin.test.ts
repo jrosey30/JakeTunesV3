@@ -245,7 +245,7 @@ describe('phone twin: RadioScreen.lineup / presets', () => {
   it('a station homemini serves takes its id and name by channel; the rest are there, not served', () => {
     const p = radioLineup([{ id: 'random-2', channel: 12, name: 'Random' }, { id: 'punk', channel: 8, name: 'Punk' }])
     assert.equal(p.length, 12)
-    assert.deepEqual(p[9], { channel: 12, id: 'random-2', place: 10, number: '107.8', band: 'FM', name: 'Random', served: true })
+    assert.deepEqual(p[8], { channel: 12, id: 'random-2', place: 9, number: '107.8', band: 'FM', name: 'Random', served: true })
     assert.deepEqual(p[1], { channel: 8, id: 'punk', place: 2, number: '89.8', band: 'FM', name: 'Punk', served: true })
     assert.deepEqual(p[4], { channel: 1, id: 'top100', place: 5, number: '100.0', band: 'FM', name: 'Top 100', served: false })
     assert.equal(p.filter((x) => x.served).length, 2)
@@ -253,10 +253,10 @@ describe('phone twin: RadioScreen.lineup / presets', () => {
     assert.equal(logo[1].logo, 'https://x.example/punk.png', 'a logo, when homemini has one, rides along')
   })
 
-  it('along the dial: FM low to high, then AM, by the number on each sticker', () => {
+  it('along the dial, low to high, by the number on each sticker', () => {
     assert.deepEqual(radioLineup([]).map((p) => `${p.place} ${p.number} ${p.band} ${p.id}`), [
       '1 88.2 FM deep-cuts', '2 89.8 FM punk', '3 91.2 FM plaid', '4 95.4 FM indie-sleaze', '5 100.0 FM top100', '6 102.4 FM y2k',
-      '7 103.8 FM classic-rock', '8 105.6 FM rocksurgence', '9 106.0 FM twelve-inch', '10 107.8 FM random', '11 137.5 FM ax', '12 1111 AM one-hit-wonder',
+      '7 103.8 FM classic-rock', '8 106.0 FM twelve-inch', '9 107.8 FM random', '10 111.1 FM one-hit-wonder', '11 137.5 FM ax', '12 330.9 FM rocksurgence',
     ])
   })
 
