@@ -44,6 +44,9 @@ const listeningGuides = [
   // https://samplesamplesample.com/sample/i-wonder-samples-my-song
   { source: recordingKey('Labi Siffre', 'My Song'), song: recordingKey('Kanye West', 'I Wonder'),
     sourceStart: 23, songStart: 24, seconds: 10 },
+  // https://samplesamplesample.com/sample/runaway-samples-the-basement
+  { source: recordingKey('Pete Rock & C.L. Smooth', 'The Basement'), song: recordingKey('Kanye West', 'Runaway'),
+    sourceStart: 0, songStart: 36, seconds: 10 },
 ]
 
 type Recording = { artist: string; title: string }

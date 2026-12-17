@@ -15,8 +15,8 @@ import { invalidateRecsCache } from '../listen-to-the-list/store'
 import { prefillQueryFor } from '../listen-to-the-list/ltlDownload'
 import { getPreviewSnapshot, playPreview, seekPreview, setSamplePreviewVolume, stopPreview, subscribePreview } from '../previewPlayer'
 import { discoverSamples, filterSamples, modes, studyFor, type Mode, type Original, type SamplingSong } from '../samples/discovery'
-import PassageShow from '../samples/PassageShow'
-import { locatePassage, type MatchedPassage } from '../samples/passage'
+import PassageShow, { RecordIntro } from '../samples/PassageShow'
+import { locatePassage, type MatchedPassage, type StorePreview } from '../samples/passage'
 import { SampleProblem } from '../samples/previewSource'
 import { listeningCue } from '../samples/score'
 import { stamp } from '../samples/passageTimeline'
@@ -66,12 +66,12 @@ function useDiscoveries(tracks: Track[]) {
   return { rows, checked: catalog.checked, failed }
 }
 
-function Sleeve({ track, art }: { track?: Track; art?: string }) {
+function Sleeve({ track, art, hero }: { track?: Track; art?: string; hero?: boolean }) {
   const { state } = useLibrary()
   const hash = track && state.artworkMap[albumKeyOf(track)]
   return <span className="samples-cover" aria-hidden="true">
-    {hash ? <AlbumArtImage hash={hash} alt="" size={300} /> :
-      art && <img alt="" src={art} onError={e => { e.currentTarget.hidden = true }} />}
+    {hash ? <AlbumArtImage hash={hash} alt="" priority={hero} size={hero ? 600 : 300} onError={e => { e.currentTarget.hidden = true }} /> :
+      art && <img key={art} alt="" src={art} onError={e => { e.currentTarget.hidden = true }} />}
   </span>
 }
 
@@ -146,7 +146,7 @@ function Comparison({ row, original, onStudy }: {
   const first = 'samples/song/' + song.id
   const second = 'samples/original/' + key
   const storeUrl = useRef('')
-  const [storeOnly, setStoreOnly] = useState(false)
+  const [storeOnly, setStoreOnly] = useState<StorePreview>()
   const previewing = storeOnly && id === second
   const guided = recordingKey(song.artist, song.title) === recordingKey('Kanye West', 'Power')
   const canMix = guided ? row.originals.some(o => o.owned.length === 1) : owned.length === 1
@@ -197,7 +197,7 @@ function Comparison({ row, original, onStudy }: {
     setNotice('')
     stopSamples()
     releaseClip()
-    setStoreOnly(false)
+    setStoreOnly(undefined)
     if (found) { setAutoStart(true); setWatching(true); return }
     const previous = playing()
     const controller = new AbortController()
@@ -217,7 +217,7 @@ function Comparison({ row, original, onStudy }: {
       signal.throwIfAborted()
       if (result && 'storePreview' in result) {
         storeUrl.current = URL.createObjectURL(result.storePreview)
-        setStoreOnly(true)
+        setStoreOnly(result)
         if (playing() === previous) {
           playPreview(second, storeUrl.current, title, artist, () => setNotice('The preview couldn’t play. Try Find on Qobuz.'))
         }
@@ -291,25 +291,28 @@ function Comparison({ row, original, onStudy }: {
     </svg>} {looking === which ? 'Cancel' : id === which ? 'Stop' : !track ? 'Preview' :
       offset !== undefined ? 'Play from ' + at(offset) : 'Play'}
   </button>
+  const ownRecord = { title: song.title, artist: song.artist, year: song.year, album: song.album, bpm: song.bpm,
+    duration: song.duration, sleeve: <Sleeve track={song} hero /> }
+  const originalRecord = { title, artist, year: local?.year || info?.releaseYear,
+    album: local?.album || info?.album, bpm: local?.bpm, duration: local?.duration,
+    sleeve: <Sleeve track={local} hero art={info?.artworkUrl} /> }
   return <>
     {watching && found ? <div ref={panel}><PassageShow result={found} autoStart={autoStart} close={() => { setWatching(false); setNotice('') }}
-      song={{ title: song.title, artist: song.artist, year: song.year, sleeve: <Sleeve track={song} /> }}
-      original={{ title, artist, year: local?.year || info?.releaseYear, sleeve: <Sleeve track={local} art={info?.artworkUrl} /> }}
+      song={ownRecord} original={originalRecord}
     /></div> : <>
+    <RecordIntro song={ownRecord} original={originalRecord} songId={first} sourceId={second} store={storeOnly} />
     <div className="samples-pair">
       <div>
-        <h3>Your song</h3>
-        <Sleeve track={song} />
-        <strong>{song.title}</strong><span>{song.artist}</span>
-        <small>{[song.album, song.year].filter(Boolean).join(' · ')}</small>
+        {ownRecord.sleeve}
+        <div><h3>Your song</h3>
+          <strong>{song.title}</strong><span>{song.artist}{song.album && ' · ' + song.album}</span></div>
         {play(first, song, guide?.songStart)}
       </div>
-      <div className="samples-link" aria-hidden="true">samples<span>⟶</span></div>
+      <div className="samples-link" aria-hidden="true">→</div>
       <div>
-        <h3>{local ? 'Original in library' : 'Original to discover'}</h3>
-        <Sleeve track={local} art={info?.artworkUrl} />
-        <strong>{title}</strong><span>{artist}</span>
-        <small>{[local?.album || info?.album, local?.year || info?.releaseYear].filter(Boolean).join(' · ')}</small>
+        {originalRecord.sleeve}
+        <div><h3>{local ? 'Original in library' : 'Original'}</h3>
+          <strong>{title}</strong><span>{artist}{local?.album && ' · ' + local.album}</span></div>
         {play(second, local, local ? guide?.sourceStart : undefined)}
       </div>
     </div>

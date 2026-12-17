@@ -13,5 +13,8 @@ export function recordingKey(artist: string, title: string): string {
   if (who === 'kingcrimson' && what === '21stcenturyschizoidmanincludingmirrors') what = '21stcenturyschizoidman'
   if (/^continent(no?)?6$/.test(who) && what === 'afromerica') who = 'continentnumber6'
   if (who === 'ye' && what === 'power') who = 'kanyewest'
+  // Record World (May 15, 1971, p. 12) lists Scepter 12314 under
+  // Backyard Heavies. MusicBrainz credits this recording with “The”.
+  if (who === 'backyardheavies' && what === 'expo83') who = 'thebackyardheavies'
   return JSON.stringify([who, what])
 }

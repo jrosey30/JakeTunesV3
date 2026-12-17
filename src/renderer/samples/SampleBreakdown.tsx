@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { Track } from '../types'
 import { useLibrary } from '../context/LibraryContext'
 import { usePlayback } from '../context/PlaybackContext'
@@ -9,40 +9,102 @@ import { albumArtUrl } from '../artRevision'
 import { albumKeyOf } from '../utils/albumKey'
 import { CueEditor } from './CueEditor'
 import { loadLesson, SamplePlayer, type Lesson, type Position } from './player'
-import { reference, startStudy, type Study, type Lane } from './score'
+import { reference, startStudy, type Study, type Chapter, type Lane, type Cut } from './score'
+import type { Sound } from './render'
+import { PlayingWave, RecordFace, SceneHeader } from './PassageShow'
 import './breakdown.css'
 
 const clock = (t: number) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
-const colors: Record<string, string> = { A: '#17679c', B: '#95640f', C: '#7251ad', D: '#242422' }
+const letters = 'ABCD'
+const colors: Record<string, string> = {
+  A: '#156ba2', B: '#956307', C: '#6d53b5', D: '#151515',
+  Kick: '#156ba2', Snare: '#956307', Hat: '#6d53b5', Ghost: '#151515',
+}
+const laneInk = { 0: colors.D, 1: colors.A, 2: colors.D, 3: colors.B, sub: colors.C, chords: colors.A }
 
-// Each peak is measured from the rendered lane, including silence between cuts.
-const Wave = memo(function Wave({ lane, peaks, duration }: { lane: Lane; peaks: number[]; duration: number }) {
-  const paths: Record<string, string> = {}
-  const labels = lane.cuts.some(c => c.label) && lane.cuts.length <= 8
-  let cut = 0
-  peaks.forEach((p, i) => {
-    const t = (i + 0.5) * duration / peaks.length
-    while (lane.cuts[cut + 1]?.at <= t) cut++
-    const ink = colors[lane.cuts[cut]?.label ?? ''] || '#242422'
-    const h = Math.round(49 * p)
-    paths[ink] = (paths[ink] || '') + 'M' + (i + 0.5) + ' ' + (50 - h) + 'v' + (h * 2)
+// Mix the rendered samples before measuring peaks. The individual lane
+// drawings are normalized, so adding their peaks would misrepresent the mix.
+function mixPeaks(sounds: Sound[], muted: number[], solo: number | null) {
+  const rows = sounds.filter((_, i) => solo === null ? !muted.includes(i) : i === solo)
+  if (rows.length === 1) return rows[0].peaks
+  const peaks = sounds[0].peaks.map(() => 0)
+  for (let channel = 0; channel < 2; channel++) {
+    const audio = rows.map(s => s.channels[channel])
+    if (!audio.length) break
+    const frames = audio[0].length
+    for (let i = 0; i < frames; i++) {
+      let sample = 0
+      for (let n = 0; n < audio.length; n++) sample += audio[n][i]
+      const bucket = Math.floor(i * peaks.length / frames)
+      peaks[bucket] = Math.max(peaks[bucket], Math.abs(sample))
+    }
+  }
+  const max = Math.max(...peaks) || 1
+  return peaks.map(p => p / max)
+}
+
+function regionsFor(cues: Cut[], start: number, end: number) {
+  return cues.flatMap(({ at, duration, label }) => {
+    if (!label || !colors[label] || at < start || at >= end) return []
+    // In the dense drum pattern, label the downbeat and backbeats only.
+    const dense = label.length > 1 && start > 0 && at !== start && label !== 'Snare'
+    return [{ at: (at - start) / (end - start), end: (at + duration - start) / (end - start),
+      ink: colors[label], label: dense ? undefined : label }]
   })
-  return <>
-    <svg viewBox={'0 0 ' + peaks.length + ' 100'} preserveAspectRatio="none" aria-hidden="true">
-      {Object.entries(paths).map(([color, d]) => <path key={color} d={d} stroke={color} strokeWidth="0.86" />)}
-    </svg>
-    {labels && lane.cuts.map((c, i) => c.label && <small key={i} style={{
-      left: c.at / duration * 100 + '%', color: colors[c.label],
-    }}>{c.label}</small>)}
-  </>
-})
+}
 
-function Sleeve({ track, hash }: { track: Track; hash?: string }) {
-  const [failed, setFailed] = useState(false)
-  return <div className="sb-sleeve" aria-hidden="true">
-    <div className="sb-disc" />
-    {hash && !failed ? <img src={albumArtUrl(hash, 600)} alt="" onError={() => setFailed(true)} /> :
-      <div className="sb-cover"><b>{track.artist.slice(0, 1)}{track.title.slice(0, 1)}</b></div>}
+function recordChapter(chapter: Chapter) {
+  const [lane] = chapter.lanes
+  // The vocal source has gaps between the two marked fragments.
+  return chapter.kind === 'record' || (chapter.lanes.length === 1 && lane.source === 3 &&
+    lane.cuts.some(c => !c.label))
+}
+
+// Every row keeps its own chapter and time bounds so clicking either
+// waveform seeks to the corresponding sample in the original schedule.
+function sceneFor(lesson: Lesson, index: number, power: boolean) {
+  const chapter = lesson.chapters[index]
+  const { lanes, duration } = chapter
+  const [{ source, cuts: cues }] = lanes
+  function row(label: string, start: number, end: number, i = index) {
+    const peaks = lesson.sounds[i][0].peaks
+    const { duration, lanes } = lesson.chapters[i]
+    return { label, start, end, index: i, regions: regionsFor(lanes[0].cuts, start, end),
+      peaks: peaks.slice(Math.round(start / duration * peaks.length), Math.round(end / duration * peaks.length)) }
+  }
+  if (recordChapter(chapter)) {
+    // Map the isolated hits back to their positions on the unedited record.
+    const marks = power && source === 2 ? lesson.chapters[index + 1].lanes[0].cuts.slice(0, 4)
+      .map(c => ({ ...c, at: c.from })) : cues
+    return { record: true, regions: regionsFor(marks, 0, duration) }
+  }
+  if (lanes.length > 1) return { stacked: true }
+  if (!power || (source === 1 && cues.length === 8)) return { grid: true, regions: regionsFor(cues, 0, duration) }
+  if (source === 3 && !cues.at(-1)?.preservePitch) {
+    return { compare: [row('Two fragments', 0, lesson.chapters[index - 1].duration, index - 1),
+      row(cues.map(c => c.label).join(' · '), 0, duration)] }
+  }
+  const split = cues[source === 1 ? 2 : source === 2 ? 4 : 1].at
+  const labels = source === 1 ? ['Original speed', 'About ' + Math.round((split / (duration - split) - 1) * 100) + '% faster'] :
+    source === 2 ? ['Four isolated hits', 'New rhythm'] :
+      ['From the record · ' + split.toFixed(2) + ' s', 'One bar · ' + (duration - split).toFixed(2) + ' s']
+  return { compare: [row(labels[0], 0, split), row(labels[1], split, duration)] }
+}
+
+function BeatGrid({ lane, time, duration, seek }: {
+  lane: Lane; time: number; duration: number; seek: (event: MouseEvent<HTMLElement>) => void
+}) {
+  return <div className="sb-grid" aria-label="Four bars, two beats per cut">
+    <div className="sb-grid-labels">{[...letters].map(letter =>
+      <b key={letter} style={{ color: colors[letter] }}>{letter}</b>)}</div>
+    <div className="sb-sequence" onClick={seek}>
+      <div className="sb-beats">{Array.from({ length: 16 }, (_, i) => <span key={i}>{i % 4 + 1}</span>)}</div>
+      {lane.cuts.map(({ at, duration: length, label }, i) => label && <span key={i}
+        data-played={time >= at} data-active={time >= at && time < at + length}
+        style={{ top: letters.indexOf(label) * 25 + '%', left: at / duration * 100 + '%',
+          width: length / duration * 100 + '%', color: colors[label] }} />)}
+      <i style={{ transform: 'translateX(' + time / duration * 88 + 'cqw)' }} />
+    </div>
   </div>
 }
 
@@ -68,7 +130,24 @@ function Listen({ lesson, study }: { lesson: Lesson; study: Study }) {
   const { lanes, duration } = chapter
   const record = study.records[Number(lanes[0].source)] ?? study.records[0]
   const shown = record.track!
-  const stacked = lanes.length > 1
+  const hash = lib.artworkMap[albumKeyOf(shown)]
+  const sleeve = <span className="samples-cover" aria-hidden="true">
+    {hash && <img key={hash} src={albumArtUrl(hash, 600)} alt="" onError={e => { e.currentTarget.hidden = true }} />}
+  </span>
+  const scene = useMemo(() => sceneFor(lesson, index, study.power), [lesson, index, study.power])
+  const sounds = lesson.sounds[index]
+  const master = useMemo(() => mixPeaks(sounds, muted, solo), [sounds, muted, solo])
+  const fraction = time / duration
+  const progress = lesson.chapters.reduce((sum, c, i) => i < index ? sum + c.duration : sum, time) /
+    lesson.chapters.reduce((sum, c) => sum + c.duration, 0)
+
+  function seek(i = index, start = 0, end = duration) {
+    return (e: MouseEvent<HTMLElement>) => {
+      const { left, width } = e.currentTarget.getBoundingClientRect()
+      const at = Math.min(0.999, Math.max(0, (e.clientX - left) / width))
+      move({ index: i, time: start + at * (end - start) })
+    }
+  }
 
   function pause() {
     attempt.current++
@@ -151,42 +230,59 @@ function Listen({ lesson, study }: { lesson: Lesson; study: Study }) {
 
   return <div className="sb-listen">
     <nav aria-label="Chapters">
-      {lesson.chapters.map((ch, i) => <button key={i} ref={i === index ? active : undefined}
-        aria-current={i === index ? 'step' : undefined} onClick={() => move({ index: i, time: 0 }, true)}>
-        <span>{String(i + 1).padStart(2, '0')}</span>
-        <div>{ch.title}{ch.kind === 'record' && <small>{study.records[Number(ch.lanes[0].source)].track?.artist}</small>}</div>
-      </button>)}
+      {lesson.chapters.map((ch, i) => {
+        const track = recordChapter(ch) && study.records[Number(ch.lanes[0].source)].track
+        return <button key={i} ref={i === index ? active : undefined}
+          aria-current={i === index ? 'step' : undefined} onClick={() => move({ index: i, time: 0 }, true)}>
+          <span>{String(i + 1).padStart(2, '0')}</span>
+          <div>{track ? <>{track.title}<small>{track.artist}</small></> : ch.title}</div>
+        </button>
+      })}
     </nav>
     <div className="sb-main">
-      <section className="sb-stage">
-        <div className="sb-kicker">{chapter.kind === 'record' ? (lanes[0].source === 0 ? 'Your song' : 'Source recording') :
-          study.power ? 'Reconstruction' : 'Your loop'}
-          {chapter.kind === 'record' && <span>{clock(record.start)} – {clock(record.start + record.seconds)}</span>}
-        </div>
-        <h2>{chapter.title}</h2>
-        {chapter.kind === 'record' && <p><strong>{shown.artist}</strong>{shown.album && ' · ' + shown.album}</p>}
-        {!stacked && <Sleeve key={shown.id} track={shown} hash={lib.artworkMap[albumKeyOf(shown)]} />}
-        <p>{!study.power && chapter.kind === 'record'
-          ? 'Choose Edit cues to hear a different passage.'
-          : chapter.note}</p>
-        <div className={'sb-lanes' + (stacked ? ' sb-stacked' : '')}>
-          {lanes.map((lane, i) => <div className="sb-row" key={i}>
-            {stacked && <div className="sb-strip">
-              <strong>{lane.name}</strong>
-              <button aria-label={'Mute ' + lane.name} aria-pressed={muted.includes(i)}
-                onClick={() => { setSolo(null); setMuted(muted.includes(i) ? muted.filter(n => n !== i) : [...muted, i]) }}>M</button>
-              <button aria-label={'Solo ' + lane.name} aria-pressed={solo === i} onClick={() => setSolo(solo === i ? null : i)}>S</button>
-            </div>}
-            <div className="sb-wave" data-quiet={solo === null ? muted.includes(i) : solo !== i}
-              onClick={e => {
-                const { left, width } = e.currentTarget.getBoundingClientRect()
-                move({ index, time: Math.min(0.999, Math.max(0, (e.clientX - left) / width)) * duration })
-              }}>
-              <Wave lane={lane} peaks={lesson.sounds[index][i].peaks} duration={duration} />
-              <div className="sb-head" style={{ left: time / duration * 100 + '%' }} />
-            </div>
-          </div>)}
-        </div>
+      <section className="sb-stage passage-layout passage-scene" key={index}>
+        <SceneHeader label={scene.record ? (lanes[0].source === 0 ? 'Original recording' : 'Sample source') :
+          scene.compare ? 'Isolated cut' : study.power ? 'Reconstruction' : 'Your loop'}
+          detail={scene.record && lanes[0].source !== 0 ? 'Original speed' : study.bpm + ' BPM'}
+          progress={progress} peaks={master} fraction={fraction} />
+        {scene.record ?
+          <RecordFace title={shown.title} artist={shown.artist} sleeve={sleeve} seconds={time}
+            detail={lanes[0].source === 0 ? shown.album : clock(record.start) + ' – ' + clock(record.start + duration)} /> :
+          <h2 className="passage-heading">{chapter.title}</h2>}
+        <p className="passage-note">{!study.power && scene.record
+          ? 'Choose Edit cues to hear a different passage.' : chapter.note}</p>
+        {scene.compare ? <>
+          <div className="sb-compare">
+            {scene.compare.map(({ label, start, end, index: i, peaks, regions }, n) => {
+              const live = i === index && time >= start && (n === 1 || time < end)
+              return <div key={n} data-live={live}>
+                <div className="sb-compare-label"><strong>{label}</strong>{live && playing && <span>●　Playing</span>}</div>
+                <div className="sb-wave" onClick={seek(i, start, end)}>
+                  <PlayingWave peaks={peaks} regions={regions} active={live} fraction={live ? (time - start) / (end - start) : 0} />
+                </div>
+              </div>
+            })}
+          </div>
+          <div className="sb-source">{sleeve}<strong>{shown.artist}</strong><span>{shown.title}</span></div>
+        </> : <>
+          <div className="sb-wave sb-master" onClick={seek()} data-labels={!!scene.regions?.length}>
+            <PlayingWave peaks={master} fraction={fraction} regions={scene.regions} />
+          </div>
+          {scene.grid && <BeatGrid lane={lanes[0]} time={time} duration={duration} seek={seek()} />}
+          {scene.stacked && <div className="sb-lanes">
+            {lanes.map((lane, i) => <div className="sb-row" key={i}>
+              <div className="sb-strip">
+                <strong>{lane.name}</strong>
+                <button aria-label={'Mute ' + lane.name} aria-pressed={muted.includes(i)}
+                  onClick={() => { setSolo(null); setMuted(muted.includes(i) ? muted.filter(n => n !== i) : [...muted, i]) }}>M</button>
+                <button aria-label={'Solo ' + lane.name} aria-pressed={solo === i} onClick={() => setSolo(solo === i ? null : i)}>S</button>
+              </div>
+              <div className="sb-wave" data-quiet={solo === null ? muted.includes(i) : solo !== i} onClick={seek()}>
+                <PlayingWave peaks={sounds[i].peaks} ink={laneInk[lane.source]} fraction={fraction} />
+              </div>
+            </div>)}
+          </div>}
+        </>}
         {error && <p role="alert">{error}</p>}
       </section>
       <div className="sb-transport">

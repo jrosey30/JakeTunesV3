@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { getSamplePreview } from '../sample-preview.ts'
+import { recordingKey } from '../../common/sample-identity.ts'
 
 const apple = 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview/clip.m4a'
 const deezer = 'https://cdnt-preview.dzcdn.net/api/1/1/clip.mp3'
@@ -123,4 +124,109 @@ test('offers a second exact edition with a different excerpt, never a live cut o
   assert.equal(calls.length, 2)
   assert.deepEqual(await getSamplePreview('Bjork', 'Love', 'apple', true), { ok: true, bytes: m4a })
   assert.equal(calls[3].url.href, other)
+})
+
+test('Scepter 12314 matches the two artist credits only for Expo 83', () => {
+  const wanted = recordingKey('The Backyard Heavies', 'Expo 83')
+  assert.equal(recordingKey('Backyard Heavies', 'Expo ’83'), wanted)
+  assert.notEqual(recordingKey('Backyard Heavies', 'Expo 83 (Live)'), wanted)
+  assert.notEqual(recordingKey('Backyard Heavies', 'Expo 83 Remix'), wanted)
+  assert.notEqual(recordingKey('Brand New Heavies', 'Expo 83'), wanted)
+  assert.notEqual(recordingKey('Backyard Heavies', 'Another Song'), recordingKey('The Backyard Heavies', 'Another Song'))
+})
+
+test('an empty Expo 83 lookup retries the 1971 artist credit and keeps both distinct editions', async t => {
+  const other = apple.replace('clip.m4a', 'other.m4a')
+  const exact = { artistName: 'Backyard Heavies', trackName: "Expo '83", previewUrl: apple }
+  const empty = () => Response.json({ results: [] })
+  const catalog = () => Response.json({ results: [
+    { ...exact, trackName: 'Soul Junction', previewUrl: apple + '.other-side' },
+    { ...exact, artistName: 'Another Artist', previewUrl: apple + '.cover' },
+    exact, { ...exact, previewUrl: other },
+  ] })
+  const calls = serve(t, empty(), catalog(), new Response(m4a), empty(), catalog(), new Response(m4a))
+  const getExpo = (alternate = false) => getSamplePreview('The Backyard Heavies', 'Expo 83', 'apple', alternate)
+  assert.deepEqual(await getExpo(), { ok: true, bytes: m4a, alternate: true })
+  assert.equal(calls[0].url.searchParams.get('term'), 'The Backyard Heavies Expo 83')
+  assert.equal(calls[1].url.searchParams.get('term'), 'Backyard Heavies')
+  assert.equal(calls[2].url.href, apple)
+  assert.deepEqual(await getExpo(true), { ok: true, bytes: m4a })
+  assert.equal(calls[5].url.href, other)
+})
+
+test('Deezer needs no retry on a direct Expo 83 hit, and never plays a different song after a miss', async t => {
+  const result = (title: string) => Response.json({ data: [{ artist: { name: 'Backyard Heavies' }, title, preview: deezer }] })
+  const calls = serve(t, result('Expo 83'), new Response(mp3), result('Expo 83 (Remix)'), result('Soul Junction'))
+  const getExpo = () => getSamplePreview('The Backyard Heavies', 'Expo 83', 'deezer')
+  assert.deepEqual(await getExpo(), { ok: true, bytes: mp3 })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(await getExpo(), missing)
+  assert.equal(calls.length, 4)
+  assert.equal(calls[3].url.searchParams.get('q'), 'Backyard Heavies')
+})
+
+test('Apple checks the verified Basement ID only after a search miss, and only on Apple', async t => {
+  const exact = { artistName: 'Pete Rock & C.L. Smooth', trackName: 'The Basement', trackId: 217510046, previewUrl: apple }
+  const hit = () => Response.json({ results: [exact] })
+  const calls = serve(t, hit(), new Response(m4a), Response.json({ data: [] }),
+    Response.json({ results: [{ ...exact, trackName: 'The Basement (Remix)' }] }), hit(), new Response(m4a))
+  const preview = (provider: 'apple' | 'deezer') => getSamplePreview(exact.artistName, exact.trackName, provider)
+  assert.deepEqual(await preview('apple'), { ok: true, bytes: m4a })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(await preview('deezer'), missing)
+  assert.equal(calls.length, 3)
+  assert.deepEqual(await preview('apple'), { ok: true, bytes: m4a })
+  assert.equal(calls.length, 6)
+  assert.equal(calls[4].url.href, 'https://itunes.apple.com/lookup?id=217510046&country=US')
+  assert.equal(calls[5].url.href, apple)
+})
+
+test('George Duke lookup batches both releases and keeps album first regardless of response order', async t => {
+  const exact = { artistName: 'George Duke', trackName: 'I Love You More', trackId: 1448329028, previewUrl: apple }
+  const other = apple.replace('clip.m4a', 'other.m4a')
+  const hit = () => Response.json({ results: [{ ...exact, trackId: 429846636, previewUrl: other }, exact] })
+  const empty = () => Response.json({ results: [] })
+  const calls = serve(t, empty(), hit(), new Response(m4a), empty(), hit(), new Response(m4a))
+  const preview = (alternate = false) => getSamplePreview(exact.artistName, exact.trackName, 'apple', alternate)
+  assert.deepEqual(await preview(), { ok: true, bytes: m4a, alternate: true })
+  assert.equal(calls[1].url.searchParams.get('id'), '1448329028,429846636')
+  assert.equal(calls[2].url.href, apple)
+  assert.deepEqual(await preview(true), { ok: true, bytes: m4a })
+  assert.equal(calls[5].url.href, other)
+})
+
+test('Apple lookup requires the requested ID, artist, recording and trusted preview host', async t => {
+  const exact = { artistName: 'George Duke', trackName: 'I Love You More', trackId: 1448329028, previewUrl: apple }
+  const empty = () => Response.json({ results: [] })
+  const calls = serve(t, empty(), Response.json({ results: [
+    { ...exact, trackId: 123 }, { ...exact, artistName: 'Cover Band' },
+    { ...exact, trackId: 429846636, trackName: 'I Love You More (Live)' },
+  ] }), empty(), Response.json({ results: [{ ...exact, previewUrl: deezer }] }))
+  for (let i = 0; i < 2; ++i) assert.deepEqual(await getSamplePreview(exact.artistName, exact.trackName, 'apple'), missing)
+  assert.equal(calls.length, 4)
+})
+
+test('an Apple service error does not trigger a lookup', async t => {
+  const calls = serve(t, new Response(null, { status: 429 }), Response.json({ error: 'busy' }))
+  for (let i = 0; i < 2; ++i) assert.deepEqual(await getSamplePreview('George Duke', 'I Love You More', 'apple'), unavailable)
+  assert.equal(calls.length, 2)
+})
+
+test('artist search and Apple ID retries share a short deadline and cannot retry again', async t => {
+  let controller: AbortController
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => controller.signal)
+  let requests = 0
+  t.mock.method(globalThis, 'fetch', async (_url: URL, options: RequestInit) => {
+    if (++requests === 1) return Response.json({ results: [] })
+    controller.abort()
+    options.signal?.throwIfAborted()
+    return Response.json({ results: [] })
+  })
+  for (const [artist, title] of [['The Backyard Heavies', 'Expo 83'], ['George Duke', 'I Love You More']]) {
+    controller = new AbortController()
+    requests = 0
+    assert.deepEqual(await getSamplePreview(artist, title, 'apple'), { ok: false, reason: 'timeout' })
+    assert.equal(requests, 2)
+  }
+  assert.deepEqual(timeout.mock.calls.map(call => call.arguments[0]), [1500, 1500])
 })

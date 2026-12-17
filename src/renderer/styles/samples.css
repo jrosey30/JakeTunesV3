@@ -58,39 +58,45 @@
 }
 .samples-cover img { width: 100%; height: 100%; object-fit: contain; background: white }
 .samples-cover img[hidden] { display: none }
-.samples-detail { padding: 24px clamp(12px, 3cqw, 40px); background: linear-gradient(#f5f6f8, #fff 320px) }
+.samples-detail { padding: 15px clamp(12px, 3cqw, 40px); background: white }
 .samples-edition {
   display: flex; gap: 8px; align-items: center; justify-content: center;
   margin: 0 0 12px; font-size: 12px; color: #5c6269;
 }
 .samples-edition select { max-width: 60%; min-width: 0; font: inherit; color: inherit }
 .samples-pair {
-  display: grid; grid-template-columns: 1fr auto 1fr; text-align: center; max-width: 800px; margin: auto;
+  display:grid; grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr); align-items:stretch;
+  margin:12px auto 0; max-width:740px; border-block:1px solid #dbdbdb;
 }
-.samples-pair > div { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0 }
-.samples-pair h3 { margin-bottom: 12px }
-.samples-pair h3:last-of-type { line-height: 1.5 }
-.samples-pair > div:last-child h3 { color: var(--accent-text) }
-.samples-pair .samples-cover {
-  width: min(76%, 20cqw, 220px); margin: 0 12% 13px 0; isolation: isolate;
-  box-shadow: 0 6px 12px #0002, 0 1px 3px #0003;
+.samples-pair > div:not(.samples-link) {
+  display:grid; gap:8px; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; padding:12px 0;
 }
-.samples-pair .samples-cover::before {
-  content: ''; position: absolute; inset: 3% -22% 3% 28%; border-radius: 50%; z-index: -1;
-  background: radial-gradient(circle,#eee 1%,#bb4000 2% 15%,transparent 16%),
-    conic-gradient(#fff0 8%, #fff2 20%, #fff0 32%, #fff0 55%, #fff2 70%, #fff0 85%),
-    repeating-radial-gradient(circle,#111 0 1px,#292929 1px 2px); box-shadow: 1px 3px 6px #0002;
+.samples-pair > div:first-child { grid-column:3; grid-row:1 }
+.samples-pair > div:last-child { grid-column:1; grid-row:1 }
+.samples-pair .samples-cover { width:42px }
+.samples-pair strong,.samples-pair span:not(.samples-cover),.samples-pair h3 {
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block;
 }
-.samples-pair strong { font-size: clamp(17px, 2.2cqw, 25px); line-height: 1.12; letter-spacing: -0.4px }
-.samples-pair small, .samples-empty p, .samples-detail [role=status] { color: #5c6269; font-size: 12px }
-.samples-pair small { margin-bottom: 8px }
-.samples-link { padding-top: min(13cqw,130px); font-size: 12px; color: #686969 }
-.samples-link span { color: var(--accent-text); font-size: 25px; line-height: 1 }
-button.samples-play { min-width: 86px; margin-top: auto }
+.samples-pair h3 { font-size:9px; letter-spacing:.09em; margin-bottom:2px }
+.samples-pair strong { font-size:14px; letter-spacing:-.025em; line-height:1.25 }
+.samples-pair span:not(.samples-cover) { color:#494949; font-size:12px; margin-top:1px }
+.samples-link { font-size:19px; align-self:center; text-align:center; color:#777; grid-column:2 }
+.samples-empty p, .samples-detail [role=status] { color:#5c6269; font-size:12px }
+.samples-pair button.samples-play { font-size:11px; padding:5px 9px; white-space:nowrap }
 .samples-pair > div:last-child button.samples-play[aria-pressed=false] {
-  color: white; background: linear-gradient(#e86016, #bd3d01); border-color: #ad3901; text-shadow: 0 1px #7f2600;
+  color:white; background:linear-gradient(#e86016, #bd3d01); border-color:#ad3901; text-shadow:0 1px #7f2600;
 }
-.samples-actions { justify-content: center; margin: 20px auto 9px }
+@container (width < 1010px) {
+  .samples-pair > div:not(.samples-link) { grid-template-columns:auto minmax(0,1fr); gap:6px 9px }
+  .samples-pair .samples-cover { width:48px; grid-row:span 2 }
+  .samples-pair button.samples-play { justify-self:start; grid-column:2 }
+}
+@container (width < 780px) {
+  .samples-pair > div:not(.samples-link) { grid-template-columns:minmax(0,1fr); text-align:center }
+  .samples-pair button.samples-play { justify-self:center; grid-column:1 }
+  .samples-pair .samples-cover { display:none }
+}
+.samples-actions { justify-content: center; margin: 15px auto 12px }
 .samples-actions button:hover:not(:disabled) { border-color: #737373 }
 .samples-actions button:disabled { cursor: default; color: #386648 }
 .samples-detail [role=status] { text-align: center; min-height: 18px; margin-bottom: 16px }
@@ -107,18 +113,7 @@ button.samples-play { min-width: 86px; margin-top: auto }
   .samples-body { grid-template-columns: 1fr; grid-template-rows: 145px minmax(245px,1fr); min-height: 390px }
   .samples-list { border: none; border-bottom: 1px solid #acb5bd }
   .samples-bar input { flex: 1; min-width: 125px }
-  .samples-pair .samples-cover { width: min(28cqw, 126px) }
-  .samples-pair h3 { font-size: 9px }
   .samples-detail { padding: 14px 10px }
-}
-/* A plain paper sleeve keeps the disc visible while the artwork loads. */
-.samples-pair .samples-cover::after {
-  content: ''; position: absolute; inset: 0; z-index: -1;
-  background: radial-gradient(circle at center, transparent 0 19%, #e4e0da 19.5% 20%, #f5f1eb 20.5%),
-    linear-gradient(145deg, #b84e22, #8f310c);
-}
-.samples-pair .samples-cover:not(:has(img:not([hidden])))::after {
-  background: radial-gradient(circle, #f9f5ef 1%, #ae4112 1.5% 14%, #272421 14.5% 23%, #e8e4df 23.5% 24%, #f5f1eb 24.5%);
 }
 .samples-actions button.samples-add:enabled {
   background: linear-gradient(#fff,#fff2e8); border-color: #c3652b; color: #8f380a;

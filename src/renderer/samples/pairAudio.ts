@@ -48,7 +48,7 @@ function excerpt(pcm: Pcm, start: number, seconds: number) {
 
 function encodeClip([left, right = left]: Pcm) {
   const count = left.length
-  const peaks = new Array<number>(120).fill(0)
+  const peaks = new Array<number>(320).fill(0)
   const view = new DataView(new ArrayBuffer(count * bytesPerFrame))
   const ramp = Math.min(Math.round(rate * 0.003), Math.floor((count - 1) / 2))
   const encode = (v: number) => Math.max(-32768, Math.min(32767, Math.round(v * 32768)))

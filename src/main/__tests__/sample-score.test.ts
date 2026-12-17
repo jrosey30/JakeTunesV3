@@ -19,6 +19,7 @@ test('full-record listening guides preserve independent offsets and native speed
     [song(9, 'Kanye West', 'Stronger'), harder, 0, 20, 10],
     [song(10, 'Daft Punk', 'One More Time'), song(11, 'Eddie Johns', 'More Spell On You'), 0, 18, 10],
     [song(12, 'Kanye West', 'I Wonder'), song(13, 'Labi Siffre', 'My Song'), 24, 23, 10],
+    [song(14, 'Kanye West', 'Runaway'), song(15, 'Pete Rock & C.L. Smooth', 'The Basement'), 36, 0, 10],
   ] as const
   for (const [track, source, songStart, sourceStart, seconds] of cases) {
     assert.deepEqual(listeningCue(track, source), { songStart, sourceStart, seconds, speed: 1 })
@@ -30,6 +31,13 @@ test('full-record listening guides preserve independent offsets and native speed
   }
   assert.equal(listeningCue(cases[0][0], cases[1][1]), undefined)
   assert.equal(listeningCue(power, chant), undefined)
+})
+
+test('Runaway with the guest credit uses the vocal guide only for The Basement', () => {
+  const runaway = song(1, 'Kanye West', 'Runaway (feat. Pusha T)')
+  assert.deepEqual(listeningCue(runaway, song(2, 'Pete Rock & C.L. Smooth', 'The Basement')),
+    { songStart: 36, sourceStart: 0, seconds: 10, speed: 1 })
+  assert.equal(listeningCue(runaway, song(3, 'The Backyard Heavies', 'Expo 83')), undefined)
 })
 
 test('the guide selects unique playable recordings and leaves ambiguous or live editions out', () => {

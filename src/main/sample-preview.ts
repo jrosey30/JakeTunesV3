@@ -49,18 +49,28 @@ async function read(url: URL, signal: AbortSignal, audio: boolean): Promise<Uint
   return bytes
 }
 
-async function resolvePreview(query: string, key: string, provider: Provider, alternate: boolean, signal: AbortSignal): Promise<SamplePreviewResult> {
+async function searchClips(query: string | readonly number[], key: string, provider: Provider, signal: AbortSignal): Promise<URL[] | null> {
   const apple = provider === 'apple'
-  const search = new URL(apple ? 'https://itunes.apple.com/search?entity=song' : 'https://api.deezer.com/search')
-  search.searchParams.set(apple ? 'term' : 'q', query)
-  search.searchParams.set('limit', '25')
+  let search: URL
+  if (typeof query === 'string') {
+    search = new URL(apple ? 'https://itunes.apple.com/search?entity=song' : 'https://api.deezer.com/search')
+    search.searchParams.set(apple ? 'term' : 'q', query)
+    search.searchParams.set('limit', '25')
+  } else {
+    search = new URL('https://itunes.apple.com/lookup')
+    search.searchParams.set('id', query.join(','))
+    search.searchParams.set('country', 'US')
+  }
   const data = JSON.parse(new TextDecoder().decode(await read(search, signal, false)))
   const rows = apple ? data?.results : data?.data
-  if (!Array.isArray(rows)) return { ok: false, reason: 'unavailable' }
+  if (!Array.isArray(rows)) return null
   // Different releases can contain different excerpts. Try only one
   // additional edition on demand. A signed URL change alone is not one.
   const choices: URL[] = []
-  for (const row of rows.slice(0, 25)) {
+  // Apple can return editions out of order. Keep only the requested IDs,
+  // album first, and still check the recording and URL below.
+  const candidates = typeof query === 'string' ? rows.slice(0, 25) : query.map(id => rows.find(row => row?.trackId === id))
+  for (const row of candidates) {
     const artist = apple ? row?.artistName : row?.artist?.name
     const title = apple ? row?.trackName : row?.title
     if (typeof artist !== 'string' || typeof title !== 'string' || recordingKey(artist, title) !== key) continue
@@ -69,6 +79,26 @@ async function resolvePreview(query: string, key: string, provider: Provider, al
     choices.push(url)
     if (choices.length === 2) break
   }
+  return choices
+}
+
+const expo83 = recordingKey('Backyard Heavies', 'Expo 83')
+const appleTrackIds = new Map<string, readonly number[]>([
+  [recordingKey('Pete Rock & C.L. Smooth', 'The Basement'), [217510046]],
+  [recordingKey('George Duke', 'I Love You More'), [1448329028, 429846636]],
+])
+
+async function resolvePreview(query: string, key: string, provider: Provider, alternate: boolean, signal: AbortSignal): Promise<SamplePreviewResult> {
+  let choices = await searchClips(query, key, provider, signal)
+  // Only retry a clean miss. Scepter 12314 is indexed with and without
+  // “The”, and as Expo '83. Apple search can also omit known releases.
+  const fallback = key === expo83 ? 'Backyard Heavies' : provider === 'apple' ? appleTrackIds.get(key) : undefined
+  if (choices?.length === 0 && fallback) {
+    const retry = AbortSignal.any([signal, AbortSignal.timeout(1500)])
+    try { choices = await searchClips(fallback, key, provider, retry) }
+    catch { return { ok: false, reason: retry.aborted ? 'timeout' : 'unavailable' } }
+  }
+  if (!choices) return { ok: false, reason: 'unavailable' }
   const url = choices[alternate ? 1 : 0]
   if (url) {
     const bytes = await read(url, signal, true)

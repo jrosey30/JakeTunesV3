@@ -36,6 +36,8 @@ export async function discoverSamples(tracks: Track[], cached: SampleCredit[], s
       { key: source, artist: a, title: t, evidence, owned: recordings.get(source)! })
   }
   for (const c of powerCues) add('Kanye West', 'Power', c.artist, c.title, reference)
+  add('Kanye West', 'Runaway', 'Pete Rock & C.L. Smooth', 'The Basement',
+    'https://www.xxlmag.com/who-did-kanye-west-sample-on-runaway-beat-jacker/')
   const all = [...cached, ...starter]
   for (const [index, c] of all.entries()) {
     if (index && index % 400 === 0) {

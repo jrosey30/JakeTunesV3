@@ -14,7 +14,21 @@ export interface MatchedPassage {
   guided?: boolean
 }
 // A store clip is playable on its own. It has no pair or album offset.
-export interface StorePreview { storePreview: Blob }
+export interface StorePreview { storePreview: Blob; peaks: number[]; duration: number }
+
+function previewTrace(audio: Pcm) {
+  const count = 240
+  const samples = audio[0].length
+  const peaks = new Array<number>(count).fill(0)
+  for (const channel of audio) {
+    for (let i = 0; i < samples; i += 8) {
+      const bin = Math.floor(count * i / samples)
+      peaks[bin] = Math.max(peaks[bin], Math.abs(channel[i]))
+    }
+  }
+  const max = Math.max(...peaks) || 1
+  return { peaks: peaks.map(n => n / max), duration: samples / rate }
+}
 const limit = 128 * 1024 * 1024
 const rate = 44100
 
@@ -133,7 +147,7 @@ export async function locatePassage(song: Track, source: Original, signal: Abort
       if (!store) {
         const type = clip[4] === 0x66 && clip[5] === 0x74 ? 'audio/mp4' :
           clip[0] === 0x52 && clip[1] === 0x49 ? 'audio/wav' : 'audio/mpeg'
-        store = { storePreview: new Blob([clip.slice().buffer as ArrayBuffer], { type }) }
+        store = { ...previewTrace(audio), storePreview: new Blob([clip.slice().buffer as ArrayBuffer], { type }) }
       }
       const match = await compare(audio)
       if (match && (!best || match.match.seconds > best.match.seconds)) best = match

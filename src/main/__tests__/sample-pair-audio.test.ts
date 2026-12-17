@@ -34,10 +34,10 @@ test('matched WAVs use the two cue points and native speeds, with the original f
   assert.equal(original.readInt16LE(910 * 4 + 2), 8192)
   assert.equal(pair.gap, 0.2)
   assert.deepEqual(both, Buffer.concat([original, Buffer.alloc(pair.gap * rate * 4), s]))
-  assert.equal(pair.songPeaks.length, 120)
-  assert.equal(pair.sourcePeaks.length, 120)
-  assert.equal(pair.songPeaks[Math.floor(850 * 120 / (s.length / 4))], 1)
-  assert.equal(pair.sourcePeaks[Math.floor(910 * 120 / (original.length / 4))], 1)
+  assert.equal(pair.songPeaks.length, 320)
+  assert.equal(pair.sourcePeaks.length, 320)
+  assert.equal(pair.songPeaks[Math.floor(850 * 320 / (s.length / 4))], 1)
+  assert.equal(pair.sourcePeaks[Math.floor(910 * 320 / (original.length / 4))], 1)
 })
 
 test('edges fade to silence and the output saturates without mutating samples or amplifying silence', async () => {

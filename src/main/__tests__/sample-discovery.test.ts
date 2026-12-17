@@ -96,6 +96,21 @@ test('the guide merges alternate credit spellings with the three originals and n
   assert.equal(studyFor(row).records[3].track?.id, 2)
 })
 
+test('Runaway lists The Basement before Expo 83 with or without a Pusha T credit', async () => {
+  const basement = track(2, 'Pete Rock & C.L. Smooth', 'The Basement')
+  const expo = track(3, 'The Backyard Heavies', 'Expo 83')
+  for (const title of ['Runaway', 'Runaway (feat. Pusha T)']) {
+    const runaway = track(1, 'Kanye West', title)
+    const [row] = await find([runaway, basement, expo])
+    assert.equal(row.song, runaway)
+    assert.deepEqual(row.originals.map(o => [o.artist, o.title, o.owned[0]]), [
+      [basement.artist, basement.title, basement], [expo.artist, expo.title, expo],
+    ])
+    assert.equal(row.originals[0].evidence, 'https://www.xxlmag.com/who-did-kanye-west-sample-on-runaway-beat-jacker/')
+    assert.match(row.originals[1].evidence, /^https:\/\/musicbrainz\.org\/recording\//)
+  }
+})
+
 test('leaving the page cancels a match without publishing partial results', async () => {
   const control = new AbortController()
   const work = discoverSamples(Array(2000).fill(song), [credit], control.signal)
