@@ -72,6 +72,17 @@ jobs:
         # part looked like a pass (Brief 270). Same version as Jake's Mac.
         run: python -m pip install Pillow==12.2.0
 
+      - name: Install ffmpeg and mutagen
+        # The audio tests (live sets, tags, covers) skip without them, and CI
+        # skipped them all and showed green until 2026-12-16. Homebrew's ffmpeg
+        # is what Jake's Macs run, so a new version that breaks a test shows up
+        # here too. Same mutagen as his Mac.
+        run: |
+          set -euo pipefail
+          brew install --quiet ffmpeg
+          python -m pip install mutagen==1.47.0
+          ffmpeg -version | head -1
+
       - name: Install dependencies
         # `npm ci` is strict — uses package-lock exactly. If lockfile
         # drifts from package.json this fails loudly, which is what we
@@ -83,7 +94,16 @@ jobs:
         # path-safety, and other regressions the postmortems keep flagging.
         # A red ❌ here means the PR changed a load-bearing invariant — update
         # the allow-list in the same commit only after deciding on purpose.
-        run: npm test
+        #
+        # A test skipped for want of ffmpeg or mutagen fails too: both are
+        # installed above, and a skip looks like a pass.
+        run: |
+          set -euo pipefail
+          npm test | tee "$RUNNER_TEMP/unit-tests.log"
+          if grep -E '# SKIP.*(ffmpeg|ffprobe|mutagen)' "$RUNNER_TEMP/unit-tests.log"; then
+            echo "::error::These tests were skipped for want of ffmpeg or mutagen."
+            exit 1
+          fi
 
       - name: Build (electron-vite)
         # PRIMARY GATE. Catches: missing imports, broken JSX, undefined
