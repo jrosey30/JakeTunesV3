@@ -40,7 +40,7 @@ import { getAiMixtapes, subscribeAiMixtapes, ensureAiMixtapesLoaded, removeKeptA
 import { keptAiTapes, type AiMixtape } from '../../../common/ai-mixtapes'
 import { CD_PRESENCE_START, stepCdPresence } from '../../../common/auto-nav'
 import { useNameTicker } from '../playback/lcdTicker'
-import { quizDoorShown } from '../../../common/top1000-doc'
+import { auditDoorShown } from '../../../common/top1000-audit-doc'
 import { autoNavBlocked } from '../../utils/autoNavGuard'
 import NewMixtapeSheet from '../NewMixtapeSheet'
 import IpodPlaylistQuestion from '../IpodPlaylistQuestion'
@@ -87,7 +87,7 @@ const LIBRARY_ICONS: Record<string, JSX.Element> = {
       <circle cx="8" cy="10.6" r="2" />
     </svg>
   ),
-  // Top 1000 Quiz: two bars facing off (this or that).
+  // Blind Check: two bars facing off (this or that).
   top1000: (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="2" y="6" width="4" height="8" rx="0.8" />
@@ -128,7 +128,7 @@ const libraryItems: { label: string; view: ViewName; highlight?: string }[] = [
   // The iPod menu (2026-12-13, common/ipod-menu.ts): every iPod's page. The Top 1000 is drawn right after it.
   { label: 'iPod', view: 'ipod-menu' },
   { label: 'Genres', view: 'genres' },
-  { label: 'Top 1000 Quiz', view: 'top1000' },
+  { label: 'Blind Check', view: 'top1000' },
   // Backlog 2026-06-06: "Listen to the List" + "New for You" merged into one
   // teal "Discovery" entry (two-tab toggle inside). Teal is distinct from the
   // Music Man's #FC5501 below, which used to clash with New for You's orange.
@@ -381,24 +381,23 @@ export default function Sidebar() {
   // playlist-pins.json sidecar ("same pins" across machines — the workmini
   // harvest exchanges it, newest save wins). load-playlist-pins migrates a
   // machine's old ui-state pins on first read, so nothing is lost.
-  // The quiz door (2026-11-03, Jake: "the quiz should only be an option to me when theres a genuine
-  // tie between songs"): homemini counts the open ties; the row shows only while there is one
-  // (common/top1000-doc.ts quizDoorShown). Read on launch, every 10 minutes, on focus, and on the way
-  // in and out of the quiz, so the row goes once he has settled the last tie.
-  const onQuiz = state.currentView === 'top1000'
-  const [quizTies, setQuizTies] = useState<number | null | undefined>(undefined)
+  // The Top 1000's blind check (2026-11-24): the row shows only while there are questions left
+  // today, and while he is on the page so it never goes from under him. Asked on launch, every
+  // 10 minutes, and on the way in and out.
+  const onCheck = state.currentView === 'top1000'
+  const [checkOpen, setCheckOpen] = useState(false)
+  const checkDoor = checkOpen || onCheck
   useEffect(() => {
     let live = true
     const read = () => {
-      void window.electronAPI.top1000Ties?.()
-        .then((r) => { if (live && r?.ok) setQuizTies(r.value) })
+      void window.electronAPI.top1000AuditNext?.()
+        .then((r) => { if (live && r?.ok) setCheckOpen(auditDoorShown(r.value)) })
         .catch(() => {})
     }
     read()
     const every = window.setInterval(read, 10 * 60_000)
-    window.addEventListener('focus', read)
-    return () => { live = false; window.clearInterval(every); window.removeEventListener('focus', read) }
-  }, [onQuiz])
+    return () => { live = false; window.clearInterval(every) }
+  }, [onCheck])
 
   const [pinned, setPinned] = useState<string[]>([])
   const ipodRows = useMemo(() => ipodSidebarRows({
@@ -772,7 +771,7 @@ export default function Sidebar() {
   const sectionNodes: Array<[string, JSX.Element | null]> = [
     ['library', (
       <SidebarSection key={'library'} {...sectionProps('library')} title="LIBRARY">
-        {libraryItems.filter((item) => item.view !== 'top1000' || quizDoorShown(quizTies, onQuiz)).map((item) => (
+        {libraryItems.filter((item) => item.view !== 'top1000' || checkDoor).map((item) => (
           <Fragment key={item.view}>
             <SidebarItem
               label={item.label}

@@ -17,8 +17,8 @@ export interface Top1000ListState {
   /** the quiz's rank per song id (String(id) → rank), every song on the list,
    *  in the library here or not; null until homemini has answered once */
   ranks: Record<string, number> | null
-  /** each song's weekly movement from homemini (String(id) → lastWeekRank / isNew), and when
-   *  last week's list was published (null: a fresh-start week or an older homemini: no arrows).
+  /** each song's movement from homemini since the list this one replaced (String(id) → lastWeekRank / isNew), and when
+   *  that list was published (null: a fresh start or an older homemini: no arrows).
    *  src/common/rank-movement.ts top1000Movement reads both. */
   movement: Record<string, { lastWeekRank?: number | null; isNew?: boolean }> | null
   comparedTo: string | null
@@ -81,7 +81,7 @@ export function useTop1000Ranks(): Record<string, number> | null {
   return useSyncExternalStore(subscribe, getSnapshot).ranks
 }
 
-/** The Top 1000's weekly movement from homemini (shares the list's fetch). */
+/** The Top 1000's movement from homemini (shares the list's fetch). */
 export function useTop1000Movement(): { movement: Top1000ListState['movement']; comparedTo: string | null } {
   const s = useSyncExternalStore(subscribe, getSnapshot)
   return { movement: s.movement, comparedTo: s.comparedTo }

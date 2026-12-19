@@ -25,4 +25,3 @@ src/renderer/views/ConcertsView.tsx	Declare Live Concert Mode	names the menu ite
 src/renderer/views/DeviceView.tsx	Estimated room for additional songs based on your average track size	Do-Not-Touch file: changes only with Jake's OK
 src/renderer/views/DownloadStore/DownloadView.tsx	Remove from queue	Record Shop rebuild (feat/shop-*) owns these words; the download queue, not Up Next
 src/renderer/views/Top1000AuditPanel.tsx	This build can’t reach the blind check.	means this build has no such feature, not Offline
-src/renderer/views/Top1000QuizView.tsx	This build can’t reach the quiz.	means this build has no such feature, not Offline

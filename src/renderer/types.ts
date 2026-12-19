@@ -337,7 +337,7 @@ export interface ItunesSuggestion {
 export type SmartPlaylistId = 'recently-added' | 'recently-played' | 'top-25' | 'top-rated' | 'youd-star' | 'best-of-year' | 'musicman-picks' | 'larry-picks' | 'dj-hands-picks' | 'listen-more-weekly' | 'on-repeat'
   // 2026-11-01 — where a song came from (src/common/source-playlists.ts)
   | 'tiktok' | 'bandcamp' | 'savant'
-  // 2026-11-02 — the Top 1000 Quiz's ranking as a playlist (src/renderer/top1000List.ts)
+  // 2026-11-02 — the Top 1000 as a playlist (src/renderer/top1000List.ts)
   | 'top-1000'
   // 2026-10-24 — one per month of this year's releases ('month-2026-09'; src/common/release-months.ts)
   | `month-${string}`
@@ -1341,12 +1341,7 @@ declare global {
       friendShareShare?: (item: { text?: string; png?: string; name?: string }) => Promise<{ ok: boolean }>
       friendShareCopy?: (item: { text?: string; png?: string }) => Promise<{ ok: boolean }>
       friendShareSave?: (item: { png: string; name?: string }) => Promise<{ ok: boolean; path?: string; canceled?: boolean }>
-      top1000Next?: () => Promise<{ ok: true; value: import('../common/top1000-doc').QuizNext } | { ok: false; error: string }>
-      top1000Answer?: (input: import('../common/top1000-doc').QuizAnswerInput) => Promise<{ ok: true; value: import('../common/top1000-doc').QuizProgress } | { ok: false; error: string }>
-      top1000Undo?: () => Promise<{ ok: true; value: import('../common/top1000-doc').QuizUndo } | { ok: false; error: string }>
       top1000List?: () => Promise<{ ok: true; value: { progress: import('../common/top1000-doc').QuizProgress; list: import('../common/top1000-doc').QuizListEntry[]; comparedTo?: string | null } } | { ok: false; error: string }>
-      /** The quiz's own ranking (homemini ?live=1); top1000List is the published weekly list. */
-      top1000LiveList?: () => Promise<{ ok: true; value: { progress: import('../common/top1000-doc').QuizProgress; list: import('../common/top1000-doc').QuizListEntry[] } } | { ok: false; error: string }>
       // 2026-11-07 — every non-Original iPod's list (homemini writes it; src/main/ipc/ipod-lists-ipc.ts)
       ipodRegistryList?: () => Promise<{ ok: boolean; devices?: Array<{ id: string; name: string; color: string | null; primary: boolean }>; error?: string }>
       ipodMenuPhoto?: () => Promise<{ ok: boolean; photo: string | null }>
@@ -1383,7 +1378,6 @@ declare global {
       onIpodPhotosChanged?: (callback: (keys: string[]) => void) => () => void
       ipodPhotoChoose?: (key: string) => Promise<{ ok: true; homemini: 'saved' | 'later' } | { ok: false; error?: string; cancelled?: boolean }>
       ipodPhotoDrawing?: (key: string) => Promise<{ ok: true; homemini: 'saved' | 'later' } | { ok: false; error: string }>
-      top1000Ties?: () => Promise<{ ok: true; value: number | null } | { ok: false; error: string }>
       // The blind check (2026-11-24; common/top1000-audit-doc.ts, main/top1000-audit-outbox.ts).
       top1000AuditNext?: () => Promise<{ ok: true; value: import('../common/top1000-audit-doc').AuditState & { waiting: number } } | { ok: false; error: string }>
       top1000AuditAnswer?: (input: { qid: string | number; choice: import('../common/top1000-audit-doc').AuditChoice }) => Promise<{ ok: true; value: { progress: import('../common/top1000-audit-doc').AuditProgress | null; waiting: number } } | { ok: false; error: string }>

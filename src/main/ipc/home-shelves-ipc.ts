@@ -59,31 +59,12 @@ export function registerHomeShelvesIpc(ipc: IpcRegistrar, host: HomeShelvesIpcHo
     return client.refresh()
   }
 
-  // The Top 1000 Quiz (2026-10-23): homemini asks, ranks and keeps the answers.
+  // The Top 1000 (2026-10-23): homemini ranks and publishes it.
   const top1000 = createTop1000Client({
     baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''),
     warn: (m: string) => quietWarn('top1000', m),
   })
-  ipc.handle('top1000:next', async () => top1000.next(), { refuse: REFUSED_SENDER })
-  ipc.handle('top1000:answer', async (_e: unknown, input: unknown) => {
-    const i = (input ?? {}) as { kind?: unknown; ids?: unknown; choice?: unknown; reasons?: unknown; picked?: unknown; quota?: unknown }
-    if (typeof i.kind !== 'string' || !Array.isArray(i.ids) || typeof i.choice !== 'string') {
-      return { ok: false, error: 'That answer was incomplete.' }
-    }
-    return top1000.answer({
-      kind: i.kind as 'pick',
-      ids: i.ids.map(String),
-      choice: i.choice,
-      reasons: Array.isArray(i.reasons) ? (i.reasons.map(String) as never[]) : undefined,
-      picked: Array.isArray(i.picked) ? i.picked.map(String) : undefined,
-      quota: typeof i.quota === 'number' ? i.quota : undefined,
-    })
-  }, { refuse: REFUSED_SENDER })
-  ipc.handle('top1000:undo', async () => top1000.undo(), { refuse: REFUSED_SENDER })
   ipc.handle('top1000:list', async () => top1000.list(), { refuse: REFUSED_SENDER })
-  // The quiz's own ranking, for the quiz's "The list" tab (not the published weekly list).
-  ipc.handle('top1000:list-live', async () => top1000.list({ live: true }), { refuse: REFUSED_SENDER })
-  ipc.handle('top1000:ties', async () => top1000.ties(), { refuse: REFUSED_SENDER })
 
   // The blind check (2026-11-24): answers on this Mac's disk first, sent in order (top1000-audit-outbox.ts).
   const audit = createTop1000Audit({

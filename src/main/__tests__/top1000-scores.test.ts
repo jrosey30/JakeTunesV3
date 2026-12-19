@@ -47,7 +47,7 @@ describe('top1000-scores', () => {
     const s = parseTop1000Scores(file())!
     const block = top1000KnowledgeBlock(s, s.builtAtMs + 1000)
     assert.match(block, /5,365 questions/)
-    assert.match(block, /93% sure/)
+    assert.doesNotMatch(block, /quiz|% sure/i)
     assert.match(block, /Most seats in his Top 1000: The Beatles \(56\), Daft Punk \(16\)/)
     assert.match(block, /confirmed most emphatically: "Scar Tissue" by Red Hot Chili Peppers/)
     assert.match(block, /put OUT of his 1000 .*"Panama" by Van Halen/)

@@ -110,16 +110,14 @@ export function auditProgressLine(p: AuditProgress): string {
   return `${n(p.answered)} of ${n(p.total)} · ${n(auditLeftToday(p))} left today`
 }
 
-/** "That's today's 15. More tomorrow." */
+/** "That's today's 15. More tomorrow.", or nothing due yet. ⚠️ TWIN: the phone's Top1000AuditCopy.resting. */
 export function auditRestingLine(p: AuditProgress): string {
-  return `That’s today’s ${n(p.perDay)}. More tomorrow.`
+  return auditLeftToday(p) === 0 ? `That’s today’s ${n(p.perDay)}. More tomorrow.` : 'Nothing to ask right now.'
 }
 
-/** The button on the quiz page; null hides it (off, done, resting, nothing left today, or not known yet). */
-export function auditDoorLabel(state: AuditState | null): string | null {
-  if (!state || state.kind !== 'ask') return null
-  const left = auditLeftToday(state.progress)
-  return left > 0 ? `Blind check · ${n(left)} left today` : null
+/** Whether the sidebar offers the check: only while there is a question to answer today. */
+export function auditDoorShown(state: AuditState | null): boolean {
+  return state?.kind === 'ask' && auditLeftToday(state.progress) > 0
 }
 
 /** Answers on this Mac that homemini hasn't heard yet count as given. */

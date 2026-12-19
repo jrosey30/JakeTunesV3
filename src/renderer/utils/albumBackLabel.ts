@@ -29,7 +29,7 @@ const BACK_LABELS: Record<ViewName, string> = {
   'mixtape-detail': '← Mixtape',
   dj: '← DJ',
   'year-in-review': '← Year in Review',
-  top1000: '← Top 1000 Quiz',
+  top1000: '← Blind Check',
   'ipod-playlist': '← iPod Playlist',
   'ipod-menu': '← iPod',
   'made-for-you': '← Made for You',

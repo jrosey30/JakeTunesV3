@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  auditChoiceForKey, auditDoorLabel, auditProgressLine, auditRestingLine, foldWaiting, parseAuditNext, parseAuditProgress,
+  auditChoiceForKey, auditDoorShown, auditProgressLine, auditRestingLine, foldWaiting, parseAuditNext, parseAuditProgress,
   AUDIT_DONE_LINE,
 } from '../../common/top1000-audit-doc.ts'
 import { AUDIT_PENDING_FILE, createTop1000Audit, restingNotBefore, sendOutcome } from '../top1000-audit-outbox.ts'
@@ -86,20 +86,22 @@ describe('blind check: keys and words', () => {
     assert.equal(auditProgressLine(progress), '12 of 282 · 3 left today')
     assert.equal(auditProgressLine({ ...progress, today: 20 }), '12 of 282 · 0 left today')
     assert.equal(auditProgressLine({ answered: 280, total: 282, today: 0, perDay: 15 }), '280 of 282 · 2 left today')
-    assert.equal(auditRestingLine(progress), 'That’s today’s 15. More tomorrow.')
+    assert.equal(auditRestingLine({ ...progress, today: 15 }), 'That’s today’s 15. More tomorrow.')
+    // Questions left, but none due yet (the ones asked twice): not "today's 15".
+    assert.equal(auditRestingLine(progress), 'Nothing to ask right now.')
     assert.equal(AUDIT_DONE_LINE, 'All done. Thank you.')
   })
 
   it('shows the door only while there is a check to do', () => {
-    assert.equal(auditDoorLabel(parseAuditNext({ progress, question: question('q') })), 'Blind check · 3 left today')
+    assert.equal(auditDoorShown(parseAuditNext({ progress, question: question('q') })), true)
     // resting, or nothing left today: no door
-    assert.equal(auditDoorLabel({ kind: 'resting', until: null, progress }), null)
-    assert.equal(auditDoorLabel({ kind: 'resting', until: null, progress: { ...progress, today: 15 } }), null)
+    assert.equal(auditDoorShown({ kind: 'resting', until: null, progress }), false)
+    assert.equal(auditDoorShown({ kind: 'resting', until: null, progress: { ...progress, today: 15 } }), false)
     const ask = parseAuditNext({ progress: { ...progress, today: 15 }, question: question('q') })
-    assert.equal(auditDoorLabel(ask), null)
-    assert.equal(auditDoorLabel({ kind: 'off' }), null)
-    assert.equal(auditDoorLabel({ kind: 'done', progress }), null)
-    assert.equal(auditDoorLabel(null), null)
+    assert.equal(auditDoorShown(ask), false)
+    assert.equal(auditDoorShown({ kind: 'off' }), false)
+    assert.equal(auditDoorShown({ kind: 'done', progress }), false)
+    assert.equal(auditDoorShown(null), false)
   })
 
   it('counts answers still on this Mac as given', () => {

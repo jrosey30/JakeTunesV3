@@ -328,7 +328,7 @@ export default function SmartPlaylistView() {
   const top1000 = useTop1000List()
   // …and each song's rank on it, for the '#' column (2026-11-07).
   const top1000Ranks = useTop1000Ranks()
-  // Top 1000's weekly arrows come from homemini (published list vs last week's, same rules).
+  // Top 1000's arrows come from homemini (the published list vs the one it replaced, same rules; monthly from 2027).
   const top1000Moves = useTop1000Movement()
   // On Repeat (2026-10-28): the Home shelves document's list — the same
   // rows the Home's ON REPEAT row draws (its head), resolved here.
@@ -508,7 +508,7 @@ export default function SmartPlaylistView() {
   // Memoized: the rows are, and a new lead each render would redraw them all.
   const rankLead = useMemo((): SongTableLead | undefined => {
     // Top 1000 (2026-12-02, Jake: "we had it a week ago looked the best"): the rank, then
-    // homemini's weekly movement after it (green ▲3, red ▼12, blue NEW), left-aligned, as on
+    // homemini's movement after it (green ▲3, red ▼12, blue NEW), left-aligned, as on
     // 11-24. The speaker stands before the rank on the playing row, never in its place and never
     // between it and the name (2026-12-09); the table has no speaker column of its own.
     const horn = (playing: boolean): ReactNode => playing
