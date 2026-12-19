@@ -148,6 +148,7 @@ import { saveOtgLists } from './ipod-otg-playlists.ts'
 import { deviceKeyOf } from '../common/ipod-device-playlists.ts'
 import type { IpodDeviceMarker } from '../common/ipod-identity.ts'
 import { importFormatFromSettings } from '../common/import-format.ts'
+import { toSongId } from '../common/song-id.ts'
 import { SHOP_CHECK_EVERY_MS, SHOP_STUCK_MS, SHOP_UNSEEN_TTL_MS, shopRefreshCall } from '../common/shop-refresh.ts'
 import { ingestIpodRoundTrip, type RoundTripHost } from './sync-engine/roundtrip.ts'
 import { identifyIpod, resolveIpodState } from './ipod-identity.ts'
@@ -1124,8 +1125,8 @@ async function audioAnalysisWorker(): Promise<void> {
  */
 function enqueueAnalysisForImportedTrack(t: Record<string, unknown>): void {
   const colon = String(t.path || '')
-  const trackId = Number(t.id) || 0
-  if (!colon || trackId <= 0) return
+  const trackId = toSongId(t.id)
+  if (!colon || trackId === null) return
   const LOCAL_MOUNT = MUSIC_DIR.replace(/[/\\]iPod_Control[/\\]Music$/, '')
   const pathSep = IS_WINDOWS ? '\\' : '/'
   const abs = join(LOCAL_MOUNT, colon.replace(/:/g, pathSep))
@@ -5781,19 +5782,7 @@ ipc.handle('import-track', async (_e, srcPath: string, id: number, preferredForm
   // the import; the worker logs and writes the audioAnalysisAt sentinel
   // so we don't retry every session.
   if (r.ok && r.track) {
-    const t = r.track
-    const colon = String(t.path || '')
-    const trackId = Number(t.id) || 0
-    if (colon && trackId > 0) {
-      const LOCAL_MOUNT = MUSIC_DIR.replace(/[/\\]iPod_Control[/\\]Music$/, '')
-      const pathSep = IS_WINDOWS ? '\\' : '/'
-      const abs = join(LOCAL_MOUNT, colon.replace(/:/g, pathSep))
-      const title = String(t.title || '').toLowerCase().trim()
-      const artist = String(t.artist || '').toLowerCase().trim()
-      const duration = Number(t.duration) || 0
-      const fp = `${title}|${artist}|${duration}`
-      enqueueAudioAnalysis({ trackId, path: abs, fingerprint: fp })
-    }
+    enqueueAnalysisForImportedTrack(r.track as unknown as Record<string, unknown>)
   }
 
   // 4.4.18: fire the multi-device sync after every successful import.
@@ -5956,22 +5945,11 @@ ipc.handle('import-tracks', async (_e, filePaths: string[], nextId: number, pref
       })
       if (fp) addSessionImportedFingerprint(fp)
 
-      // Enqueue audio analysis (4.0 §2.4a). Mirrors import-track's
-      // enqueue. Single-threaded worker means a 100-file batch trickles
-      // through one analysis at a time without pinning the user's CPU.
-      const t = r.track
-      const colon = String(t.path || '')
-      const trackId = Number(t.id) || 0
-      if (colon && trackId > 0) {
-        const LOCAL_MOUNT = MUSIC_DIR.replace(/[/\\]iPod_Control[/\\]Music$/, '')
-        const pathSep = IS_WINDOWS ? '\\' : '/'
-        const abs = join(LOCAL_MOUNT, colon.replace(/:/g, pathSep))
-        const title = String(t.title || '').toLowerCase().trim()
-        const artist = String(t.artist || '').toLowerCase().trim()
-        const duration = Number(t.duration) || 0
-        const analysisFp = `${title}|${artist}|${duration}`
-        enqueueAudioAnalysis({ trackId, path: abs, fingerprint: analysisFp })
-      }
+      // Enqueue audio analysis (4.0 §2.4a). The same call as import-track,
+      // so song 0 is analyzed here too. Single-threaded worker means a
+      // 100-file batch trickles through one analysis at a time without
+      // pinning the user's CPU.
+      enqueueAnalysisForImportedTrack(r.track as unknown as Record<string, unknown>)
 
       id++
       trackIndex++
