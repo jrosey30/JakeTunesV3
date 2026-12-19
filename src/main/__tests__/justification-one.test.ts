@@ -68,6 +68,8 @@ describe('how it looks', () => {
     assert.equal(new Set(colours).size, EDITION_COUNT)
     for (const c of colours) for (const bg of ['#ffffff', '#edf3fe']) assert.ok(ratio(c, bg) >= 4.5, `${c} on ${bg}: ${ratio(c, bg).toFixed(2)}`)
     assert.match(css, /\.songs-row--selected \.songs-cell--edition \{ color: #fff; \}/)
+    // A row Find jumped to is selected too, on pale orange: white ink would vanish there.
+    assert.match(read('styles', 'app.css'), /\.songs-row--selected\.songs-row--find \.songs-cell--edition,\n/)
   })
 })
 
