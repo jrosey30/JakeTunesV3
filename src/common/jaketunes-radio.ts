@@ -20,6 +20,8 @@ export interface RadioSlot {
   dur: number
   /** Ms into the file the slot starts (leading silence skipped). */
   in?: number
+  /** Ms of soft opening right before `in` that sounds under the end of what came before, at full level. */
+  lead?: number
   /** Ms the song keeps sounding under the next one, fading out. */
   tail?: number
   /** dB to bring the song to the station's loudness. */
@@ -376,8 +378,9 @@ function parseSlot(v: unknown): RadioSlot | null {
   const id = num(v.id), start = num(v.start), dur = num(v.dur)
   if (id === null || start === null || dur === null) return null
   const out: RadioSlot = { id, start, dur }
-  const inMs = num(v.in), tail = num(v.tail), gain = num(v.gain)
+  const inMs = num(v.in), lead = num(v.lead), tail = num(v.tail), gain = num(v.gain)
   if (inMs !== null) out.in = inMs
+  if (lead !== null && lead > 0) out.lead = Math.min(lead, inMs ?? 0)
   if (tail !== null) out.tail = tail
   if (gain !== null) out.gain = gain
   if (typeof v.voice === 'string' && RADIO_BREAK_KEY.test(v.voice)) out.voice = v.voice

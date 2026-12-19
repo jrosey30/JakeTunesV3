@@ -142,6 +142,44 @@ describe('JakeTunes Radio player', () => {
     assert.equal(b.currentTime, 0.25, 'and waits at its own start')
   })
 
+  it('a soft opening sounds under the end of the song before it, and the song kicks in on the clock', async () => {
+    const doc = stationDoc(190_000)
+    doc.slots[1] = { id: 2, start: 200_000, dur: 180_000, in: 5_000, lead: 4_000, gain: -6 }
+    const r = rig(doc, { deviceNow: 190_000 })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.flush()
+    const a = bySrc('ipod-audio://1')!, b = bySrc('ipod-audio://2')!
+    assert.equal(b.currentTime, 1, 'waits at its first sound')
+    await r.advance(5_900)
+    assert.equal(b.plays, 0)
+    await r.advance(200)
+    assert.equal(b.plays, 1, '4 s before its turn')
+    assert.ok(Math.abs(b.volume - 0.501) < 0.001, 'at its own level')
+    assert.equal(e.snapshot().track?.id, 1, 'the song before it is still the one on')
+    assert.ok(Math.abs(a.volume - 0.501) < 0.001, 'and at full level')
+    e.setVolume(0.5)
+    assert.ok(Math.abs(b.volume - 0.2505) < 0.001, 'the volume moves both')
+    await r.advance(3_950)
+    assert.equal(e.snapshot().track?.id, 2)
+    assert.ok(Math.abs(b.currentTime - 5.05) < 0.1, `kicks in on time, never set back (${b.currentTime})`)
+    await r.advance(10_000)
+    assert.ok(Math.abs(b.currentTime - 15.05) < 0.1)
+  })
+
+  it('turned off while a soft opening sounds: both are let go', async () => {
+    const doc = stationDoc(190_000)
+    doc.slots[1] = { id: 2, start: 200_000, dur: 180_000, in: 5_000, lead: 4_000 }
+    const r = rig(doc, { deviceNow: 190_000 })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.advance(7_000)
+    const b = bySrc('ipod-audio://2')!
+    assert.equal(b.plays, 1)
+    e.stop()
+    assert.ok(b.paused && b.released)
+  })
+
   it('a wrong Mac clock still lands on the right place', async () => {
     const r = rig(stationDoc(50_000), { deviceNow: 40_000 })
     const e = createRadioEngine(r.deps)
