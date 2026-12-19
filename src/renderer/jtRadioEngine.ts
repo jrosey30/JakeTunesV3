@@ -13,8 +13,9 @@
  *   - the air runs that much ahead of (or behind) the clock from then on, and
  *     goes back to the clock when the next song would already be over, when
  *     it is an hour off, or when nothing loaded in time.
- * At a change the old song fades under the next for its `tail`. The next song
- * is fetched ahead on its own element, waiting at its start.
+ * At a change the old song fades under the next for its `tail`, and the next
+ * one's soft opening (its `lead`) already sounds under the old one's end. The
+ * next song is fetched ahead on its own element, waiting at its first sound.
  *
  * Its own <audio> elements, never the library's player (hooks/useAudio.ts):
  * nothing here touches the queue, Now Playing, play counts, lastPlayed, the
@@ -81,6 +82,10 @@ const BREAK_RETRY_FLOOR_MS = 5_000
 const PLAN_LOOK_MS = 60_000
 /** Closer than this to where it should be, an element is left where it is. */
 const SEEK_SLACK_S = 0.25
+/** A song whose soft opening is already sounding is never set back or forward by its change: the air follows it. */
+const LEADING_SLACK_S = 8
+/** The most of a song's soft opening that plays under music (homemini's marks.ts LEAD_UNDER_MUSIC_MS). */
+const LEAD_UNDER_MUSIC_MS = 1_200
 
 interface Deck {
   slot: RadioSlot
@@ -92,6 +97,8 @@ interface Deck {
   following: boolean
   /** Sounding: the steps may change songs. */
   live: boolean
+  /** Its soft opening is sounding under the one on the air. */
+  leading: boolean
   /** homemini had nothing for it (as against a sound that won't play). */
   missing: boolean
 }
@@ -134,6 +141,8 @@ export function createRadioEngine(deps: RadioEngineDeps) {
   const volumeOf = (slot: RadioSlot, fade = 1): number => radioElementVolume(userVolume, slot.gain ?? 0, fade)
   /** Where the file should be for a slot at the air's moment (ms), never before its `in`. */
   const fileMs = (slot: RadioSlot): number => (slot.in ?? 0) + Math.max(0, airNow() - slot.start)
+  /** Where the file's first sound is: its soft opening, when it has one. */
+  const leadsFrom = (slot: RadioSlot): number => Math.max(0, (slot.in ?? 0) - (slot.lead ?? 0))
   const sameSlot = (a: RadioSlot, b: RadioSlot): boolean => a.id === b.id && a.start === b.start
 
   function release(deck: Deck | null): void {
@@ -163,7 +172,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
     const row = rowOf(slot.id)!
     const audio = deps.makeAudio()
     audio.preload = 'auto'
-    const deck: Deck = { slot, row, audio, ready: Promise.resolve(false), following: false, live: false, missing: false }
+    const deck: Deck = { slot, row, audio, ready: Promise.resolve(false), following: false, live: false, leading: false, missing: false }
     deck.ready = new Promise<boolean>((resolve) => {
       let done = false
       const finish = (ok: boolean): void => {
@@ -175,7 +184,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
       }
       const giveUp: number | null = deps.setTimer(() => finish(false), LOAD_GIVE_UP_MS)
       audio.addEventListener('loadedmetadata', () => {
-        try { if (slot.in) audio.currentTime = slot.in / 1000 } catch { /* not seekable yet: the start sets it */ }
+        try { if (slot.in) audio.currentTime = leadsFrom(slot) / 1000 } catch { /* not seekable yet: the start sets it */ }
         finish(true)
       }, { once: true })
       audio.addEventListener('error', () => finish(false), { once: true })
@@ -189,7 +198,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
     const t = atMs / 1000
     deck.following = false
     deck.live = true
-    if (Math.abs(deck.audio.currentTime - t) > SEEK_SLACK_S) {
+    if (Math.abs(deck.audio.currentTime - t) > (deck.leading ? LEADING_SLACK_S : SEEK_SLACK_S)) {
       try {
         deck.audio.addEventListener('seeked', () => { deck.following = true }, { once: true })
         deck.audio.currentTime = t
@@ -302,16 +311,46 @@ export function createRadioEngine(deps: RadioEngineDeps) {
       const t = airNow()
       const boundary = cur.slot.start + cur.slot.dur
       if (t >= boundary || cur.audio.ended) void changeSong(g, t, t < boundary)
+      else leadIn(t)
       if (g !== gen) return
     }
     stepFades()
     schedule(g)
   }
 
+  /** When the next song's soft opening starts sounding under the one on the air (null: it has none, or it began). */
+  function leadAt(): number | null {
+    if (!current || !next || next.leading || nextLead() <= 0) return null
+    return Math.max(current.slot.start, current.slot.start + current.slot.dur - nextLead())
+  }
+
+  /** How much of it: less when what it was planned to play under (a DJ's line) was passed over. */
+  function nextLead(): number {
+    const lead = next?.slot.lead ?? 0
+    return current && next && next.slot.start !== current.slot.start + current.slot.dur ? Math.min(lead, LEAD_UNDER_MUSIC_MS) : lead
+  }
+
+  function leadIn(t: number): void {
+    const at = leadAt()
+    if (at === null || t < at || !next) return
+    const deck = next
+    const place = ((deck.slot.in ?? 0) - (current!.slot.start + current!.slot.dur - t)) / 1000
+    // Not loaded yet: the change starts it, where it kicks in.
+    if (!(deck.audio.duration > 0)) return
+    deck.leading = true
+    if (Math.abs(deck.audio.currentTime - place) > SEEK_SLACK_S) try { deck.audio.currentTime = Math.max(0, place) } catch { /* the change sets it */ }
+    deck.audio.volume = volumeOf(deck.slot)
+    void deck.audio.play().catch(() => { /* the change plays it */ })
+  }
+
   function schedule(g: number): void {
     if (stepTimer !== null || g !== gen) return
     let wait = STEP_MS
-    if (current?.live) wait = Math.max(0, Math.min(STEP_MS, current.slot.start + current.slot.dur - airNow()))
+    if (current?.live) {
+      const t = airNow()
+      const lead = leadAt()
+      wait = Math.max(0, Math.min(STEP_MS, current.slot.start + current.slot.dur - t, lead !== null && lead > t ? lead - t : STEP_MS))
+    }
     stepTimer = deps.setTimer(() => step(g), wait)
   }
 
@@ -426,6 +465,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
     setVolume(v: number): void {
       userVolume = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : userVolume
       if (current) current.audio.volume = volumeOf(current.slot)
+      if (next?.leading) next.audio.volume = volumeOf(next.slot)
     },
   }
 }
