@@ -26,6 +26,7 @@ import { jtRadio, useJtRadio, useRadioStations, refreshRadioStations } from '../
 import { stopPreview } from '../previewPlayer'
 import { stopSnippet } from '../concertSnippet'
 import { addKeyLayer, focusStateOf } from '../keyboard'
+import RadioDialFace from '../components/RadioDialFace'
 import RadioStationLogo from '../components/RadioStationLogo'
 import { radioLineup, radioDigits } from '../../common/jaketunes-radio'
 import {
@@ -264,21 +265,7 @@ export default function RadioView(): JSX.Element {
           aria-valuetext={shownStation ? `${shownStation.number} ${shownStation.band}, ${shownStation.name}` : undefined}
           onClick={dialClick}
         >
-          <svg className="jt-rx-scale" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-            {Array.from({ length: 111 }, (_, i) => {
-              const pos = dialPosition(1) + (i / 110) * (dialPosition(DIAL_LAST) - dialPosition(1))
-              const major = i % 10 === 0
-              return <line key={i} x1={pos * 1000} x2={pos * 1000} y1={major ? 58 : 66} y2={78} className={major ? 'jt-rx-tick jt-rx-tick--major' : 'jt-rx-tick'} />
-            })}
-            <line x1={dialPosition(1) * 1000} x2={dialPosition(DIAL_LAST) * 1000} y1={80} y2={80} className="jt-rx-tick" />
-          </svg>
-          {presets.map((p) => (
-            <span key={p.channel} className={`jt-rx-mark${p.served ? '' : ' jt-rx-mark--dim'}`} style={{ left: `${dialPosition(p.place) * 100}%` }}>
-              {p.number}
-            </span>
-          ))}
-          <div className={`jt-rx-needle${scanning ? ' jt-rx-needle--scanning' : ''}`} style={{ left: `${needle * 100}%` }} />
-          <div className="jt-rx-glass" />
+          <RadioDialFace presets={presets} needle={needle} scanning={scanning} shown={lit ? shownPlace : null} />
         </div>
 
         <div className="jt-rx-bottom">
