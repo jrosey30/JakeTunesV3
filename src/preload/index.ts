@@ -1317,13 +1317,8 @@ const electronAPI = {
   // 2026-10-20 — the three Home rows under G (GET /api/home-shelves), cached
   // in main; with no fresh copy the renderer builds them from this Mac's
   // library + play history (src/common/home-shelves-doc.ts).
-  // The Top 1000 Quiz (2026-10-23) — homemini's /api/top1000.
-  top1000Next: (): Promise<unknown> => ipcRenderer.invoke('top1000:next'),
-  top1000Answer: (input: { kind: string; ids: string[]; choice: string; reasons?: string[] }): Promise<unknown> => ipcRenderer.invoke('top1000:answer', input),
-  top1000Undo: (): Promise<unknown> => ipcRenderer.invoke('top1000:undo'),
+  // The Top 1000 (2026-10-23) — homemini's /api/top1000.
   top1000List: (): Promise<unknown> => ipcRenderer.invoke('top1000:list'),
-  top1000LiveList: (): Promise<unknown> => ipcRenderer.invoke('top1000:list-live'),
-  top1000Ties: (): Promise<unknown> => ipcRenderer.invoke('top1000:ties'),
   // The blind check (2026-11-24) — homemini's /api/top1000/audit; answers queue on disk in main.
   top1000AuditNext: (): Promise<unknown> => ipcRenderer.invoke('top1000-audit:next'),
   top1000AuditAnswer: (input: { qid: string | number; choice: string }): Promise<unknown> => ipcRenderer.invoke('top1000-audit:answer', input),

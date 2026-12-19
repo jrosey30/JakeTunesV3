@@ -1,9 +1,8 @@
 /**
- * Tap to hear, for the Top 1000 quiz and its blind check: a 20-second snippet
+ * Tap to hear, for the Top 1000's blind check: a 20-second snippet
  * from the song's hook (homemini's hookMs; about a third of the way in when it
  * has none), through the same ipod-audio:// path the player uses, so it works
- * on every Mac. Starting a snippet pauses whatever is playing. Lifted out of
- * Top1000QuizView unchanged so both screens play exactly the same way.
+ * on every Mac. Starting a snippet pauses whatever is playing.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePlayback } from '../context/PlaybackContext'

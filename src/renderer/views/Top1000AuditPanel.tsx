@@ -1,7 +1,6 @@
 /**
  * The blind check (2026-11-24): about 280 two-song questions over a few
- * weeks, 15 a day, opened from the Top 1000 quiz page and shown in the quiz's
- * place. Blind on purpose: each song is its cover, title and artist, and
+ * weeks, 15 a day, on its own page (Top1000CheckView). Blind on purpose: each song is its cover, title and artist, and
  * nothing else — no rank, plays, stars, scores or which list prefers which.
  *
  * homemini picks the questions and keeps the answers
@@ -9,7 +8,7 @@
  * before sending it (main/top1000-audit-outbox.ts), so no signal loses none.
  *
  * Keys: 1 / 2 pick, = about the same, ? don't know one of them, Space plays
- * or stops the preview. The quiz's wrong-click guards apply: nothing counts in
+ * or stops the preview. Wrong-click guards: nothing counts in
  * a question's first 250 ms, a press that began before it appeared, or a held key.
  */
 import { addKeyLayer } from '../keyboard'
@@ -32,16 +31,16 @@ type Phase =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
   | { kind: 'done' }
+  | { kind: 'off' }
   | { kind: 'resting' }
   | { kind: 'ask'; q: AuditQuestion }
 
 interface Props {
   byId: Map<number, Track>
   artFor: (t: Track | undefined) => string | undefined
-  onClose: () => void
 }
 
-export default function Top1000AuditPanel({ byId, artFor, onClose }: Props): JSX.Element {
+export default function Top1000AuditPanel({ byId, artFor }: Props): JSX.Element {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
   const [progress, setProgress] = useState<AuditProgress | null>(null)
   const [saving, setSaving] = useState(false)
@@ -52,11 +51,8 @@ export default function Top1000AuditPanel({ byId, artFor, onClose }: Props): JSX
   const downAt = useRef(0)
   const { dispatch } = useLibrary()
 
-  // The parent passes onClose (and useQuizSnippet's stopSnippet) as values that change on its
-  // redraws. fetchNext must not change with them, or the mount effect below asks for a question
+  // useQuizSnippet's stopSnippet changes on redraws. fetchNext must not change with it, or the mount effect below asks for a question
   // again on every redraw, and each new question restarts the wrong-click guard, so no click lands.
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
   const stopRef = useRef(stopSnippet)
   stopRef.current = stopSnippet
 
@@ -70,7 +66,7 @@ export default function Top1000AuditPanel({ byId, artFor, onClose }: Props): JSX
     if (!r) { setPhase({ kind: 'error', message: 'This build can’t reach the blind check.' }); return }
     if (!r.ok) { setPhase({ kind: 'error', message: r.error }); return }
     const s = r.value
-    if (s.kind === 'off') { onCloseRef.current(); return }
+    if (s.kind === 'off') { setPhase({ kind: 'off' }); return }
     if (s.progress) setProgress(s.progress)
     if (s.kind === 'done') setPhase({ kind: 'done' })
     else if (s.kind === 'resting') setPhase({ kind: 'resting' })
@@ -80,7 +76,7 @@ export default function Top1000AuditPanel({ byId, artFor, onClose }: Props): JSX
 
   useEffect(() => { void fetchNext() }, [fetchNext])
 
-  // Covers for the two songs on screen (as the quiz does).
+  // Covers for the two songs on screen.
   useEffect(() => {
     if (phase.kind !== 'ask') return
     const missing = phase.q.songs
@@ -90,7 +86,7 @@ export default function Top1000AuditPanel({ byId, artFor, onClose }: Props): JSX
     if (missing.length) queueArtworkResolutions(missing, dispatch)
   }, [phase, byId, artFor, dispatch])
 
-  // ── wrong-click guards (the quiz's) ──
+  // ── wrong-click guards ──
   useEffect(() => { if (phase.kind === 'ask') shownAt.current = performance.now() }, [phase])
   useEffect(() => {
     const onDown = () => { downAt.current = performance.now() }
@@ -202,8 +198,6 @@ export default function Top1000AuditPanel({ byId, artFor, onClose }: Props): JSX
       <div className="t1k-audit-head">
         <span className="t1k-audit-label">Blind check</span>
         {progress && <span className="t1k-audit-progress">{auditProgressLine(progress)}</span>}
-        <span className="t1k-actions-gap" />
-        <button type="button" className="t1k-link" onClick={() => { stopSnippet(); onClose() }}>Back to the quiz</button>
       </div>
 
       {phase.kind === 'loading' && <p className="t1k-note">Getting the next one…</p>}
@@ -214,6 +208,7 @@ export default function Top1000AuditPanel({ byId, artFor, onClose }: Props): JSX
         </div>
       )}
       {phase.kind === 'resting' && <p className="t1k-note">{progress ? auditRestingLine(progress) : 'That’s today’s set. More tomorrow.'}</p>}
+      {phase.kind === 'off' && <p className="t1k-note">The blind check is off right now.</p>}
       {phase.kind === 'done' && <p className="t1k-note">{AUDIT_DONE_LINE}</p>}
 
       {phase.kind === 'ask' && (

@@ -115,11 +115,9 @@ export function auditRestingLine(p: AuditProgress): string {
   return `That’s today’s ${n(p.perDay)}. More tomorrow.`
 }
 
-/** The button on the quiz page; null hides it (off, done, resting, nothing left today, or not known yet). */
-export function auditDoorLabel(state: AuditState | null): string | null {
-  if (!state || state.kind !== 'ask') return null
-  const left = auditLeftToday(state.progress)
-  return left > 0 ? `Blind check · ${n(left)} left today` : null
+/** Whether the sidebar offers the check: only while there is a question to answer today. */
+export function auditDoorShown(state: AuditState | null): boolean {
+  return state?.kind === 'ask' && auditLeftToday(state.progress) > 0
 }
 
 /** Answers on this Mac that homemini hasn't heard yet count as given. */

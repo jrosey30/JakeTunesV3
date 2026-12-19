@@ -44,7 +44,6 @@ export const GO_PAGES: readonly { title: string; view: string; also?: string }[]
   { title: 'Qobuz', view: 'qobuz', also: 'store record shop download' },
   { title: 'Bandcamp', view: 'bandcamp', also: 'store' },
   { title: 'Listening List', view: 'listen-to-the-list', also: 'listen to the list inbox recommendations' },
-  { title: 'Top 1000 Quiz', view: 'top1000' },
   { title: 'The Music Man', view: 'musicman' },
   { title: 'DJ', view: 'dj', also: 'booth decks' },
   { title: 'Year in Review', view: 'year-in-review' },

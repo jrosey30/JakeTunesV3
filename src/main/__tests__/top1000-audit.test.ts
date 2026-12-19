@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  auditChoiceForKey, auditDoorLabel, auditProgressLine, auditRestingLine, foldWaiting, parseAuditNext, parseAuditProgress,
+  auditChoiceForKey, auditDoorShown, auditProgressLine, auditRestingLine, foldWaiting, parseAuditNext, parseAuditProgress,
   AUDIT_DONE_LINE,
 } from '../../common/top1000-audit-doc.ts'
 import { AUDIT_PENDING_FILE, createTop1000Audit, restingNotBefore, sendOutcome } from '../top1000-audit-outbox.ts'
@@ -91,15 +91,15 @@ describe('blind check: keys and words', () => {
   })
 
   it('shows the door only while there is a check to do', () => {
-    assert.equal(auditDoorLabel(parseAuditNext({ progress, question: question('q') })), 'Blind check · 3 left today')
+    assert.equal(auditDoorShown(parseAuditNext({ progress, question: question('q') })), true)
     // resting, or nothing left today: no door
-    assert.equal(auditDoorLabel({ kind: 'resting', until: null, progress }), null)
-    assert.equal(auditDoorLabel({ kind: 'resting', until: null, progress: { ...progress, today: 15 } }), null)
+    assert.equal(auditDoorShown({ kind: 'resting', until: null, progress }), false)
+    assert.equal(auditDoorShown({ kind: 'resting', until: null, progress: { ...progress, today: 15 } }), false)
     const ask = parseAuditNext({ progress: { ...progress, today: 15 }, question: question('q') })
-    assert.equal(auditDoorLabel(ask), null)
-    assert.equal(auditDoorLabel({ kind: 'off' }), null)
-    assert.equal(auditDoorLabel({ kind: 'done', progress }), null)
-    assert.equal(auditDoorLabel(null), null)
+    assert.equal(auditDoorShown(ask), false)
+    assert.equal(auditDoorShown({ kind: 'off' }), false)
+    assert.equal(auditDoorShown({ kind: 'done', progress }), false)
+    assert.equal(auditDoorShown(null), false)
   })
 
   it('counts answers still on this Mac as given', () => {
