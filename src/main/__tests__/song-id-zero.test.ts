@@ -19,9 +19,11 @@ import { parseListenTest, pickListenTestSongs } from '../../common/ipod-listen-t
 import { parseAiMixtapes } from '../../common/ai-mixtapes.ts'
 import { parseWeeklyPlaylist } from '../../common/listen-more-weekly.ts'
 import { parsePlaysElsewhere } from '../../common/plays-elsewhere.ts'
+import { parseQuizList } from '../../common/top1000-doc.ts'
+import { cleanTrackIds } from '../../common/ipod-playlists-view.ts'
 import { refreshIpodPool } from '../ipod-list-pool.ts'
 import { createProposalsDesk } from '../ipod-list-proposals.ts'
-import { buildKeepDoc } from '../ipod-keep-local.ts'
+import { buildKeepDoc, gateFor, keepsColon, parseKeepDoc } from '../ipod-keep-local.ts'
 import { diffIpodTarget, readManifestIds } from '../ipod-sync-ready.ts'
 import { parseShelfJoins } from '../ipod-shelf-joins.ts'
 
@@ -105,6 +107,15 @@ describe('the sync', () => {
   it('song 0’s file stays on this Mac', () => {
     const doc = buildKeepDoc({ top1000: [5], lists: [{ id: ID, name: 'Everything', ids: [0, 5] }], registered: new Set([ID]), previous: null, now })
     assert.deepEqual(doc?.ids, [5, 0])
+    const back = parseKeepDoc(JSON.parse(JSON.stringify({ ...doc, ids: [5, 0, null], top1000: [0, null, 5] })))
+    assert.deepEqual(back?.ids, [5, 0])
+    assert.deepEqual(back?.top1000, [0, 5])
+    const songs = [{ id: 0, path: ':zero.m4a' }, { id: null, path: ':blank.m4a' }, { id: 9, path: ':nine.m4a' }]
+    const onList = gateFor(true, back, songs)
+    assert.deepEqual([':zero.m4a', ':blank.m4a', ':nine.m4a'].map((c) => keepsColon(onList, c)), [true, false, false])
+    const without = { ...back!, ids: [9], top1000: [] }
+    assert.equal(keepsColon(gateFor(true, without, songs), ':zero.m4a'), false)
+    assert.equal(keepsColon(gateFor(true, without, songs, { extraIds: [0] }), ':zero.m4a'), true, 'a newer copy of the list keeps it too')
   })
   it('song 0 can be a listening-test song; a song with no id can’t', () => {
     const t = (id: unknown) => ({ id, path: ':a.m4a', fileSize: 1e6, duration: 1000 })
@@ -128,13 +139,26 @@ describe('lists and plays from homemini', () => {
   })
 })
 
+describe('the Top 1000 and an iPod’s playlists', () => {
+  it('the Top 1000 keeps song 0 and drops a row with a blank id', () => {
+    const progress = { answered: 1, settled: 1, moving: 0 }
+    const row = (id: unknown, rank: number) => ({ id, rank, pIn: 1 })
+    const q = parseQuizList({ progress, list: [row(5, 1), row(null, 2), row('', 3), row([], 4), row(0, 5)] })
+    assert.deepEqual(q?.list.map((e) => e.id), [5, 0])
+  })
+  it('a playlist takes song 0; a blank is not a list of songs', () => {
+    assert.deepEqual(cleanTrackIds([5, 0, '7', 5]), [5, 0, 7])
+    for (const v of [[5, null], [5, ''], [5, []]]) assert.equal(cleanTrackIds(v), null)
+  })
+})
+
 describe('one rule, in one place', () => {
   it('no iPod file asks for an id above 0 by itself', () => {
     const src = join(import.meta.dirname, '..', '..')
     const files = ['common', 'main', 'main/ipc', 'renderer'].flatMap((d) => readdirSync(join(src, d)).filter((f) => /^(ipod|top1000)/i.test(f) && /\.tsx?$/.test(f)).map((f) => join(src, d, f)))
     assert.ok(files.length > 30, 'the iPod files were found')
     const bad = files.flatMap((f) => readFileSync(f, 'utf-8').split('\n').flatMap((line, i) =>
-      /\b(id|\w*Id)\)? *(> 0|<= 0|< 1|>= 1)\b/.test(line) || /ids?\b.*map\(Number\)\.filter\(.*> 0/i.test(line) ? [`${f.slice(src.length + 1)}:${i + 1}`] : []))
+      !/^\s*(\/\/|\/?\*)/.test(line) && (/\b(id|trackId|songId)\)? *(> 0|<= 0|< 1|>= 1)\b/.test(line) || /ids?\b.*map\(Number\)\.filter\(.*(> 0|isInteger)/i.test(line)) ? [`${f.slice(src.length + 1)}:${i + 1}`] : []))
     assert.deepEqual(bad, [])
   })
 })

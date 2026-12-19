@@ -10,6 +10,7 @@
  * (JakeTunesMobile backend/src/util/top1000.ts + routes/top1000.ts); the
  * desktop only asks and draws. Pure — node --test loads it.
  */
+import { toSongId } from './song-id.ts'
 
 /** heat = pick the `quota` songs that make the 1000; duel = a tough call, one on one (homemini ≥ #594). */
 export type QuizKind = 'pick' | 'inout' | 'still' | 'best' | 'heat' | 'duel'
@@ -108,7 +109,7 @@ export function parseProgress(raw: unknown): QuizProgress | null {
 /** One `{ track, hookMs }` song as homemini serves it (the quiz and the blind check share it); null without a track id. */
 export function parseQuizSongRef(raw: unknown): QuizSongRef | null {
   const t = (raw as { track?: Record<string, unknown> } | null)?.track
-  const id = num(t?.id)
+  const id = toSongId(t?.id)
   if (!t || id === null) return null
   return {
     id,
@@ -224,7 +225,7 @@ export function parseQuizList(raw: unknown): { progress: QuizProgress; list: Qui
   if (!progress || !Array.isArray(r.list)) return null
   const list: QuizListEntry[] = []
   for (const e of r.list) {
-    const id = num((e as { id?: unknown })?.id)
+    const id = toSongId((e as { id?: unknown })?.id)
     const rank = num((e as { rank?: unknown })?.rank)
     const pIn = num((e as { pIn?: unknown })?.pIn)
     if (id === null || rank === null || pIn === null) continue
