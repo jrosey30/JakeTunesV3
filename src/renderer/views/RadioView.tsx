@@ -6,12 +6,12 @@
  * radio-A-receiver.png):
  *   - a lit display: the station's number in seven-segment digits and the station's
  *     logo (its name in the dial's type until it has one);
- *   - a glass dial with the twelve stations' numbers printed across it and a needle
+ *   - a glass dial with the stations' numbers printed across it and a needle
  *     that glides to the station tuned;
  *   - a big knob: drag it (the needle drifts with it, quiet between stations)
  *     and it snaps to the nearest station when let go; scroll it a station at
  *     a time;
- *   - the twelve presets under the dial, in the dial's order, FM then AM
+ *   - the presets under the dial, in the dial's order, FM then AM
  *     (RADIO_NUMBERS), the ones homemini doesn't serve dimmed;
  *   - POWER, and the TUNED and STEREO lamps.
  * The song and artist are NOT here: they are shown once, in the toolbar pill
@@ -30,7 +30,7 @@ import RadioStationLogo from '../components/RadioStationLogo'
 import { radioLineup, radioDigits } from '../../common/jaketunes-radio'
 import {
   dialPosition, dialNearest, dialPlace, dialStep, dialSnap, dialFromDrag, dialFromWheel,
-  isOnStation, knobAngle, sevenSegment,
+  isOnStation, knobAngle, sevenSegment, DIAL_LAST,
 } from '../../common/radio-dial'
 import '../styles/jt-radio.css'
 
@@ -259,18 +259,18 @@ export default function RadioView(): JSX.Element {
           role="slider"
           aria-label="Tuning"
           aria-valuemin={1}
-          aria-valuemax={12}
+          aria-valuemax={DIAL_LAST}
           aria-valuenow={Math.round(dialPlace(needle))}
           aria-valuetext={shownStation ? `${shownStation.number} ${shownStation.band}, ${shownStation.name}` : undefined}
           onClick={dialClick}
         >
           <svg className="jt-rx-scale" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
             {Array.from({ length: 111 }, (_, i) => {
-              const pos = dialPosition(1) + (i / 110) * (dialPosition(12) - dialPosition(1))
+              const pos = dialPosition(1) + (i / 110) * (dialPosition(DIAL_LAST) - dialPosition(1))
               const major = i % 10 === 0
               return <line key={i} x1={pos * 1000} x2={pos * 1000} y1={major ? 58 : 66} y2={78} className={major ? 'jt-rx-tick jt-rx-tick--major' : 'jt-rx-tick'} />
             })}
-            <line x1={dialPosition(1) * 1000} x2={dialPosition(12) * 1000} y1={80} y2={80} className="jt-rx-tick" />
+            <line x1={dialPosition(1) * 1000} x2={dialPosition(DIAL_LAST) * 1000} y1={80} y2={80} className="jt-rx-tick" />
           </svg>
           {presets.map((p) => (
             <span key={p.channel} className={`jt-rx-mark${p.served ? '' : ' jt-rx-mark--dim'}`} style={{ left: `${dialPosition(p.place) * 100}%` }}>

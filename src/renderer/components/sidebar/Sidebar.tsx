@@ -1009,8 +1009,9 @@ export default function Sidebar() {
         ))}
         {/* JUSTIFICATION (Jake, 2026-11-07: "justification should also be a subgroup of
             playlists"): his "I would never have found this on Spotify" playlists, in numeral
-            order, folded under PLAYLISTS. A pin still moves one to the top. */}
-        {justifications.length > 0 && (
+            order, folded under PLAYLISTS. A pin still moves one to the top. One playlist since
+            2026-12-19, so it is a plain row below; the fold is there again if there are ever two. */}
+        {justifications.length > 1 && (
           <li className="sidebar-subgroup">
             <button type="button" className="sidebar-subgroup-header" aria-expanded={justificationOpen} onClick={() => setJustificationOpen((o) => !o)}>
               <svg className={`sidebar-chevron ${justificationOpen ? 'open' : ''}`} width="8" height="8" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true">
@@ -1022,7 +1023,7 @@ export default function Sidebar() {
           </li>
         )}
         {state.playlists
-          .filter(pl => !SMART_PLAYLIST_NAMES.has(pl.name) && !pinned.includes(pl.id) && !isJustificationPlaylist(pl.name))
+          .filter(pl => !SMART_PLAYLIST_NAMES.has(pl.name) && !pinned.includes(pl.id) && !(justifications.length > 1 && isJustificationPlaylist(pl.name)))
           .slice()
           .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
           .map(userPlaylistRow)}

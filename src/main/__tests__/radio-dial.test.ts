@@ -5,17 +5,19 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   dialPosition, dialNearest, dialStep, knobAngle, dialFromDrag, dialFromWheel, isOnStation,
-  dialSnap, dialPlace, sevenSegment, radioTransport, DIAL_EDGE, DIAL_CAPTURE,
+  dialSnap, dialPlace, sevenSegment, radioTransport, DIAL_EDGE, DIAL_CAPTURE, DIAL_LAST,
 } from '../../common/radio-dial.ts'
+import { RADIO_LINEUP } from '../../common/jaketunes-radio.ts'
 
 const served = [1, 3, 8, 12]
 
 describe('the dial', () => {
-  it('places 1 to 12 sit evenly across the glass, inside its edges', () => {
+  it('every station\'s place sits evenly across the glass, inside its edges', () => {
+    assert.equal(DIAL_LAST, RADIO_LINEUP.length, 'one place per station')
     assert.equal(dialPosition(1), DIAL_EDGE)
-    assert.ok(Math.abs(dialPosition(12) - (1 - DIAL_EDGE)) < 1e-9)
+    assert.ok(Math.abs(dialPosition(DIAL_LAST) - (1 - DIAL_EDGE)) < 1e-9)
     const gap = dialPosition(2) - dialPosition(1)
-    for (let c = 2; c <= 12; c++) assert.ok(Math.abs(dialPosition(c) - dialPosition(c - 1) - gap) < 1e-9)
+    for (let c = 2; c <= DIAL_LAST; c++) assert.ok(Math.abs(dialPosition(c) - dialPosition(c - 1) - gap) < 1e-9)
   })
 
   it('the nearest station to the needle, and how far off it is (in places)', () => {
@@ -25,7 +27,7 @@ describe('the dial', () => {
     assert.equal(n.place, 4)
     assert.ok(n.off > 0.4 && n.off < 0.5)
     assert.equal(dialNearest(-1).place, 1, 'past the left end: 1')
-    assert.equal(dialNearest(2).place, 12, 'past the right end: 12')
+    assert.equal(dialNearest(2).place, DIAL_LAST, 'past the right end: the last')
   })
 
   it('on a station only near it: between stations is quiet', () => {

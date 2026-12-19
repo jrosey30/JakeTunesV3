@@ -65,6 +65,7 @@ import { hasPendingShowNowPlaying, takePendingShowNowPlaying } from '../nowPlayi
 import {
   ALWAYS_VISIBLE, ORIGINAL_ORDER, dragLabel, nextSort, scrollbarWidth, withoutPlayingColumn, type SongColumn, type SongSort,
 } from '../utils/songTableRules'
+import { romanNumeral, type EditionIndex } from '../utils/justification'
 import { scrollTopToShow, type RowRun } from '../../common/cover-flow-list'
 import { SpeakerPlayingIcon } from '../assets/icons/SpeakerIcon'
 import ContextMenu, { type MenuEntry } from './ContextMenu'
@@ -130,6 +131,8 @@ export interface SongTableProps {
   onSort: (next: SongSort | null) => void
   /** A first column the page draws: the album's track numbers, the Top 1000's ranks. */
   lead?: SongTableLead
+  /** Where the list's songs came from: gives it the small numeral column (Justification's first ten). */
+  editions?: EditionIndex
   /** A page's own short set of columns, instead of the shared layout (the
    *  album page: #, Name, Artist, Plays, Time — the jewel-case layout's rule). */
   columns?: readonly string[]
@@ -185,6 +188,7 @@ interface RowProps {
   isDropTarget: boolean
   gridTemplate: string
   visibleCols: SongColumn[]
+  editions?: EditionIndex
   lead?: SongTableLead
   starDispatch: StarDispatch
   downloaded: boolean
@@ -259,6 +263,12 @@ const SongRow = memo(function SongRow(p: RowProps) {
             return <div key={col.key} className="songs-cell">{track.artist || ''}</div>
           case 'album':
             return <div key={col.key} className="songs-cell">{track.album || ''}</div>
+          case 'edition': {
+            const n = p.editions?.of.get(track.id)
+            return n
+              ? <div key={col.key} className={`songs-cell songs-cell--edition ed-${n}`} title={p.editions!.names.get(n)}>{romanNumeral(n)}</div>
+              : <div key={col.key} className="songs-cell songs-cell--edition" />
+          }
           case 'genre':
             return <div key={col.key} className="songs-cell">{track.genre || ''}</div>
           case 'origin':
@@ -297,7 +307,7 @@ const SongRow = memo(function SongRow(p: RowProps) {
 
 export default function SongTable(props: SongTableProps): JSX.Element {
   const {
-    listKey, tracks, active, sort, onSort, lead, columns: fixedColumns, onRemove, removeLabel,
+    listKey, tracks, active, sort, onSort, lead, editions, columns: fixedColumns, onRemove, removeLabel,
     deleteKeyDeletes = true, libraryDeleteInMenu = true, alsoLeaves, menuExtras, onReorder, onDropSongs, playFrom,
     scroll = 'own', scrollKey, className, above, pinned, empty, follow = 'nearest', answersShowNowPlaying, coverFlow,
   } = props
@@ -308,7 +318,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
   useSyncExternalStore(subscribeRecentlyAdded, recentlyAddedSnapshot)
   useSyncExternalStore(subscribeDownloads, downloadsVersion)
   // Each list keeps its own columns, named by its scrollKey (2026-12-13).
-  const columns = useColumnLayout(fixedColumns, scrollKey)
+  const columns = useColumnLayout(fixedColumns, scrollKey, !!editions)
   const { onSave: onGetInfoSave, onFetchArt, onSetCustomArt } = useGetInfoHandlers()
 
   const ownScrollerRef = useRef<HTMLDivElement | null>(null)
@@ -826,6 +836,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
                     isDropTarget={dropAt === idx}
                     gridTemplate={gridTemplate}
                     visibleCols={visibleCols}
+                    editions={editions}
                     lead={lead}
                     starDispatch={libDispatch}
                     downloaded={isDownloaded(track.path)}

@@ -68,9 +68,9 @@ export interface HubSyncDeps {
   log?: (msg: string) => void
 }
 
-/** Content signature — name + order-sensitive trackIds + commentary. */
+/** Content signature — name + order-sensitive trackIds + commentary (and Justification's first ten). */
 const contentSig = (p: HubPlaylistLike): string =>
-  JSON.stringify([String(p.name ?? ''), Array.isArray(p.trackIds) ? p.trackIds : [], String(p.commentary ?? '')])
+  JSON.stringify([String(p.name ?? ''), Array.isArray(p.trackIds) ? p.trackIds : [], String(p.commentary ?? ''), ...(p.editions ? [p.editions] : [])])
 
 const setSig = (ps: HubPlaylistLike[]): string =>
   JSON.stringify([...ps].map((p) => [String(p.id), contentSig(p), String(p.modifiedAt ?? '')]).sort())
@@ -106,8 +106,11 @@ export function stampModifiedPlaylists(
   now: () => string = () => new Date().toISOString(),
 ): HubPlaylistLike[] {
   const prevById = new Map(prev.map((p) => [String(p.id), p]))
-  return next.map((p) => {
-    const old = prevById.get(String(p.id))
+  return next.map((incoming) => {
+    const old = prevById.get(String(incoming.id))
+    // Justification's first ten (2026-12-19) are never edited, so a copy without them left them
+    // out; saving it as it is would drop them on every Mac.
+    const p = old?.editions && !incoming.editions ? { ...incoming, editions: old.editions } : incoming
     const stamps = memberTimes(old?.memberChangedAt)
     for (const [k, v] of Object.entries(memberTimes(p.memberChangedAt))) stamps[k] = Math.max(stamps[k] ?? 0, v)
     if (old && contentSig(old) === contentSig(p)) {

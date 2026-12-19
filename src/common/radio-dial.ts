@@ -1,33 +1,36 @@
 /**
  * The receiver's dial on the desktop's JakeTunes Radio page (2026-12-13; Jake:
- * "make it like a fucking radio"). A glass window with the twelve stations
+ * "make it like a fucking radio"). A glass window with the stations
  * printed across it, a needle, a big knob that snaps to stations, ← and →.
  * Positions are 0…1 across the glass; a station's
- * `place` is its order along it, 1 to 12 (jaketunes-radio.ts radioLineup). Pure: renderer/views/RadioView.tsx draws
+ * `place` is its order along it, 1 to DIAL_LAST (jaketunes-radio.ts radioLineup). Pure: renderer/views/RadioView.tsx draws
  * it; src/main/__tests__/radio-dial.test.ts holds the rules.
  */
 
-/** Places 1 and 12 sit this far in from the glass's ends. */
+import { RADIO_LINEUP } from './jaketunes-radio.ts'
+
+/** The first and last places sit this far in from the glass's ends. */
 export const DIAL_EDGE = 0.05
 /** Closer than this (in places) the needle is on a station; past it, quiet. */
 export const DIAL_CAPTURE = 0.25
 const FIRST = 1
-const LAST = 12
+/** One place per station on the lineup. */
+export const DIAL_LAST = RADIO_LINEUP.length
 /** One scroll notch, in wheel pixels. */
 const WHEEL_NOTCH = 100
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
-const gap = (1 - 2 * DIAL_EDGE) / (LAST - FIRST)
+const gap = (1 - 2 * DIAL_EDGE) / (DIAL_LAST - FIRST)
 
 /** Where a place sits on the glass. */
 export function dialPosition(place: number): number {
-  return DIAL_EDGE + (clamp(place, FIRST, LAST) - FIRST) * gap
+  return DIAL_EDGE + (clamp(place, FIRST, DIAL_LAST) - FIRST) * gap
 }
 
 /** The station nearest the needle, and how far off it is, in places. */
 export function dialNearest(pos: number): { place: number; off: number } {
   const exact = FIRST + (clamp(pos, 0, 1) - DIAL_EDGE) / gap
-  const place = clamp(Math.round(exact), FIRST, LAST)
+  const place = clamp(Math.round(exact), FIRST, DIAL_LAST)
   return { place, off: Math.abs(exact - place) }
 }
 

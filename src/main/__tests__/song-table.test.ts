@@ -87,7 +87,7 @@ describe('columns: one set to choose from on every page', () => {
     assert.match(hook, /layoutForScreen\(read\(\), getScreenColumns\(\), screen\)/)
     assert.match(hook, /'jaketunes-save-columns'/)
     assert.match(hook, /'jaketunes-restore-columns'/)
-    assert.match(read('components', 'SongTable.tsx'), /useColumnLayout\(fixedColumns, scrollKey\)/)
+    assert.match(read('components', 'SongTable.tsx'), /useColumnLayout\(fixedColumns, scrollKey\b/)
   })
 })
 

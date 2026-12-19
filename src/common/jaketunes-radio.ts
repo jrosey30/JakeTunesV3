@@ -235,7 +235,7 @@ export function radioFollow(leadMs: number, expectedFileMs: number, heardFileMs:
   return lag > FOLLOW_SLACK_MS ? leadMs - lag : leadMs
 }
 
-/** The twelve stations, in the phone's order (RadioScreen.lineup). */
+/** The stations, in the phone's order (RadioScreen.lineup). */
 export const RADIO_LINEUP: ReadonlyArray<RadioStationInfo> = [
   { channel: 1, id: 'top100', name: 'Top 100' },
   { channel: 2, id: 'plaid', name: 'Plaid Radio' },
@@ -249,6 +249,7 @@ export const RADIO_LINEUP: ReadonlyArray<RadioStationInfo> = [
   { channel: 10, id: 'one-hit-wonder', name: 'One Hit Wonder' },
   { channel: 11, id: 'rocksurgence', name: 'Rocksurgence' },
   { channel: 12, id: 'random', name: 'Random Radio' },
+  { channel: 13, id: 'justification', name: 'Justification' },
 ]
 
 /**
@@ -268,6 +269,7 @@ export const RADIO_NUMBERS: Readonly<Record<number, { number: string; band: 'FM'
   10: { number: '111.1', band: 'FM' },
   11: { number: '330.9', band: 'FM' },
   12: { number: '107.8', band: 'FM' },
+  13: { number: '112.4', band: 'FM' },
 }
 
 /** A name without the number it is shown beside: "WAXB 137.5 FM" is "WAXB". */
@@ -277,7 +279,7 @@ export function radioShortName(name: string, channel: number): string {
 }
 
 export interface RadioPreset extends RadioStationInfo {
-  /** Where it sits on the dial, 1 (left) to 12: FM low to high, then AM. */
+  /** Where it sits on the dial, 1 (left) to the last: FM low to high, then AM. */
   place: number
   number: string
   band: 'FM' | 'AM'

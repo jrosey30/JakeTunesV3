@@ -30,6 +30,23 @@ describe('stampModifiedPlaylists', () => {
     assert.equal(out[0].modifiedAt, '2026-08-28T12:00:00Z')
   })
 
+  test('the first ten Justifications are never lost to a save that left them out', () => {
+    const editions = [{ n: 1, name: 'Justification', trackIds: [1, 2] }]
+    const prev = [{ ...pl('j', 'Justification', [1, 2], '2026-08-01T00:00:00Z'), editions }]
+    const same = stampModifiedPlaylists(prev, [pl('j', 'Justification', [1, 2])], now)
+    assert.deepEqual(same[0].editions, editions)
+    assert.equal(same[0].modifiedAt, '2026-08-01T00:00:00Z', 'nothing changed')
+    const added = stampModifiedPlaylists(prev, [pl('j', 'Justification', [1, 2, 3])], now)
+    assert.deepEqual(added[0].editions, editions)
+    assert.equal(added[0].modifiedAt, '2026-08-28T12:00:00Z')
+    assert.equal('editions' in stampModifiedPlaylists([pl('a', 'Mix')], [pl('a', 'Mix')], now)[0], false)
+  })
+
+  test('gaining its editions is a content change', () => {
+    const out = stampModifiedPlaylists([pl('j', 'Justification', [1], '2026-08-01T00:00:00Z')], [{ ...pl('j', 'Justification', [1]), editions: [{ n: 1, name: 'x', trackIds: [1] }] }], now)
+    assert.equal(out[0].modifiedAt, '2026-08-28T12:00:00Z')
+  })
+
   test('a brand-new playlist gets now', () => {
     const out = stampModifiedPlaylists([], [pl('fresh', 'New')], now)
     assert.equal(out[0].modifiedAt, '2026-08-28T12:00:00Z')

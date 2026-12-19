@@ -109,6 +109,9 @@ export type ConvertCacheAnswer =
   | { ok: true; files: number; bytes: number; partials: number; capGb: number | null; note?: string }
   | { ok: false; error: string }
 
+/** One of the first ten Justifications, as it was when they became one playlist (utils/justification.ts). */
+export interface PlaylistEdition { n: number; name: string; trackIds: number[] }
+
 export interface Playlist {
   id: string
   name: string
@@ -117,6 +120,8 @@ export interface Playlist {
   // Brief 121 — playlists synced from the iOS app. Renderer can use this
   // to badge or order them differently; absence = V3-owned.
   source?: 'mobile'
+  /** The Justification playlist's first ten editions. Carried through every save, never edited here. */
+  editions?: PlaylistEdition[]
 }
 
 // Mixtapes (2026-07-18) — a group of songs turned into a REAL cassette:
@@ -712,7 +717,7 @@ export interface ListeningMemoryData {
   quote?: string | null
 }
 
-export type SortColumn = 'title' | 'time' | 'artist' | 'album' | 'genre' | 'origin' | 'subgenre' | 'year' | 'dateAdded' | 'lastPlayedAt' | 'playCount' | 'rating' | 'channelMode' | 'bpm' | 'camelotKey'
+export type SortColumn = 'title' | 'time' | 'artist' | 'album' | 'genre' | 'origin' | 'subgenre' | 'year' | 'dateAdded' | 'lastPlayedAt' | 'playCount' | 'rating' | 'channelMode' | 'bpm' | 'camelotKey' | 'edition'
 export type SortDirection = 'asc' | 'desc'
 
 declare global {

@@ -1,7 +1,7 @@
 /**
  * The Radio stations' logos (2026-12-13; Jake: "put the logos in"), bundled
  * with the app like its other pictures (assets/musicman-avatar.png): one SVG
- * per station on the phone's twelve, named `<channel>-<homemini station id>`.
+ * per station on the phone's dial, named `<channel>-<homemini station id>`.
  * The one place a station id is matched to its logo. homemini's own `logo` on
  * a station, when it sends one, wins (components/RadioStationLogo.tsx); a
  * station with neither keeps its name in the dial's type.
@@ -22,6 +22,7 @@ import twelveInchLogo from './assets/radio-logos/09-twelve-inch.svg'
 import oneHitWonderLogo from './assets/radio-logos/10-one-hit-wonder.svg'
 import rocksurgenceLogo from './assets/radio-logos/11-rocksurgence.svg'
 import randomLogo from './assets/radio-logos/12-random.svg'
+import justificationLogo from './assets/radio-logos/13-justification.svg'
 
 const LOGOS: Readonly<Record<string, string>> = {
   'top100': top100Logo,
@@ -36,6 +37,7 @@ const LOGOS: Readonly<Record<string, string>> = {
   'one-hit-wonder': oneHitWonderLogo,
   'rocksurgence': rocksurgenceLogo,
   'random': randomLogo,
+  'justification': justificationLogo,
 }
 
 /** The bundled logo for a homemini station id, or null. */

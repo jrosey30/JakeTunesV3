@@ -46,6 +46,8 @@ export const SONG_COLUMNS: readonly SongColumn[] = [
   { key: 'time', label: 'Time', defaultWidth: 50, minWidth: 40, resizable: true, sortable: true },
   { key: 'artist', label: 'Artist', defaultWidth: 180, minWidth: 60, resizable: true, sortable: true },
   { key: 'album', label: 'Album', defaultWidth: 180, minWidth: 60, resizable: true, sortable: true },
+  // The Justification playlist's first ten (2026-12-19): only a playlist with editions has it (columnsOffered).
+  { key: 'edition', label: 'No.', defaultWidth: 42, minWidth: 34, resizable: true, sortable: true },
   { key: 'genre', label: 'Genre', defaultWidth: 100, minWidth: 50, resizable: true, sortable: true },
   // 2026-10-11 (Jake): where the artist is from — the genre says the sound,
   // Origin says the place. MusicBrainz country; blank when unknown. Visible.
@@ -80,6 +82,11 @@ export function withoutPlayingColumn<C extends { key: string }>(visible: readonl
  *  and both borders (clientLeft is the left border). 0 for overlay scrollbars. */
 export function scrollbarWidth(offsetWidth: number, clientWidth: number, borderLeft: number): number {
   return Math.max(0, offsetWidth - clientWidth - borderLeft * 2)
+}
+
+/** The columns a list has to choose from: Edition only where songs came from one. Pure. */
+export function columnsOffered<C extends { key: string }>(columns: readonly C[], hasEditions: boolean): C[] {
+  return columns.filter((c) => hasEditions || c.key !== 'edition')
 }
 
 /** Columns the header's picker can't hide. */
@@ -155,9 +162,19 @@ export function sortSongs<T extends SortableSong>(
   tracks: readonly T[],
   sort: SongSort | null,
   elsewhere: ElsewhereOverlay = NO_PLAYS_ELSEWHERE,
+  editionOf?: ReadonlyMap<number, number>,
 ): T[] {
   if (!sort) return tracks.slice()
   const { column, direction } = sort
+  if (column === 'edition') {
+    // Songs from no edition stay after the ones from the ten, whichever way they run.
+    const sign = direction === 'asc' ? 1 : -1
+    const n = (t: T): number | undefined => editionOf?.get(t.id)
+    return tracks.map((t, i) => ({ t, i, n: n(t) })).sort((a, b) =>
+      a.n === undefined || b.n === undefined
+        ? (a.n === undefined ? 1 : 0) - (b.n === undefined ? 1 : 0) || a.i - b.i
+        : (a.n - b.n) * sign || a.i - b.i).map((x) => x.t)
+  }
   if (column === 'artist' || column === 'album') return sortTracksByName(tracks as T[], column, direction)
   const value = (t: T): unknown => {
     switch (column) {

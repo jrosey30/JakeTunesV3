@@ -42,7 +42,7 @@ describe('columns per screen', () => {
     assert.deepEqual(parseScreenColumns(['x']), {})
   })
   it('the table names its list, saves only that list, and the app reads them back at start', () => {
-    assert.match(read('renderer/components/SongTable.tsx'), /useColumnLayout\(fixedColumns, scrollKey\)/)
+    assert.match(read('renderer/components/SongTable.tsx'), /useColumnLayout\(fixedColumns, scrollKey\b/)
     assert.match(read('renderer/hooks/useColumnLayout.ts'), /entries: \{ columnsByScreen: \{ \[screen\]: next \} \}/)
     assert.match(read('renderer/App.tsx'), /primeScreenColumns\(ui\.columnsByScreen\)/)
   })

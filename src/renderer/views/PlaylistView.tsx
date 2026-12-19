@@ -26,6 +26,7 @@ import { useViewMode } from '../context/ViewModeContext'
 import SongTable, { type SongTableRemoval, type SongTableCoverFlowLink } from '../components/SongTable'
 import { useListSort } from '../hooks/useListSort'
 import { filterSongs, moveRows, removedFromListNotice, sortSongs } from '../utils/songTableRules'
+import { editionIndex } from '../utils/justification'
 import { usePlaysElsewhere } from '../playsElsewhere'
 import '../styles/songs.css'
 
@@ -296,7 +297,8 @@ export default function PlaylistView() {
 
   // The column sort, remembered per playlist (null = the playlist's own order).
   const [sort, setSort] = useListSort(`playlist:${state.activePlaylistId ?? ''}`)
-  const sortedTracks = useMemo(() => sortSongs(tracks, sort, elsewhere), [tracks, sort, elsewhere])
+  const editions = useMemo(() => editionIndex(playlist?.editions), [playlist?.editions])
+  const sortedTracks = useMemo(() => sortSongs(tracks, sort, elsewhere, editions?.of), [tracks, sort, elsewhere, editions])
 
   // Take songs out of THIS playlist — no confirm: the songs stay in the
   // library and the table's Undo puts them back where they were. Never the
@@ -370,6 +372,7 @@ export default function PlaylistView() {
       active={state.currentView === 'playlist'}
       sort={sort}
       onSort={setSort}
+      editions={editions}
       onRemove={removeFromPlaylist}
       removeLabel={(n) => (n > 1 ? `Remove ${n} from Playlist` : 'Remove from Playlist')}
       onReorder={reorder}

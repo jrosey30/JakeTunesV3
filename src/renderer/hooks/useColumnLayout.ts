@@ -15,7 +15,7 @@ import {
   widenedForDateTime, orderColumnKeys, DEFAULT_HIDDEN, type ColumnState,
   getScreenColumns, setScreenColumns, layoutForScreen, screensWithChange,
 } from '../utils/columnState'
-import { SONG_COLUMNS, SONG_COLUMN_KEYS, type SongColumn } from '../utils/songTableRules'
+import { SONG_COLUMNS, SONG_COLUMN_KEYS, columnsOffered, type SongColumn } from '../utils/songTableRules'
 
 const EMPTY: ColumnState = { hidden: [...DEFAULT_HIDDEN], widths: {}, order: [] }
 const read = (): ColumnState => getColumnCache() ?? EMPTY
@@ -88,8 +88,9 @@ export interface ColumnLayout {
  * #, Name, Artist, Plays, Time). It is not the shared layout, so the header
  * picker and header drags leave it alone; widths still come from the shared
  * layout so a column sized on one page is that size on every page.
+ * `hasEditions`: the list's songs came from editions, so it has that column (Justification).
  */
-export function useColumnLayout(fixed?: readonly string[], screen?: string): ColumnLayout & { fixed: boolean } {
+export function useColumnLayout(fixed?: readonly string[], screen?: string, hasEditions = false): ColumnLayout & { fixed: boolean } {
   const readScreen = useCallback(() => layoutForScreen(read(), getScreenColumns(), screen), [screen])
   const state = useSyncExternalStore(subscribeColumnCache, readScreen)
   const fixedKey = (fixed ?? []).join(',')
@@ -97,12 +98,12 @@ export function useColumnLayout(fixed?: readonly string[], screen?: string): Col
     const byKey = new Map(SONG_COLUMNS.map((c) => [c.key as string, c]))
     const ordered = fixedKey
       ? fixedKey.split(',').map((k) => byKey.get(k)).filter((c): c is SongColumn => !!c)
-      : orderColumnKeys(state.order, SONG_COLUMN_KEYS).map((k) => byKey.get(k)!)
+      : columnsOffered(orderColumnKeys(state.order, SONG_COLUMN_KEYS).map((k) => byKey.get(k)!), hasEditions)
     const hidden = new Set(fixedKey ? [] : state.hidden)
     const visible = ordered.filter((c) => !hidden.has(c.key))
     const widths = visible.map((c) => state.widths[c.key] ?? c.defaultWidth)
     return { ordered, visible, widths, hidden }
-  }, [state, fixedKey])
+  }, [state, fixedKey, hasEditions])
 
   const toggle = useCallback((key: string) => update((cur) => {
     const hidden = new Set(cur.hidden)
