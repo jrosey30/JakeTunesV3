@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRadioEngine, type RadioAudio, type RadioEngineDeps } from '../../renderer/jtRadioEngine.ts'
-import { REFETCH_EVERY_MS, type RadioSlot, type RadioStationDoc, type RadioStationResult } from '../../common/jaketunes-radio.ts'
+import { parseRadioStationDoc, REFETCH_EVERY_MS, type RadioSlot, type RadioStationDoc, type RadioStationResult } from '../../common/jaketunes-radio.ts'
 
 /** An <audio> element on the rig's clock: its time moves while it plays, and it ends at its file's length. */
 class FakeAudio implements RadioAudio {
@@ -58,9 +58,9 @@ class FakeAudio implements RadioAudio {
   fire(type: string): void { for (const fn of [...(this.handlers.get(type) ?? [])]) fn() }
 }
 
-function rig(doc: RadioStationDoc | null, opts: { deviceNow?: number; failOn?: string[]; lengths?: Record<number, number> } = {}) {
+function rig(doc: RadioStationDoc | null, opts: { deviceNow?: number; failOn?: string[]; lengths?: Record<string, number> } = {}) {
   FakeAudio.all = []
-  FakeAudio.lengths = new Map(Object.entries(opts.lengths ?? {}).map(([id, s]) => [`ipod-audio://${id}`, s]))
+  FakeAudio.lengths = new Map(Object.entries(opts.lengths ?? {}).map(([id, s]) => [id.includes(':') ? id : `ipod-audio://${id}`, s]))
   let now = opts.deviceNow ?? 0
   FakeAudio.clock = () => now
   let seq = 0
@@ -73,7 +73,7 @@ function rig(doc: RadioStationDoc | null, opts: { deviceNow?: number; failOn?: s
       return doc ? { ok: true, doc: { ...doc, serverNow: doc.serverNow + (now - (opts.deviceNow ?? 0)) } } : { ok: false, reason: 'unreachable' }
     },
     makeAudio: () => new FakeAudio(failOn),
-    urlFor: async (row) => (row.path ? `ipod-audio://${row.id}` : null),
+    urlFor: async (row) => (row.voice ? `blob:${row.voice}` : row.path ? `ipod-audio://${row.id}` : null),
     now: () => now,
     setTimer: (fn, ms) => { const h = ++seq; timers.set(h, { at: now + Math.max(0, ms), fn }); return h },
     clearTimer: (h) => { timers.delete(h) },
@@ -372,5 +372,58 @@ describe('JakeTunes Radio player: the phone\'s transition cases', () => {
     assert.deepEqual(e.clock(), { elapsedMs: 52_000, durationMs: 200_000 })
     e.stop()
     assert.equal(e.clock(), null)
+  })
+})
+
+/** A station as homemini sends it: a song, a commercial, the station's ID, a song. */
+function docWithBreaks(): RadioStationDoc {
+  const doc = parseRadioStationDoc({
+    station: { id: 'random', channel: 12, name: 'Random Radio' },
+    serverNow: 0,
+    crate: { day: '2026-12-19', ids: [1, 2] },
+    slots: [
+      { id: 1, start: 0, dur: 4_000 },
+      { id: -1, start: 4_000, dur: 3_000, voice: 'ad-acme-one' },
+      { id: -2, start: 7_000, dur: 2_000, voice: 'id-random-1' },
+      { id: 2, start: 9_000, dur: 60_000 },
+    ],
+    tracks: [row(1, 4_000), row(2, 60_000)],
+  })
+  assert.ok(doc)
+  return doc
+}
+
+describe('JakeTunes Radio player: commercials and station IDs (Jake, 2026-12-19)', () => {
+  const lengths = { 1: 4, 2: 60, 'blob:ad-acme-one': 3, 'blob:id-random-1': 2 }
+  it('a commercial and an ID play between the songs, each in its own time, on the clock', async () => {
+    const r = rig(docWithBreaks(), { lengths })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    const ad = await r.until(() => e.snapshot().track?.voice === 'ad-acme-one')
+    assert.ok(Math.abs(ad - 4_000) <= 50, `${ad}`)
+    await r.advance(100)
+    assert.equal(bySrc('blob:ad-acme-one')!.plays, 1)
+    assert.equal(e.snapshot().track?.title, 'Random Radio')
+    assert.equal(e.clock()?.durationMs, 3_000)
+    const id = await r.until(() => e.snapshot().track?.voice === 'id-random-1')
+    assert.ok(Math.abs(id - 7_000) <= 50, `${id}`)
+    const song = await r.until(() => e.snapshot().track?.id === 2)
+    assert.ok(Math.abs(song - 9_000) <= 50, `${song}`)
+  })
+
+  it('tuning in during a commercial hears the rest of it', async () => {
+    const r = rig({ ...docWithBreaks(), serverNow: 5_000 }, { deviceNow: 5_000, lengths })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.flush()
+    assert.equal(bySrc('blob:ad-acme-one')!.currentTime, 1)
+  })
+
+  it('a commercial that can\'t be fetched is passed over, and the music goes on', async () => {
+    const r = rig(docWithBreaks(), { lengths, failOn: ['blob:ad-acme-one', 'blob:id-random-1'] })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    const at = await r.until(() => e.snapshot().track?.id === 2)
+    assert.ok(Math.abs(at - 4_000) <= 50, `${at}`)
   })
 })

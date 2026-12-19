@@ -24,7 +24,12 @@ export interface RadioSlot {
   tail?: number
   /** dB to bring the song to the station's loudness. */
   gain?: number
+  /** A break, not a song: a commercial, a station ID or the news, by its key. Its id is negative. */
+  voice?: string
 }
+
+/** The keys homemini gives its breaks (`GET /api/radio/voice/:key`). */
+export const RADIO_BREAK_KEY = /^(ad|id|news)-[A-Za-z0-9]+(-[A-Za-z0-9]+)*$/
 
 export interface RadioStationInfo {
   id: string
@@ -44,6 +49,8 @@ export interface RadioTrackRow {
   duration: number
   path?: string
   artworkHash?: string
+  /** A break's key: it has no row in the library, only its sound on homemini. */
+  voice?: string
 }
 
 export interface RadioStationDoc {
@@ -373,6 +380,7 @@ function parseSlot(v: unknown): RadioSlot | null {
   if (inMs !== null) out.in = inMs
   if (tail !== null) out.tail = tail
   if (gain !== null) out.gain = gain
+  if (typeof v.voice === 'string' && RADIO_BREAK_KEY.test(v.voice)) out.voice = v.voice
   return out
 }
 
@@ -395,11 +403,15 @@ export function parseRadioStationDoc(body: unknown): RadioStationDoc | null {
   if (!station || serverNow === null || typeof body.serverNow !== 'number') return null
   if (!isObj(body.crate) || !Array.isArray(body.slots) || !Array.isArray(body.tracks)) return null
   const ids = Array.isArray(body.crate.ids) ? body.crate.ids.map(num).filter((n): n is number => n !== null) : []
+  const slots = body.slots.map(parseSlot).filter((s): s is RadioSlot => s !== null)
+  // A break shows the station's name, as on the phone (RadioSlot.breakTrack).
+  const breaks = slots.filter((s) => s.voice).map((s): RadioTrackRow =>
+    ({ id: s.id, title: station.name, artist: 'JakeTunes Radio', album: '', duration: s.dur, voice: s.voice }))
   return {
     station,
     serverNow,
     crate: { day: typeof body.crate.day === 'string' ? body.crate.day : '', ids },
-    slots: body.slots.map(parseSlot).filter((s): s is RadioSlot => s !== null),
-    tracks: body.tracks.map(parseRow).filter((t): t is RadioTrackRow => t !== null),
+    slots,
+    tracks: [...body.tracks.map(parseRow).filter((t): t is RadioTrackRow => t !== null), ...breaks],
   }
 }

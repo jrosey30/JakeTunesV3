@@ -1395,6 +1395,7 @@ declare global {
       // 2026-12-13 — JakeTunes Radio; see src/main/jaketunes-radio-client.ts.
       jtRadioStations?: () => Promise<import('../common/jaketunes-radio').RadioStationsResult>
       jtRadioStation?: (id: string) => Promise<import('../common/jaketunes-radio').RadioStationResult>
+      jtRadioVoice?: (key: string) => Promise<Uint8Array | null>
     }
   }
 }

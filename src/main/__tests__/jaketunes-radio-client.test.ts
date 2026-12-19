@@ -80,3 +80,33 @@ describe('JakeTunes Radio client', () => {
     for (const l of lines) assert.ok(!l.includes(TOKEN), l)
   })
 })
+
+describe('JakeTunes Radio client: the sound of a break', () => {
+  const bytes = new Uint8Array([1, 2, 3])
+  const sound = (status: number, b: Uint8Array = bytes) => ({ ...reply(status, null), arrayBuffer: async () => b.slice().buffer })
+
+  it('fetches it by its key, with the companion header', async () => {
+    process.env[COMPANION_TOKEN_ENV] = TOKEN
+    const seen: Array<{ url: string; header: string | null }> = []
+    const c = createJakeTunesRadioClient({ baseUrl: 'http://homemini:3000', fetchImpl: async (url, init) => {
+      seen.push({ url, header: new Headers((init as { headers?: HeadersInit })?.headers).get(COMPANION_HEADER) })
+      return sound(200)
+    } })
+    assert.deepEqual(await c.voice('ad-acme-one'), bytes)
+    assert.deepEqual(seen, [{ url: 'http://homemini:3000/api/radio/voice/ad-acme-one', header: TOKEN }])
+    assert.deepEqual(await c.voice('news-ax-2026-12-19T10'), bytes)
+    assert.deepEqual(await c.voice('id-random-1'), bytes)
+  })
+
+  it('null when there is none, when homemini is away, and for anything that isn\'t a break\'s key', async () => {
+    let asked = 0
+    const none = createJakeTunesRadioClient({ baseUrl: 'http://homemini:3000', fetchImpl: async () => { asked++; return sound(404) } })
+    assert.equal(await none.voice('ad-acme-one'), null)
+    const empty = createJakeTunesRadioClient({ baseUrl: 'http://homemini:3000', fetchImpl: async () => sound(200, new Uint8Array()) })
+    assert.equal(await empty.voice('ad-acme-one'), null)
+    const away = createJakeTunesRadioClient({ baseUrl: 'http://homemini:3000', warn: () => {}, fetchImpl: async () => { throw new Error('ECONNREFUSED') } })
+    assert.equal(await away.voice('ad-acme-one'), null)
+    for (const bad of ['../../tracks', 'ad-', 'x', 'ad-a/b', 'jingle-ax']) assert.equal(await none.voice(bad), null, bad)
+    assert.equal(asked, 1, 'a bad key is never asked for')
+  })
+})

@@ -20,6 +20,9 @@
  * nothing here touches the queue, Now Playing, play counts, lastPlayed, the
  * listening history or homemini's play log, so a radio song is never a play
  * (Jake's rule, 2026-12-11). The phone's radio does the same.
+ * Between songs homemini also plans breaks (commercials, station IDs, the news):
+ * slots like any other, whose sound comes from homemini (`row.voice`). One that
+ * can't be fetched is passed over like a song.
  * No skipping, no seeking, no queue: tune, or turn it off.
  *
  * Pure of the DOM: elements, the clock, timers and homemini are passed in, so
@@ -115,7 +118,10 @@ export function createRadioEngine(deps: RadioEngineDeps) {
   /** Where the air is on the slots' clock: homemini's clock plus the lead. */
   const airNow = (): number => deps.now() + offset + leadMs
   const rowOf = (id: number): RadioTrackRow | undefined => doc?.tracks.find((t) => t.id === id)
-  const playable = (id: number): boolean => !failed.has(id) && !!rowOf(id)?.path
+  const playable = (id: number): boolean => {
+    const row = rowOf(id)
+    return !failed.has(id) && !!(row?.path || row?.voice)
+  }
   const volumeOf = (slot: RadioSlot, fade = 1): number => radioElementVolume(userVolume, slot.gain ?? 0, fade)
   /** Where the file should be for a slot at the air's moment (ms), never before its `in`. */
   const fileMs = (slot: RadioSlot): number => (slot.in ?? 0) + Math.max(0, airNow() - slot.start)

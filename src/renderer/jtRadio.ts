@@ -19,10 +19,25 @@ import { radioTransport, type RadioTransportAction } from '../common/radio-dial.
 
 let musicRoot: string | null = null
 
+/** The breaks fetched last, so their memory is given back; more than can be on the air at once. */
+const breakUrls: string[] = []
+const KEPT_BREAKS = 6
+
+/** A break's sound, from homemini. Asked each time: one recorded again keeps its key. */
+async function breakUrl(key: string): Promise<string | null> {
+  const bytes = await window.electronAPI.jtRadioVoice?.(key)
+  if (!bytes) return null
+  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'audio/mp4' }))
+  breakUrls.push(url)
+  while (breakUrls.length > KEPT_BREAKS) URL.revokeObjectURL(breakUrls.shift()!)
+  return url
+}
+
 export const jtRadio = createRadioEngine({
   fetchStation: async (id) => (await window.electronAPI.jtRadioStation?.(id)) ?? { ok: false, reason: 'unreachable' },
   makeAudio: () => new Audio() as unknown as RadioAudio,
   urlFor: async (row) => {
+    if (row.voice) return breakUrl(row.voice)
     if (!row.path) return null
     if (musicRoot === null) musicRoot = await window.electronAPI.getMusicLibraryPath().catch(() => '')
     return 'ipod-audio://' + encodeURIComponent((musicRoot || '') + row.path.replace(/:/g, '/'))

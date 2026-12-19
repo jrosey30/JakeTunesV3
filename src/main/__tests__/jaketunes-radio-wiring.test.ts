@@ -45,6 +45,13 @@ describe('JakeTunes Radio: homemini through main', () => {
     const pre = code('preload/index.ts')
     assert.match(pre, /jtRadioStations: \(\): Promise<unknown> => ipcRenderer\.invoke\('jt-radio:stations'\)/)
     assert.match(pre, /jtRadioStation: \(id: string\): Promise<unknown> => ipcRenderer\.invoke\('jt-radio:station', id\)/)
+    assert.match(ipc, /ipc\.handle\('jt-radio:voice'/)
+    assert.match(pre, /jtRadioVoice: \(key: string\): Promise<Uint8Array \| null> => ipcRenderer\.invoke\('jt-radio:voice', key\)/)
+    assert.match(code('renderer/jtRadio.ts'), /if \(row\.voice\) return breakUrl\(row\.voice\)/)
+  })
+  it('a break names the station once: no song beside the logo, no second line in the pill', () => {
+    assert.match(code('renderer/views/RadioView.tsx'), /onAir && radio\.track && !radio\.track\.voice && /)
+    assert.match(code('renderer/components/playback/RadioNowPlaying.tsx'), /track\?\.voice \? ' ' : station\?\.name \?\? ' '/)
   })
   it('the client sends the companion header the shared way and logs nothing it was sent', () => {
     const c = code('main/jaketunes-radio-client.ts')
@@ -126,7 +133,7 @@ describe('Radio: the song once, in the pill (Jake: "station should appear in the
     const pill = code('renderer/components/playback/RadioNowPlaying.tsx')
     assert.match(pill, /const marked = station !== null && radioLogoSrc\(station\) !== null/)
     assert.match(pill, /\{marked && station \? <span className="jt-radio-pill-mark"><RadioStationLogo station=\{station\} size="mark" \/><\/span> : null\}/)
-    assert.match(pill, /jt-radio-pill-station">\{station\?\.name \?\? ' '\}<\/span>/)
+    assert.match(pill, /jt-radio-pill-station">\{track\?\.voice \? ' ' : station\?\.name \?\? ' '\}<\/span>/)
     const css = code('renderer/styles/jt-radio-logo.css')
     // The receiver's display: the logo stands taller than the channel digits.
     assert.match(css, /\.jt-station-logo--display\.jt-station-logo--image \{ height: clamp\(96px, 10vw, 136px\);/)
@@ -141,7 +148,7 @@ describe('Radio: the song once, in the pill (Jake: "station should appear in the
   it('the Radio page\'s display shows the station\'s logo and, beside it, the song on air (Jake: "song artist info etc should appear in that dead space")', () => {
     const view = code('renderer/views/RadioView.tsx')
     assert.match(view, /<RadioStationLogo station=\{shownStation\} size="display" \/>/)
-    assert.match(view, /const onAirSong = onAir && radio\.track && shownStation\?\.id === radio\.stationId \? radio\.track : null/,
+    assert.match(view, /const onAirSong = onAir && radio\.track && !radio\.track\.voice && shownStation\?\.id === radio\.stationId \? radio\.track : null/,
       'only the song of the station the needle is on, never while turning past another')
     const song = view.slice(view.indexOf('className="jt-rx-song"'), view.indexOf('<div className="jt-rx-rule" />'))
     assert.match(song, /onAirSong\.title/)

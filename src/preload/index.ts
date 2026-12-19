@@ -1392,6 +1392,7 @@ const electronAPI = {
   // plan (src/main/jaketunes-radio-client.ts).
   jtRadioStations: (): Promise<unknown> => ipcRenderer.invoke('jt-radio:stations'),
   jtRadioStation: (id: string): Promise<unknown> => ipcRenderer.invoke('jt-radio:station', id),
+  jtRadioVoice: (key: string): Promise<Uint8Array | null> => ipcRenderer.invoke('jt-radio:voice', key),
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)

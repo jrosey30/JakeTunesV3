@@ -14,13 +14,13 @@
  */
 import { withCompanionInit } from './hub-companion.ts'
 import {
-  parseRadioStations, parseRadioStationDoc,
+  parseRadioStations, parseRadioStationDoc, RADIO_BREAK_KEY,
   type RadioStationResult, type RadioStationsResult,
 } from '../common/jaketunes-radio.ts'
 
 export type { RadioMiss, RadioStationResult, RadioStationsResult } from '../common/jaketunes-radio.ts'
 
-export interface FetchReply { ok: boolean; status: number; json(): Promise<unknown> }
+export interface FetchReply { ok: boolean; status: number; json(): Promise<unknown>; arrayBuffer?(): Promise<ArrayBuffer> }
 export type FetchLike = (url: string, init?: Record<string, unknown>) => Promise<FetchReply>
 
 export interface JakeTunesRadioClientOptions {
@@ -62,6 +62,18 @@ export function createJakeTunesRadioClient(opts: JakeTunesRadioClientOptions) {
       if (r.body === null) return { ok: false, reason: 'unreachable' }
       const doc = parseRadioStationDoc(r.body)
       return doc ? { ok: true, doc } : { ok: false, reason: 'bad-answer' }
+    },
+    /** The sound of a commercial, a station ID or the news; null when there is none. */
+    async voice(key: string): Promise<Uint8Array | null> {
+      if (!RADIO_BREAK_KEY.test(key)) return null
+      try {
+        const res = await fetchImpl(`${base}/api/radio/voice/${key}`, withCompanionInit({ signal: AbortSignal.timeout(timeoutMs) }) as Record<string, unknown>)
+        const bytes = res.ok && res.arrayBuffer ? new Uint8Array(await res.arrayBuffer()) : null
+        return bytes?.length ? bytes : null
+      } catch {
+        warn(`[jt-radio] homemini didn't answer for ${key}`)
+        return null
+      }
     },
   }
 }

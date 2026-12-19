@@ -208,7 +208,7 @@ export default function RadioView(): JSX.Element {
   const shownPlace = scanning ? (isOnStation(needle) ? dialNearest(needle).place : null) : (tunedPlace ?? null)
   const shownStation = shownPlace !== null ? presets.find((p) => p.place === shownPlace) ?? null : null
   // The song on air, beside the logo (Jake: "song artist info etc should appear in that dead space").
-  const onAirSong = onAir && radio.track && shownStation?.id === radio.stationId ? radio.track : null
+  const onAirSong = onAir && radio.track && !radio.track.voice && shownStation?.id === radio.stationId ? radio.track : null
   let line: string | null = null
   if (radio.status === 'unreachable' || (away && stations === null)) line = 'Can’t reach homemini'
   else if (radio.status === 'nothing') line = 'Nothing on right now'
