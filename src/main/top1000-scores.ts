@@ -85,7 +85,7 @@ export function top1000KnowledgeBlock(s: Top1000Scores | null, nowMs: number): s
   const k = s.knowledge
   const song = (t: { title: string; artist: string }) => `"${t.title}" by ${t.artist}`
   const lines = [
-    `Top 1000 Quiz — his own verdicts on ${s.answered.toLocaleString('en-US')} questions about his favourite songs; the ranking is ${Math.round(s.sure * 100)}% sure of its 1000. A song in his Top 1000 is a favourite even with few plays.`,
+    `His Top 1000 — from his listening and his own answers to ${s.answered.toLocaleString('en-US')} questions about his favourite songs. A song in his Top 1000 is a favourite even with few plays.`,
   ]
   if (k.artists.length) lines.push(`Most seats in his Top 1000: ${k.artists.map(([a, n]) => `${a} (${n})`).join(', ')}`)
   if (k.confirmed.length) lines.push(`Songs he confirmed most emphatically: ${k.confirmed.map(song).join(', ')}`)

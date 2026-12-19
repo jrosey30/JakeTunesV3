@@ -110,9 +110,9 @@ export function auditProgressLine(p: AuditProgress): string {
   return `${n(p.answered)} of ${n(p.total)} · ${n(auditLeftToday(p))} left today`
 }
 
-/** "That's today's 15. More tomorrow." */
+/** "That's today's 15. More tomorrow.", or nothing due yet. ⚠️ TWIN: the phone's Top1000AuditCopy.resting. */
 export function auditRestingLine(p: AuditProgress): string {
-  return `That’s today’s ${n(p.perDay)}. More tomorrow.`
+  return auditLeftToday(p) === 0 ? `That’s today’s ${n(p.perDay)}. More tomorrow.` : 'Nothing to ask right now.'
 }
 
 /** Whether the sidebar offers the check: only while there is a question to answer today. */

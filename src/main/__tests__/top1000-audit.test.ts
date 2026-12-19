@@ -86,7 +86,9 @@ describe('blind check: keys and words', () => {
     assert.equal(auditProgressLine(progress), '12 of 282 · 3 left today')
     assert.equal(auditProgressLine({ ...progress, today: 20 }), '12 of 282 · 0 left today')
     assert.equal(auditProgressLine({ answered: 280, total: 282, today: 0, perDay: 15 }), '280 of 282 · 2 left today')
-    assert.equal(auditRestingLine(progress), 'That’s today’s 15. More tomorrow.')
+    assert.equal(auditRestingLine({ ...progress, today: 15 }), 'That’s today’s 15. More tomorrow.')
+    // Questions left, but none due yet (the ones asked twice): not "today's 15".
+    assert.equal(auditRestingLine(progress), 'Nothing to ask right now.')
     assert.equal(AUDIT_DONE_LINE, 'All done. Thank you.')
   })
 

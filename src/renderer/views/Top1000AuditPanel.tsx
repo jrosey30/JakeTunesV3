@@ -207,7 +207,7 @@ export default function Top1000AuditPanel({ byId, artFor }: Props): JSX.Element 
           <button type="button" className="t1k-btn" onClick={() => { setPhase({ kind: 'loading' }); void fetchNext() }}>Try again</button>
         </div>
       )}
-      {phase.kind === 'resting' && <p className="t1k-note">{progress ? auditRestingLine(progress) : 'That’s today’s set. More tomorrow.'}</p>}
+      {phase.kind === 'resting' && <p className="t1k-note">{progress ? auditRestingLine(progress) : 'Nothing to ask right now.'}</p>}
       {phase.kind === 'off' && <p className="t1k-note">The blind check is off right now.</p>}
       {phase.kind === 'done' && <p className="t1k-note">{AUDIT_DONE_LINE}</p>}
 
