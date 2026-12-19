@@ -1,5 +1,5 @@
 // The Radio stations' logos (2026-12-13; Jake: "put the logos in"): one
-// bundled SVG for each of the phone's twelve stations, mapped in one place
+// bundled SVG for each of the phone's stations, mapped in one place
 // (renderer/radioLogos.ts), each a plain drawing.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
@@ -15,7 +15,7 @@ const imports = new Map([...map.matchAll(/^import (\w+) from '\.\/assets\/radio-
 const entries = [...map.matchAll(/^ {2}'([\w-]+)': (\w+),$/gm)].map((m) => ({ id: m[1], v: m[2] }))
 
 describe('Radio logos', () => {
-  it('every station on the phone\'s twelve has a logo file, at its own channel', () => {
+  it('every station on the phone\'s dial has a logo file, at its own channel', () => {
     const files = new Set(readdirSync(DIR))
     for (const s of RADIO_LINEUP) {
       const file = `${String(s.channel).padStart(2, '0')}-${s.id}.svg`

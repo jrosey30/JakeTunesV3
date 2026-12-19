@@ -464,6 +464,21 @@
  * you're scanning a whole column for a band. */
 .songs-cell--num { border-radius: 3px; }
 
+/* Justification's first ten (2026-12-19; Jake: each its own colour, "Much. But not too
+ * much"): the edition's numeral, small, in the row's own font. */
+.songs-cell--edition { font-size: 0.68em; text-align: center; }
+.ed-1 { color: #c14201; }
+.ed-2 { color: #8a6100; }
+.ed-3 { color: #4f7300; }
+.ed-4 { color: #147a4b; }
+.ed-5 { color: #00767a; }
+.ed-6 { color: #1a6bb0; }
+.ed-7 { color: #4b55c4; }
+.ed-8 { color: #7a3fb8; }
+.ed-9 { color: #ad2f88; }
+.ed-10 { color: #b3261e; }
+.songs-row--selected .songs-cell--edition { color: #fff; }
+
 /* Tempo: cool/slow -> warm/fast, matching the encoding's own bands. */
 .bpm-a { background: rgba( 70,120,180,0.16); }   /* < 88   spacious      */
 .bpm-b { background: rgba( 70,160,160,0.16); }   /* < 100  loping        */
