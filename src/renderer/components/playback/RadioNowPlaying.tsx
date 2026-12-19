@@ -73,7 +73,7 @@ export default function RadioNowPlaying(): JSX.Element {
           <span className="now-playing-artist">{track?.artist ?? ' '}</span>
         </div>
         <div className="now-playing-line-tertiary">
-          <span className="now-playing-album jt-radio-pill-station">{station?.name ?? ' '}</span>
+          <span className="now-playing-album jt-radio-pill-station">{track?.voice ? ' ' : station?.name ?? ' '}</span>
         </div>
       </div>
       <div className="scrubber-row">
