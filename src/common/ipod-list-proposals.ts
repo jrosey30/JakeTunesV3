@@ -21,6 +21,7 @@
  * ⚠️ TWIN: JakeTunesMobile backend/src/util/ipodLists.ts (applyPropose,
  * applyDecide) and routes/ipodLists.ts. Change the shapes together.
  */
+import { isSongId } from './song-id.ts'
 
 export interface IpodProposal {
   id: number
@@ -45,7 +46,6 @@ export interface IpodProposalSet {
 export const IPOD_PROPOSALS_MAX = 50
 
 const DEVICE_ID = /^[a-z0-9-]{6,64}$/
-const isSongId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
 
 /**

@@ -23,6 +23,7 @@
 
 import { isIpodModel, normalizeIpodColor, type IpodModel } from './ipod-covers.ts'
 import { cleanHeadline, cleanStory } from './ipod-ad.ts'
+import { isSongId } from './song-id.ts'
 
 /**
  * No iPod list is ever bigger than this, whatever homemini says its cap is.
@@ -120,10 +121,6 @@ export const IPOD_LIST_PER_RUN_MAX = 50
 const DEVICE_ID = /^[a-z0-9-]{6,64}$/
 const BY = new Set<IpodListAddedBy>(['seed', 'claude', 'brain'])
 
-function isSongId(v: unknown): v is number {
-  return typeof v === 'number' && Number.isInteger(v) && v > 0
-}
-
 function parseChanges(raw: unknown): IpodListChange[] {
   if (!Array.isArray(raw)) return []
   const out: IpodListChange[] = []
@@ -138,7 +135,7 @@ function parseChanges(raw: unknown): IpodListChange[] {
 /**
  * Read homemini's answer. null = junk, and junk never reaches a pool file:
  * the wrong iPod's list, a cap past IPOD_LIST_MAX, more songs than the cap,
- * a song id that isn't a whole positive number, a song twice, no updatedAt.
+ * a song id that isn't a whole number from 0 up, a song twice, no updatedAt.
  * The history (`adds`, `removed`) is informational: a bad entry is dropped,
  * not a reason to refuse the list.
  */

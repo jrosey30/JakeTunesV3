@@ -32,6 +32,7 @@ import { compareIpodArtistNames } from '../ipod-artist-sort.ts'
 import { verifiedBpmFrom } from '../../common/ipod-device-playlists.ts'
 import { createIpodPlaylistsDesk, createIpodPlaylistsRemote } from '../ipod-playlists-outbox.ts'
 import { createBudgetedRead } from '../answer-within.ts'
+import { songIdsFrom } from '../../common/song-id.ts'
 
 export const BPM_KEEP_FILE = 'ipod-playlists-bpm-cache.json'
 const IDS_PER_ASK = 400
@@ -50,7 +51,7 @@ export interface IpodPlaylistsHost {
 
 /** Verified BPMs for these songs: homemini's answer (kept for next time), else what was kept. */
 export async function verifiedBpmFor(host: IpodPlaylistsHost, rawIds: unknown): Promise<{ ok: true; bpm: Record<string, number>; known: boolean }> {
-  const ids = (Array.isArray(rawIds) ? rawIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0)
+  const ids = songIdsFrom(rawIds)
   const path = join(host.stateDir, BPM_KEEP_FILE)
   const fetchImpl: FetchLike = host.fetchImpl ?? (fetch as unknown as FetchLike)
   const base = host.baseUrl.replace(/\/+$/, '')

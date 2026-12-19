@@ -86,7 +86,7 @@ describe('the iPod list parser', () => {
       doc({ cap: 0 }), doc({ cap: IPOD_LIST_MAX + 1 }), doc({ cap: 1.5 }), doc({ cap: '1000' }),
       // with no songs, only the cap's own bounds refuse these (review of PR 413)
       doc({ cap: 0, ids: [] }), doc({ cap: -1, ids: [] }), doc({ cap: -5000, ids: [] }), doc({ cap: IPOD_LIST_MAX + 1, ids: [] }),
-      doc({ ids: 'x' }), doc({ ids: [1, 2, '3'] }), doc({ ids: [1, 2.5] }), doc({ ids: [0] }), doc({ ids: [-4] }),
+      doc({ ids: 'x' }), doc({ ids: [1, 2, '3'] }), doc({ ids: [1, 2.5] }), doc({ ids: [null] }), doc({ ids: [-4] }),
       doc({ ids: [5, 6, 5] }),
       doc({ updatedAt: '' }), doc({ updatedAt: undefined }),
     ]

@@ -9,6 +9,7 @@
 // ⚠️ TWIN: JakeTunesMobile backend/src/util/builtInPlaylists.ts
 // `jaketunes-top-1000` — the phone's copy of the same list, same order.
 import { useEffect, useSyncExternalStore } from 'react'
+import { toSongId } from '../common/song-id'
 
 export interface Top1000ListState {
   /** song ids, rank 1 first; null until homemini has answered once */
@@ -48,8 +49,10 @@ export function refreshTop1000List(): Promise<void> {
       if (!r.ok) { console.warn('[top1000-list] unavailable:', r.error); return }
       const rows = [...r.value.list]
         .sort((a, b) => a.rank - b.rank)
-        .map((e) => ({ id: Number(e.id), rank: Number(e.rank), lastWeekRank: e.lastWeekRank, isNew: e.isNew }))
-        .filter((e) => Number.isInteger(e.id) && e.id > 0)
+        .flatMap((e) => {
+          const id = toSongId(e.id)
+          return id === null ? [] : [{ id, rank: Number(e.rank), lastWeekRank: e.lastWeekRank, isNew: e.isNew }]
+        })
       const ranks: Record<string, number> = {}
       const movement: NonNullable<Top1000ListState['movement']> = {}
       for (const e of rows) {

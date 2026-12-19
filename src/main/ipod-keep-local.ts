@@ -60,6 +60,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeJsonAtomic } from './atomic-write.ts'
 import { ROOMY_ENTER_BYTES, ROOMY_FREE_BYTES } from './offload-keep-recent.ts'
+import { toSongId } from '../common/song-id.ts'
 
 export const KEEP_LOCAL_FILE = 'ipod-keep-local.json'
 /** The last clean read of the lists older than this: the gate holds (nothing is offloaded). */
@@ -113,11 +114,6 @@ export interface KeepLocalDoc {
 
 export interface KeepListInput { id: string; name: string; ids: readonly number[] }
 
-function songId(v: unknown): number | null {
-  const n = Number(v)
-  return Number.isInteger(n) && n > 0 ? n : null
-}
-
 /**
  * The keep set from what homemini answered. `top1000` / `lists` null = that
  * source didn't answer. With no previous doc, anything short of both is null
@@ -136,7 +132,7 @@ export function buildKeepDoc(input: {
   const ids: number[] = []
   const seen = new Set<number>()
   const add = (raw: unknown): void => {
-    const id = songId(raw)
+    const id = toSongId(raw)
     if (id === null || seen.has(id)) return
     seen.add(id)
     ids.push(id)
@@ -147,7 +143,7 @@ export function buildKeepDoc(input: {
   // a read, and the floor then protected 1,000 list songs instead.)
   const lastTop = input.previous ? alwaysKeptIds(input.previous) : null
   const top: number[] | null = input.top1000
-    ? input.top1000.map(songId).filter((n): n is number => n !== null)
+    ? input.top1000.map(toSongId).filter((n): n is number => n !== null)
     : lastTop
   if (top) for (const id of top) add(id)
   if (input.top1000) sources.push({ key: 'top1000', name: 'Top 1000', count: input.top1000.length, registered: true })
@@ -181,11 +177,11 @@ export function lastCleanAt(doc: KeepLocalDoc | null): string | null {
 export function parseKeepDoc(raw: unknown): KeepLocalDoc | null {
   const r = raw as Partial<KeepLocalDoc> | null
   if (!r || typeof r !== 'object' || r.version !== 1 || !Array.isArray(r.ids) || typeof r.at !== 'string') return null
-  const ids = r.ids.map(songId).filter((n): n is number => n !== null)
+  const ids = r.ids.map(toSongId).filter((n): n is number => n !== null)
   const sources = Array.isArray(r.sources)
     ? r.sources.filter((s) => s && typeof s.key === 'string').map((s) => ({ key: s.key, name: String(s.name || s.key), count: Number(s.count) || 0, registered: s.registered === true }))
     : []
-  const top1000 = Array.isArray(r.top1000) ? r.top1000.map(songId).filter((n): n is number => n !== null) : null
+  const top1000 = Array.isArray(r.top1000) ? r.top1000.map(toSongId).filter((n): n is number => n !== null) : null
   const cleanAt = typeof r.cleanAt === 'string' && Number.isFinite(Date.parse(r.cleanAt)) ? r.cleanAt : null
   return { version: 1, at: r.at, ids, sources, complete: r.complete === true, ...(top1000 ? { top1000 } : {}), ...(cleanAt ? { cleanAt } : {}) }
 }
@@ -236,11 +232,11 @@ export function gateFor(
   // Every song on any list, whatever the disk says (2026-11-20): never a lapse.
   const want = new Set<number>(doc.ids)
   for (const id of doc.top1000 ?? []) want.add(id)
-  for (const raw of opts.extraIds ?? []) { const id = songId(raw); if (id !== null) want.add(id) }
+  for (const raw of opts.extraIds ?? []) { const id = toSongId(raw); if (id !== null) want.add(id) }
   const colons = new Set<string>()
   const rels = new Set<string>()
   for (const t of tracks) {
-    const id = songId(t?.id)
+    const id = toSongId(t?.id)
     if (id === null || !want.has(id)) continue
     const colon = String(t.path || '')
     if (!colon) continue

@@ -36,6 +36,7 @@ import { writeJsonAtomic } from './atomic-write.ts'
 import { withLocalLock } from './hub-local-state.ts'
 import { withCompanionInit } from './hub-companion.ts'
 import type { FetchLike } from './top1000-client.ts'
+import { songIdsFrom } from '../common/song-id.ts'
 
 export const SHELF_JOINS_FILE = 'ipod-shelf-joins.json'
 /** How often what homemini hasn't heard (or doesn't have in its library yet) is asked again. */
@@ -55,7 +56,7 @@ export function isShelfListId(v: unknown): v is string {
   return typeof v === 'string' && LIST_ID.test(v) && v !== 'top1000'
 }
 
-const cleanIds = (raw: unknown): number[] => [...new Set((Array.isArray(raw) ? raw : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, MAX_IDS)
+const cleanIds = (raw: unknown): number[] => [...new Set(songIdsFrom(raw))].slice(0, MAX_IDS)
 
 export interface PendingShelfJoin { opId: string; listId: string; ids: number[]; at: string }
 export interface ShelfJoinsDoc { version: 1; joins: PendingShelfJoin[] }

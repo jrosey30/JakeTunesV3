@@ -11,6 +11,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { isIpodModel, normalizeIpodColor, IPOD_DEFAULT_COLOR, type IpodModel } from '../common/ipod-covers'
 import { checkHeadline, cleanHeadline, cleanStory } from '../common/ipod-ad'
+import { songIdsFrom } from '../common/song-id'
 
 export interface IpodListEntry {
   /** The iPod's marker id. */
@@ -75,7 +76,7 @@ export function refreshIpodLists(): Promise<void> {
         color: normalizeIpodColor(l.color),
         model: isIpodModel(l.model) ? l.model : 'default',
         purpose: l.purpose ?? null,
-        ids: (Array.isArray(l.ids) ? l.ids : []).map(Number).filter((id) => Number.isInteger(id) && id > 0),
+        ids: songIdsFrom(l.ids),
         source: l.source === 'homemini' ? 'homemini' : l.source === 'cache' ? 'cache' : 'local',
         note: typeof l.note === 'string' && l.note ? l.note : null,
         registered: l.registered === true,

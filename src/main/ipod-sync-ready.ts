@@ -41,6 +41,7 @@ import { join } from 'node:path'
 import { pickFromTop1000 } from '../common/top1000-sync.ts'
 import type { IpodDeviceMarker } from '../common/ipod-identity.ts'
 import { IPOD_LIST_MAX } from '../common/ipod-list-doc.ts'
+import { songIdsFrom, toSongId } from '../common/song-id.ts'
 
 /** The Original carries this many (ONE_SYNC_SIZE in ipod-one-sync.ts). Another iPod: its list, at most IPOD_LIST_MAX. */
 export const SYNC_READY_CAP = 1000
@@ -84,8 +85,8 @@ export function diffIpodTarget(input: {
   const target: number[] = []
   const targetSet = new Set<number>()
   for (const raw of input.target) {
-    const id = Number(raw)
-    if (!Number.isInteger(id) || id <= 0 || targetSet.has(id)) continue
+    const id = toSongId(raw)
+    if (id === null || targetSet.has(id)) continue
     if (target.length >= cap) break
     target.push(id)
     targetSet.add(id)
@@ -320,5 +321,5 @@ export async function readManifestIds(manifestPath: string): Promise<number[] | 
   }
   const m = JSON.parse(raw) as { tracks?: Array<{ id?: unknown }> }
   if (!Array.isArray(m?.tracks)) throw new Error('no tracks in the manifest')
-  return m.tracks.map((t) => Number(t?.id)).filter((id) => Number.isInteger(id) && id > 0)
+  return songIdsFrom(m.tracks.map((t) => t?.id))
 }

@@ -5,6 +5,7 @@
  * (src/main/listen-more-weekly-client.ts) and the renderer draws it
  * (src/renderer/listenMoreWeekly.ts). Pure.
  */
+import { toSongId } from './song-id.ts'
 
 export const LISTEN_MORE_WEEKLY_ID = 'jaketunes-listen-more-weekly'
 export const LISTEN_MORE_WEEKLY_PATH = `/api/playlists/${LISTEN_MORE_WEEKLY_ID}`
@@ -28,8 +29,8 @@ export function parseWeeklyPlaylist(body: unknown): WeeklyPlaylist | null {
   const seen = new Set<number>()
   const trackIds: number[] = []
   for (const v of raw) {
-    const n = Number(v)
-    if (!Number.isInteger(n) || n <= 0 || seen.has(n)) continue
+    const n = toSongId(v)
+    if (n === null || seen.has(n)) continue
     seen.add(n)
     trackIds.push(n)
   }

@@ -21,6 +21,7 @@ import { dirname } from 'node:path'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { listOrderFromPool, poolOrderFromList } from '../common/ipod-list-doc.ts'
 import type { IpodListAnswer } from './ipod-list-client.ts'
+import { songIdsFrom } from '../common/song-id.ts'
 
 export interface PoolFileName { t: string; a: string }
 
@@ -58,7 +59,7 @@ interface PoolFile { ids: number[]; names: Record<string, PoolFileName>; updated
 async function readPoolFile(path: string): Promise<PoolFile> {
   try {
     const parsed = JSON.parse(await readFile(path, 'utf-8')) as { ids?: unknown; names?: unknown; updatedAt?: unknown }
-    const ids = Array.isArray(parsed?.ids) ? parsed.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []
+    const ids = songIdsFrom(parsed?.ids)
     const names: Record<string, PoolFileName> = {}
     if (parsed?.names && typeof parsed.names === 'object') {
       for (const [k, v] of Object.entries(parsed.names as Record<string, { t?: unknown; a?: unknown }>)) {

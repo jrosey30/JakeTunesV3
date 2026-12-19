@@ -73,7 +73,7 @@ test('nothing is kept for the Original, a bad id or no songs', async () => {
   const h = await harness([])
   assert.equal(await h.joins.queue('top1000', [1]), false)
   assert.equal(await h.joins.queue(Y2K, []), false)
-  assert.equal(await h.joins.queue(Y2K, [0, -3, 1.5]), false)
+  assert.equal(await h.joins.queue(Y2K, [null, -3, 1.5] as number[]), false)
   assert.equal((await h.joins.read()).joins.length, 0)
   await h.done()
 })
