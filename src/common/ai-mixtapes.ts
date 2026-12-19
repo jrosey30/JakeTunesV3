@@ -18,6 +18,7 @@
  * ⚠️ TWIN: JakeTunesMobile backend/src/util/aiMixtapes.ts `loadAiMixtapes` —
  *   the wire shape parsed here (`source: 'ai'`, `kept`, one side of tracks).
  */
+import { toSongId } from './song-id.ts'
 
 export interface AiMixtape {
   id: string
@@ -68,8 +69,8 @@ export function parseAiMixtapes(body: unknown): AiMixtape[] | null {
     const trackIds: number[] = []
     for (const side of Array.isArray(raw.sides) ? raw.sides : []) {
       for (const t of Array.isArray(side?.tracks) ? side.tracks : []) {
-        const id = Number(t?.id)
-        if (Number.isFinite(id) && id > 0) trackIds.push(id)
+        const id = toSongId(t?.id)
+        if (id !== null) trackIds.push(id)
       }
     }
     if (trackIds.length === 0) continue

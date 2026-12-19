@@ -24,6 +24,7 @@
  *
  * Pure and import-free — main, preload and renderer share it.
  */
+import { toSongId } from './song-id.ts'
 
 export const PLAYS_ELSEWHERE_PATH = '/api/plays/elsewhere'
 
@@ -51,8 +52,6 @@ export interface PlaysElsewhereState {
   fetchedAt: number | null
 }
 
-const isId = (n: number): boolean => Number.isInteger(n) && n > 0
-
 /** The route's body → plays, or null when it isn't one (wrong version, HTML, torn). */
 export function parsePlaysElsewhere(body: unknown): PlaysElsewhere | null {
   if (!body || typeof body !== 'object') return null
@@ -60,14 +59,15 @@ export function parsePlaysElsewhere(body: unknown): PlaysElsewhere | null {
   if (b.version !== 1 || !b.counts || typeof b.counts !== 'object' || Array.isArray(b.counts) || !Array.isArray(b.plays)) return null
   const counts: Record<string, number> = {}
   for (const [k, v] of Object.entries(b.counts as Record<string, unknown>)) {
-    if (isId(Number(k)) && typeof v === 'number' && Number.isInteger(v) && v > 0) counts[String(Number(k))] = v
+    const id = toSongId(k)
+    if (id !== null && typeof v === 'number' && Number.isInteger(v) && v > 0) counts[String(id)] = v
   }
   const plays: ElsewherePlay[] = []
   for (const p of b.plays as unknown[]) {
     if (!p || typeof p !== 'object') continue
     const { id, ts, from } = p as { id?: unknown; ts?: unknown; from?: unknown }
-    const n = Number(id)
-    if ((typeof id !== 'number' && typeof id !== 'string') || !isId(n) || typeof ts !== 'number' || !Number.isFinite(ts)) continue
+    const n = toSongId(id)
+    if (n === null || typeof ts !== 'number' || !Number.isFinite(ts)) continue
     plays.push({ id: n, ts, from: typeof from === 'string' && from ? from : 'elsewhere' })
   }
   plays.sort((a, b) => a.ts - b.ts)

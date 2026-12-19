@@ -18,6 +18,7 @@
  * ⚠️ TWIN of homemini's orderForDevice (util/ipodPlaylists.ts): same order, so a
  * playlist doesn't move when homemini's answer replaces this Mac's guess.
  */
+import { toSongId } from './song-id.ts'
 
 export type IpodPlaylistSource = 'jake' | 'on-the-go' | 'cast' | 'brain'
 
@@ -121,8 +122,8 @@ export function cleanTrackIds(v: unknown): number[] | null {
   const seen = new Set<number>()
   const out: number[] = []
   for (const x of v) {
-    const n = Number(x)
-    if (!Number.isSafeInteger(n) || n < 0) return null
+    const n = toSongId(x)
+    if (n === null) return null
     if (!seen.has(n)) { seen.add(n); out.push(n) }
   }
   return out

@@ -69,6 +69,7 @@ import { MAX_PHOTO_BYTES } from '../../common/ipod-photo-covers.ts'
 import { open as openFile } from 'fs/promises'
 import { registerIpodPlaylistsIpc } from './ipod-playlists-ipc.ts'
 import { installShelfJoins } from '../ipod-shelf-joins.ts'
+import { songIdsFrom } from '../../common/song-id.ts'
 
 /** How often a decision homemini hasn't heard yet is tried again. */
 export const DECISION_RETRY_MS = 5 * 60_000
@@ -304,8 +305,7 @@ export function registerIpodListsIpc(ipc: IpcRegistrar, host: IpodListsHost): Ip
   ipc.handle('ipod-lists:decide', async (_e, input: unknown) => {
     const i = input as { deviceId?: unknown; approve?: unknown; reject?: unknown } | null
     if (!i || typeof i.deviceId !== 'string') return { ok: false, error: 'no iPod' }
-    const ids = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [])
-    return source.desk.decide(i.deviceId, { approve: ids(i.approve), reject: ids(i.reject) })
+    return source.desk.decide(i.deviceId, { approve: songIdsFrom(i.approve), reject: songIdsFrom(i.reject) })
   }, { refuse: { ok: false, error: 'refused-sender' } })
   // Photo covers (2026-11-09; main/ipod-photo-covers.ts): "Use a photo…" / "Use the drawing"
   // for the Top 1000 and each iPod list, kept here first and sent when homemini answers.

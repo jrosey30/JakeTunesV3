@@ -47,6 +47,7 @@ import {
 import { isPending, type IdentityEntry } from './audio-identity.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
+import { songIdsFrom } from '../common/song-id.ts'
 
 export interface IpodLocalHost {
   ipc: IpcRegistrar
@@ -366,7 +367,7 @@ export function startIpodLocal(host: IpodLocalHost): IpodLocal {
 
   host.ipc.handle('ipod-local:check', async (_e, planIds: unknown): Promise<{ ok: true; ready: ReadyOnMac } | { ok: false; error: string }> => {
     try {
-      const ids = Array.isArray(planIds) ? planIds.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []
+      const ids = songIdsFrom(planIds)
       const tracks = await host.libraryTracks()
       const byId = new Map(tracks.map((t) => [Number(t.id), t]))
       const notLocal: number[] = []
@@ -507,7 +508,7 @@ export function startIpodLocal(host: IpodLocalHost): IpodLocal {
   host.ipc.handle('ipod-local:fetch-for-sync', async (_e, planIds: unknown, ipodName: unknown) => {
     try {
       if (!(await applies())) return { ok: false, error: 'this Mac doesn’t sync iPods' }
-      const ids = Array.isArray(planIds) ? planIds.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []
+      const ids = songIdsFrom(planIds)
       const r = await fetchSongsForSync(ids, typeof ipodName === 'string' && ipodName ? ipodName : 'the iPod')
       return { ok: true, landed: r.landed, gone: r.gone.map((g) => g.id), unclean: r.unclean.map((u) => u.id), failed: r.failed.map((f) => f.id), stopped: r.stopped, reason: r.reason }
     } catch (err) {

@@ -24,6 +24,7 @@ import {
   type DecisionQueue, type IpodProposal, type IpodProposalSet,
 } from '../common/ipod-list-proposals.ts'
 import type { IpodDeviceMarker } from '../common/ipod-identity.ts'
+import { isSongId } from '../common/song-id.ts'
 
 export const DECISIONS_FILE = 'ipod-list-decisions.json'
 export const PROPOSAL_NOTICE_FILE = 'ipod-proposals-notice.json'
@@ -126,8 +127,8 @@ export function createProposalsDesk(deps: ProposalsDeps): ProposalsDesk {
     },
     decide(deviceId, d) {
       return serial(async () => {
-        const approve = (d.approve ?? []).filter((id) => Number.isInteger(id) && id > 0)
-        const reject = (d.reject ?? []).filter((id) => Number.isInteger(id) && id > 0)
+        const approve = (d.approve ?? []).filter(isSongId)
+        const reject = (d.reject ?? []).filter(isSongId)
         if (!/^[a-z0-9-]{6,64}$/.test(deviceId) || (!approve.length && !reject.length)) return { ok: false as const, error: 'nothing to decide' }
         // On disk first: a quit, a crash or no signal can't lose Jake's tap.
         await writeQueue(queueDecision(await readQueue(), deviceId, { approve, reject }))

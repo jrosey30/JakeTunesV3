@@ -21,6 +21,7 @@
  * Pure: node --test loads it.
  */
 import type { IpodAudioProfile } from './ipod-audio-format.ts'
+import { songIdsFrom, toSongId } from './song-id.ts'
 
 export const LISTEN_TEST_SONGS = 5
 
@@ -49,7 +50,7 @@ export function parseListenTest(raw: unknown): ListenTestRecord | null {
   const r = raw as Record<string, unknown>
   if (typeof r.syncedAt !== 'string' || !r.syncedAt) return null
   if (r.codec !== 'aac' && r.codec !== 'mp3') return null
-  const ids = Array.isArray(r.ids) ? r.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []
+  const ids = songIdsFrom(r.ids)
   const answer = r.answer === 'clean' || r.answer === 'off' ? r.answer : null
   const out: ListenTestRecord = { syncedAt: r.syncedAt, ids, codec: r.codec, kbps: Number(r.kbps) > 0 ? Number(r.kbps) : null, answer }
   if (typeof r.answeredAt === 'string') out.answeredAt = r.answeredAt
@@ -135,7 +136,7 @@ export function pickListenTestSongs<T extends TrackLike>(tracks: readonly T[], n
   const picked: T[] = []
   const has = new Set<T>()
   const take = (t: T | undefined): void => { if (t && !has.has(t) && picked.length < n) { picked.push(t); has.add(t) } }
-  const usable = tracks.filter((t) => Number(t.id) > 0)
+  const usable = tracks.filter((t) => toSongId(t.id) !== null)
   const byRate = usable.map((t) => ({ t, k: kbpsOf(t) }))
   // Highest bitrate (first in list order on a tie).
   let top: { t: T; k: number } | null = null

@@ -46,6 +46,7 @@ import {
   type DeviceTrack,
   type MonthsInput,
 } from '../common/ipod-device-playlists.ts'
+import { songIdsFrom } from '../common/song-id.ts'
 
 export const BPM_CACHE_FILE = 'ipod-bpm-verified-cache.json'
 export const ASSIGNED_CACHE_FILE = 'ipod-assigned-playlists-cache.json'
@@ -281,7 +282,7 @@ export function createDevicePlaylists(deps: DevicePlaylistsDeps) {
     const libraryPlaylists: DevicePlaylist[] = isEverything
       ? input.passed.filter(isLibraryPlaylist).map((p) => ({
         id: `library-${String(p.id ?? '')}`, name: String(p.name).trim(),
-        trackIds: Array.isArray(p.trackIds) ? (p.trackIds as unknown[]).map(Number).filter((n) => Number.isInteger(n)) : [],
+        trackIds: songIdsFrom(p.trackIds),
       }))
       : []
     if (bpm.note) notes.push(bpm.note)
