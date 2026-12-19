@@ -167,6 +167,39 @@ describe('JakeTunes Radio player', () => {
     assert.ok(Math.abs(b.currentTime - 15.05) < 0.1)
   })
 
+  it('the DJ it was planned under is missing: only a little of the opening plays under the song before', async () => {
+    const doc = stationDoc(190_000)
+    doc.slots.splice(1, 1, { id: -1, start: 200_000, dur: 6_000, voice: 'id-random-dj-1' }, { id: 2, start: 206_000, dur: 174_000, in: 6_000, lead: 5_000 })
+    doc.tracks.push({ ...row(2), id: -1, path: '', voice: 'id-random-dj-1' } as never)
+    const r = rig(doc, { deviceNow: 190_000, missing: new Set(['id-random-dj-1']) })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.advance(8_500)
+    const b = bySrc('ipod-audio://2')!
+    assert.equal(b.plays, 0)
+    await r.advance(500)
+    assert.equal(b.plays, 1)
+    assert.ok(Math.abs(b.currentTime - 5) < 0.3, String(b.currentTime))
+    await r.advance(1_500)
+    assert.equal(e.snapshot().track?.id, 2)
+    assert.ok(Math.abs(b.currentTime - 6.5) < 0.3, String(b.currentTime))
+  })
+
+  it('the song before it ends early while the opening plays: it plays on, never jumping', async () => {
+    const doc = stationDoc(190_000)
+    doc.slots[0] = { id: 1, start: 0, dur: 200_000 }
+    doc.slots[1] = { id: 2, start: 200_000, dur: 180_000, in: 5_000, lead: 4_000 }
+    const r = rig(doc, { deviceNow: 190_000, lengths: { 1: 198 } })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.advance(7_900)
+    const b = bySrc('ipod-audio://2')!
+    const before = b.currentTime
+    await r.advance(1_000)
+    assert.equal(e.snapshot().track?.id, 2)
+    assert.ok(Math.abs(b.currentTime - before - 1) < 0.05, `${before} ${b.currentTime}`)
+  })
+
   it('turned off while a soft opening sounds: both are let go', async () => {
     const doc = stationDoc(190_000)
     doc.slots[1] = { id: 2, start: 200_000, dur: 180_000, in: 5_000, lead: 4_000 }

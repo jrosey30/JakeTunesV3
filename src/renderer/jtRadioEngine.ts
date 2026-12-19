@@ -82,6 +82,10 @@ const BREAK_RETRY_FLOOR_MS = 5_000
 const PLAN_LOOK_MS = 60_000
 /** Closer than this to where it should be, an element is left where it is. */
 const SEEK_SLACK_S = 0.25
+/** A song whose soft opening is already sounding is never set back or forward by its change: the air follows it. */
+const LEADING_SLACK_S = 8
+/** The most of a song's soft opening that plays under music (homemini's marks.ts LEAD_UNDER_MUSIC_MS). */
+const LEAD_UNDER_MUSIC_MS = 1_200
 
 interface Deck {
   slot: RadioSlot
@@ -194,7 +198,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
     const t = atMs / 1000
     deck.following = false
     deck.live = true
-    if (Math.abs(deck.audio.currentTime - t) > SEEK_SLACK_S) {
+    if (Math.abs(deck.audio.currentTime - t) > (deck.leading ? LEADING_SLACK_S : SEEK_SLACK_S)) {
       try {
         deck.audio.addEventListener('seeked', () => { deck.following = true }, { once: true })
         deck.audio.currentTime = t
@@ -316,20 +320,25 @@ export function createRadioEngine(deps: RadioEngineDeps) {
 
   /** When the next song's soft opening starts sounding under the one on the air (null: it has none, or it began). */
   function leadAt(): number | null {
-    const lead = next && !next.leading ? next.slot.lead ?? 0 : 0
-    if (!current || !next || lead <= 0) return null
-    return Math.max(current.slot.start, current.slot.start + current.slot.dur - lead)
+    if (!current || !next || next.leading || nextLead() <= 0) return null
+    return Math.max(current.slot.start, current.slot.start + current.slot.dur - nextLead())
+  }
+
+  /** How much of it: less when what it was planned to play under (a DJ's line) was passed over. */
+  function nextLead(): number {
+    const lead = next?.slot.lead ?? 0
+    return current && next && next.slot.start !== current.slot.start + current.slot.dur ? Math.min(lead, LEAD_UNDER_MUSIC_MS) : lead
   }
 
   function leadIn(t: number): void {
     const at = leadAt()
     if (at === null || t < at || !next) return
     const deck = next
-    const into = (deck.slot.lead ?? 0) - (current!.slot.start + current!.slot.dur - t)
+    const place = ((deck.slot.in ?? 0) - (current!.slot.start + current!.slot.dur - t)) / 1000
     // Not loaded yet: the change starts it, where it kicks in.
     if (!(deck.audio.duration > 0)) return
     deck.leading = true
-    if (into > SEEK_SLACK_S * 1000) try { deck.audio.currentTime = (leadsFrom(deck.slot) + into) / 1000 } catch { /* the change sets it */ }
+    if (Math.abs(deck.audio.currentTime - place) > SEEK_SLACK_S) try { deck.audio.currentTime = Math.max(0, place) } catch { /* the change sets it */ }
     deck.audio.volume = volumeOf(deck.slot)
     void deck.audio.play().catch(() => { /* the change plays it */ })
   }
