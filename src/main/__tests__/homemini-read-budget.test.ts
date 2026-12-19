@@ -120,14 +120,16 @@ describe('a rename made while a read is still out', () => {
     const stateDir = tmp()
     let release!: () => void
     const gate = new Promise<void>((r) => { release = r })
+    let asked!: () => void
+    const out = new Promise<void>((r) => { asked = r })
     const deps: Top1000NameDeps = {
       stateDir,
       warn: () => {},
-      get: async () => { await gate; return { custom: 'Old Name' } },
+      get: async () => { asked(); await gate; return { custom: 'Old Name' } },
       put: async () => 'done',
     }
     const read = readTop1000Name(deps)          // homemini is slow: still out past the budget
-    await sleep(5)
+    await out                                   // homemini has been asked (a fixed wait missed it on a busy runner)
     assert.deepEqual(await setTop1000Name(deps, 'New Name', []), { ok: true, name: 'New Name', custom: 'New Name', homemini: 'saved' })
     release()
     assert.deepEqual(await read, { name: 'New Name', custom: 'New Name', pending: false })
