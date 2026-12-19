@@ -28,8 +28,8 @@ export interface RadioSlot {
   voice?: string
 }
 
-/** The keys homemini gives its breaks (`GET /api/radio/voice/:key`). */
-export const RADIO_BREAK_KEY = /^(ad|id|news)-[A-Za-z0-9]+(-[A-Za-z0-9]+)*$/
+/** The keys homemini gives its breaks (`GET /api/radio/voice/:key`); a commercial's is `id-ads-…`. */
+export const RADIO_BREAK_KEY = /^(id|news)-[A-Za-z0-9]+(-[A-Za-z0-9]+)*$/
 
 export interface RadioStationInfo {
   id: string

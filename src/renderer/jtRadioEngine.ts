@@ -73,6 +73,10 @@ export interface RadioSnapshot {
 export const LOAD_GIVE_UP_MS = 20_000
 /** The longest wait between two looks at the song playing (the phone's 0.1 s step). */
 const STEP_MS = 100
+/** A break homemini didn't have is asked for again this often while the song before it plays… */
+const BREAK_RETRY_MS = 10_000
+/** …until this close to its turn. */
+const BREAK_RETRY_FLOOR_MS = 5_000
 /** How often, while on, the plan's age is looked at. */
 const PLAN_LOOK_MS = 60_000
 /** Closer than this to where it should be, an element is left where it is. */
@@ -108,6 +112,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
   let fades: Array<{ deck: Deck; startedAt: number; tailMs: number }> = []
   let stepTimer: number | null = null
   let planTimer: number | null = null
+  let breakTimer: number | null = null
   const failed = new Set<number>()
   let userVolume = 1
 
@@ -135,8 +140,8 @@ export function createRadioEngine(deps: RadioEngineDeps) {
   }
 
   function clearTimers(): void {
-    for (const h of [stepTimer, planTimer]) if (h !== null) deps.clearTimer(h)
-    stepTimer = planTimer = null
+    for (const h of [stepTimer, planTimer, breakTimer]) if (h !== null) deps.clearTimer(h)
+    stepTimer = planTimer = breakTimer = null
   }
 
   function teardown(): void {
@@ -244,8 +249,28 @@ export function createRadioEngine(deps: RadioEngineDeps) {
     void deck.ready.then((ok) => {
       if (ok || g !== gen || next !== deck) return
       next = null          // passed over: the one after it instead
+      if (deck.slot.voice) retryBreak(g, deck, current)
       prepareNext(g)
     })
+  }
+
+  /** A break that wasn't there (homemini restarting, the news still being made): asked for again before its turn. */
+  function retryBreak(g: number, deck: Deck, before: Deck | null): void {
+    if (breakTimer !== null) deps.clearTimer(breakTimer)
+    breakTimer = deps.setTimer(() => {
+      breakTimer = null
+      const late = (): boolean => g !== gen || !before || current !== before
+        || before.slot.start + before.slot.dur - airNow() < BREAK_RETRY_FLOOR_MS
+      if (late()) return
+      void deps.urlFor(deck.row).catch(() => null).then((url) => {
+        if (late()) return
+        if (!url) { retryBreak(g, deck, before); return }
+        failed.delete(deck.slot.id)
+        release(next)
+        next = null
+        prepareNext(g)
+      })
+    }, BREAK_RETRY_MS)
   }
 
   /** Every tenth of a second while on (and exactly at a change): follow the song, change songs, fade. */
