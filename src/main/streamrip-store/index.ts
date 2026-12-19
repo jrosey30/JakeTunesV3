@@ -36,6 +36,7 @@ import { lookUpRealAlbum } from '../real-album-lookup.ts'
 import { requestFromSourceEdition, verifySourceEdition } from '../source-edition-verify.ts'
 import type { SourceEdition } from '../../common/source-edition.ts'
 import { shareSourceKey } from '../../common/source-playlists.ts'
+import { songIdsFrom } from '../../common/song-id.ts'
 import { recoArtistMatches } from '../reco-match.ts'
 import { isAllowedStreamripUrl } from '../url-safety.ts'
 import { artistAliases } from '../artist-spellings-store.ts'
@@ -583,7 +584,7 @@ export function registerStreamripStore(deps: StreamripDeps): void {
       // (a dupe the library already had never does). On disk before the job answers.
       const shelfList = currentJob().forIpodList
       if (shelfList && deps.onShelfImported) {
-        const ids = importedTracks.map((t) => Number(t.id)).filter((n) => Number.isSafeInteger(n) && n > 0)
+        const ids = songIdsFrom(importedTracks.map((t) => t.id))
         if (ids.length) await deps.onShelfImported(shelfList, ids).catch((err) => quietWarn('ipod-shelf', `${ids.length} song(s) for ${shelfList} not kept: ${(err as Error)?.message ?? err}`))
       }
       const dupes = Array.isArray(summary) ? 0 : ((summary as { dupeCount?: number }).dupeCount ?? 0)

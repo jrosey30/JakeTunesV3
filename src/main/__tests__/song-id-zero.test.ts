@@ -153,6 +153,18 @@ describe('the Top 1000 and an iPod’s playlists', () => {
 })
 
 describe('one rule, in one place', () => {
+  it('import analysis and a shelf save keep song 0, and a blank is not that song', () => {
+    const src = join(import.meta.dirname, '..', '..')
+    const idx = readFileSync(join(src, 'main/index.ts'), 'utf-8')
+    const helper = idx.split('function enqueueAnalysisForImportedTrack')[1]?.split('\nfunction ')[0] ?? ''
+    assert.match(helper, /toSongId\(t\.id\)/, 'the import analysis helper does not use the song-id rule')
+    assert.doesNotMatch(helper, /trackId <= 0/, 'song 0 is still skipped for analysis after import')
+    assert.doesNotMatch(idx, /trackId > 0/, 'an import road still asks for an id above 0')
+    const store = readFileSync(join(src, 'main/streamrip-store/index.ts'), 'utf-8')
+    const shelf = store.split('const shelfList = currentJob().forIpodList')[1]?.split('const dupes')[0] ?? ''
+    assert.match(shelf, /songIdsFrom\(/, 'a shelf save does not use the song-id rule')
+    assert.doesNotMatch(shelf, /n > 0/, 'a shelf save still drops song 0')
+  })
   it('no iPod file asks for an id above 0 by itself', () => {
     const src = join(import.meta.dirname, '..', '..')
     const files = ['common', 'main', 'main/ipc', 'renderer'].flatMap((d) => readdirSync(join(src, d)).filter((f) => /^(ipod|top1000)/i.test(f) && /\.tsx?$/.test(f)).map((f) => join(src, d, f)))
