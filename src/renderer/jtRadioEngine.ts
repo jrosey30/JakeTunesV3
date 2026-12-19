@@ -92,6 +92,8 @@ interface Deck {
   following: boolean
   /** Sounding: the steps may change songs. */
   live: boolean
+  /** homemini had nothing for it (as against a sound that won't play). */
+  missing: boolean
 }
 
 const OFF: RadioSnapshot = { stationId: null, station: null, status: 'off', track: null }
@@ -113,6 +115,8 @@ export function createRadioEngine(deps: RadioEngineDeps) {
   let stepTimer: number | null = null
   let planTimer: number | null = null
   let breakTimer: number | null = null
+  /** Breaks homemini didn't have, asked for again while `current` plays. */
+  let missing: Deck[] = []
   const failed = new Set<number>()
   let userVolume = 1
 
@@ -142,6 +146,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
   function clearTimers(): void {
     for (const h of [stepTimer, planTimer, breakTimer]) if (h !== null) deps.clearTimer(h)
     stepTimer = planTimer = breakTimer = null
+    missing = []
   }
 
   function teardown(): void {
@@ -158,7 +163,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
     const row = rowOf(slot.id)!
     const audio = deps.makeAudio()
     audio.preload = 'auto'
-    const deck: Deck = { slot, row, audio, ready: Promise.resolve(false), following: false, live: false }
+    const deck: Deck = { slot, row, audio, ready: Promise.resolve(false), following: false, live: false, missing: false }
     deck.ready = new Promise<boolean>((resolve) => {
       let done = false
       const finish = (ok: boolean): void => {
@@ -174,7 +179,7 @@ export function createRadioEngine(deps: RadioEngineDeps) {
         finish(true)
       }, { once: true })
       audio.addEventListener('error', () => finish(false), { once: true })
-      void deps.urlFor(row).then((url) => { if (url) audio.src = url; else finish(false) }, () => finish(false))
+      void deps.urlFor(row).then((url) => { if (url) audio.src = url; else { deck.missing = true; finish(false) } }, () => { deck.missing = true; finish(false) })
     })
     return deck
   }
@@ -249,26 +254,38 @@ export function createRadioEngine(deps: RadioEngineDeps) {
     void deck.ready.then((ok) => {
       if (ok || g !== gen || next !== deck) return
       next = null          // passed over: the one after it instead
-      if (deck.slot.voice) retryBreak(g, deck, current)
+      if (deck.slot.voice && deck.missing && !missing.some((m) => sameSlot(m.slot, deck.slot))) {
+        missing.push(deck)
+        retryBreaks(g)
+      }
       prepareNext(g)
     })
   }
 
-  /** A break that wasn't there (homemini restarting, the news still being made): asked for again before its turn. */
-  function retryBreak(g: number, deck: Deck, before: Deck | null): void {
-    if (breakTimer !== null) deps.clearTimer(breakTimer)
+  /** Breaks that weren't there (homemini restarting, the news still being made): asked for again before their turn. */
+  function retryBreaks(g: number): void {
+    if (breakTimer !== null) return
     breakTimer = deps.setTimer(() => {
       breakTimer = null
+      if (g !== gen) return
+      const before = current
       const late = (): boolean => g !== gen || !before || current !== before
         || before.slot.start + before.slot.dur - airNow() < BREAK_RETRY_FLOOR_MS
-      if (late()) return
-      void deps.urlFor(deck.row).catch(() => null).then((url) => {
-        if (late()) return
-        if (!url) { retryBreak(g, deck, before); return }
-        failed.delete(deck.slot.id)
-        release(next)
-        next = null
-        prepareNext(g)
+      missing = missing.filter((m) => m.slot.start > airNow())
+      if (missing.length === 0) return
+      if (late()) { retryBreaks(g); return }
+      const asked = missing
+      void Promise.all(asked.map((m) => deps.urlFor(m.row).catch(() => null))).then((urls) => {
+        if (g !== gen) return
+        const here = asked.filter((_, i) => urls[i])
+        if (here.length > 0 && !late()) {
+          missing = missing.filter((m) => !here.includes(m))
+          for (const m of here) failed.delete(m.slot.id)
+          release(next)
+          next = null
+          prepareNext(g)
+        }
+        if (missing.length > 0) retryBreaks(g)
       })
     }, BREAK_RETRY_MS)
   }

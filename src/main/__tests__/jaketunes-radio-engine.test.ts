@@ -447,6 +447,27 @@ describe('JakeTunes Radio player: a break homemini doesn\'t have yet (a restart,
     assert.equal(e.snapshot().track?.voice, 'id-ads-acme-one')
     assert.ok(Math.abs(r.now() - 60_000) <= 50, `${r.now()}`)
   })
+  it('a commercial and the ID after it both missing: both are asked for again, and both go on', async () => {
+    const missing = new Set(['id-ads-acme-one', 'id-random-1'])
+    const r = rig(doc(), { lengths, missing })
+    const e = createRadioEngine(r.deps)
+    await e.tune('random')
+    await r.advance(15_000)
+    missing.clear()
+    const ad = await r.until(() => e.snapshot().track?.voice === 'id-ads-acme-one', 60_000)
+    assert.ok(Math.abs(ad - 60_000) <= 50, `${ad}`)
+    const id = await r.until(() => e.snapshot().track?.voice === 'id-random-1')
+    assert.ok(Math.abs(id - 63_000) <= 50, `${id}`)
+  })
+  it('one that came but won\'t play is not fetched over and over', async () => {
+    const r = rig(doc(), { lengths, failOn: ['blob:id-ads-acme-one'] })
+    let asked = 0
+    const urlFor = r.deps.urlFor
+    const e = createRadioEngine({ ...r.deps, urlFor: (row) => { if (row.voice === 'id-ads-acme-one') asked++; return urlFor(row) } })
+    await e.tune('random')
+    await r.advance(50_000)
+    assert.equal(asked, 1)
+  })
   it('still missing when its turn comes: passed over on time, and nothing is left running after stop', async () => {
     const r = rig(doc(), { lengths, missing: new Set(['id-ads-acme-one', 'id-random-1']) })
     const e = createRadioEngine(r.deps)
