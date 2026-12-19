@@ -5,7 +5,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   dialPosition, dialNearest, dialStep, knobAngle, dialFromDrag, dialFromWheel, isOnStation,
-  dialSnap, dialPlace, sevenSegment, radioTransport, DIAL_EDGE, DIAL_CAPTURE, DIAL_LAST,
+  dialSnap, dialPlace, sevenSegment, radioTransport, dialRow, dialTicks, DIAL_EDGE, DIAL_CAPTURE, DIAL_LAST,
 } from '../../common/radio-dial.ts'
 import { RADIO_LINEUP } from '../../common/jaketunes-radio.ts'
 
@@ -21,7 +21,9 @@ describe('the dial', () => {
   })
 
   it('the nearest station to the needle, and how far off it is (in places)', () => {
-    assert.deepEqual(dialNearest(dialPosition(8)), { place: 8, off: 0 })
+    const on = dialNearest(dialPosition(8))
+    assert.equal(on.place, 8)
+    assert.ok(on.off < 1e-9)
     const between = (dialPosition(3) + dialPosition(4)) / 2
     const n = dialNearest(between + 0.001)
     assert.equal(n.place, 4)
@@ -109,4 +111,27 @@ describe('the toolbar pill\'s buttons while the radio is on (Jake: "station shou
     assert.deepEqual(radioTransport(true, [8], 8, 'next'), { to: 'stay' }, 'only one station')
     assert.deepEqual(radioTransport(true, [], 8, 'next'), { to: 'stay' })
   })
+})
+
+// 2026-12-19, Jake on the thirteen-station dial: "this looks too merged together. neaten up".
+it('neighbours on the dial never share a row, so a number has two places of room', () => {
+  for (let p = 2; p <= DIAL_LAST; p++) assert.notEqual(dialRow(p), dialRow(p - 1))
+  assert.equal(dialRow(1), 'above')
+})
+
+it('every station has its own long tick, at its own place, on its number\'s side', () => {
+  const long = dialTicks().filter((t) => t.station !== null)
+  assert.deepEqual(long.map((t) => t.station), Array.from({ length: DIAL_LAST }, (_, i) => i + 1))
+  for (const t of long) {
+    assert.ok(Math.abs(t.pos - dialPosition(t.station!)) < 1e-9)
+    assert.equal(t.row, dialRow(t.station!))
+  }
+})
+
+it('the short ticks are even, from the first station to the last', () => {
+  const ticks = dialTicks()
+  const gaps = ticks.slice(1).map((t, i) => t.pos - ticks[i].pos)
+  for (const g of gaps) assert.ok(Math.abs(g - gaps[0]) < 1e-9)
+  assert.ok(Math.abs(ticks[0].pos - dialPosition(1)) < 1e-9)
+  assert.ok(Math.abs(ticks[ticks.length - 1].pos - dialPosition(DIAL_LAST)) < 1e-9)
 })

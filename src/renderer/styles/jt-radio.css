@@ -222,18 +222,23 @@
 .jt-rx-tick--major { stroke: rgba(255, 225, 180, 0.9); stroke-width: 2; }
 .jt-rx-mark {
   position: absolute;
-  top: 20%;
-  transform: translateX(-50%);
-  font: clamp(13px, 1.3vw, 17px) 'pixChicago', var(--font-family);
+  transform: translate(-50%, -50%);
+  font: clamp(13px, 1.3vw, 17px)/1 'pixChicago', var(--font-family);
+  letter-spacing: 1px;   /* the face's 1s touch without it (111.1) */
   color: #ffe2b4;
   text-shadow: 0 0 6px rgba(255, 170, 70, 0.55);
   pointer-events: none;
 }
+/* The numbers take turns above and below the ticks, each with two places of room. */
+.jt-rx-mark--above { top: 22%; }
+.jt-rx-mark--below { top: 78%; }
+.jt-rx-mark--on { color: #fff6e6; text-shadow: 0 0 9px rgba(255, 190, 100, 0.95); }
 .jt-rx-mark--dim { opacity: 0.35; text-shadow: none; }
+/* Between the two rows of numbers, so it never crosses one. */
 .jt-rx-needle {
   position: absolute;
-  top: 6%;
-  bottom: 6%;
+  top: 35%;
+  bottom: 35%;
   width: 3px;
   margin-left: -1.5px;
   border-radius: 2px;

@@ -10,7 +10,7 @@
 import { RADIO_LINEUP } from './jaketunes-radio.ts'
 
 /** The first and last places sit this far in from the glass's ends. */
-export const DIAL_EDGE = 0.05
+export const DIAL_EDGE = 0.06
 /** Closer than this (in places) the needle is on a station; past it, quiet. */
 export const DIAL_CAPTURE = 0.25
 const FIRST = 1
@@ -25,6 +25,28 @@ const gap = (1 - 2 * DIAL_EDGE) / (DIAL_LAST - FIRST)
 /** Where a place sits on the glass. */
 export function dialPosition(place: number): number {
   return DIAL_EDGE + (clamp(place, FIRST, DIAL_LAST) - FIRST) * gap
+}
+
+/**
+ * Which side of the ticks a station's number is printed on: turn and turn about, so a number has
+ * two places of room (2026-12-19; Jake, on thirteen in one row: "this looks too merged together").
+ */
+export type DialRow = 'above' | 'below'
+export function dialRow(place: number): DialRow {
+  return (place - FIRST) % 2 === 0 ? 'above' : 'below'
+}
+
+/** Short ticks from one station to the next. */
+const TICKS_PER_PLACE = 8
+
+export interface DialTick { pos: number; station: number | null; row: DialRow | null }
+
+/** The ticks, left to right: a long one at each station, toward its number, and even short ones between. */
+export function dialTicks(): DialTick[] {
+  return Array.from({ length: (DIAL_LAST - FIRST) * TICKS_PER_PLACE + 1 }, (_, i) => {
+    const station = i % TICKS_PER_PLACE === 0 ? FIRST + i / TICKS_PER_PLACE : null
+    return { pos: DIAL_EDGE + (i / TICKS_PER_PLACE) * gap, station, row: station === null ? null : dialRow(station) }
+  })
 }
 
 /** The station nearest the needle, and how far off it is, in places. */
