@@ -41,8 +41,10 @@
  * parseDeletionLedger) and resolves what the PHONE shows with the same
  * newest-wins rule. Change the format in one, change it in both.
  *
- * Pure and import-free so node --test loads it directly.
+ * Song ids go through common/song-id.ts: 0 is a song, a blank is not.
  */
+
+import { songIdsFrom, toSongId } from '../common/song-id.ts'
 
 /** One phone edit file: which tracks, per playlist, and when. */
 export interface PlaylistEditSet {
@@ -215,11 +217,6 @@ const msOf = (iso: unknown): number => {
   return Number.isFinite(t) ? t : 0
 }
 
-function numericIds(raw: unknown): number[] {
-  if (!Array.isArray(raw)) return []
-  return raw.map(Number).filter((n) => Number.isFinite(n))
-}
-
 /**
  * Fold the phone's playlist edits into the desktop's playlist list. Returns
  * NEW objects only for playlists that changed; the caller stamps
@@ -261,7 +258,7 @@ export function applyPhonePlaylistEdits<T extends DesktopPlaylistLike>(
     out.push({
       id,
       name: typeof mp.name === 'string' && mp.name.trim() ? mp.name : 'Untitled playlist',
-      trackIds: numericIds(mp.trackIds),
+      trackIds: songIdsFrom(mp.trackIds),
       source: 'mobile',
     } as unknown as T)
     report.adopted.push(id)
@@ -274,7 +271,7 @@ export function applyPhonePlaylistEdits<T extends DesktopPlaylistLike>(
     const adds = inputs.additions.lists[pid] ?? []
     const removes = inputs.removals.lists[pid] ?? []
     if (adds.length === 0 && removes.length === 0) continue
-    let ids = numericIds(p.trackIds)
+    let ids = songIdsFrom(p.trackIds)
     const members = new Set(ids.map(String))
     let touched = false
     for (const tid of adds) {
@@ -282,8 +279,8 @@ export function applyPhonePlaylistEdits<T extends DesktopPlaylistLike>(
       const removeAt = editTime(inputs.removals, pid, tid)
       if (removeAt !== undefined && removeAt > addAt) continue   // the phone's latest word is "remove"
       if (members.has(tid) || !phoneEditWins(addAt, desktopMemberTime(p, tid))) continue
-      const n = Number(tid)
-      if (!Number.isFinite(n)) continue
+      const n = toSongId(tid)
+      if (n === null) continue
       ids = [...ids, n]
       members.add(tid)
       report.added.push({ playlistId: pid, trackId: tid })

@@ -168,6 +168,18 @@ describe('phone-made playlists and phone deletes', () => {
     assert.deepEqual(out.playlists[1], { id: 'mobile:new', name: 'Road Trip', trackIds: [1, 2], source: 'mobile' })
   })
 
+  test('song 0 stays on a phone fold; a blank is never that song', () => {
+    const folded = applyPhonePlaylistEdits(
+      [{ id: 'p1', name: 'Mix', trackIds: [0, 1, null, '', 2] }],
+      inputs({ additions: parseEditFile({ p1: ['3'] }, 'additions') }),
+    )
+    assert.deepEqual(folded.playlists[0].trackIds, [0, 1, 2, 3])
+    const adopted = applyPhonePlaylistEdits([], inputs({
+      mobilePlaylists: [{ id: 'mobile:blank', name: 'Phone', trackIds: [null, '', 5, 0] }],
+    }))
+    assert.deepEqual(adopted.playlists[0].trackIds, [5, 0])
+  })
+
   test('a playlist deleted on the phone leaves the Mac (v1 ledger entry: always)', () => {
     const bad = { id: 'mobile:51dfd77d-a53e-4fc3-893a-095715d0d94a', name: 'Bad Ass Music', trackIds: [1], modifiedAt: '2026-10-01T00:00:00Z' }
     const out = applyPhonePlaylistEdits([jv(), bad], inputs({
