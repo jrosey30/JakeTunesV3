@@ -28,6 +28,7 @@ import { isSkitOrIntro } from '../workout-sync.ts'
 import { createHubPoolMirror } from '../hub-pool-mirror.ts'
 import { IPOD_LIST_MAX, poolEditRefusal } from '../../common/ipod-list-doc.ts'
 import type { IpodPoolRefresh } from '../ipod-list-pool.ts'
+import { songIdsFrom } from '../../common/song-id.ts'
 
 /** A replica (workmini) shows the MacBook's pool read-only; it never edits one. */
 const REPLICA_READ_ONLY = 'The iPod Pool is edited on the MacBook — this Mac only shows it.'
@@ -49,7 +50,7 @@ interface PoolFile { ids: number[]; names: Record<string, PoolName> }
 async function loadPoolFile(owner: PoolOwner): Promise<PoolFile> {
   try {
     const parsed = JSON.parse(await readFile(poolFileFor(STATE_DIR(), owner), 'utf-8')) as { ids?: unknown; names?: unknown }
-    const ids = Array.isArray(parsed?.ids) ? parsed.ids.map(Number).filter((n) => Number.isFinite(n)) : []
+    const ids = songIdsFrom(parsed?.ids)
     const names: Record<string, PoolName> = {}
     if (parsed?.names && typeof parsed.names === 'object') {
       for (const [k, v] of Object.entries(parsed.names as Record<string, { t?: unknown; a?: unknown }>)) {
