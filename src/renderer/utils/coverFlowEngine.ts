@@ -19,7 +19,7 @@
  * Framework-free, so the static harness drives the very same code.
  */
 import {
-  coverPose, coverTransform, startGlide, glideAt, flingTarget, rubberBand, dragVelocity,
+  coverPose, coverTransform, startGlide, glideAt, flingTarget, rubberBand, dragVelocity, releaseVelocity,
   scrollbarThumb, positionAtScrollbar, type CoverFlowGeometry, type Glide,
 } from '../../common/cover-flow-stage'
 
@@ -136,7 +136,7 @@ export class CoverFlowEngine {
     const d = this.drag
     this.drag = null
     if (!d || Number.isNaN(d.startPos)) return this.target
-    const v = dragVelocity(d.samples, t)
+    const v = releaseVelocity(this.pos, dragVelocity(d.samples, t), this.o.count)
     return this.glideTo(flingTarget(this.pos, v, this.o.count), v)
   }
 

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import {
   coverFlowGeometry, coverPose, coverTransform, coverWindow, visibleSides,
   startGlide, glideAt, flingTarget, rubberBand,
-  dragVelocity, scrollbarThumb, positionAtScrollbar, type CoverFlowGeometry,
+  dragVelocity, releaseVelocity, scrollbarThumb, positionAtScrollbar, type CoverFlowGeometry,
 } from '../../common/cover-flow-stage.ts'
 
 const G: CoverFlowGeometry = coverFlowGeometry(1000, 300)
@@ -105,7 +105,7 @@ describe('coverPose between two covers (mid-glide)', () => {
     let prev = coverPose(-10, G)
     for (let o = -10 + d; o <= 10; o += d) {
       const p = coverPose(o, G)
-      assert.ok(Math.abs(p.x - prev.x) <= G.sideGap * d * 1.7, `x jumps at ${o.toFixed(2)}`)
+      assert.ok(Math.abs(p.x - prev.x) <= G.sideGap * d * 1.4, `x jumps at ${o.toFixed(2)}`)
       assert.ok(Math.abs(p.z - prev.z) <= G.depth * d * 1.6, `z jumps at ${o.toFixed(2)}`)
       assert.ok(Math.abs(p.rotateY - prev.rotateY) <= G.angle * d * 1.6, `rotateY jumps at ${o.toFixed(2)}`)
       assert.ok(Math.abs(p.opacity - prev.opacity) <= d * 1.01 + 1e-9, `opacity jumps at ${o.toFixed(2)}`)
@@ -130,7 +130,7 @@ describe('coverPose between two covers (mid-glide)', () => {
   test('half-way to the centre, a cover is half turned', () => {
     const p = coverPose(0.5, G)
     assert.ok(Math.abs(p.rotateY + G.angle / 2) < 0.01)
-    assert.ok(p.x > 0 && p.x < G.sideGap)
+    assert.ok(Math.abs(p.x - G.sideGap / 2) < 1e-9, 'half-way across too: no gap opens between the two covers')
   })
 })
 
@@ -182,10 +182,10 @@ describe('the glide: a spring that keeps its speed and never bounces', () => {
     assert.equal(glideAt(g, 990).position, 3, 'a frame stamped before the start')
   })
   test('it only ever moves toward its place, however hard it was thrown', () => {
-    for (const v of [0, 5, 20, 60, 5000]) {
+    for (const to of [3.5, 4, 7]) for (const v of [0, 5, 20, 60, 5000]) {
       let prev = 3
-      for (const p of steps(startGlide(3, 7, 0, SLOW, v), 1500)) {
-        assert.ok(p >= prev - 1e-9 && p <= 7 + 1e-9, `thrown at ${v}: ${prev} → ${p}`)
+      for (const p of steps(startGlide(3, to, 0, SLOW, v), 1500)) {
+        assert.ok(p >= prev - 1e-9 && p <= to + 1e-9, `to ${to}, thrown at ${v}: ${prev} → ${p}`)
         prev = p
       }
     }
@@ -210,8 +210,17 @@ describe('the glide: a spring that keeps its speed and never bounces', () => {
   })
   test('a far target starts a screenful short of it, from the side it was on', () => {
     assert.equal(startGlide(10, 14, 0, SLOW).from, 10)
-    assert.equal(startGlide(10, 900, 0, SLOW).from, 886)
-    assert.equal(startGlide(900, 10, 0, SLOW).from, 24)
+    assert.equal(startGlide(10, 900, 0, SLOW).from, 880)
+    assert.equal(startGlide(900, 10, 0, SLOW).from, 30)
+  })
+  test('the hardest fling is never cut short', () => {
+    for (const v of [60, 5000, -5000]) {
+      const at = 100.5
+      assert.equal(startGlide(at, flingTarget(at, v, 4000), 0, SLOW, v).from, at)
+    }
+  })
+  test('no time to glide (Reduce Motion): there by the next frame', () => {
+    assert.equal(glideAt(startGlide(3, 7, 1000, 0), 1008).done, true)
   })
 })
 
@@ -241,6 +250,12 @@ describe('drag, fling and the ends', () => {
     assert.ok(rubberBand(-3, 10) < 0 && rubberBand(-3, 10) > -0.5)
     assert.ok(rubberBand(15, 10) > 9 && rubberBand(15, 10) < 9.5)
     assert.ok(rubberBand(-1, 10) > rubberBand(-3, 10), 'further out gives a little more')
+  })
+  test('let go past an end, the row comes straight back, never further out', () => {
+    assert.equal(releaseVelocity(-0.48, -35, 100), 0)
+    assert.equal(releaseVelocity(99.4, 35, 100), 0)
+    assert.equal(releaseVelocity(5, -35, 100), -35)
+    assert.equal(releaseVelocity(0, 12, 100), 12)
   })
   test('dragVelocity: covers per second over the last 100 ms of the drag', () => {
     const s = [{ t: 0, p: 0 }, { t: 900, p: 1 }, { t: 950, p: 2 }, { t: 1000, p: 3 }]

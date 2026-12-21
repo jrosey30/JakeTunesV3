@@ -93,9 +93,9 @@ export function visibleSides(g: CoverFlowGeometry): number {
  * Where a cover goes, `offset` covers from the centre (fractional mid-glide).
  * Between the centre and the first side place the cover turns and steps back
  * on a smoothstep, so it leaves the centre and lands on the side gently. It
- * moves across quickest at the middle and reaches the side place at the speed
- * the row beside it moves, so it slots in without a hitch; x only ever grows,
- * so the row never folds back on itself.
+ * moves across at the row's own speed plus the same smoothstep, so it slots
+ * into the row without a hitch; x only ever grows, so the row never folds back
+ * on itself.
  */
 export function coverPose(offset: number, g: CoverFlowGeometry): CoverPose {
   const o = fin(offset)
@@ -103,7 +103,7 @@ export function coverPose(offset: number, g: CoverFlowGeometry): CoverPose {
   const s = Math.sign(o)
   const t = Math.min(a, 1)
   const e = t * t * (3 - 2 * t)
-  const x = s * (a <= 1 ? (2 * g.sideGap - g.spacing) * a - (g.sideGap - g.spacing) * a * a : g.sideGap + (a - 1) * g.spacing)
+  const x = s * (a <= 1 ? g.spacing * a + (g.sideGap - g.spacing) * e : g.sideGap + (a - 1) * g.spacing)
   const shade = Math.min(SHADE_MAX, e * 0.3 + Math.max(0, a - 1) * 0.04)
   return {
     offset: z0(o),
@@ -148,8 +148,10 @@ const SPRING_TIMES = 7.6
 const REST_DISTANCE = 0.001
 const REST_SPEED = 0.02
 /** A longer trip (a song far down the list) starts this many covers short of
- *  its end instead of flying past hundreds of covers too fast to see or load. */
-const GLIDE_MAX_COVERS = 14
+ *  its end instead of flying past hundreds of covers too fast to see or load.
+ *  More than the hardest fling carries (FLING_MAX_SPEED × FLING_SECONDS = 18),
+ *  so a fling is never cut short. */
+const GLIDE_MAX_COVERS = 20
 
 export interface Glide {
   from: number
@@ -192,6 +194,11 @@ export function flingTarget(position: number, velocity: number, count: number): 
   const v = clamp(fin(velocity), -FLING_MAX_SPEED, FLING_MAX_SPEED)
   const p = fin(position) + v * FLING_SECONDS
   return clamp(Math.round(p), 0, count - 1)
+}
+
+/** The speed a drag lets go at: none past either end, or the row would be thrown further out. */
+export function releaseVelocity(position: number, velocity: number, count: number): number {
+  return position < 0 || position > count - 1 ? 0 : fin(velocity)
 }
 
 /** A dragged position past either end gives a little, never more than OVERSCROLL. */
