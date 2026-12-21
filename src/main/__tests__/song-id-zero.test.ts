@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isSongId, songIdsFrom, toSongId } from '../../common/song-id.ts'
+import { isSongId, songIdsFrom, songIdsFromMixTracks, toSongId } from '../../common/song-id.ts'
 import { parseIpodList } from '../../common/ipod-list-doc.ts'
 import { parseDecisionQueue, parseProposalSet, queueDecision } from '../../common/ipod-list-proposals.ts'
 import { parseListenTest, pickListenTestSongs } from '../../common/ipod-listen-test.ts'
@@ -129,6 +129,10 @@ describe('the sync', () => {
 })
 
 describe('lists and plays from homemini', () => {
+  it('a daily mix keeps song 0 and never turns a blank id into that song', () => {
+    assert.deepEqual(songIdsFromMixTracks([{ id: 5 }, { id: null }, { id: '' }, { id: 0 }, { id: '12' }]), [5, 0, 12])
+    assert.deepEqual(songIdsFromMixTracks(null), [])
+  })
   it('a tape, the weekly playlist and plays elsewhere keep song 0 and drop blanks', () => {
     const tapes = parseAiMixtapes({ items: [{ id: 'ai-1', source: 'ai', sides: [{ tracks: [{ id: 0 }, { id: null }, { id: 4 }] }] }] })
     assert.deepEqual(tapes?.[0]?.trackIds, [0, 4])
@@ -164,6 +168,9 @@ describe('one rule, in one place', () => {
     const shelf = store.split('const shelfList = currentJob().forIpodList')[1]?.split('const dupes')[0] ?? ''
     assert.match(shelf, /songIdsFrom\(/, 'a shelf save does not use the song-id rule')
     assert.doesNotMatch(shelf, /n > 0/, 'a shelf save still drops song 0')
+    const mixes = readFileSync(join(src, 'main/ipc/mobile-reads-ipc.ts'), 'utf-8')
+    assert.match(mixes, /songIdsFromMixTracks\(/, 'daily mix hydration does not use the song-id rule')
+    assert.doesNotMatch(mixes, /Number\(t\.id\)/, 'a daily mix still turns a blank id into song 0')
   })
   it('no iPod file asks for an id above 0 by itself', () => {
     const src = join(import.meta.dirname, '..', '..')

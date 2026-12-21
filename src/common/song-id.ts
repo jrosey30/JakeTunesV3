@@ -21,3 +21,9 @@ export function toSongId(v: unknown): number | null {
 export function songIdsFrom(raw: unknown): number[] {
   return (Array.isArray(raw) ? raw : []).map(toSongId).filter((n): n is number => n !== null)
 }
+
+/** Song ids from homemini mix tracks (`{ id }`). A blank id is never song 0. */
+export function songIdsFromMixTracks(tracks: unknown): number[] {
+  if (!Array.isArray(tracks)) return []
+  return songIdsFrom(tracks.map((t) => (t && typeof t === 'object' ? (t as { id?: unknown }).id : undefined)))
+}
