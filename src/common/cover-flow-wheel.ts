@@ -110,15 +110,15 @@ export const COVER_WHEEL_DEFAULTS = {
 }
 
 /** The library's Cover Flow (CoverFlowView, 2026-12-13): either axis, a cover
- *  per 120 px (Jake, 2026-12-21, on 48: "very sensitive"; a flick moved a dozen
- *  albums, now about five), no per-push cap and no damping. The covers glide on their own
+ *  per 100 px (Jake, 2026-12-21, on 48: "very sensitive"; a flick moved a dozen
+ *  albums, now about six), the first after 48 so a short scroll still moves one, no per-push cap and no damping. The covers glide on their own
  *  clock (utils/coverFlowEngine.ts), so a trackpad flick and its momentum tail
  *  run on smoothly instead of being held to one cover per 70 ms, the old
  *  jukebox arc's guard against CSS transitions that never resolved. */
 export const LIBRARY_FLOW_WHEEL_OPTIONS: CoverWheelOptions = {
   axis: 'both',
-  leadPx: 60,
-  stepPx: 120,
+  leadPx: 48,
+  stepPx: 100,
   maxSteps: Infinity,
   minStepGapMs: 0,
 }
