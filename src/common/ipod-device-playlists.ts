@@ -179,6 +179,11 @@ export interface MonthsInput {
 
 const MONTH_WORDS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const isMonth = (ym: unknown): ym is string => typeof ym === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(ym)
+/** A song id as a number or as its digits. This file stays a leaf (no imports), so the rule lives here too. */
+const songIdOf = (v: unknown): number | null => {
+  const n = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v
+  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null
+}
 
 /** 'September 2026'. ⚠️ Twins the sidebar's monthPlaylistName (pinned by each repo's test). */
 export function monthListName(ym: string): string {
@@ -191,8 +196,8 @@ export function monthPlaylists(tracks: DeviceTrack[], months: MonthsInput): Devi
   const byMonth = new Map<string, number[]>()
   for (const r of months.rows) {
     const ym = r?.[1]
-    const id = Number(r?.[0])
-    if (!isMonth(ym) || ym > months.thisMonth || !Number.isInteger(id) || !onIpod.has(id)) continue
+    const id = songIdOf(r?.[0])
+    if (!isMonth(ym) || ym > months.thisMonth || id === null || !onIpod.has(id)) continue
     const ids = byMonth.get(ym)
     if (!ids) byMonth.set(ym, [id])
     else if (!ids.includes(id)) ids.push(id)

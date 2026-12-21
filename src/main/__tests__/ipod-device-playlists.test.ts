@@ -187,6 +187,18 @@ describe('release-month lists (an iPod whose list says monthPlaylists)', () => {
   test('a month list is still an iPod playlist to an earlier sync’s record', () => {
     assert.equal(stillAnIpodPlaylist({ kind: 'default', id: 'default-month-2026-01' }, false), true)
   })
+  test('a month list keeps song 0 and never turns a blank id into that song', () => {
+    const t = songs([0, 3, 8], 2026)
+    const blanks: Array<[unknown, string, string, string]> = [
+      ['8', '2026-09', '2026-09-01', 'mb'], ['', '2026-09', '2026-09-02', 'mb'],
+      [null, '2026-09', '2026-09-03', 'mb'], ['3', '2026-09', '2026-09-04', 'mb'],
+    ]
+    assert.deepEqual(monthPlaylists(t, { rows: blanks, thisMonth: '2026-12' }).map((p) => p.trackIds), [[8, 3]])
+    const withZero: Array<[unknown, string, string, string]> = [
+      ['8', '2026-09', '2026-09-01', 'mb'], ['0', '2026-09', '2026-09-02', 'mb'], ['3', '2026-09', '2026-09-03', 'mb'],
+    ]
+    assert.deepEqual(monthPlaylists(t, { rows: withZero, thisMonth: '2026-12' }).map((p) => p.trackIds), [[8, 0, 3]])
+  })
 })
 
 describe('order: defaults, On-The-Go, then the rest A to Z', () => {

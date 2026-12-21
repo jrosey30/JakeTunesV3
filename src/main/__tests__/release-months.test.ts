@@ -45,6 +45,20 @@ describe('release months (desktop)', () => {
     assert.deepEqual(yearsOf(null), [])
   })
 
+  it('keeps song 0 and never turns a blank id into that song', () => {
+    const r = parseReleaseMonths(doc({
+      tracks: [
+        ['8', '2026-09', '2026-09-02', 'added'],
+        ['', '2026-09', '2026-09-03', 'mb'],
+        ['0', '2026-09', '2026-09-04', 'mb'],
+        ['3', '2026-09', '2026-09-12', 'mb'],
+      ],
+    }))!
+    assert.deepEqual(r.tracks.map((row) => row[0]), ['8', '0', '3'])
+    assert.deepEqual(monthTrackIds(r, '2026-09'), [8, 0, 3])
+    assert.deepEqual(monthTrackIds({ tracks: [['8', '2026-09', '', 'mb'], ['', '2026-09', '', 'mb'], ['0', '2026-09', '', 'mb']] }, '2026-09'), [8, 0])
+  })
+
   it('pulls with an ETag: 503 logged once, adopt, 304, an older copy ignored, malformed kept out', async () => {
     const localDir = mkdtempSync(join(tmpdir(), 'rm-'))
     const logs: string[] = []
