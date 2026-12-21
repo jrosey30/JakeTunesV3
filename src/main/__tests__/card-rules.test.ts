@@ -75,7 +75,7 @@ describe('See All and the Play button words', () => {
     assert.equal(playTitle('  '), 'Play')
   })
   it("the Home's rows have the plan's names, and each See All opens a playlist the sidebar has", () => {
-    assert.deepEqual(Object.values(HOME_ROW_TITLE), ['Listen More', 'On Repeat', 'Recently Added'])
+    assert.deepEqual(Object.values(HOME_ROW_TITLE), ['On Repeat', 'Recently Added'])
     const sidebar = read('renderer/components/sidebar/Sidebar.tsx')
     const shelves = read('renderer/components/HomeShelves.tsx')
     for (const id of Object.keys(HOME_ROW_TITLE)) {
@@ -113,6 +113,7 @@ const CARD_FILES = [
   'renderer/components/AlbumGrid.tsx',
   'renderer/components/HomeShelves.tsx',
   'renderer/components/MadeForYou.tsx',
+  'renderer/components/HomeMonthRow.tsx',
   'renderer/components/HomeShows.tsx',
   'renderer/components/IslandAlbumsShelf.tsx',
   'renderer/views/ArtistsView.tsx',

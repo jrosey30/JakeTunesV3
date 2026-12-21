@@ -61,8 +61,8 @@ describe('crumbParts — where you are, each level a way up', () => {
     assert.equal(concertTitle(null), null)
   })
   it('a mix: the page it opened from › the mix', () => {
-    assert.deepEqual(crumbParts({ view: 'mix-detail', mix: { title: 'Late Night', from: 'made-for-you' } }), [
-      { label: 'Made for You', to: { kind: 'view', view: 'made-for-you' } },
+    assert.deepEqual(crumbParts({ view: 'mix-detail', mix: { title: 'Late Night', from: 'home' } }), [
+      { label: 'Home', to: { kind: 'view', view: 'home' } },
       { label: 'Late Night', to: null },
     ])
   })

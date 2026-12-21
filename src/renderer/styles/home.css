@@ -766,6 +766,23 @@
 @container home-shelf (max-width: 860px) {
   .home-shelves-row .home-card-row { column-gap: 14px; }
 }
+/* New Music, Month by Month: the same five columns, one line that scrolls sideways. */
+.home-month-row .home-card-row {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 88px) / 5);
+  overflow-x: auto;
+}
+@container home-shelf (max-width: 860px) {
+  .home-month-row .home-card-row { grid-auto-columns: calc((100% - 56px) / 5); }
+}
+.home-month-earlier-art {
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-secondary, #6d6669);
+}
 .home-album-card--shelf {
   flex: none;
   width: auto;
@@ -1979,11 +1996,6 @@
   .home-concert-stamp { transform: translate(-50%, -50%) rotate(-11deg); }
 }
 
-/* V7 (2026-11-24): the pages that took what left the Home. Made for You opens
-   on launch page G's island band, so its top is the 24px every page starts
-   at, not the 72px G keeps clear at the Home's top. News sits under the
-   Record Shop's tabs. */
-.mfy-view .tn-inner { padding-top: 24px; }
 .news-view { padding-top: 24px; }
 .news-view-empty {
   margin: 24px var(--home-gutter, 28px);

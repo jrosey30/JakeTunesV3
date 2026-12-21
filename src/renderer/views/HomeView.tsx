@@ -1,22 +1,20 @@
 /**
  * Home — the desktop launch page (first view after splash).
  *
- * V7 (2026-11-24, Jake's approved design; it was ~16 rows):
+ * One page since 2026-12-21: V7 had split it into Home and Made for You, and
+ * Jake asked for them "remarried and watered down slightly" (2026-12-13; he
+ * agreed to this list):
  *
- *   1. Tonight on JakeTunes   one album, ▶ Play and Shuffle (components/HomeHero.tsx)
- *   2. three shelves          Listen More, On Repeat, Recently Added, each with
- *                             See All (components/HomeShelves.tsx)
- *   3. Shows                  upcoming shows, "Were you there?" (components/HomeShows.tsx),
- *                             then one Music News headline with See All
+ *   1. Tonight on JakeTunes       one album, ▶ Play and Shuffle (components/HomeHero.tsx)
+ *   2. Mixtapes                   today's tapes, Make me a vibe (components/MadeForYou.tsx)
+ *   3. On Repeat                  (components/HomeShelves.tsx)
+ *   4. New Music, Month by Month  the release months (components/HomeMonthRow.tsx)
+ *   5. Recently Added             (components/HomeShelves.tsx)
+ *   6. Shows                      upcoming shows, "Were you there?" (components/HomeShows.tsx)
+ *   7. one Music News headline with See All
  *
- * Year in Review joins in December only. Which sections may draw, and where
- * everything that left the Home lives now (Made for You, the Record Shop's
- * For You tab, the news page), is common/home-layout.ts: homeSections and
- * MOVED_OFF_HOME; what the plan cut is CUT_FROM_HOME. An empty library gets
- * the welcome instead.
- *
- * The phone's new Home is the same idea (hero, one For you rail, Tonight,
- * Listening Room): V7 and Mobile V3 stay aligned.
+ * Year in Review joins in December only. Which sections may draw is
+ * common/home-layout.ts homeSections. An empty library gets the welcome instead.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -30,6 +28,8 @@ import { buildNormalizedArtworkIndex } from '../utils/artworkLookup'
 import YirHomeCard from '../components/yir/YirHomeCard'
 import HomeHero from '../components/HomeHero'
 import HomeShelves from '../components/HomeShelves'
+import HomeMonthRow from '../components/HomeMonthRow'
+import MadeForYou from '../components/MadeForYou'
 import { HomeItemMenusProvider, useHomeItemMenusHost } from '../components/HomeItemMenus'
 import HomeShows from '../components/HomeShows'
 import { asConcertsState, type ConcertsFeedState } from '../../common/concerts-feed'
@@ -132,11 +132,14 @@ export default function HomeView() {
         <HomeHero tracks={regularTracks} allTracks={lib.tracks} artworkMap={lib.artworkMap} artIndex={normalizedArtIndex} shows={heroShows} dispatch={dispatch} playTrack={playTrack} />
       )}
 
-      {/* December only (common/home-layout.ts); all year on Made for You. */}
+      {/* December only (common/home-layout.ts). */}
       {sections.includes('year-in-review') && <YirHomeCard />}
 
+      {sections.includes('mixtapes') && <MadeForYou />}
+
       {sections.includes('shelves') && (
-        <HomeShelves tracks={lib.tracks} regularTracks={regularTracks} artworkMap={lib.artworkMap} artIndex={normalizedArtIndex} dispatch={dispatch} playTrack={playTrack} />
+        <HomeShelves tracks={lib.tracks} regularTracks={regularTracks} artworkMap={lib.artworkMap} artIndex={normalizedArtIndex} dispatch={dispatch} playTrack={playTrack}
+          between={<HomeMonthRow tracks={regularTracks} dispatch={dispatch} playTrack={playTrack} />} />
       )}
 
       {sections.includes('shows') && concerts !== null && (

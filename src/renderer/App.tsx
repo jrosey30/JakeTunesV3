@@ -1084,11 +1084,11 @@ function AppInner() {
         // A concert, mixtape, iPod playlist or mix page reopens on its own subject
         // (Project Fluidity P0-4, 2026-12-02: a concert reopened as "This live album is no
         // longer available.", an iPod playlist as Songs, a mix as an empty page). A mix is
-        // rebuilt from its saved songs; with none left, the page falls back to Made for You.
+        // rebuilt from its saved songs; with none left, the page falls back to the Home.
         const savedLoc = savedLocation(ui)
         if (savedLoc.view === 'mix-detail' && savedLoc.detailKey) {
           const mix = mixFromSaved(ui.openMix, tracks)
-          if (mix && mix.id === savedLoc.detailKey) openMix(mix, 'made-for-you')
+          if (mix && mix.id === savedLoc.detailKey) openMix(mix, 'home')
         }
         dispatch(restoreActionFor(enterSubjectOf(savedLoc)))
         // The Songs sort as it was saved — Original Order (null) included (V7).

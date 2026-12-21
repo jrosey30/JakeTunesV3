@@ -1,21 +1,16 @@
 /**
- * The three Home rows right under launch page "G" (Jake, 2026-10-20: "you
- * should listen to more, songs you've been listening to a lot, and recently
- * added. 5 each. With a see all option bringing it to 10."). V7 (2026-11-24)
- * named them as the approved plan does: Listen More, On Repeat, Recently Added.
+ * The Home's song rows: On Repeat and Recently Added, five songs each, with
+ * `between` (New Music, Month by Month) drawn between them. Listen More was
+ * the first row until 2026-12-21; its playlist, Listen More Weekly, is in the
+ * sidebar.
  *
- *   Listen More          hidden gems you own — the taste score's picks you've
- *                        barely played, each with a reason (homemini's weekly
- *                        playlist, whose first songs the row is)
  *   On Repeat            most plays in 30 days, with the count
  *   Recently Added       newest songs, with the date added
  *
  * V7 — click opens, ▶ plays (common/card-rules.ts): a click opens the song's
  * album; the ▶ on hover plays the song with the whole playlist behind the row
- * queued after it (Listen More Weekly's 50, On Repeat's 30, Recently Added's
- * newest 100). "See All" always opens the playlist (Listen More's is Listen
- * More Weekly); with no copy of it on this Mac there is no See All (it no
- * longer grows the row).
+ * queued after it (On Repeat's 30, Recently Added's newest 100). "See All"
+ * opens the playlist.
  *
  * Like a library row (Jake, 2026-10-20): right-click a song for the Songs
  * view's song menu (HomeItemMenus); drag it onto Up Next, a sidebar playlist
@@ -25,10 +20,9 @@
  * homeShelves.ts), this Mac's own when homemini is away. The cards are Home's
  * album card (.home-album-card), with names that wrap instead of clipping.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import AlbumArtImage from './AlbumArtImage'
 import { useHomeShelves } from '../homeShelves'
-import { useListenMoreWeekly } from '../listenMoreWeekly'
 import { albumKeyOf } from '../utils/albumKey'
 import { lookupArtwork, queueArtworkResolutions } from '../utils/artworkLookup'
 import { prefetchAlbumArtHashes } from '../utils/artworkPrefetch'
@@ -41,7 +35,7 @@ import { isTop25Rankable } from '../../common/top25-rankable'
 import type { Track } from '../types'
 
 type ShelfAction =
-  | { type: 'VIEW_SMART_PLAYLIST'; id: 'recently-added' | 'listen-more-weekly' | 'on-repeat' }
+  | { type: 'VIEW_SMART_PLAYLIST'; id: 'recently-added' | 'on-repeat' }
   | { type: 'VIEW_ALBUM_DETAIL'; albumKey: string }
   | { type: 'ADD_ARTWORK'; key: string; hash: string }
 
@@ -54,6 +48,8 @@ interface Props {
   artIndex: Map<string, string>
   dispatch: (action: ShelfAction) => void
   playTrack: (track: Track, queue?: Track[], queueIndex?: number, djTransition?: boolean, freshContext?: boolean, preserveOrder?: boolean) => void
+  /** Drawn between the two rows. */
+  between?: ReactNode
 }
 
 interface SongCard { track: Track; note: string; count: boolean }
@@ -133,11 +129,8 @@ function SongRow({ title, scrollKey, cards, artFor, playTrack, openAll, fullQueu
   )
 }
 
-export default function HomeShelves({ tracks, regularTracks, artworkMap, artIndex, dispatch, playTrack }: Props): JSX.Element | null {
+export default function HomeShelves({ tracks, regularTracks, artworkMap, artIndex, dispatch, playTrack, between }: Props): JSX.Element {
   const { shelves } = useHomeShelves(tracks, regularTracks)
-  // Listen More Weekly (2026-10-20): the row is the first songs of homemini's
-  // weekly playlist, and "See All" opens it — when this Mac has a copy.
-  const weekly = useListenMoreWeekly()
 
   const byId = useMemo(() => {
     const m = new Map<number, Track>()
@@ -151,9 +144,6 @@ export default function HomeShelves({ tracks, regularTracks, artworkMap, artInde
     return lookupArtwork(artworkMap, artIndex, t.albumArtist || t.artist || '', t.album || '')
   }, [artworkMap, artIndex])
 
-  const gems = useMemo((): SongCard[] => (shelves?.listenMore ?? [])
-    .map((g) => { const track = byId.get(g.id); return track ? { track, note: g.reason, count: false } : null })
-    .filter((c): c is SongCard => c !== null), [shelves, byId])
   const heavy = useMemo((): SongCard[] => (shelves?.listeningALot ?? [])
     .map((h) => { const track = byId.get(h.id); return track ? { track, note: playsLabel(h.plays), count: true } : null })
     .filter((c): c is SongCard => c !== null), [shelves, byId])
@@ -161,7 +151,6 @@ export default function HomeShelves({ tracks, regularTracks, artworkMap, artInde
   const listOf = useCallback((ids: readonly number[] | undefined): Track[] => (ids ?? [])
     .map((id) => byId.get(id))
     .filter((t): t is Track => t !== undefined), [byId])
-  const gemsQueue = useMemo(() => shelfQueue(gems.map((c) => c.track), listOf(weekly?.trackIds)), [gems, weekly, listOf])
   const heavyQueue = useMemo(() => shelfQueue(heavy.map((c) => c.track), listOf(shelves?.onRepeat)), [heavy, shelves, listOf])
   // Recently Added is SONGS (Jake, 2026-10-22): the newest 100 by date added;
   // the row draws 5 and a click queues all 100. Computed from the library, so
@@ -177,25 +166,21 @@ export default function HomeShelves({ tracks, regularTracks, artworkMap, artInde
   // Covers the artwork map doesn't know yet: ask main to resolve them, and
   // warm the ones it does (the same two steps the old Recently Added row took).
   useEffect(() => {
-    const firsts = [...gems.map((c) => c.track), ...heavy.map((c) => c.track), ...recent.slice(0, SHELF_SHOWN).map((c) => c.track)]
+    const firsts = [...heavy.map((c) => c.track), ...recent.slice(0, SHELF_SHOWN).map((c) => c.track)]
     const missing = firsts.filter((t) => !artFor(t)).map((t) => ({ artist: t.albumArtist || t.artist || '', album: t.album || '' }))
     if (missing.length) queueArtworkResolutions(missing, dispatch)
     prefetchAlbumArtHashes(firsts.map(artFor), 320)
-  }, [gems, heavy, recent, artFor, dispatch])
+  }, [heavy, recent, artFor, dispatch])
 
   const openAlbum = useCallback((t: Track) => dispatch({ type: 'VIEW_ALBUM_DETAIL', albumKey: albumKeyOf(t) }), [dispatch])
-  if (gems.length === 0 && heavy.length === 0 && recent.length === 0) return null
   // V7: each row is named for the playlist its See All opens.
   return (
     <>
-      {gems.length > 0 && (
-        <SongRow title={HOME_ROW_TITLE['listen-more-weekly']} scrollKey="home-row-listen-more" cards={gems} artFor={artFor} playTrack={playTrack} openAlbum={openAlbum}
-          fullQueue={gemsQueue} openAll={weekly ? () => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: 'listen-more-weekly' }) : undefined} />
-      )}
       {heavy.length > 0 && (
         <SongRow title={HOME_ROW_TITLE['on-repeat']} scrollKey="home-row-listening-a-lot" cards={heavy} artFor={artFor} playTrack={playTrack} openAlbum={openAlbum}
           fullQueue={heavyQueue} openAll={() => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: 'on-repeat' })} />
       )}
+      {between}
       {recent.length > 0 && (
         <SongRow title={HOME_ROW_TITLE['recently-added']} scrollKey="home-row-recent" cards={recent} artFor={artFor} playTrack={playTrack} openAlbum={openAlbum}
           fullQueue={recentSongs} openAll={() => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: 'recently-added' })} />

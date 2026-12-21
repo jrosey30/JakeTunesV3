@@ -26,7 +26,6 @@ import CDImportView from '../views/CDImportView'
 import ScotusView from '../views/ScotusView'
 import RockDnaView from '../views/RockDnaView'
 import YearInReviewView from '../views/YearInReviewView'
-import MadeForYouView from '../views/MadeForYouView'
 import NewsView from '../views/NewsView'
 import Top1000CheckView from '../views/Top1000CheckView'
 import ViewModeToggle from './ViewModeToggle'
@@ -197,7 +196,6 @@ export default function MainContent() {
     case 'radio': viewElement = <RadioView />; break   // JakeTunes Radio (2026-12-13)
     case 'shows': viewElement = <ShowsView />; break   // V7: Home's Shows See All
     case 'year-in-review': viewElement = <YearInReviewView />; break
-    case 'made-for-you': viewElement = <MadeForYouView />; break
     case 'music-news': viewElement = <NewsView />; break
     case 'top1000': viewElement = <Top1000CheckView />; break
     case 'concert-detail': viewElement = <ConcertDetailView />; break

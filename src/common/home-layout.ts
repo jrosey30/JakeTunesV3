@@ -1,27 +1,29 @@
 /**
- * The desktop Home's layout (V7, 2026-11-24 — Jake's approved design, the
- * "Desktop Home, after" mock). The Home used to be ~16 rows; now it is:
+ * The desktop Home's layout. V7 (2026-11-24) cut it from ~16 rows and moved
+ * the rest to a Made for You page; on 2026-12-21 the two became one page again,
+ * with less on it (Jake, 2026-12-13: "remarried and watered down slightly"; he
+ * agreed to this list):
  *
  *   1. Tonight on JakeTunes   one album: cover, title, artist · year, one line
  *                             tying it to an upcoming show when there is one,
  *                             one Music Man line, ▶ Play and Shuffle
- *   2. three shelves          Listen more, On repeat, Recently added (See All)
- *   3. Shows                  upcoming shows / "Were you there?"
+ *   2. Mixtapes               today's tapes (or mixes), Make me a vibe
+ *   3. the shelves            On Repeat; New Music, Month by Month; Recently Added
+ *   4. Shows                  upcoming shows / "Were you there?"
+ *   5. one Music News line
  *
- * Year in Review joins the Home in December only (after the hero), the month
- * the reveal lands, and Music News is one line under Shows (the phone's
- * Tonight news line). What left the Home is MOVED_OFF_HOME (a test holds each
- * one to a real door); what the plan cut is CUT_FROM_HOME.
+ * Year in Review joins in December only (after the hero), the month the reveal
+ * lands. What was cut is CUT_FROM_HOME and HIDDEN_WITH_MADE_FOR_YOU.
  *
  * Phone twin in spirit (the "V7 and Mobile V3 stay aligned" rule): the phone's
- * new Home is hero → one For you rail → Tonight → Listening Room.
+ * Home is hero → For you → New Music, Month by Month → Tonight → Listening Room.
  *
  * Pure: no DOM, no React — main, renderer and tests share it.
  */
 import { nameKey } from './fold-text.ts'
 
 /** A Home section, top to bottom. */
-export type HomeSection = 'welcome' | 'hero' | 'year-in-review' | 'shelves' | 'shows' | 'news'
+export type HomeSection = 'welcome' | 'hero' | 'year-in-review' | 'mixtapes' | 'shelves' | 'shows' | 'news'
 
 export interface HomeLayoutInput {
   now: Date
@@ -47,12 +49,6 @@ export function yearInReviewOnHome(now: Date): boolean {
   return nyMonth(now) === 12
 }
 
-/** Where closing the Year in Review goes when there is no page to go back to:
- *  the Home in December (where its card is), Made for You the rest of the year. */
-export function yearInReviewHomeView(now: Date): 'home' | 'made-for-you' {
-  return yearInReviewOnHome(now) ? 'home' : 'made-for-you'
-}
-
 /**
  * Which sections the Home draws, in order. Each one may still draw nothing
  * when its own data is empty: the hero with no album, a shelf with no songs,
@@ -63,22 +59,29 @@ export function homeSections(i: HomeLayoutInput): HomeSection[] {
   if (i.libraryEmpty) return ['welcome']
   const out: HomeSection[] = ['hero']
   if (yearInReviewOnHome(i.now)) out.push('year-in-review')
-  out.push('shelves')
+  out.push('mixtapes', 'shelves')
   if (i.shows > 0) out.push('shows')
   if (i.news > 0) out.push('news')
   return out
 }
 
 /**
- * Where each thing that left the Home lives now (the approved V7 plan). `door`
- * is how you get there: a sidebar row, a shop tab, or the Home's own news line.
+ * What left the Home for a page of its own. `door` is how you get there. The
+ * rest of what V7 moved off the Home (to Made for You) came back or was cut
+ * when the two became one page again (2026-12-21).
  */
 export const MOVED_OFF_HOME = {
-  'island-albums': { to: 'made-for-you', door: 'sidebar: Made for You', note: 'the Cover Flow and its jewel case (the editable shelf stays on Albums)' },
-  'now-digging': { to: 'made-for-you', door: 'sidebar: Made for You', note: 'new bands you can’t stop playing, last 30 days' },
-  'daily-mixes': { to: 'made-for-you', door: 'sidebar: Made for You', note: 'today’s tapes, your mixes, Make me a vibe' },
-  'year-in-review': { to: 'made-for-you', door: 'sidebar: Made for You', note: 'the card, all year; on the Home too in December' },
   'music-news': { to: 'music-news', door: 'the Home’s news line › See All', note: 'headlines, your artists first' },
+} as const
+
+/**
+ * Drawn on Made for You until it became part of the Home; Jake agreed to drop
+ * both (they overlap with On Repeat). The component is kept, unrouted. The
+ * island ten themselves still have their editable shelf on Albums.
+ */
+export const HIDDEN_WITH_MADE_FOR_YOU = {
+  'island-albums': { drawnIn: 'components/TonightOnJakeTunes.tsx', note: 'the Cover Flow and its jewel case' },
+  'now-digging': { drawnIn: 'components/TonightOnJakeTunes.tsx', note: 'new bands you can’t stop playing, last 30 days' },
 } as const
 
 /**
@@ -94,10 +97,10 @@ export const HIDDEN_WITH_FOR_YOU = {
 
 export type MovedFeature = keyof typeof MOVED_OFF_HOME
 
-/** What the V7 plan cut outright. Their data still feeds other pages
- *  (Rediscover's picks the shop's For You, the listening facts the Artists
- *  page), but they are no longer drawn as their own bands anywhere. */
-export const CUT_FROM_HOME = ['todays-pick', 'rediscover', 'listening-quote'] as const
+/** What was cut outright, by the V7 plan and (Listen More) on 2026-12-21. Their
+ *  data still feeds other pages (the listening facts the Artists page, Listen
+ *  More the Listen More Weekly playlist), but no band draws them. */
+export const CUT_FROM_HOME = ['todays-pick', 'rediscover', 'listening-quote', 'listen-more'] as const
 
 // ── the hero's album ───────────────────────────────────────────────────
 

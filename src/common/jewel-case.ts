@@ -292,7 +292,8 @@ export function sameHandoffLoc(a: HandoffLoc, b: HandoffLoc): boolean {
 export type DiscHandoffKind = 'open' | 'close'
 
 /** The page the island Cover Flow lives on (V7, 2026-11-24: it left the Home
- *  for Made for You — common/home-layout.ts MOVED_OFF_HOME). */
+ *  for Made for You — that page is gone since 2026-12-21, so this
+ *  handoff has no door: common/home-layout.ts HIDDEN_WITH_MADE_FOR_YOU). */
 export const DISC_HANDOFF_PAGE = 'made-for-you'
 
 /**

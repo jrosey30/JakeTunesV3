@@ -1,17 +1,19 @@
 /**
- * The V7 desktop Home (Jake's approved design, 2026-11-24): hero, three
- * shelves, Shows; Year in Review in December only; everything else moved off
- * the Home to a page you can reach, never deleted (common/home-layout.ts).
+ * The desktop Home (common/home-layout.ts). Since 2026-12-21 it and Made for You
+ * are one page (Jake, 2026-12-13: "home and made for you need to be remarried and
+ * watered down slightly", then "i agree" to this cut): hero, mixtapes, On Repeat,
+ * New Music by month, Recently Added, Shows, one news line; Year in Review in
+ * December only.
  *
  * Mutation-checked: each rule below was broken on purpose and its test failed
  * (see the PR for the list).
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  homeSections, yearInReviewOnHome, yearInReviewHomeView, nyMonth, heroShowLine, heroByline, shortDay, MOVED_OFF_HOME, HIDDEN_WITH_FOR_YOU, CUT_FROM_HOME,
+  homeSections, yearInReviewOnHome, nyMonth, heroShowLine, heroByline, shortDay, MOVED_OFF_HOME, HIDDEN_WITH_FOR_YOU, HIDDEN_WITH_MADE_FOR_YOU, CUT_FROM_HOME,
   heroChoice, topOnRepeatAlbum, HERO_HOLD_MS,
 } from '../../common/home-layout.ts'
 
@@ -22,23 +24,23 @@ const src = (...p: string[]): string => readFileSync(join(R, ...p), 'utf8')
 const ny = (ymd: string): Date => new Date(`${ymd}T12:00:00-05:00`)
 
 describe('which sections the Home draws', () => {
-  it('a normal day: the hero, the shelves, the shows — in that order, nothing else', () => {
-    assert.deepEqual(homeSections({ now: ny('2026-11-24'), libraryEmpty: false, shows: 3, news: 0 }), ['hero', 'shelves', 'shows'])
+  it('a normal day: the hero, the mixtapes, the shelves, the shows — in that order, nothing else', () => {
+    assert.deepEqual(homeSections({ now: ny('2026-11-24'), libraryEmpty: false, shows: 3, news: 0 }), ['hero', 'mixtapes', 'shelves', 'shows'])
   })
   it('news: one line after Shows, only when there are headlines', () => {
-    assert.deepEqual(homeSections({ now: ny('2026-11-24'), libraryEmpty: false, shows: 3, news: 4 }), ['hero', 'shelves', 'shows', 'news'])
-    assert.deepEqual(homeSections({ now: ny('2026-11-24'), libraryEmpty: false, shows: 0, news: 4 }), ['hero', 'shelves', 'news'])
+    assert.deepEqual(homeSections({ now: ny('2026-11-24'), libraryEmpty: false, shows: 3, news: 4 }), ['hero', 'mixtapes', 'shelves', 'shows', 'news'])
+    assert.deepEqual(homeSections({ now: ny('2026-11-24'), libraryEmpty: false, shows: 0, news: 4 }), ['hero', 'mixtapes', 'shelves', 'news'])
     assert.deepEqual(homeSections({ now: ny('2026-11-24'), libraryEmpty: true, shows: 0, news: 4 }), ['welcome'])
   })
   it('no shows: no Shows band', () => {
-    assert.deepEqual(homeSections({ now: ny('2026-11-24'), libraryEmpty: false, shows: 0, news: 0 }), ['hero', 'shelves'])
+    assert.deepEqual(homeSections({ now: ny('2026-11-24'), libraryEmpty: false, shows: 0, news: 0 }), ['hero', 'mixtapes', 'shelves'])
   })
   it('an empty library: only the welcome', () => {
     assert.deepEqual(homeSections({ now: ny('2026-12-10'), libraryEmpty: true, shows: 5, news: 0 }), ['welcome'])
   })
   it('December: Year in Review joins, right under the hero', () => {
-    assert.deepEqual(homeSections({ now: ny('2026-12-01'), libraryEmpty: false, shows: 2, news: 0 }), ['hero', 'year-in-review', 'shelves', 'shows'])
-    assert.deepEqual(homeSections({ now: ny('2026-12-31'), libraryEmpty: false, shows: 0, news: 0 }), ['hero', 'year-in-review', 'shelves'])
+    assert.deepEqual(homeSections({ now: ny('2026-12-01'), libraryEmpty: false, shows: 2, news: 0 }), ['hero', 'year-in-review', 'mixtapes', 'shelves', 'shows'])
+    assert.deepEqual(homeSections({ now: ny('2026-12-31'), libraryEmpty: false, shows: 0, news: 0 }), ['hero', 'year-in-review', 'mixtapes', 'shelves'])
   })
   it('every other month: no Year in Review on the Home', () => {
     for (let m = 1; m <= 11; m++) {
@@ -122,7 +124,7 @@ describe('the Home draws only what homeSections allows', () => {
   const home = src('views', 'HomeView.tsx')
   it('asks homeSections, and gates every band on it', () => {
     assert.match(home, /const sections = homeSections\(\{/)
-    for (const s of ['welcome', 'hero', 'year-in-review', 'shelves', 'shows', 'news']) {
+    for (const s of ['welcome', 'hero', 'year-in-review', 'mixtapes', 'shelves', 'shows', 'news']) {
       assert.match(home, new RegExp(`sections\\.includes\\('${s}'\\)`), s)
     }
   })
@@ -130,18 +132,21 @@ describe('the Home draws only what homeSections allows', () => {
     assert.match(home, /\{sections\.includes\('year-in-review'\) && <YirHomeCard \/>\}/)
     assert.equal(home.match(/<YirHomeCard/g)?.length, 1)
   })
-  it('none of what moved is drawn on the Home', () => {
-    for (const gone of ['<MadeForYou', '<TonightOnJakeTunes', 'getRediscovery', 'getListeningMemory', 'getMusicNews',
+  it('none of what was cut or moved is drawn on the Home', () => {
+    for (const gone of ['<TonightOnJakeTunes', 'getRediscovery', 'getListeningMemory', 'getMusicNews',
       'getNotableReleases', 'getUpcomingReleasesPersonal', 'New This Week', 'On the Horizon', 'Today\'s pick', 'Rediscover']) {
       assert.ok(!home.includes(gone), `HomeView still has ${gone}`)
     }
   })
-  it('the shelves carry the plan\'s names', () => {
+  it('the rows, in order: On Repeat, the months, Recently Added; Listen More is gone', () => {
     const shelves = src('components', 'HomeShelves.tsx')
-    // V7 #490: the names live in common/card-rules.ts HOME_ROW_TITLE (card-rules.test.ts holds the words).
-    for (const id of ['listen-more-weekly', 'on-repeat', 'recently-added']) assert.match(shelves, new RegExp(`title=\\{HOME_ROW_TITLE\\['${id}'\\]\\}`))
+    const at = (t: string): number => { const i = shelves.indexOf(t); assert.ok(i > 0, t); return i }
+    assert.ok(at("title={HOME_ROW_TITLE['on-repeat']}") < at('{between}'))
+    assert.ok(at('{between}') < at("title={HOME_ROW_TITLE['recently-added']}"))
+    assert.match(home, /between=\{<HomeMonthRow /)
+    assert.doesNotMatch(shelves, /listenMore|listen-more/)
     const rules = src('..', 'common', 'card-rules.ts')
-    for (const t of ['Listen More', 'On Repeat', 'Recently Added']) assert.match(rules, new RegExp(`: '${t}',`))
+    for (const t of ['On Repeat', 'Recently Added']) assert.match(rules, new RegExp(`: '${t}',`))
   })
   it('Music News is one line with See All to the news page', () => {
     assert.match(home, /\{sections\.includes\('news'\) && headline && \(/)
@@ -160,60 +165,52 @@ describe('the Home draws only what homeSections allows', () => {
   })
 })
 
-describe('everything that left the Home is reachable', () => {
+describe('Home and Made for You are one page (2026-12-21)', () => {
   const sidebar = src('components', 'sidebar', 'Sidebar.tsx')
   const main = src('components', 'MainContent.tsx')
-  const mfy = src('views', 'MadeForYouView.tsx')
   const news = src('views', 'NewsView.tsx')
-  it('Made for You has a sidebar row and a page', () => {
-    assert.match(sidebar, /\{ label: 'Made for You', view: 'made-for-you' \}/)
-    assert.match(main, /case 'made-for-you': viewElement = <MadeForYouView \/>/)
+  const home = src('views', 'HomeView.tsx')
+  it('Made for You has no row, no page and no view name; the mixtapes are on the Home', () => {
+    for (const f of [sidebar, main, src('types.ts'), src('views', 'MixtapeView.tsx'), src('utils', 'albumBackLabel.ts')]) {
+      assert.doesNotMatch(f, /made-for-you'/)
+    }
+    assert.equal(existsSync(join(R, 'views', 'MadeForYouView.tsx')), false)
+    assert.match(home, /\{sections\.includes\('mixtapes'\) && <MadeForYou \/>\}/)
+  })
+  it('the months are a row on the Home, not sections in the sidebar', () => {
+    assert.doesNotMatch(sidebar, /monthPlaylistId|yearsOf|useReleaseMonths/)
+  })
+  it('a tape thrown out while it is open lands on the Home', () => {
+    assert.match(src('views', 'MixtapeView.tsx'), /libDispatch\(\{ type: 'SET_VIEW', view: 'home' \}\)/)
+    assert.match(sidebar, /if \(wasOpen\) dispatch\(\{ type: 'SET_VIEW', view: 'home' \}\)/)
+  })
+  it('closing the Year in Review with nothing behind it lands on the Home', () => {
+    assert.match(src('views', 'YearInReviewView.tsx'), /if \(canGoBack\) goBack\(\); else dispatch\(\{ type: 'SET_VIEW', view: 'home' \}\)/)
+  })
+  it('the news page has a view of its own', () => {
+    assert.deepEqual(Object.keys(MOVED_OFF_HOME), ['music-news'])
+    assert.match(main, /case 'music-news': viewElement = <NewsView \/>/)
+    assert.match(news, /useMusicNews\(/)
   })
   it('New This Week and On the Horizon stay drawn on the For You page, which has no door since 2026-12-13', () => {
     assert.deepEqual(Object.keys(HIDDEN_WITH_FOR_YOU), ['new-this-week', 'on-the-horizon'])
     const forYou = src('views', 'NewForYouView.tsx')
     const first = forYou.indexOf('<ShopNewReleases />')
     assert.ok(first > 0 && first < forYou.indexOf('SHOP_PAGE_SECTIONS.map('), 'at the top, above the shop\'s own bands')
-    for (const [feature, where] of Object.entries(HIDDEN_WITH_FOR_YOU)) assert.ok(src(...where.drawnIn.split('/')).includes(drawnOn[feature]!), feature)
+    const words: Record<string, string> = { 'new-this-week': '>New This Week<', 'on-the-horizon': '>On the Horizon<' }
+    for (const [feature, where] of Object.entries(HIDDEN_WITH_FOR_YOU)) assert.ok(src(...where.drawnIn.split('/')).includes(words[feature]!), feature)
     assert.doesNotMatch(main, /NewForYouView/, 'no route to it')
   })
-  it('the news page has a view of its own', () => {
-    assert.match(main, /case 'music-news': viewElement = <NewsView \/>/)
+  it('Island Albums and Now Digging are drawn on no page', () => {
+    assert.deepEqual(Object.keys(HIDDEN_WITH_MADE_FOR_YOU), ['island-albums', 'now-digging'])
+    for (const f of [home, main]) assert.doesNotMatch(f, /TonightOnJakeTunes/)
+    // The island ten themselves still have their shelf on Albums.
+    assert.match(src('views', 'AlbumsView.tsx'), /<IslandAlbumsShelf/)
   })
-  const drawnOn: Record<string, string> = {
-    'island-albums': '<TonightOnJakeTunes',
-    'now-digging': '<TonightOnJakeTunes',
-    'daily-mixes': '<MadeForYou />',
-    'year-in-review': '<YirHomeCard />',
-    'music-news': 'useMusicNews(',
-    'new-this-week': '>New This Week<',
-    'on-the-horizon': '>On the Horizon<',
-  }
-  it('each moved feature is drawn where MOVED_OFF_HOME says', () => {
-    const pages: Record<string, string> = { 'made-for-you': mfy, 'music-news': news }
-    assert.deepEqual(Object.keys(drawnOn).sort(), [...Object.keys(MOVED_OFF_HOME), ...Object.keys(HIDDEN_WITH_FOR_YOU)].sort(), 'every moved feature is checked')
-    for (const [feature, where] of Object.entries(MOVED_OFF_HOME)) {
-      const page = pages[where.to]
-      assert.ok(page, `${feature}: no page for ${where.to}`)
-      assert.ok(page.includes(drawnOn[feature]!), `${feature} is not on ${where.to}`)
-    }
-  })
-  it('what the plan cut is drawn nowhere: Today\'s pick, Rediscover, the listening quote', () => {
-    assert.deepEqual([...CUT_FROM_HOME], ['todays-pick', 'rediscover', 'listening-quote'])
-    for (const page of [src('views', 'HomeView.tsx'), mfy, src('components', 'HomeHero.tsx')]) {
+  it('what was cut is drawn nowhere: Today\'s pick, Rediscover, the listening quote, Listen More', () => {
+    assert.deepEqual([...CUT_FROM_HOME], ['todays-pick', 'rediscover', 'listening-quote', 'listen-more'])
+    for (const page of [home, src('components', 'HomeHero.tsx')]) {
       assert.doesNotMatch(page, /todaysPick|getRediscovery|>Rediscover<|memory\?\.quote/)
     }
-  })
-  it('leaving Made for You\'s things lands back on it, not the Home', () => {
-    assert.match(src('views', 'MixtapeView.tsx'), /libDispatch\(\{ type: 'SET_VIEW', view: 'made-for-you' \}\)/)
-    assert.match(sidebar, /if \(wasOpen\) dispatch\(\{ type: 'SET_VIEW', view: 'made-for-you' \}\)/)
-    const yir = src('views', 'YearInReviewView.tsx')
-    assert.match(yir, /if \(canGoBack\) goBack\(\); else dispatch\(\{ type: 'SET_VIEW', view: yearInReviewHomeView\(new Date\(\)\) \}\)/)
-    assert.equal(yearInReviewHomeView(ny('2026-12-10')), 'home')
-    assert.equal(yearInReviewHomeView(ny('2026-11-10')), 'made-for-you')
-  })
-  it('the island Cover Flow\'s disc handoff follows it to Made for You', () => {
-    const jc = readFileSync(join(import.meta.dirname, '..', '..', 'common', 'jewel-case.ts'), 'utf8')
-    assert.match(jc, /export const DISC_HANDOFF_PAGE = 'made-for-you'/)
   })
 })

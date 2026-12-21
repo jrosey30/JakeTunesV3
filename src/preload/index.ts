@@ -1335,7 +1335,7 @@ const electronAPI = {
   ipodListSetColor: (input: { deviceId: string; color: string }): Promise<unknown> => ipcRenderer.invoke('ipod-lists:set-color', input),
   ipodCoverGet: (key: string): Promise<unknown> => ipcRenderer.invoke('ipod-cover:get', key),
   // 2026-11-13: a month's or the year's cover, drawn by homemini.
-  periodCoverGet: (remoteId: string, fresh?: boolean): Promise<unknown> => ipcRenderer.invoke('period-cover:get', remoteId, fresh === true),
+  periodCoverGet: (remoteId: string, fresh?: boolean | 'kept'): Promise<unknown> => ipcRenderer.invoke('period-cover:get', remoteId, fresh === 'kept' ? 'kept' : fresh === true),
   // 2026-11-13: event covers. A month wears one only after Jake approves it.
   eventCoverGet: (ym: string): Promise<unknown> => ipcRenderer.invoke('event-cover:get', ym),
   eventCoverDecide: (input: { ym: string; decision: string }): Promise<unknown> => ipcRenderer.invoke('event-cover:decide', input),

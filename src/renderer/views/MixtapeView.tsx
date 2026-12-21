@@ -580,8 +580,8 @@ export default function MixtapeView() {
             setConfirmDelete(false)
             void window.electronAPI.deleteMixtape?.(tape.id)
               .then(() => refreshMixtapes())
-              // V7: tapes live on Made for You now, so a thrown-out tape lands there.
-              .then(() => libDispatch({ type: 'SET_VIEW', view: 'made-for-you' }))
+              // Tapes live on the Home, so a thrown-out tape lands there.
+              .then(() => libDispatch({ type: 'SET_VIEW', view: 'home' }))
           }}
           onCancel={() => setConfirmDelete(false)}
         />

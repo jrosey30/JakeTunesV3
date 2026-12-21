@@ -24,13 +24,20 @@ export interface PeriodCoverCacheDeps {
 
 const inFlight = new Map<string, Promise<string | null>>()
 const askedAt = new Map<string, number>()
+const toUrl = (b: Buffer): string => `data:image/jpeg;base64,${b.toString('base64')}`
+
+/** The copy kept on this Mac, now, without asking homemini (what a page draws first); null when there is none. */
+export async function keptPeriodCoverDataUrl(stateDir: string, remoteId: unknown): Promise<string | null> {
+  if (!isPeriodCoverRemoteId(remoteId)) return null
+  const kept = await readFile(join(stateDir, PERIOD_COVER_DIR, `${remoteId}.jpg`)).catch(() => null)
+  return kept ? toUrl(kept) : null
+}
 
 /** A data: URL of homemini's cover for `remoteId`; the kept copy when homemini is away; null when there is neither. */
 export function periodCoverDataUrl(deps: PeriodCoverCacheDeps, remoteId: unknown): Promise<string | null> {
   if (!isPeriodCoverRemoteId(remoteId)) return Promise.resolve(null)
   const now = deps.now ?? Date.now
   const file = join(deps.stateDir, PERIOD_COVER_DIR, `${remoteId}.jpg`)
-  const toUrl = (b: Buffer) => `data:image/jpeg;base64,${b.toString('base64')}`
   const running = inFlight.get(file)
   if (running) return running
   const job = (async () => {

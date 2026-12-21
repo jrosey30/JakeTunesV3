@@ -104,7 +104,6 @@ the first render needs). The driver `h`:
 | `ipod-playlist-wrong-target.mjs` | P0-1: an iPod playlist's Rename… / Delete… never acts on another playlist |
 | `pages.mjs` | a screenshot of every primary page (and an artist, an album, iPod lists and playlists) for pixel comparison |
 | `nav-identity.mjs` | Step 2: the slide after a same-kind hop (P1-2), Back on a busy machine stays a return with its scroll (P3-2), a search that opened the page already showing (P1-3), Back to a mix, and relaunch on a concert / iPod playlist / mix (P0-4) |
-| `jewel-case.mjs` | the Island Albums disc handoff, open and close: every transition and case animation recorded, plus filmstrips |
 | `library-save.mjs` | Step 3: what a library save costs the renderer (long tasks, frames, memory) and a page change landing on one; run with a real-size library (`tools/save-bench/.out/fixtures`), never `--shots` |
 | `quit-flush.mjs` | Step 3: a change made just before quitting reaches main (main's before-quit asks for it) |
 | `scroll-restore.mjs` | Step 4: a remembered position on a page whose content comes late (the Record Shop, relaunched with its feed held back), traced every frame from the first (`page-agent.js` `traceScroll`, armed through sessionStorage so it survives the relaunch): the first frame, every move no hand made, and what wheel / keys / Space during the wait do (P1-4) |
@@ -114,12 +113,12 @@ the first render needs). The driver `h`:
 | `artists-fill.mjs` | Step 5: the hand on Artists while its cards are still being drawn: a fast flick (a stand-in ever in view), End then Home (top and bottom reached), End once all is drawn, Tab ×40 (in order), the A–Z rail three times |
 | `idle.mjs` | Step 5: five idle minutes on Home: every call to main (count, cadence), long tasks and frames, memory. Needs `--max-seconds 420` |
 | `artist-pages.mjs` | Desktop Artist Experience (2026-12-04): 19 artist visits — first visits from a cold launch and by Related chips, Back/Forward, repeats, three rapid hops then Back ×3, a relaunch, offline — against a fake main in its `before` or `after` shape (`RIG_ARTIST_MAIN`). Records every picture the header SHOWED, when the bio / members / related / More from appeared, shifts, and the heap after a full GC (`h.gcHeapMB()`). Side by side: `node tools/renderer-rig/scenarios/artist-pages-report.mjs <before run.json> <after run.json>` |
-| `jewel-case-clicks.mjs` | Step 4: clicks while the jewel case moves: the sidebar during the open and the close morph, the album page's Play while it fades up, a double click on the cover, the sidebar while the case opens; every page change and every call that plays something, with a real Play as the control (P3-1) |
 | `qobuz-songs.mjs` | Songs on a Qobuz album: the list opens beside the page (which shrinks), a clicked song says Downloading, a failed load offers Try again |
 | `radio-dial.mjs` | Every station wears its FM number on the dial, its preset and the display, in the dial's order, and → goes to the next one along |
 | `radio-cover.mjs` | The sidebar's bottom-left cover is the song on the radio while the radio is on, and the library's song again when it is off |
 | `full-set-pause.mjs` | A Full Set's button, on its card and on its page: play starts it and turns to the pause bars, pause pauses it and turns back |
 | `ranked-playing-row.mjs` | The Top 1000 and Top 25 row that is playing keeps its rank and movement, with the speaker before them |
+| `home-one-page.mjs` | the Home as one page: the rows in order, the month row (one line, scrolls sideways, opens its playlist), no Made for You and no month sections in the sidebar |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.
 `src/main/__tests__/stream-alac-cache-identity.test.ts` (P0-3, wrong song after an id is reused),
