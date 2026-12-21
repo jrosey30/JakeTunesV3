@@ -186,6 +186,12 @@ describe('cards on the pages', () => {
     }
     assert.match(read('renderer/components/SongTable.tsx'), /onDoubleClick=\{\(\) => p\.onDoubleClick\(idx\)\}/)
   })
+  it('Cover Flow: no ▶ on a cover (Jake, 2026-12-21); its right-click menu still plays the album', () => {
+    const cf = read('renderer/views/CoverFlowView.tsx')
+    assert.doesNotMatch(cf, /<PlayButton|jt-card-play/)
+    assert.match(cf, /onContextMenu=\{\(e\) => onMenu\(e, album\)\}/)
+    assert.match(cf, /albumMenuEntries\(\{\s*album,[^}]*playTrack/)
+  })
   it('Cover Flow keys: ←/→ step the covers; ↑/↓ are the list\'s (its cursor moves and the covers follow)', () => {
     const cf = read('renderer/views/CoverFlowView.tsx')
     assert.match(cf, /e\.key === 'ArrowRight'\) \{[^}]*go\(1\)/)
@@ -200,7 +206,6 @@ describe('review fixes (V7 #490)', () => {
   it('Album Mode gate: an album card shows the ▶ only on a complete record', () => {
     assert.match(read('renderer/components/AlbumGrid.tsx'), /onPlay=\{fullAlbum && onPlayAlbum \?/)
     assert.match(read('renderer/components/TrackGridView.tsx'), /fullAlbum: isCompleteRecord\(album\.tracks\)/)
-    assert.match(read('renderer/views/CoverFlowView.tsx'), /\{active && isCompleteRecord\(album\.tracks\) && <PlayButton/)
     assert.match(read('renderer/views/ArtistDetailView.tsx'), /onPlay=\{isCompleteRecord\(g\.tracks\) \?/)
   })
   it('Cover Flow: a cover never drags (a drag moves the row), and a cancelled pointer ends the drag', () => {

@@ -53,9 +53,9 @@ const MAX_SIDES = 12
 /** Covers drawn beyond the visible ones, so the next one is there before it shows. */
 const WINDOW_MARGIN = 2
 /** A fling carries on for this long at the speed it was let go. */
-const FLING_SECONDS = 0.3
+const FLING_SECONDS = 0.15
 /** The fastest a throw counts, covers a second (a synthetic or wild drag
- *  must not sail through hundreds of albums: 60 × 0.3 s = 18 covers). */
+ *  must not sail through dozens of albums: 60 × 0.15 s = 9 covers). */
 const FLING_MAX_SPEED = 60
 /** Past either end the row gives at most this much, in covers. */
 const OVERSCROLL = 0.5
@@ -149,7 +149,7 @@ const REST_DISTANCE = 0.001
 const REST_SPEED = 0.02
 /** A longer trip (a song far down the list) starts this many covers short of
  *  its end instead of flying past hundreds of covers too fast to see or load.
- *  More than the hardest fling carries (FLING_MAX_SPEED × FLING_SECONDS = 18),
+ *  More than the hardest fling carries (FLING_MAX_SPEED × FLING_SECONDS = 9),
  *  so a fling is never cut short. */
 const GLIDE_MAX_COVERS = 20
 

@@ -312,6 +312,13 @@ describe('the library’s Cover Flow (CoverFlowView)', () => {
     assert.ok(replayWheel(vstream(FLICK, 16), J).consumed.every(Boolean))
   })
 
+  test('calm: a gentle swipe is one cover, a medium one two, a flick a few', () => {
+    assert.equal(replayWheel(hstream(GENTLE, 16), J).total, 1)
+    assert.equal(replayWheel(hstream(MEDIUM, 16), J).total, 2)
+    const flick = replayWheel(hstream(FLICK, 16), J).total
+    assert.ok(flick >= 4 && flick <= 6, `a flick moved ${flick}`)
+  })
+
   test('a flick runs on with its momentum: no cap and no damping (the covers glide, they never jump)', () => {
     const r = replayWheel(hstream(FLICK, 16), J)
     const travel = FLICK.reduce((a, b) => a + b, 0)
