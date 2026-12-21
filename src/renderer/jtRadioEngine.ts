@@ -33,6 +33,7 @@
 import {
   radioPosition, radioNextOnAir, radioFollow, clockOffsetMs, radioElementVolume, tailLevel, refetchDue,
   type RadioSlot, type RadioStationDoc, type RadioStationInfo, type RadioStationResult, type RadioTrackRow,
+  type LiveStation,
 } from '../common/jaketunes-radio.ts'
 
 /** The bits of HTMLAudioElement the radio uses. */
@@ -68,6 +69,8 @@ export interface RadioSnapshot {
   status: RadioStatus
   /** The song on now. */
   track: RadioTrackRow | null
+  /** A real station is on (renderer/jtRadio.ts): its stream, not a song from homemini. */
+  live?: LiveStation
 }
 
 /** A song that hasn't loaded in this long is passed over. */

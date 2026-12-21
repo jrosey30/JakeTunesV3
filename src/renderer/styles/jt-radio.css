@@ -266,8 +266,9 @@
   flex: 1 1 auto;
   min-width: 0;
   display: grid;
-  /* Thirteen stations: 7 + 6. */
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  /* Seventeen stations, the real ones among them: 6 + 6 + 5, wide enough that no name breaks
+     inside a word (2026-12-21; Jake: "can rocksurgence not be one word on two lines"). */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
 }
 .jt-rx-preset {
@@ -313,7 +314,10 @@
   font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
-  overflow-wrap: anywhere;
+  /* Between words only: "Rocksurgence" and "Justification" never split. */
+  overflow-wrap: normal;
+  word-break: keep-all;
+  hyphens: none;
 }
 
 .jt-rx-knob {

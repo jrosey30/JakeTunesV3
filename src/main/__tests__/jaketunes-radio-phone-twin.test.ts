@@ -245,24 +245,26 @@ describe('phone twin: RadioScreen.lineup / presets', () => {
 
   it('a station homemini serves takes its id and name by channel; the rest are there, not served', () => {
     const p = radioLineup([{ id: 'random-2', channel: 12, name: 'Random' }, { id: 'punk', channel: 8, name: 'Punk' }])
-    assert.equal(p.length, 13)
-    assert.deepEqual(p[8], { channel: 12, id: 'random-2', place: 9, number: '107.8', band: 'FM', name: 'Random', served: true })
-    assert.deepEqual(p[1], { channel: 8, id: 'punk', place: 2, number: '89.8', band: 'FM', name: 'Punk', served: true })
-    assert.deepEqual(p[4], { channel: 1, id: 'top100', place: 5, number: '100.0', band: 'FM', name: 'Top 100', served: false })
-    assert.equal(p.filter((x) => x.served).length, 2)
+    const by = (ch: number) => p.find((x) => x.channel === ch)
+    assert.equal(p.length, 17, 'thirteen of JakeTunes\'s and the four real ones')
+    assert.deepEqual(by(12), { channel: 12, id: 'random-2', place: 12, number: '107.8', band: 'FM', name: 'Random', served: true })
+    assert.deepEqual(by(8), { channel: 8, id: 'punk', place: 3, number: '89.8', band: 'FM', name: 'Punk', served: true })
+    assert.deepEqual(by(1), { channel: 1, id: 'top100', place: 7, number: '100.0', band: 'FM', name: 'Top 100', served: false })
+    assert.equal(p.filter((x) => x.served && !x.live).length, 2)
     const logo = radioLineup([{ id: 'punk', channel: 8, name: 'Punk', logo: 'https://x.example/punk.png' }])
-    assert.equal(logo[1].logo, 'https://x.example/punk.png', 'a logo, when homemini has one, rides along')
+    assert.equal(logo.find((x) => x.id === 'punk')?.logo, 'https://x.example/punk.png', 'a logo, when homemini has one, rides along')
   })
 
-  it('along the dial, low to high, by the number on each sticker', () => {
+  it('along the dial, low to high, by the number on each sticker; the real stations among them, AM last', () => {
     assert.deepEqual(radioLineup([]).map((p) => `${p.place} ${p.number} ${p.band} ${p.id}`), [
-      '1 88.2 FM deep-cuts', '2 89.8 FM punk', '3 91.2 FM plaid', '4 95.4 FM indie-sleaze', '5 100.0 FM top100', '6 102.4 FM y2k',
-      '7 103.8 FM classic-rock', '8 106.0 FM twelve-inch', '9 107.8 FM random', '10 111.1 FM one-hit-wonder', '11 112.4 FM justification', '12 137.5 FM ax', '13 330.9 FM rocksurgence',
+      '1 88.0 FM live-mets', '2 88.2 FM deep-cuts', '3 89.8 FM punk', '4 91.2 FM plaid', '5 95.4 FM indie-sleaze', '6 98.7 FM live-wepn',
+      '7 100.0 FM top100', '8 101.9 FM live-wfan', '9 102.4 FM y2k', '10 103.8 FM classic-rock', '11 106.0 FM twelve-inch', '12 107.8 FM random',
+      '13 111.1 FM one-hit-wonder', '14 112.4 FM justification', '15 137.5 FM ax', '16 330.9 FM rocksurgence', '17 1010 AM live-wins',
     ])
   })
 
   it('a name is not shown beside its own number', () => {
-    assert.equal(radioLineup([{ id: 'ax', channel: 5, name: 'WAXB 137.5 FM' }])[11].name, 'WAXB')
+    assert.equal(radioLineup([{ id: 'ax', channel: 5, name: 'WAXB 137.5 FM' }]).find((p) => p.channel === 5)?.name, 'WAXB')
   })
 
   it('the display\'s digits: four cells, the point with the digit before it, or -- with nothing tuned', () => {

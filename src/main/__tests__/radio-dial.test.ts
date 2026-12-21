@@ -7,13 +7,13 @@ import {
   dialPosition, dialNearest, dialStep, knobAngle, dialFromDrag, dialFromWheel, isOnStation,
   dialSnap, dialPlace, sevenSegment, radioTransport, dialRow, dialTicks, DIAL_EDGE, DIAL_CAPTURE, DIAL_LAST,
 } from '../../common/radio-dial.ts'
-import { RADIO_LINEUP } from '../../common/jaketunes-radio.ts'
+import { radioLineup } from '../../common/jaketunes-radio.ts'
 
 const served = [1, 3, 8, 12]
 
 describe('the dial', () => {
   it('every station\'s place sits evenly across the glass, inside its edges', () => {
-    assert.equal(DIAL_LAST, RADIO_LINEUP.length, 'one place per station')
+    assert.equal(DIAL_LAST, radioLineup([]).length, 'one place per station, the real ones too')
     assert.equal(dialPosition(1), DIAL_EDGE)
     assert.ok(Math.abs(dialPosition(DIAL_LAST) - (1 - DIAL_EDGE)) < 1e-9)
     const gap = dialPosition(2) - dialPosition(1)

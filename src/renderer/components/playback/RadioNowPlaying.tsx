@@ -47,6 +47,8 @@ export default function RadioNowPlaying(): JSX.Element {
   const track = radio.status === 'on' ? radio.track : null
   const libTrack = useMemo(() => (track ? lib.tracks.find((t) => t.id === track.id) ?? null : null), [lib.tracks, track])
   const shown = clock && track ? formatScrubberClock(clock.elapsedMs / 1000, clock.durationMs / 1000) : null
+  // A real station (2026-12-21): its call letters, what it is, and its number; no song, no clock.
+  const live = radio.live ?? null
   const progress = clock && clock.durationMs > 0 ? Math.min(100, (clock.elapsedMs / clock.durationMs) * 100) : 0
 
   const menuItems: MenuEntry[] = libTrack ? [
@@ -67,21 +69,21 @@ export default function RadioNowPlaying(): JSX.Element {
       {marked && station ? <span className="jt-radio-pill-mark"><RadioStationLogo station={station} size="mark" /></span> : null}
       <div className="now-playing-info now-playing-info--stacked">
         <div className="now-playing-line-primary">
-          <span className="now-playing-title">{track?.title ?? ' '}</span>
+          <span className="now-playing-title">{live ? live.call : track?.title ?? ' '}</span>
         </div>
         <div className="now-playing-line-secondary">
-          <span className="now-playing-artist">{track?.artist ?? ' '}</span>
+          <span className="now-playing-artist">{live ? live.name : track?.artist ?? ' '}</span>
         </div>
         <div className="now-playing-line-tertiary">
-          <span className="now-playing-album jt-radio-pill-station">{track?.voice ? ' ' : station?.name ?? ' '}</span>
+          <span className="now-playing-album jt-radio-pill-station">{live ? `${live.number} ${live.band}` : track?.voice ? ' ' : station?.name ?? ' '}</span>
         </div>
       </div>
       <div className="scrubber-row">
-        <span className="scrubber-time">{shown?.elapsed ?? '0:00'}</span>
+        <span className="scrubber-time">{live ? (radio.status === 'on' ? 'LIVE' : ' ') : shown?.elapsed ?? '0:00'}</span>
         <div className="scrubber-track jt-radio-pill-track">
-          <div className="scrubber-fill" style={{ width: `${progress}%` }} />
+          <div className="scrubber-fill" style={{ width: `${live ? 0 : progress}%` }} />
         </div>
-        <span className="scrubber-time">-{shown?.remaining ?? '0:00'}</span>
+        <span className="scrubber-time">{live ? ' ' : `-${shown?.remaining ?? '0:00'}`}</span>
       </div>
       {menu && menuItems.length > 0 && createPortal(
         <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />,
