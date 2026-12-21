@@ -19,6 +19,9 @@ import type { SmartPlaylistId, Track } from '../types'
 
 type Play = (track: Track, queue?: Track[], queueIndex?: number, djTransition?: boolean, freshContext?: boolean, preserveOrder?: boolean) => void
 
+/** Earlier Years stays open while you go into a month and come back. */
+let earlierOpen = false
+
 interface Props {
   tracks: Track[]
   dispatch: (action: { type: 'VIEW_SMART_PLAYLIST'; id: SmartPlaylistId }) => void
@@ -62,12 +65,14 @@ function Row({ title, scrollKey, children }: { title: string; scrollKey: string;
 
 export default function HomeMonthRow({ tracks, dispatch, playTrack }: Props): JSX.Element | null {
   const rm = useReleaseMonths()
-  const [showEarlier, setShowEarlier] = useState(false)
+  const [showEarlier, setShowEarlier] = useState(earlierOpen)
   const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks])
   const layout = useMemo(() => monthRow(rm?.months ?? [], new Date().getFullYear()), [rm])
-  const songsOf = (ym: string): Track[] => monthTrackIds(rm, ym).map((id) => byId.get(id)).filter((t): t is Track => t !== undefined)
+  // Worked out once per library: the Home draws again many times a second while a song plays.
+  const songsByMonth = useMemo(() => new Map((rm?.months ?? []).map((ym) =>
+    [ym, monthTrackIds(rm, ym).map((id) => byId.get(id)).filter((t): t is Track => t !== undefined)])), [rm, byId])
   const card = (ym: string): JSX.Element => {
-    const songs = songsOf(ym)
+    const songs = songsByMonth.get(ym) ?? []
     return (
       <MonthCard key={ym} ym={ym} songs={songs}
         open={() => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: monthPlaylistId(ym) as SmartPlaylistId })}
@@ -76,6 +81,7 @@ export default function HomeMonthRow({ tracks, dispatch, playTrack }: Props): JS
   }
   if (layout.thisYear.length === 0 && layout.earlier.length === 0) return null
   const openBestOf = (): void => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: 'best-of-year' })
+  const flipEarlier = (): void => { earlierOpen = !showEarlier; setShowEarlier(earlierOpen) }
   const bestOfHere = layout.rowYear === String(BEST_OF_YEAR)
   return (
     <>
@@ -91,7 +97,7 @@ export default function HomeMonthRow({ tracks, dispatch, playTrack }: Props): JS
         )}
         {layout.earlier.length > 0 && (
           <Card kind="playlist" role="listitem" name={EARLIER_YEARS} className="home-album-card home-album-card--shelf home-month-earlier" artClassName="home-album-art"
-            onOpen={() => setShowEarlier((v) => !v)}
+            onOpen={flipEarlier}
             title={showEarlier ? `Hide ${EARLIER_YEARS.toLowerCase()}` : EARLIER_YEARS}
             art={<div className="home-album-art-placeholder home-month-earlier-art" aria-hidden="true">{layout.earlier[0]!.year}</div>}>
             <div className="home-album-info"><div className="home-album-title">{EARLIER_YEARS}</div></div>
