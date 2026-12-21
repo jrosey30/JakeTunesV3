@@ -112,8 +112,9 @@ describe('Radio: the song once, in the pill (Jake: "station should appear in the
   })
   it('the pill shows the song, the artist, the station\'s logo and the clock', () => {
     const pill = code('renderer/components/playback/RadioNowPlaying.tsx')
-    assert.match(pill, /now-playing-title">\{track\?\.title/)
-    assert.match(pill, /now-playing-artist">\{track\?\.artist/)
+    // A real station (2026-12-21) has no song: its call letters and what it is stand there instead.
+    assert.match(pill, /now-playing-title">\{live \? live\.call : track\?\.title/)
+    assert.match(pill, /now-playing-artist">\{live \? live\.name : track\?\.artist/)
     assert.match(pill, /<RadioStationLogo station=\{station\} size="mark" \/>/)
     assert.match(pill, /formatScrubberClock\(/)
   })
@@ -133,7 +134,7 @@ describe('Radio: the song once, in the pill (Jake: "station should appear in the
     const pill = code('renderer/components/playback/RadioNowPlaying.tsx')
     assert.match(pill, /const marked = station !== null && radioLogoSrc\(station\) !== null/)
     assert.match(pill, /\{marked && station \? <span className="jt-radio-pill-mark"><RadioStationLogo station=\{station\} size="mark" \/><\/span> : null\}/)
-    assert.match(pill, /jt-radio-pill-station">\{track\?\.voice \? ' ' : station\?\.name \?\? ' '\}<\/span>/)
+    assert.match(pill, /jt-radio-pill-station">\{live \? `\$\{live\.number\} \$\{live\.band\}` : track\?\.voice \? ' ' : station\?\.name \?\? ' '\}<\/span>/)
     const css = code('renderer/styles/jt-radio-logo.css')
     // The receiver's display: the logo stands taller than the channel digits.
     assert.match(css, /\.jt-station-logo--display\.jt-station-logo--image \{ height: clamp\(96px, 10vw, 136px\);/)
