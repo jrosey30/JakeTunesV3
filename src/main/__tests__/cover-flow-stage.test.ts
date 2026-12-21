@@ -1,6 +1,6 @@
 // Cover Flow's stage (src/common/cover-flow-stage.ts): the classic iTunes
 // side-scroll. Every cover's place for any position, whole or between two
-// covers mid-glide; which covers are drawn; the glide on the app's one curve;
+// covers mid-glide; which covers are drawn; the glide's spring;
 // a fling; the ends; the scroll bar under the covers.
 //
 // Jake, 2026-12-13, on the jukebox arc: "this is dumb. we should just have
@@ -9,8 +9,8 @@ import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   coverFlowGeometry, coverPose, coverTransform, coverWindow, visibleSides,
-  cubicBezier, parseCubicBezier, startGlide, glideAt, flingTarget, rubberBand,
-  dragVelocity, scrollbarThumb, positionAtScrollbar, type CoverFlowGeometry,
+  startGlide, glideAt, flingTarget, rubberBand,
+  dragVelocity, releaseVelocity, scrollbarThumb, positionAtScrollbar, type CoverFlowGeometry,
 } from '../../common/cover-flow-stage.ts'
 
 const G: CoverFlowGeometry = coverFlowGeometry(1000, 300)
@@ -105,7 +105,7 @@ describe('coverPose between two covers (mid-glide)', () => {
     let prev = coverPose(-10, G)
     for (let o = -10 + d; o <= 10; o += d) {
       const p = coverPose(o, G)
-      assert.ok(Math.abs(p.x - prev.x) <= G.sideGap * d * 1.01 + 1e-9, `x jumps at ${o.toFixed(2)}`)
+      assert.ok(Math.abs(p.x - prev.x) <= G.sideGap * d * 1.4, `x jumps at ${o.toFixed(2)}`)
       assert.ok(Math.abs(p.z - prev.z) <= G.depth * d * 1.6, `z jumps at ${o.toFixed(2)}`)
       assert.ok(Math.abs(p.rotateY - prev.rotateY) <= G.angle * d * 1.6, `rotateY jumps at ${o.toFixed(2)}`)
       assert.ok(Math.abs(p.opacity - prev.opacity) <= d * 1.01 + 1e-9, `opacity jumps at ${o.toFixed(2)}`)
@@ -121,10 +121,16 @@ describe('coverPose between two covers (mid-glide)', () => {
       prev = x
     }
   })
+  test('a cover slots into the row at the row\'s own speed: no hitch at the side place', () => {
+    const d = 0.001
+    const into = (coverPose(1, G).x - coverPose(1 - d, G).x) / d
+    const along = (coverPose(1 + d, G).x - coverPose(1, G).x) / d
+    assert.ok(Math.abs(into - along) < G.spacing * 0.02, `${into} then ${along} px a cover`)
+  })
   test('half-way to the centre, a cover is half turned', () => {
     const p = coverPose(0.5, G)
     assert.ok(Math.abs(p.rotateY + G.angle / 2) < 0.01)
-    assert.ok(p.x > 0 && p.x < G.sideGap)
+    assert.ok(Math.abs(p.x - G.sideGap / 2) < 1e-9, 'half-way across too: no gap opens between the two covers')
   })
 })
 
@@ -162,39 +168,59 @@ describe('coverWindow: only covers near the centre are drawn', () => {
   })
 })
 
-describe('the glide: the app\'s one curve, slow speed', () => {
-  const ease = cubicBezier(0.22, 1, 0.36, 1)
-  test('the curve starts at 0, ends at 1, never goes back, and is mostly done early', () => {
-    assert.equal(ease(0), 0)
-    assert.equal(ease(1), 1)
-    let prev = 0
-    for (let t = 0.01; t <= 1; t += 0.01) {
-      const v = ease(t)
-      assert.ok(v >= prev - 1e-9)
-      prev = v
+describe('the glide: a spring that keeps its speed and never bounces', () => {
+  const SLOW = 560
+  const steps = (g: ReturnType<typeof startGlide>, ms: number): number[] =>
+    Array.from({ length: ms }, (_, i) => glideAt(g, g.start + i).position)
+
+  test('from → to, all but there when the slow speed is up, then done', () => {
+    const g = startGlide(3, 4, 1000, SLOW)
+    assert.equal(glideAt(g, 1000).position, 3)
+    assert.equal(glideAt(g, 1000).velocity, 0)
+    assert.ok(Math.abs(glideAt(g, 1000 + SLOW).position - 4) < 0.01)
+    assert.deepEqual(glideAt(g, 3000), { position: 4, velocity: 0, done: true })
+    assert.equal(glideAt(g, 990).position, 3, 'a frame stamped before the start')
+  })
+  test('it only ever moves toward its place, however hard it was thrown', () => {
+    for (const to of [3.5, 4, 7]) for (const v of [0, 5, 20, 60, 5000]) {
+      let prev = 3
+      for (const p of steps(startGlide(3, to, 0, SLOW, v), 1500)) {
+        assert.ok(p >= prev - 1e-9 && p <= to + 1e-9, `to ${to}, thrown at ${v}: ${prev} → ${p}`)
+        prev = p
+      }
     }
-    assert.ok(ease(0.3) > 0.6, `ease-out: ${ease(0.3)}`)
   })
-  test('parseCubicBezier reads motion.ts MOTION_EASE', () => {
-    assert.deepEqual(parseCubicBezier('cubic-bezier(0.22, 1, 0.36, 1)'), [0.22, 1, 0.36, 1])
-    assert.equal(parseCubicBezier('ease-out'), null)
+  test('a new target mid-glide keeps the place AND the speed', () => {
+    const g = startGlide(3, 4, 1000, SLOW)
+    const here = glideAt(g, 1090)
+    assert.ok(here.velocity > 1)
+    const g2 = startGlide(here.position, 5, 1090, SLOW, here.velocity)
+    assert.equal(glideAt(g2, 1090).position, here.position)
+    assert.ok(Math.abs(glideAt(g2, 1090).velocity - here.velocity) < 1e-9)
+    // One millisecond later it is still moving at about that speed: no stall.
+    const moved = (glideAt(g2, 1091).position - here.position) * 1000
+    assert.ok(moved > here.velocity * 0.9, `${moved} after ${here.velocity}`)
   })
-  test('from → to over the duration', () => {
-    const g = startGlide(3, 7, 1000, 560)
-    assert.deepEqual(glideAt(g, 1000, ease), { position: 3, done: false })
-    const mid = glideAt(g, 1280, ease)
-    assert.ok(mid.position > 5 && mid.position < 7 && !mid.done)
-    assert.deepEqual(glideAt(g, 1560, ease), { position: 7, done: true })
-    assert.deepEqual(glideAt(g, 9999, ease), { position: 7, done: true })
+  test('turning back lands on the new cover without passing it', () => {
+    const g = startGlide(6, 4, 0, SLOW, 12)
+    const all = steps(g, 1500)
+    assert.ok(Math.max(...all) > 6, 'it slows down before it turns')
+    assert.ok(Math.min(...all) >= 4 - 1e-9)
+    assert.equal(all[all.length - 1], 4)
   })
-  test('a new target mid-glide starts from where the covers ARE (no jump)', () => {
-    const g = startGlide(3, 7, 1000, 560)
-    const here = glideAt(g, 1100, ease).position
-    const g2 = startGlide(here, 9, 1100, 560)
-    assert.equal(glideAt(g2, 1100, ease).position, here)
+  test('a far target starts a screenful short of it, from the side it was on', () => {
+    assert.equal(startGlide(10, 14, 0, SLOW).from, 10)
+    assert.equal(startGlide(10, 900, 0, SLOW).from, 880)
+    assert.equal(startGlide(900, 10, 0, SLOW).from, 30)
   })
-  test('Reduce Motion (duration 0): the covers are just there', () => {
-    assert.deepEqual(glideAt(startGlide(3, 7, 1000, 0), 1000, ease), { position: 7, done: true })
+  test('the hardest fling is never cut short', () => {
+    for (const v of [60, 5000, -5000]) {
+      const at = 100.5
+      assert.equal(startGlide(at, flingTarget(at, v, 4000), 0, SLOW, v).from, at)
+    }
+  })
+  test('no time to glide (Reduce Motion): there by the next frame', () => {
+    assert.equal(glideAt(startGlide(3, 7, 1000, 0), 1008).done, true)
   })
 })
 
@@ -224,6 +250,12 @@ describe('drag, fling and the ends', () => {
     assert.ok(rubberBand(-3, 10) < 0 && rubberBand(-3, 10) > -0.5)
     assert.ok(rubberBand(15, 10) > 9 && rubberBand(15, 10) < 9.5)
     assert.ok(rubberBand(-1, 10) > rubberBand(-3, 10), 'further out gives a little more')
+  })
+  test('let go past an end, the row comes straight back, never further out', () => {
+    assert.equal(releaseVelocity(-0.48, -35, 100), 0)
+    assert.equal(releaseVelocity(99.4, 35, 100), 0)
+    assert.equal(releaseVelocity(5, -35, 100), -35)
+    assert.equal(releaseVelocity(0, 12, 100), 12)
   })
   test('dragVelocity: covers per second over the last 100 ms of the drag', () => {
     const s = [{ t: 0, p: 0 }, { t: 900, p: 1 }, { t: 950, p: 2 }, { t: 1000, p: 3 }]

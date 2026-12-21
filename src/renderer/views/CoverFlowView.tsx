@@ -19,7 +19,7 @@ import { isCompleteRecord } from '../utils/liveSetCompleteness'
 import PlayButton from '../components/PlayButton'
 import type { SongTableCoverFlowLink, SongTableHandle } from '../components/SongTable'
 import { LIBRARY_FLOW_WHEEL_OPTIONS } from '../../common/cover-flow-wheel'
-import { coverFlowGeometry, coverWindow, cubicBezier, parseCubicBezier, visibleSides, type CoverFlowGeometry } from '../../common/cover-flow-stage'
+import { coverFlowGeometry, coverWindow, visibleSides, type CoverFlowGeometry } from '../../common/cover-flow-stage'
 import {
   albumAtRow, rowRuns, sameListAlbums, clampDivider, parseCoverFlowSplit,
   COVER_FLOW_SPLIT_DEFAULT, COVER_FLOW_SPLIT_KEY, type ListAlbumIndex,
@@ -30,7 +30,7 @@ import { useArrowKeyOwner } from '../hooks/useArrowKeyOwner'
 import { dragClickGuard } from '../../common/drag-click'
 import { overlayOpen } from '../utils/arrowKeyOwner'
 import { isTypingTarget } from '../utils/trackListKeys'
-import { MOTION_EASE, motionMs } from '../motion'
+import { motionMs } from '../motion'
 
 /// Cover Flow, the iTunes 8-10 way (2026-12-13). Jake, on the jukebox arc it
 /// replaces: "this is dumb. we should just have normal cover flow....better
@@ -50,9 +50,10 @@ import { MOTION_EASE, motionMs } from '../motion'
 ///               scroll bar under them all.
 ///   the motion  one fractional position painted on the compositor
 ///               (utils/coverFlowEngine.ts): ←/→ and the wheel step and glide
-///               on the app's one curve at its slow speed, a drag follows the
-///               finger and flings, a side cover's click glides it to the
-///               middle, the scroll bar scrubs. Reduce Motion: covers just appear.
+///               on one spring that keeps its speed from step to step, a drag
+///               follows the finger and flings at its speed, a side cover's
+///               click glides it to the middle, the scroll bar scrubs. Reduce
+///               Motion: covers just appear.
 ///   together    covers moving scroll the list to the centre album's songs and
 ///               band them (through the table's handle: no re-render of the
 ///               table, no focus taken); a click or ↑/↓ in the list glides the
@@ -82,9 +83,6 @@ const savedFlowKey = new Map<string, string>()
 // The covers' height (the divider), read once per launch, saved on release.
 let splitCache: number | null = null
 let splitAsked = false
-
-const MOTION_CURVE = parseCubicBezier(MOTION_EASE) ?? [0.22, 1, 0.36, 1]
-const EASE = cubicBezier(...MOTION_CURVE)
 
 export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default', list }: CoverFlowViewProps) {
   const { state: lib, dispatch: libDispatch } = useLibrary()
@@ -136,7 +134,6 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
       position: idx,
       geometry: geom,
       glideMs: () => motionMs('slow'),
-      ease: EASE,
       onCentre: setCentre,
     })
     engineRef.current = engine
@@ -430,7 +427,8 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
             )
           })}
         </div>
-        <div className="coverflow-caption">
+        {/* Keyed by album: a new title fades in as its cover reaches the middle. */}
+        <div className="coverflow-caption" key={index.order[centre]}>
           <div className="coverflow-caption-title">{shown.name}</div>
           <div className="coverflow-caption-artist">{shown.artist}</div>
         </div>
