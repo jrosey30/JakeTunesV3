@@ -92,8 +92,10 @@ export function visibleSides(g: CoverFlowGeometry): number {
 /**
  * Where a cover goes, `offset` covers from the centre (fractional mid-glide).
  * Between the centre and the first side place the cover turns and steps back
- * on a smoothstep, so it leaves the centre and lands on the side gently; x
- * runs straight, so the row never folds back on itself.
+ * on a smoothstep, so it leaves the centre and lands on the side gently. It
+ * moves across quickest at the middle and reaches the side place at the speed
+ * the row beside it moves, so it slots in without a hitch; x only ever grows,
+ * so the row never folds back on itself.
  */
 export function coverPose(offset: number, g: CoverFlowGeometry): CoverPose {
   const o = fin(offset)
@@ -101,7 +103,7 @@ export function coverPose(offset: number, g: CoverFlowGeometry): CoverPose {
   const s = Math.sign(o)
   const t = Math.min(a, 1)
   const e = t * t * (3 - 2 * t)
-  const x = s * (a <= 1 ? g.sideGap * a : g.sideGap + (a - 1) * g.spacing)
+  const x = s * (a <= 1 ? (2 * g.sideGap - g.spacing) * a - (g.sideGap - g.spacing) * a * a : g.sideGap + (a - 1) * g.spacing)
   const shade = Math.min(SHADE_MAX, e * 0.3 + Math.max(0, a - 1) * 0.04)
   return {
     offset: z0(o),
@@ -133,69 +135,53 @@ export function coverWindow(position: number, count: number, radius: number): { 
 }
 
 // ── The glide ──────────────────────────────────────────────────────────────
+//
+// A spring that never bounces (critically damped), not a fixed curve: it knows
+// its speed as well as its place. A new target mid-glide keeps the speed the
+// row already has, so a run of steps is one motion instead of a string of
+// starts, and a flick leaves the finger at the finger's speed.
 
-/** A CSS cubic-bezier as a function of time (0..1) → progress (0..1). */
-export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
-  const cx = 3 * x1
-  const bx = 3 * (x2 - x1) - cx
-  const ax = 1 - cx - bx
-  const cy = 3 * y1
-  const by = 3 * (y2 - y1) - cy
-  const ay = 1 - cy - by
-  const sx = (u: number): number => ((ax * u + bx) * u + cx) * u
-  const sy = (u: number): number => ((ay * u + by) * u + cy) * u
-  const dx = (u: number): number => (3 * ax * u + 2 * bx) * u + cx
-  return (t: number): number => {
-    if (t <= 0) return 0
-    if (t >= 1) return 1
-    // Newton first, then bisection if it wanders.
-    let u = t
-    for (let i = 0; i < 8; i++) {
-      const err = sx(u) - t
-      if (Math.abs(err) < 1e-7) return sy(u)
-      const d = dx(u)
-      if (Math.abs(d) < 1e-6) break
-      u -= err / d
-    }
-    let lo = 0
-    let hi = 1
-    u = t
-    for (let i = 0; i < 40; i++) {
-      const v = sx(u)
-      if (Math.abs(v - t) < 1e-7) break
-      if (v < t) lo = u
-      else hi = u
-      u = (lo + hi) / 2
-    }
-    return sy(u)
-  }
-}
-
-/** "cubic-bezier(a, b, c, d)" → its four numbers (motion.ts MOTION_EASE). */
-export function parseCubicBezier(css: string): [number, number, number, number] | null {
-  const m = /^\s*cubic-bezier\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)\s*$/.exec(css)
-  if (!m) return null
-  const n = m.slice(1).map(Number)
-  return n.every(Number.isFinite) ? [n[0], n[1], n[2], n[3]] : null
-}
+/** How many spring times one glide of motion.ts's slow speed lasts: a one-cover
+ *  step is within half a percent of its place when the slow speed is up. */
+const SPRING_TIMES = 7.6
+/** Close enough, and slow enough, to be there (covers, covers a second). */
+const REST_DISTANCE = 0.001
+const REST_SPEED = 0.02
+/** A longer trip (a song far down the list) starts this many covers short of
+ *  its end instead of flying past hundreds of covers too fast to see or load. */
+const GLIDE_MAX_COVERS = 14
 
 export interface Glide {
   from: number
   to: number
   start: number
-  duration: number
+  /** Covers a second at the start. */
+  velocity: number
+  /** The spring's rate, per second. */
+  rate: number
 }
 
-/** A glide from where the covers are now; a new target starts a new one from here. */
-export function startGlide(from: number, to: number, now: number, duration: number): Glide {
-  return { from, to, start: now, duration: Math.max(0, fin(duration)) }
+/** A glide from where the covers are now, at the speed they have now. */
+export function startGlide(from: number, to: number, now: number, slowMs: number, velocity = 0): Glide {
+  const rate = (SPRING_TIMES * 1000) / Math.max(1, fin(slowMs, 1))
+  const near = Math.abs(to - from) > GLIDE_MAX_COVERS ? to - Math.sign(to - from) * GLIDE_MAX_COVERS : from
+  const d = near - to
+  // Faster than this toward the target would run past it and come back.
+  const most = rate * Math.abs(d)
+  let v = clamp(fin(velocity), -FLING_MAX_SPEED, FLING_MAX_SPEED)
+  if (v * -Math.sign(d) > most) v = -Math.sign(d) * most
+  return { from: near, to, start: now, velocity: d === 0 ? 0 : v, rate }
 }
 
-export function glideAt(g: Glide, now: number, ease: (t: number) => number): { position: number; done: boolean } {
-  const elapsed = now - g.start
-  if (g.duration <= 0 || elapsed >= g.duration) return { position: g.to, done: true }
-  if (elapsed <= 0) return { position: g.from, done: false }
-  return { position: g.from + (g.to - g.from) * ease(elapsed / g.duration), done: false }
+export function glideAt(g: Glide, now: number): { position: number; velocity: number; done: boolean } {
+  const t = Math.max(0, now - g.start) / 1000
+  const d = g.from - g.to
+  const k = g.velocity + g.rate * d
+  const e = Math.exp(-g.rate * t)
+  const off = (d + k * t) * e
+  const velocity = (g.velocity - g.rate * k * t) * e
+  if (Math.abs(off) < REST_DISTANCE && Math.abs(velocity) < REST_SPEED) return { position: g.to, velocity: 0, done: true }
+  return { position: g.to + off, velocity, done: false }
 }
 
 // ── Drag, fling, the ends ─────────────────────────────────────────────────

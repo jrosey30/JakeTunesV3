@@ -51,9 +51,10 @@
   mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent 100%);
   animation: coverflow-enter var(--motion-slow) var(--motion-ease) both;
 }
+/* The covers come forward out of the dark as the view opens. */
 @keyframes coverflow-enter {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: none; }
 }
 
 /* The floor the covers stand on: a faint sheen from the covers' bottom edge. */
@@ -150,6 +151,12 @@
   text-align: center;
   pointer-events: none;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  animation: coverflow-caption-in var(--motion-normal) var(--motion-ease);
+}
+/* Never from nothing: in a long scroll the titles still go by. */
+@keyframes coverflow-caption-in {
+  from { opacity: 0.3; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
 }
 .coverflow-caption-title {
   font-size: var(--font-title);
@@ -235,6 +242,11 @@
   flex-direction: column;
   background: var(--white);
 }
+/* The rows are walled off, so a cover moving above them doesn't make the
+   browser go over the whole list again: half the work per frame. Only the rows:
+   Get Info and the delete question open from inside the list, and a wall
+   around all of it would trap them there. */
+.coverflow-list .songs-body { contain: content; }
 
 /* The centre album's songs in the list (SongTable draws the band, the
    engine's album places its runs). Over the rows, never in the way of a click. */

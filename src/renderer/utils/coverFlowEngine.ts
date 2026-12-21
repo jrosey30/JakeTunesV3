@@ -7,12 +7,13 @@
  * nothing but compositor work: no re-render per frame, no CSS transition to
  * retarget, no snapping. React hears only when the centre cover changes.
  *
- *   glide   to a cover, on the app's one curve at its slow speed
- *           (motion.ts: "slow — only Cover Flow and the Home hero"). A new
- *           target mid-glide starts from where the covers are. Under Reduce
- *           Motion the duration is 0 and the covers are just there.
+ *   glide   to a cover, on a spring that settles in the app's slow speed
+ *           (motion.ts: "slow — only Cover Flow and the Home hero") and never
+ *           bounces. A new target mid-glide starts from where the covers are,
+ *           at the speed they have. Under Reduce Motion the covers are just
+ *           there.
  *   drag    the row follows the finger, gives a little past the ends, and on
- *           release carries on by its speed to the nearest cover.
+ *           release carries on, at the finger's speed, to a cover.
  *   scrub   the scroll bar under the covers sets the position directly.
  *
  * Framework-free, so the static harness drives the very same code.
@@ -33,7 +34,6 @@ export interface CoverFlowEngineOptions {
   geometry: CoverFlowGeometry
   /** The glide's length now, ms (0 under Reduce Motion). */
   glideMs: () => number
-  ease: (t: number) => number
   /** The cover in the middle changed (whole covers only). */
   onCentre: (index: number) => void
 }
@@ -80,8 +80,8 @@ export class CoverFlowEngine {
     this.paint()
   }
 
-  /** Glide to a cover; returns where it will land. */
-  glideTo(index: number): number {
+  /** Glide to a cover, at `velocity` or the speed the row has; returns where it will land. */
+  glideTo(index: number, velocity?: number): number {
     const t = this.clampIndex(index)
     this.target = t
     this.drag = null
@@ -91,7 +91,9 @@ export class CoverFlowEngine {
       this.setPos(t)
       return t
     }
-    this.glide = startGlide(this.pos, t, performance.now(), ms)
+    const now = performance.now()
+    const was = this.glide ? glideAt(this.glide, now) : null
+    this.glide = startGlide(was?.position ?? this.pos, t, now, ms, velocity ?? was?.velocity ?? 0)
     this.run()
     return t
   }
@@ -134,7 +136,8 @@ export class CoverFlowEngine {
     const d = this.drag
     this.drag = null
     if (!d || Number.isNaN(d.startPos)) return this.target
-    return this.glideTo(flingTarget(this.pos, dragVelocity(d.samples, t), this.o.count))
+    const v = dragVelocity(d.samples, t)
+    return this.glideTo(flingTarget(this.pos, v, this.o.count), v)
   }
 
   /** The scroll bar: the thumb under the pointer, `x` px into the track. */
@@ -217,7 +220,7 @@ export class CoverFlowEngine {
   private frame = (now: number): void => {
     this.raf = 0
     if (this.glide) {
-      const g = glideAt(this.glide, now, this.o.ease)
+      const g = glideAt(this.glide, now)
       this.pos = g.position
       if (g.done) this.glide = null
     }
