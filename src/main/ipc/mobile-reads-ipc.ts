@@ -29,6 +29,7 @@ import { registerPlaysElsewhereIpc } from './plays-elsewhere-ipc.ts'
 import { registerAiMixtapesIpc } from './ai-mixtapes-ipc.ts'
 import { registerJakeTunesRadioIpc } from './jaketunes-radio-ipc.ts'
 import { addWindowed } from '../../common/plays-elsewhere.ts'
+import { songIdsFromMixTracks } from '../../common/song-id.ts'
 import { createStarHubPush } from '../star-hub-push.ts'
 import { MOBILE_BACKEND_URL } from './recommendations-ipc.ts'
 
@@ -247,7 +248,7 @@ export function registerMobileReadsIpc(ipc: IpcRegistrar, host: MobileReadsIpcHo
         const title = String(m.title ?? 'Mix')
         const subtitle = String(m.subtitle ?? '')
         const decade = parseDecadeConstraint(`${title} ${subtitle}`)
-        let trackIds = (m.tracks || []).map(t => Number(t.id)).filter(n => Number.isFinite(n))
+        let trackIds = songIdsFromMixTracks(m.tracks)
         if (decade && trackIds.length) {
           const before = trackIds.length
           trackIds = trackIds.filter(id => yearInDecade(years.get(id), decade))
@@ -287,7 +288,7 @@ export function registerMobileReadsIpc(ipc: IpcRegistrar, host: MobileReadsIpcHo
         id: String(m.id ?? ''),
         title: String(m.title ?? vibe),
         subtitle: String(m.subtitle ?? ''),
-        trackIds: (m.tracks || []).map(t => Number(t.id)).filter(n => Number.isFinite(n)),
+        trackIds: songIdsFromMixTracks(m.tracks),
       } }
     } catch (e) {
       const code = vibeFailureCode({ error: e })
