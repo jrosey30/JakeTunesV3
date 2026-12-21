@@ -324,7 +324,7 @@ passes. The rig is `tools/renderer-rig/` (README there); `npm run check` stays t
 ### 6. User input takes precedence over background operations
 - The hand wins: any wheel, press, touch or key ends a scroll restore (`useScrollPersistence`), a
   jump's re-alignment and End/Home following; nothing moves under it afterwards.
-- A click during a View Transition is never lost (`clickRescue.ts`: the page slide and the jewel
+- A click during a View Transition is never lost (`clickRescue.ts`: the page fade and the jewel
   case's disc morph), delivered once; a click on content still changing is dropped.
 - A guard that blocks input while something moves ends when the movement ends (Artists: 50 ms of
   rest), not after a fixed long delay (P1-5: clicks dropped 150 ms after the page had stopped).

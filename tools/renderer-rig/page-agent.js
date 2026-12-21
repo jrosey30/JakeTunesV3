@@ -35,9 +35,9 @@
     scripts: (e.scripts || []).map((x) => ({ inv: String(x.invoker || '').slice(0, 60), type: x.invokerType, d: x.duration, fsl: x.forcedStyleAndLayoutDuration, fn: x.sourceFunctionName || '', at: (String(x.sourceURL || '').split('/').pop() || '') + ':' + (x.sourceCharPosition ?? '') })),
   }))
 
-  // ── motion: every View Transition the app starts — the page slide (pageSlide.ts) and the
+  // ── motion: every View Transition the app starts — the page fade (pageFade.ts) and the
   // jewel-case disc handoff (discHandoff.ts) — with the <html> classes that say which and which
-  // way (jt-page-vt--in / --out, jt-disc-vt / --back), and every animation it ran: the
+  // way (jt-page-vt, jt-disc-vt / --back), and every animation it ran: the
   // pseudo-element, duration, delay, curve, and the first and last keyframe (where it went from
   // and to). Plus CSS animations that start on a page box (the 140 ms page fade). Wrapping
   // startViewTransition returns the app's own transition untouched.
@@ -285,7 +285,7 @@
       motion: {
         transitions: motion.filter((m) => m.s >= t0).map((m) => ({
           at: r1(m.s - t0),
-          kind: m.classes.includes('jt-page-vt--in') ? 'slide-in' : m.classes.includes('jt-page-vt--out') ? 'slide-out'
+          kind: m.classes.includes('jt-page-vt') ? 'page-fade'
             : m.classes.includes('jt-disc-vt--back') ? 'disc-close' : m.classes.includes('jt-disc-vt') ? 'disc-open' : 'other',
           classes: m.classes, morph: m.morph, skipped: m.skipped,
           ranMs: m.finished && m.ready ? r1(m.finished - m.ready) : null,

@@ -6,7 +6,6 @@
 .home-mixes {
   margin: 8px 0 8px;
   padding: 0 28px;
-  animation: home-card-in var(--motion-normal) var(--motion-ease) both;
 }
 
 .home-mixes-head {

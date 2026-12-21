@@ -957,12 +957,12 @@
 .pg-list-head { display: flex; flex-direction: column; gap: 8px; }
 .pg-section { width: 140px; height: 11px; border-radius: 6px; }
 .pg-row { display: flex; gap: 16px; }
-.pg-card { display: flex; flex-direction: column; gap: 7px; animation: home-card-in var(--motion-normal) var(--motion-ease) both; }
+.pg-card { display: flex; flex-direction: column; gap: 7px; }
 .pg-card-art { width: 118px; height: 118px; border-radius: 8px; box-shadow: 0 3px 10px rgba(70, 55, 40, 0.10); border: 1px solid rgba(85, 78, 64, 0.07); }
 .pg-line { height: 12px; border-radius: 6px; }
 .pg-line--thin { height: 8px; border-radius: 4px; }
 .pg-list { display: flex; flex-direction: column; gap: 13px; max-width: 720px; }
-.pg-listrow { display: flex; align-items: center; gap: 12px; animation: home-card-in var(--motion-normal) var(--motion-ease) both; }
+.pg-listrow { display: flex; align-items: center; gap: 12px; }
 .pg-dot { width: 26px; height: 26px; border-radius: 6px; flex: 0 0 auto; }
 
 /* ═══ 5.0 COLD BOOT splash (2026-08-08) — the device powers on ═══

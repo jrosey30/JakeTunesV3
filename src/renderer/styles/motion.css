@@ -123,45 +123,36 @@
   aspect-ratio: auto 1 / 1;
 }
 
-/* ── Pages slide like an iPod menu (pageSlide.ts) ─────────────────────────
+/* ── Pages fade into each other (pageFade.ts) ─────────────────────────────
    Only the content area takes part: while :root.jt-page-vt is on it is the
    `jt-page` View Transition, and the rest of the window (root) does not
-   animate, so the sidebar, toolbar and Now Playing stay live and still.
-   Opening: the old page goes off to the left, the new one comes in from the
-   right. Back: the page you leave goes out to the right, the one you return
-   to comes in from the left. Both are pictures moved by the GPU. */
+   animate, so the sidebar, toolbar and Now Playing stay live and still. The
+   page you leave holds, solid, under the new one: the area has a ground of its
+   own for the picture, so nothing shows through half way. */
 :root.jt-page-vt .main-content-shell-view {
   view-transition-name: jt-page;
+  background: var(--white);
 }
 :root.jt-page-vt::view-transition {
-  /* The slide's pictures sit over the window for 0.2 s; clicks go through to
-     the live page underneath (sidebar, toolbar, Pause), never swallowed. */
+  /* The pictures sit over the window for 0.2 s; clicks go through to the live
+     page underneath (sidebar, toolbar, Pause), never swallowed. */
   pointer-events: none;
 }
 :root.jt-page-vt::view-transition-group(root),
 :root.jt-page-vt::view-transition-old(root),
-:root.jt-page-vt::view-transition-new(root) {
+:root.jt-page-vt::view-transition-new(root),
+:root.jt-page-vt::view-transition-group(jt-page),
+:root.jt-page-vt::view-transition-old(jt-page) {
   animation: none;
-}
-:root.jt-page-vt::view-transition-group(jt-page) {
-  animation: none;
-  overflow: clip;
 }
 :root.jt-page-vt::view-transition-old(jt-page),
 :root.jt-page-vt::view-transition-new(jt-page) {
   mix-blend-mode: normal;
-  animation-duration: var(--motion-normal);
-  animation-timing-function: var(--motion-ease);
-  animation-fill-mode: both;
 }
-:root.jt-page-vt--in::view-transition-old(jt-page) { animation-name: jt-page-off-left; }
-:root.jt-page-vt--in::view-transition-new(jt-page) { animation-name: jt-page-on-from-right; }
-:root.jt-page-vt--out::view-transition-old(jt-page) { animation-name: jt-page-off-right; }
-:root.jt-page-vt--out::view-transition-new(jt-page) { animation-name: jt-page-on-from-left; }
-@keyframes jt-page-off-left { from { transform: translateX(0); } to { transform: translateX(-100%); } }
-@keyframes jt-page-on-from-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
-@keyframes jt-page-off-right { from { transform: translateX(0); } to { transform: translateX(100%); } }
-@keyframes jt-page-on-from-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+:root.jt-page-vt::view-transition-new(jt-page) {
+  animation: jt-page-in var(--motion-normal) var(--motion-ease) both;
+}
+@keyframes jt-page-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ── The default button pulses, like Aqua's ─────────────────────────────
    The one button that is the point of the screen breathes a soft orange glow:

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  createCoverWheel, replayWheel, COVER_WHEEL_DEFAULTS, LIBRARY_FLOW_WHEEL_OPTIONS,
+  createCoverWheel, replayWheel, COVER_WHEEL_DEFAULTS,
   type WheelSample, type CoverWheelOptions,
 } from '../../common/cover-flow-wheel.ts'
 
@@ -299,44 +299,6 @@ describe('never a cover step', () => {
   })
 })
 
-describe('the library’s Cover Flow (CoverFlowView)', () => {
-  const J: CoverWheelOptions = LIBRARY_FLOW_WHEEL_OPTIONS
-
-  test('either axis moves the covers: a vertical notch and a horizontal notch are one cover each', () => {
-    assert.equal(replayWheel(vstream([40, 40], 200), J).total, 2)
-    assert.equal(replayWheel(hstream([40, -40, -40], 200), J).total, -1)
-    assert.equal(replayWheel(vstream([4.000244140625], 0), J).total, 1, 'the slow 4 px Mac notch')
-  })
-
-  test('every gesture over the covers is consumed — the band owns the wheel', () => {
-    assert.ok(replayWheel(vstream(FLICK, 16), J).consumed.every(Boolean))
-  })
-
-  test('calm: a gentle swipe is one cover, a medium one two, a flick a few', () => {
-    assert.equal(replayWheel(hstream(GENTLE, 16), J).total, 1)
-    assert.equal(replayWheel(hstream(MEDIUM, 16), J).total, 2)
-    const flick = replayWheel(hstream(FLICK, 16), J).total
-    assert.ok(flick >= 4 && flick <= 6, `a flick moved ${flick}`)
-  })
-
-  test('calm is not stuck: a short smooth scroll is one cover, and a fast wheel keeps moving', () => {
-    assert.equal(replayWheel(hstream([6, 12, 16, 12, 10], 16), J).total, 1, 'a 56 px roll')
-    assert.ok(replayWheel(vstream(Array(10).fill(40), 30), J).total >= 4, 'ten fast notches')
-    assert.equal(replayWheel(vstream(Array(10).fill(40), 100), J).total, 10, 'ten unhurried ones')
-  })
-
-  test('a flick runs on with its momentum: no cap and no damping (the covers glide, they never jump)', () => {
-    const r = replayWheel(hstream(FLICK, 16), J)
-    const travel = FLICK.reduce((a, b) => a + b, 0)
-    assert.ok(r.total >= Math.floor((travel - J.leadPx!) / J.stepPx!), `flick = ${r.total} covers for ${travel} px`)
-  })
-
-  test('a stale partial scroll no longer tips a later, unrelated one into a step', () => {
-    const r = replayWheel([...vstream([10, 10, 10, 10], 10, 1000), ...vstream([10], 0, 2000)], J)
-    assert.equal(r.total, 1, 'the late lone event is its own notch, the 40 px before it never stepped')
-  })
-})
-
 describe('wiring (source locks)', () => {
   const read = (rel: string): string => readFileSync(join(import.meta.dirname, '../..', rel), 'utf-8')
   const hook = read('renderer/hooks/useCoverFlowWheel.ts')
@@ -358,7 +320,7 @@ describe('wiring (source locks)', () => {
     const home = read('renderer/components/TonightOnJakeTunes.tsx')
     const juke = read('renderer/views/CoverFlowView.tsx')
     assert.match(home, /useCoverFlowWheel\(stageRef,[\s\S]*?COVER_WHEEL_DEFAULTS, flow\.length > 0\)/)
-    assert.match(juke, /useCoverFlowWheel\(stageRef, go, LIBRARY_FLOW_WHEEL_OPTIONS, albums\.length > 0\)/)
+    assert.match(juke, /useCoverFlowScroll\(stageRef, \{\s*step: go,[\s\S]*?\}, albums\.length > 0\)/)
     assert.doesNotMatch(juke, /onWheel=/)
     assert.match(juke, /ref=\{stageRef\}\s+className="coverflow-stage"/)
   })

@@ -724,15 +724,15 @@ export default function ArtistDetailView() {
           onShown={onHeroShown}
         />
         <div className="ad-hero-text">
-          <div className="ad-eyebrow ad-eyebrow--hero ad-rise ad-d1">{heroEyebrow(profile?.origin)}</div>
-          <h1 className={`ad-name ad-name--${heroNameSize(artist)} ad-rise ad-d2`}>{artist}</h1>
-          {profile?.oneLiner && <p className="ad-oneliner ad-rise ad-d3">{profile.oneLiner}</p>}
-          <div className="ad-stats ad-rise ad-d4">
+          <div className="ad-eyebrow ad-eyebrow--hero">{heroEyebrow(profile?.origin)}</div>
+          <h1 className={`ad-name ad-name--${heroNameSize(artist)}`}>{artist}</h1>
+          {profile?.oneLiner && <p className="ad-oneliner">{profile.oneLiner}</p>}
+          <div className="ad-stats">
             <div className="ad-stat"><span className="ad-stat-num">{songCount.toLocaleString('en-US')}</span><span className="ad-stat-label">{songCount === 1 ? 'Song' : 'Songs'}</span></div>
             <div className="ad-stat"><span className="ad-stat-num">{releaseCount.toLocaleString('en-US')}</span><span className="ad-stat-label">{releaseCount === 1 ? 'Release' : 'Releases'}</span></div>
             <div className="ad-stat"><span className="ad-stat-num">{totalPlays.toLocaleString('en-US')}</span><span className="ad-stat-label">{totalPlays === 1 ? 'Play' : 'Plays'}</span></div>
           </div>
-          <div className="ad-hero-actions ad-rise ad-d5">
+          <div className="ad-hero-actions">
             <PlayButton className="ad-btn ad-btn--play" name={artist} onPlay={() => playQueue(pageQueue)} disabled={pageQueue.length === 0} />
             <button type="button" className="ad-btn ad-btn--ghost" onClick={() => playQueue(shuffled(ownedReleases.flatMap((g) => g.tracks)))} disabled={pageQueue.length === 0}><ShuffleGlyph />Shuffle</button>
           </div>
@@ -741,7 +741,7 @@ export default function ArtistDetailView() {
 
       <div className="ad-sheet">
         {/* About — directly under the header, facts beside it. */}
-        <section ref={aboutRef} className={`ad-about ad-rise ad-d4${aboutReserved && !aboutOpen ? ' is-reserved' : ''}`}>
+        <section ref={aboutRef} className={`ad-about${aboutReserved && !aboutOpen ? ' is-reserved' : ''}`}>
           <div className="ad-about-main">
             <h2 className="ad-h2">About</h2>
             {profile?.bio ? (
@@ -782,7 +782,7 @@ export default function ArtistDetailView() {
 
         {/* Your <Artist> — the top songs. */}
         {top.length > 0 && (
-          <section className="ad-yours ad-rise ad-d5">
+          <section className="ad-yours">
             <div className="ad-yours-songs">
               <h2 className="ad-h2 ad-h2--spaced">Your {artist}</h2>
               <div className="ad-table" role="table" aria-label={`Your most played ${artist} songs`}>
@@ -826,7 +826,7 @@ export default function ArtistDetailView() {
 
         {/* Members — real people, clear faces; Jake's own pick always wins. */}
         {members && members.people.length > 0 && (
-          <section className="ad-members ad-rise ad-d6">
+          <section className="ad-members">
             <h2 className="ad-h2">{members.mode === 'classic' ? 'Classic lineup' : 'Members'}{members.mode === 'classic' && members.era && <span className="ad-h2-note">{members.era}</span>}</h2>
             <div className={`ad-member-grid ad-member-grid--${Math.min(6, Math.max(4, members.people.length))}`}>
               {members.people.map((m) => (
@@ -847,7 +847,7 @@ export default function ArtistDetailView() {
 
         {/* Discography — one row per kind, newest first; kinds from release-kinds. */}
         {(counts.album + counts.eps + counts.compilation > 0 || [...discoByPersona.values()].some((v) => Array.isArray(v))) && (
-          <section className="ad-disco ad-rise ad-d6">
+          <section className="ad-disco">
             <div className="ad-disco-head">
               <h2 className="ad-h2">Discography</h2>
               {segments.length > 1 && (
@@ -894,7 +894,7 @@ export default function ArtistDetailView() {
 
         {/* Live — every full live set as its poster, whole and uncropped. */}
         {wallTiles.length > 0 && (filter === 'all' || filter === 'live') && (
-          <section className="ad-live ad-rise ad-d6">
+          <section className="ad-live">
             <h2 className="ad-h2">{RELEASE_KIND_LABEL['live']}</h2>
             <div className="ad-live-wall">
               {wallTiles.map(tile => tile.type === 'concert' ? (

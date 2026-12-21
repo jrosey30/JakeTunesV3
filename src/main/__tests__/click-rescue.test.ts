@@ -1,5 +1,5 @@
 /**
- * A click during a page slide (renderer/clickRescue.ts), driven on a fake
+ * A click during a page fade (renderer/clickRescue.ts), driven on a fake
  * <html> (a plain EventTarget) and a fake slide. During a View Transition
  * Electron 30's Chromium sends every press to <html>; these events do the same.
  */
@@ -45,7 +45,7 @@ function world(at: Fake | null | 'root' = new Fake('sidebar-icon'), sliding = fa
   return { root, rescuer, vt, delivered, focused, fire, tap, skips: () => skips, rootClicks: () => rootClicks, expire: () => timer?.() }
 }
 
-describe('a click during a page slide', () => {
+describe('a click during a page fade', () => {
   test('ends the slide and is delivered exactly once, to what is under the pointer', () => {
     const w = world()
     w.rescuer.arm(w.vt)

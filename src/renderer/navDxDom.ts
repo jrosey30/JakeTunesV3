@@ -60,9 +60,6 @@ export async function initNavDx(): Promise<void> {
     const seen = imgSeen.get(im)
     dx.image({ scheme, size, natural: [im.naturalWidth, im.naturalHeight], ms: seen === undefined ? -1 : performance.now() - seen })
   }, true)
-  document.addEventListener('animationend', (e) => {
-    if (e.target instanceof Element && e.target.classList.contains('ad-rise')) activity()
-  }, true)
   if (typeof PerformanceObserver !== 'undefined') {
     const watch = (type: string, each: (e: PerformanceEntry) => void): void => {
       try { new PerformanceObserver((list) => { for (const e of list.getEntries()) each(e) }).observe({ type, buffered: false }) } catch { /* not supported here */ }

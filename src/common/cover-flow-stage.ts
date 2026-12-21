@@ -51,11 +51,11 @@ const SHADE_MAX = 0.5
 const MIN_SIDES = 3
 const MAX_SIDES = 12
 /** Covers drawn beyond the visible ones, so the next one is there before it shows. */
-const WINDOW_MARGIN = 2
+const WINDOW_MARGIN = 4
 /** A fling carries on for this long at the speed it was let go. */
-const FLING_SECONDS = 0.15
+const FLING_SECONDS = 0.25
 /** The fastest a throw counts, covers a second (a synthetic or wild drag
- *  must not sail through dozens of albums: 60 × 0.15 s = 9 covers). */
+ *  must not sail through dozens of albums: 60 × 0.25 s = 15 covers). */
 const FLING_MAX_SPEED = 60
 /** Past either end the row gives at most this much, in covers. */
 const OVERSCROLL = 0.5
@@ -142,14 +142,14 @@ export function coverWindow(position: number, count: number, radius: number): { 
 // starts, and a flick leaves the finger at the finger's speed.
 
 /** How many spring times one glide of motion.ts's slow speed lasts: a one-cover
- *  step is within half a percent of its place when the slow speed is up. */
-const SPRING_TIMES = 7.6
+ *  step is within a fifth of a percent of its place when the slow speed is up. */
+const SPRING_TIMES = 9
 /** Close enough, and slow enough, to be there (covers, covers a second). */
 const REST_DISTANCE = 0.001
 const REST_SPEED = 0.02
 /** A longer trip (a song far down the list) starts this many covers short of
  *  its end instead of flying past hundreds of covers too fast to see or load.
- *  More than the hardest fling carries (FLING_MAX_SPEED × FLING_SECONDS = 9),
+ *  More than the hardest fling carries (FLING_MAX_SPEED × FLING_SECONDS = 15),
  *  so a fling is never cut short. */
 const GLIDE_MAX_COVERS = 20
 

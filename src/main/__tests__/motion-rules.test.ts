@@ -292,10 +292,10 @@ describe('V7 motion — the app', () => {
     }
   })
 
-  test('the moves (page slide, sheets, drawers, default button) only touch transform and opacity', () => {
+  test('the moves (page fade, sheets, drawers, default button) only touch transform and opacity', () => {
     // What the compositor can do alone; anything else is laid out or painted every frame.
     const css = blankComments(walk(RENDERER, ['.css']).map((f) => readFileSync(f, 'utf-8')).join('\n'))
-    for (const name of ['jt-page-off-left', 'jt-page-on-from-right', 'jt-page-off-right', 'jt-page-on-from-left',
+    for (const name of ['jt-page-in',
       'jt-sheet-drop', 'queue-slide-in', 'queue-slide-out', 'dlp-slide-in', 'dlp-slide-out', 'jt-default-pulse', 'overlay-backdrop-in']) {
       const at = css.search(new RegExp(`@keyframes\\s+${name}\\s*\\{`))
       assert.ok(at >= 0, `@keyframes ${name} is missing`)
@@ -311,16 +311,28 @@ describe('V7 motion — the app', () => {
     }
   })
 
-  test('pages, sheets and drawers move at the normal speed; Back slides out to the right', () => {
+  test('pages, sheets and drawers move at the normal speed', () => {
     const css = blankComments(readFileSync(join(RENDERER, 'styles/motion.css'), 'utf-8'))
-    assert.match(css, /::view-transition-old\(jt-page\),[\s\S]{0,80}::view-transition-new\(jt-page\)\s*\{[^}]*animation-duration:\s*var\(--motion-normal\)/)
-    assert.match(css, /jt-page-vt--out::view-transition-old\(jt-page\)\s*\{\s*animation-name:\s*jt-page-off-right/)
-    assert.match(css, /jt-page-vt--in::view-transition-new\(jt-page\)\s*\{\s*animation-name:\s*jt-page-on-from-right/)
+    assert.match(css, /::view-transition-new\(jt-page\)\s*\{\s*animation:\s*jt-page-in var\(--motion-normal\) var\(--motion-ease\) both/)
     assert.match(css, /animation:\s*jt-sheet-drop var\(--motion-normal\)/)
-    // the rest of the window never animates during a page slide
-    assert.match(css, /jt-page-vt::view-transition-group\(root\),[\s\S]{0,120}\{\s*animation:\s*none/)
+    // the rest of the window never animates during a page fade, and the page you leave holds still under the new one
+    assert.match(css, /jt-page-vt::view-transition-group\(root\),[\s\S]{0,260}::view-transition-old\(jt-page\)\s*\{\s*animation:\s*none/)
     const queue = blankComments(readFileSync(join(RENDERER, 'styles/queue.css'), 'utf-8'))
     assert.match(queue, /animation:\s*queue-slide-in var\(--motion-normal\)/)
+  })
+
+  // Jake, 2026-12-21: "the window to window animations are weird. i dont like it". The page slid
+  // the width of the window, and then its own blocks rose one after another.
+  test('a page change is one fade: nothing slides, and no page makes an entrance of its own', () => {
+    const css = blankComments(walk(RENDERER, ['.css']).map((f) => readFileSync(f, 'utf-8')).join('\n'))
+    const at = css.indexOf('@keyframes jt-page-in')
+    assert.ok(at >= 0)
+    assert.doesNotMatch(css.slice(at, css.indexOf('}\n', at) + 2), /transform/)
+    for (const gone of ['view-mount-fade', 'home-card-in', 'home-section-in', 'ad-rise']) assert.ok(!css.includes(gone), `${gone} is back`)
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/(^|[\s,])\.(home-section|home-hero|home-mixes|home-stats|home-featured|home-[a-z]+-card|album-page|artist-detail|main-content-view)\s*(,|$)/m.test(m[1].trim())) continue
+      assert.doesNotMatch(m[2], /(^|[;\s])animation(-name)?:(?!\s*none)/, `${m[1].trim()} makes an entrance`)
+    }
   })
 
   test('Back is told apart from Forward before the new page mounts', () => {
@@ -329,7 +341,7 @@ describe('V7 motion — the app', () => {
     markHistoryNavigation('back', 'artists')
     assert.equal(peekHistoryDirection('artists'), 'back')
     assert.equal(peekHistoryDirection('artists'), 'back', 'peeking never takes it')
-    assert.equal(peekHistoryDirection('songs'), null, 'a page Back is not going to slides in, as any arrival')
+    assert.equal(peekHistoryDirection('songs'), null, 'a page Back is not going to is an ordinary arrival')
     settleHistoryNavigation('artists')
     assert.equal(peekHistoryDirection(), null)
     markHistoryNavigation('forward', 'songs')
@@ -355,15 +367,15 @@ describe('V7 motion — the app', () => {
     assert.match(css, /\[data-lcd="still"\] \{[^}]*text-overflow: ellipsis;/)
   })
 
-  test('a page slide never swallows a click: the overlay lets them through to the live page', () => {
+  test('a page fade never swallows a click: the overlay lets them through to the live page', () => {
     const css = blankComments(readFileSync(join(RENDERER, 'styles/motion.css'), 'utf-8'))
     assert.match(css, /:root\.jt-page-vt::view-transition \{[^}]*pointer-events:\s*none;/)
-    // Electron 30's Chromium ignores that rule; a press ends the slide and the click goes to what's under it.
+    // Electron 30's Chromium ignores that rule; a press ends the fade and the click goes to what's under it.
     // (how it behaves: click-rescue.test.ts)
-    const slide = readFileSync(join(RENDERER, 'pageSlide.ts'), 'utf-8')
-    assert.match(slide, /const rescuer = documentClickRescuer\(\)\s*rescuer\.arm\(vt\)/)
-    // only its own transition: a slide the jewel case's morph cut off ends late (Project Fluidity P3-1)
-    assert.match(slide, /rescuer\.disarm\(vt\)/)
+    const fade = readFileSync(join(RENDERER, 'pageFade.ts'), 'utf-8')
+    assert.match(fade, /const rescuer = documentClickRescuer\(\)\s*rescuer\.arm\(vt\)/)
+    // only its own transition: a fade the jewel case's morph cut off ends late (Project Fluidity P3-1)
+    assert.match(fade, /rescuer\.disarm\(vt\)/)
   })
 
   test('the jewel case morph never swallows a click either (Project Fluidity P3-1)', () => {
@@ -374,9 +386,9 @@ describe('V7 motion — the app', () => {
     assert.match(d, /root\.style\.setProperty\('--jt-disc-morph', `\$\{kind === 'open' \? DISC_HANDOFF_TIMING\.morphMs : JEWEL_CASE_MOTION\.returnMorphMs\}ms`\)/)
   })
 
-  test('the held page slides only if it still shows its own subject (a deleted playlist never slides a blank page)', () => {
+  test('the held page fades only if it still shows its own subject (a deleted playlist never leaves a blank page)', () => {
     const d = readFileSync(join(RENDERER, 'discHandoff.ts'), 'utf-8')
-    assert.match(d, /slidesBetween\(from\.view, to\.view\) && to\.keyNow\(from\.view\) === from\.pageKey && pageSlideSupported\(\)/)
+    assert.match(d, /fadesBetween\(from\.view, to\.view\) && to\.keyNow\(from\.view\) === from\.pageKey && pageFadeSupported\(\)/)
     const mc = readFileSync(join(RENDERER, 'components/MainContent.tsx'), 'utf-8')
     assert.match(mc, /pageKey: keyNow\(state\.currentView\),\s*keyNow,/)
   })

@@ -4,7 +4,7 @@ Runs the **real JakeTunes renderer** (`src/renderer`, unmodified) in an invisibl
 window against a **fake `window.electronAPI`**, on a library of any size, and measures what a
 person would feel: click → commit → paint → settled for every navigation (the app's own dx.nav
 rows), long tasks (over 50 ms and over 200 ms), long animation frames, frame gaps, React
-commits, layout shifts, memory. It records motion: every page slide and jewel-case handoff
+commits, layout shifts, memory. It records motion: every page fade and jewel-case handoff
 (which kind, which way, how long, which curve, from where to where) and, when asked, every
 other animation on the page; it can film one frame by frame, take screenshots for pixel
 comparison, and quit and reopen the app mid-scenario.

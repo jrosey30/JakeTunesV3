@@ -50,8 +50,7 @@ let runSeq = 0
 
 // The one Reduce Motion question (motion.ts); re-exported for this module's callers.
 import { prefersReducedMotion } from './motion'
-import { pageSlideKind, pageSlideSupported, runPageSlide, slidesBetween } from './pageSlide'
-import { peekHistoryDirection } from './navIntent'
+import { fadesBetween, pageFadeSupported, runPageFade } from './pageFade'
 import { documentClickRescuer } from './clickRescue'
 export { prefersReducedMotion }
 
@@ -156,7 +155,7 @@ function runDiscHandoff(kind: DiscHandoffKind, release: () => void): void {
   }
   // A press during the morph (Project Fluidity P3-1, 2026-12-02): on Electron 30 it went to
   // <html> and did nothing — Songs in the sidebar, pressed as the disc grew, was lost. Now, as
-  // in the page slide (clickRescue.ts), the press ends the morph at once and its click goes to
+  // in the page fade (clickRescue.ts), the press ends the morph at once and its click goes to
   // what is under it, once; a press on the page that was changing (the album page still fading
   // up, the shelf the case is coming back to) is dropped, so nothing you couldn't see yet plays
   // or opens. The case's own steps (the lid, the disc's drop) wait on `finished` as before.
@@ -175,20 +174,20 @@ function runDiscHandoff(kind: DiscHandoffKind, release: () => void): void {
  * current one; for a disc handoff, the previous one is held for the frame the
  * browser captures it, then swapped inside the View Transition.
  */
-/** What the page slide needs to know about a location (MainContent). */
-export interface SlideLoc extends HandoffLoc {
+/** What the page fade needs to know about a location (MainContent). */
+export interface PageLoc extends HandoffLoc {
   /** the page's identity (keptView.viewTransitionKey) */
   pageKey: string
   /** the identity a page of this view would have under the CURRENT state */
   keyNow: (view: string) => string
 }
 
-/** A slide holds the old page with the new state: only when it still shows its own subject. */
-function slides(from: SlideLoc, to: SlideLoc): boolean {
-  return slidesBetween(from.view, to.view) && to.keyNow(from.view) === from.pageKey && pageSlideSupported()
+/** A fade holds the old page with the new state: only when it still shows its own subject. */
+function fades(from: PageLoc, to: PageLoc): boolean {
+  return fadesBetween(from.view, to.view) && to.keyNow(from.view) === from.pageKey && pageFadeSupported()
 }
 
-export function useDiscHandoffView<L extends SlideLoc>(now: L): L {
+export function useDiscHandoffView<L extends PageLoc>(now: L): L {
   const shownRef = useRef<L>(now)
   const latestRef = useRef<L>(now)
   latestRef.current = now
@@ -199,8 +198,8 @@ export function useDiscHandoffView<L extends SlideLoc>(now: L): L {
   const kind = !busyRef.current && !sameHandoffLoc(shown, now) && discHandoffSupported()
     ? discHandoffKind(shown, now, armed, opened)
     : null
-  // A page slide holds the old page for one frame too (pageSlide.ts).
-  const holding = busyRef.current || kind !== null || slides(shown, now)
+  // A page fade holds the old page for one frame too (pageFade.ts).
+  const holding = busyRef.current || kind !== null || fades(shown, now)
 
   useLayoutEffect(() => {
     if (busyRef.current) return
@@ -208,22 +207,21 @@ export function useDiscHandoffView<L extends SlideLoc>(now: L): L {
     const to = latestRef.current
     if (sameHandoffLoc(from, to)) {
       // Same kind of page, another subject (playlist A → playlist B, one iPod playlist to
-      // another): no handoff and no slide (pageSlide.ts slidesBetween), but the page on
+      // another): no handoff and no fade (pageFade.ts fadesBetween), but the page on
       // screen IS the new one now. Until 2026-12-02 this kept A as the page shown, so the
       // next change to another kind compared B's page with A's identity, decided the held
-      // page would show the wrong subject, and dropped the slide (Project Fluidity P1-2).
+      // page would show the wrong subject, and dropped the transition (Project Fluidity P1-2).
       if (from.pageKey !== to.pageKey) shownRef.current = to
       return
     }
     const k = discHandoffSupported() ? discHandoffKind(from, to, armed, opened) : null
     if (!k) {
       note(to)
-      // V7 motion: any other page change slides like an iPod menu (pageSlide.ts).
+      // V7 motion: any other page change fades (pageFade.ts).
       // `holding` already kept the old page on screen for this frame.
-      if (slides(from, to)) {
+      if (fades(from, to)) {
         busyRef.current = true
-        // Back slides out only when this page is the one Back is going to (navIntent.ts).
-        runPageSlide(pageSlideKind(peekHistoryDirection(to.pageKey)), () => {
+        runPageFade(() => {
           busyRef.current = false
           const dest = latestRef.current
           if (!sameHandoffLoc(dest, to)) note(dest)
@@ -233,9 +231,9 @@ export function useDiscHandoffView<L extends SlideLoc>(now: L): L {
         return
       }
       shownRef.current = to
-      // The render held the old page expecting a slide that can't run now
+      // The render held the old page expecting a fade that can't run now
       // (the window went hidden, Reduce Motion came on): show the new one.
-      if (slidesBetween(from.view, to.view)) bump()  // cheap, and never strands a held page
+      if (fadesBetween(from.view, to.view)) bump()  // cheap, and never strands a held page
       return
     }
     busyRef.current = true

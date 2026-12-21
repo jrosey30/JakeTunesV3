@@ -28,11 +28,6 @@
   --ad-display: var(--font-display, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif);
   --ad-cover-shadow: 0 6px 18px rgba(0, 0, 0, 0.20), 0 0 0 0.5px rgba(0, 0, 0, 0.10);
   --ad-card-shadow: 0 2px 4px rgba(70, 55, 40, 0.06), 0 8px 24px rgba(70, 55, 40, 0.10);
-  /* THE knob for the page's entrance (2026-11-10): from the first frame to the
-     last section standing still. Every rise and its stagger is a share of it
-     (see "Motion" below), so this one number retunes the whole entrance. It
-     was 1.06 s, which read as "slow to appear"; keep it at 250 ms or less. */
-  --ad-enter-total: var(--motion-normal);
   /* A picture arriving in its reserved box (the header photo, a member's face). */
   --ad-fade: var(--motion-normal);
 
@@ -500,21 +495,6 @@ button.ad-more-track:hover .ad-more-track-title { color: var(--ad-orange-dark); 
 /* V7: the header photo holds still at the drift's resting frame (it drifted
  * for ever, 24 s a cycle). */
 .ad-drift { transform: scale(1.02); transform-origin: 50% 30%; }
-/* The entrance: each block rises a few pixels as it fades in, top to bottom.
- * All of it is a share of --ad-enter-total (the knob, on .artist-detail): a
- * rise takes 70% of it and the last block starts 30% in, so the page stands
- * still when the total is up. */
-.ad-rise { animation: ad-rise calc(var(--ad-enter-total) * 0.7) var(--motion-ease) both; }
-.ad-d1 { animation-delay: calc(var(--ad-enter-total) * 0.05); }
-.ad-d2 { animation-delay: calc(var(--ad-enter-total) * 0.10); }
-.ad-d3 { animation-delay: calc(var(--ad-enter-total) * 0.15); }
-.ad-d4 { animation-delay: calc(var(--ad-enter-total) * 0.20); }
-.ad-d5 { animation-delay: calc(var(--ad-enter-total) * 0.25); }
-.ad-d6 { animation-delay: calc(var(--ad-enter-total) * 0.30); }
-@keyframes ad-rise {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
 .ad-lift { transition: transform var(--motion-instant) var(--motion-ease), box-shadow var(--motion-instant) var(--motion-ease); }
 .ad-lift:hover,
 .ad-cover:hover .ad-lift {
@@ -522,7 +502,6 @@ button.ad-more-track:hover .ad-more-track-title { color: var(--ad-orange-dark); 
   box-shadow: 0 4px 12px rgba(70, 55, 40, 0.10), 0 20px 48px rgba(70, 55, 40, 0.16);
 }
 @media (prefers-reduced-motion: reduce) {
-  .ad-rise { animation: none; }
   .ad-lift, .ad-chev, .ad-member-hint, .ad-hero-layer, .ad-member-img { transition: none; }
   .ad-lift:hover, .ad-cover:hover .ad-lift { transform: none; }
 }
