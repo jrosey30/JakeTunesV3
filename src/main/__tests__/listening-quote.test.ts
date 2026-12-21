@@ -151,10 +151,10 @@ describe('createHubListeningQuote', () => {
 
 describe('the desktop: the quote band was cut in V7, main still answers it', () => {
   // The approved V7 plan cut the Music Man's listening quote as a band (common/
-  // home-layout.ts CUT_FROM_HOME): neither the Home nor Made for You draws it.
+  // home-layout.ts CUT_FROM_HOME): the Home doesn't draw it.
   // main still answers getListeningMemory (the Artists page's heavy rotation).
   it('no desktop page draws the quote or the six cards', () => {
-    for (const f of ['HomeView.tsx', 'MadeForYouView.tsx']) {
+    for (const f of ['HomeView.tsx']) {
       const page = src('views', f)
       assert.doesNotMatch(page, /memory\?\.quote|getListeningMemory/, f)
       for (const label of ['Current Streak', 'Golden Hour', 'Biggest Day', 'Binge Record', 'Comeback', 'home-stats--memory']) {

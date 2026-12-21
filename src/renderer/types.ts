@@ -159,7 +159,7 @@ export interface Mixtape {
   seasonal?: string
 }
 
-export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'made-for-you' | 'music-news' | 'shows' | 'radio'
+export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'music-news' | 'shows' | 'radio'
 
 // V5 Live Concert Mode — a declared album's merged "live set". Key'd by
 // albumKey (artist|||album) in live-sets.json; the merged file is a REAL
@@ -1353,7 +1353,7 @@ declare global {
       ipodListSetColor?: (input: { deviceId: string; color: string }) => Promise<{ ok: true; color: string; homemini: 'saved' | 'later'; registry: boolean } | { ok: false; error: string }>
       ipodCoverGet?: (key: string) => Promise<{ ok: boolean; url: string | null }>
       // 2026-11-13 — a month's or the year's cover from homemini (src/main/period-cover-cache.ts)
-      periodCoverGet?: (remoteId: string, fresh?: boolean) => Promise<{ ok: boolean; url: string | null }>
+      periodCoverGet?: (remoteId: string, fresh?: boolean | 'kept') => Promise<{ ok: boolean; url: string | null }>
       // 2026-11-13 — event covers (src/common/event-covers.ts, src/main/event-cover-client.ts)
       eventCoverGet?: (ym: string) => Promise<{ ok: boolean; away?: boolean; proposal?: import('../common/event-covers').EventCoverProposal | null; tones?: Record<string, import('../common/event-covers').PhotoTone>; preview?: string | null }>
       eventCoverTone?: (input: { id: string; tone: import('../common/event-covers').PhotoTone }) => Promise<{ ok: boolean; away?: boolean; error?: string }>

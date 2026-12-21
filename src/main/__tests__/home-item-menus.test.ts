@@ -27,7 +27,6 @@ const shelves = src('components', 'HomeShelves.tsx')
 const g = src('components', 'TonightOnJakeTunes.tsx')
 const mixes = src('components', 'MadeForYou.tsx')
 const hero = src('components', 'HomeHero.tsx')
-const mfy = src('views', 'MadeForYouView.tsx')
 
 describe('one song menu, one album menu', () => {
   it('libraryMenus builds both', () => {
@@ -50,7 +49,7 @@ describe('one song menu, one album menu', () => {
     assert.match(host, /useGetInfoHandlers\(\)/)
   })
   it('no Home component draws a ContextMenu of its own', () => {
-    for (const [name, text] of [['HomeView', home], ['HomeShelves', shelves], ['TonightOnJakeTunes', g], ['MadeForYou', mixes], ['HomeHero', hero], ['MadeForYouView', mfy]] as const) {
+    for (const [name, text] of [['HomeView', home], ['HomeShelves', shelves], ['TonightOnJakeTunes', g], ['MadeForYou', mixes], ['HomeHero', hero]] as const) {
       assert.doesNotMatch(text, /<ContextMenu\b/, `${name} must go through HomeItemMenus`)
     }
   })
@@ -74,10 +73,6 @@ describe('the Home\'s items right-click and drag like library items', () => {
   it("a daily mix drags as its songs in order (Rediscover and Today's pick were cut in V7)", () => {
     // V7: the mix card is a Card (components/Card.tsx): dragIds.
     assert.match(mixes, /dragIds=\{\(\) => m\.tracks\.map/)
-  })
-  it('Made for You is its own menu host, like the Home', () => {
-    assert.match(mfy, /<HomeItemMenusProvider value=\{menus\.api\}>/)
-    assert.match(mfy, /\{menus\.overlays\}/)
   })
   it('the menus and sheets render beside .home-view, outside its stacking context', () => {
     assert.match(home, /<\/div>\n(?:\s*\{\/\*[\s\S]*?\*\/\}\n)?\s*<ScrollTopButton targetRef=\{rootRef\} \/>\n\s*\{homeMenus\.overlays\}\n\s*<\/HomeItemMenusProvider>/)

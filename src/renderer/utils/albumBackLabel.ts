@@ -32,7 +32,6 @@ const BACK_LABELS: Record<ViewName, string> = {
   top1000: '← Blind Check',
   'ipod-playlist': '← iPod Playlist',
   'ipod-menu': '← iPod',
-  'made-for-you': '← Made for You',
   'music-news': '← Music News',
   shows: '← Shows',
 }

@@ -163,7 +163,7 @@ export function restoreActionFor(t: NavLocation): RestoreAction {
     case 'mixtape-detail':
       return t.detailKey ? { type: 'SET_VIEW', view: 'mixtape-detail' } : { type: 'SET_VIEW', view: 'home' }
     case 'mix-detail':
-      return t.detailKey ? { type: 'SET_VIEW', view: 'mix-detail' } : { type: 'SET_VIEW', view: 'made-for-you' }
+      return t.detailKey ? { type: 'SET_VIEW', view: 'mix-detail' } : { type: 'SET_VIEW', view: 'home' }
     default:
       return { type: 'SET_VIEW', view: t.view as ViewName }
   }
@@ -201,13 +201,14 @@ export function savedLocation(ui: Record<string, unknown> | null | undefined): N
  * Qobuz, Bandcamp and Downloads (2026-12-13): the old Bandcamp Store view
  * ('store') is the Bandcamp page and the old Download page ('download') is the
  * Qobuz window; the Record Shop ('discovery') and its For You ('new-for-you')
- * are gone, so those reopen on Home. Null for every other view.
+ * are gone, so those reopen on Home, and so does Made for You, which became
+ * part of it (2026-12-21). Null for every other view.
  */
 export function retiredShopView(saved: string | null | undefined): 'bandcamp' | 'qobuz' | 'home' | null {
   switch (saved) {
     case 'store': return 'bandcamp'
     case 'download': return 'qobuz'
-    case 'discovery': case 'new-for-you': return 'home'
+    case 'discovery': case 'new-for-you': case 'made-for-you': return 'home'
     default: return null
   }
 }

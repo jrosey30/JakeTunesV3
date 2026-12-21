@@ -59,7 +59,7 @@ import { gatherIpodLists, ipodListsCachePath, readListsCache } from '../ipod-lis
 import { createWantedShelfSource } from '../ipod-wanted-shelf-source.ts'
 import { chooseIpodColor, flushPendingColors, readChosenColors } from '../ipod-colors.ts'
 import { ipodCoverDataUrl } from '../ipod-cover-cache.ts'
-import { forgetPeriodCover, periodCoverDataUrl } from '../period-cover-cache.ts'
+import { forgetPeriodCover, keptPeriodCoverDataUrl, periodCoverDataUrl } from '../period-cover-cache.ts'
 import { createEventCoverClient } from '../event-cover-client.ts'
 import { createPhotoCoverClient, createPhotoCovers } from '../ipod-photo-covers.ts'
 import { createTop1000HeadlineRemote, flushPendingHeadlines, localTop1000Headline, readPendingHeadlines, readTop1000Headline, setHeadline, TOP1000_HEADLINE_KEY, type HeadlineSend } from '../ipod-headlines.ts'
@@ -266,6 +266,7 @@ export function registerIpodListsIpc(ipc: IpcRegistrar, host: IpodListsHost): Ip
   }, { public: true })
   // A month's or the year's cover, drawn by homemini (2026-11-13, main/period-cover-cache.ts).
   ipc.handle('period-cover:get', async (_e, remoteId: unknown, fresh?: unknown) => {
+    if (fresh === 'kept') return { ok: true, url: await keptPeriodCoverDataUrl(host.stateDir, remoteId) }     // this Mac's copy, at once
     if (fresh === true && typeof remoteId === 'string') forgetPeriodCover(remoteId)      // Jake just changed it: ask homemini now
     const url = await periodCoverDataUrl({ stateDir: host.stateDir, fetchCover: source.cover }, remoteId).catch(() => null)
     return { ok: true, url }

@@ -134,7 +134,7 @@ describe('nav-history — restoreActionFor re-enters a page with the existing ac
     // Project Fluidity P0-4 (2026-12-02): a concert reopened as "no longer available", a mix as an empty page.
     assert.deepEqual(restoreActionFor(L('concert-detail')), { type: 'SET_VIEW', view: 'concerts' })
     assert.deepEqual(restoreActionFor(L('mixtape-detail')), { type: 'SET_VIEW', view: 'home' })
-    assert.deepEqual(restoreActionFor(L('mix-detail')), { type: 'SET_VIEW', view: 'made-for-you' })
+    assert.deepEqual(restoreActionFor(L('mix-detail')), { type: 'SET_VIEW', view: 'home' })
     assert.deepEqual(restoreActionFor(L('ipod-playlist')), { type: 'SET_VIEW', view: 'songs' })
   })
   it('a concert, mixtape, iPod playlist or mix with its subject reopens as that page', () => {
@@ -280,6 +280,7 @@ describe('savedLocation — reopening the window lands on the page you were on',
     assert.deepEqual(savedLocation({ currentView: 'download' }), L('qobuz'))
     assert.deepEqual(savedLocation({ currentView: 'discovery' }), L('home'), 'the Record Shop page is gone')
     assert.deepEqual(savedLocation({ currentView: 'new-for-you' }), L('home'), 'For You is gone')
+    assert.deepEqual(savedLocation({ currentView: 'made-for-you' }), L('home'), 'Made for You is part of the Home (2026-12-21)')
     assert.deepEqual(restoreActionFor(savedLocation({ currentView: 'discovery' })), { type: 'SET_VIEW', view: 'home' })
     assert.deepEqual(savedLocation({ currentView: 'qobuz' }), L('qobuz'))
     assert.deepEqual(savedLocation({ currentView: 'listen-to-the-list' }), L('listen-to-the-list'))

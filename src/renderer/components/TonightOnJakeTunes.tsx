@@ -1,4 +1,7 @@
 /**
+ * UNROUTED since 2026-12-21: Made for You became part of the Home without this
+ * band (common/home-layout.ts HIDDEN_WITH_MADE_FOR_YOU). Below, as it was.
+ *
  * Island albums + Now digging — what is left of launch page "G" (Jake approved
  * 2026-10-18 after five rejected directions: "give me goosebumps", "stay in
  * line with the JakeTunes world"; references: Apple Music Now Playing, the old

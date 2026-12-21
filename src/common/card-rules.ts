@@ -94,11 +94,9 @@ export function seeAllShown(page: string | null | undefined): boolean {
   return typeof page === 'string' && page.length > 0
 }
 
-/** The Home's three rows, named as the approved V7 plan names them (#488).
- *  Each one's See All opens a playlist: Listen More opens Listen More Weekly,
- *  the others the playlist of the same name (components/sidebar/Sidebar.tsx). */
+/** The Home's two song rows, named as the approved V7 plan names them (#488).
+ *  Each one's See All opens the playlist of the same name (components/sidebar/Sidebar.tsx). */
 export const HOME_ROW_TITLE = {
-  'listen-more-weekly': 'Listen More',
   'on-repeat': 'On Repeat',
   'recently-added': 'Recently Added',
 } as const

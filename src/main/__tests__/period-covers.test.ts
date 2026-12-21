@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isPeriodCoverRemoteId, periodCoverRemoteId } from '../../common/period-covers.ts'
-import { periodCoverDataUrl, PERIOD_COVER_RECHECK_MS, _resetPeriodCoverCache } from '../period-cover-cache.ts'
+import { keptPeriodCoverDataUrl, periodCoverDataUrl, PERIOD_COVER_RECHECK_MS, _resetPeriodCoverCache } from '../period-cover-cache.ts'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'period-covers-'))
 const jpegA = Buffer.alloc(4000, 7)
@@ -71,6 +71,16 @@ describe('a month cover from homemini', () => {
     assert.equal(await periodCoverDataUrl(away, ID), a)
     assert.equal(await periodCoverDataUrl(away, ID), a)
     assert.equal(asks, 2)
+  })
+
+  it('the kept copy is there at once, without asking homemini', async () => {
+    const dir = tmp()
+    assert.equal(await keptPeriodCoverDataUrl(dir, ID), null)
+    const a = await periodCoverDataUrl({ stateDir: dir, fetchCover: async () => ({ bytes: jpegA }) }, ID)
+    _resetPeriodCoverCache()                                                              // the app restarted
+    assert.ok(a)
+    assert.equal(await keptPeriodCoverDataUrl(dir, ID), a)
+    assert.equal(await keptPeriodCoverDataUrl(dir, '../../etc/passwd'), null)
   })
 
   it('never kept and homemini away is null: the shipped cover shows', async () => {
