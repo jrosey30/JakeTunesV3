@@ -16,8 +16,8 @@
  *           there.
  *   drag    the row follows the finger, gives a little past the ends, and on
  *           release carries on, at the finger's speed, to a cover.
- *   scroll  a trackpad swipe moves the row with the fingers and lets go the same
- *           way (common/cover-flow-scroll.ts).
+ *   scroll  a trackpad swipe moves the row with the fingers and comes to
+ *           rest on a cover (common/cover-flow-scroll.ts).
  *   scrub   the scroll bar under the covers sets the position directly.
  *
  * Framework-free, so the static harness drives the very same code.
@@ -45,6 +45,10 @@ export interface CoverFlowEngineOptions {
   onRest?: (index: number) => void
 }
 
+/** How fast the row closes on the fingers under a swipe (1/s): about 45 ms behind them, enough to
+ *  even out a trackpad's uneven steps. */
+const FOLLOW_RATE = 45
+
 interface Painted { o: number; z: number; l: number; r: number }
 
 export class CoverFlowEngine {
@@ -54,7 +58,10 @@ export class CoverFlowEngine {
   private raf = 0
   private centre = -1
   private drag: { startX: number; startPos: number; samples: { t: number; p: number }[] } | null = null
-  private scroll: { raw: number; from: number } | null = null
+  /** A swipe: the cover it began on, where the fingers have brought it, and the row's speed after them. */
+  private scroll: { from: number; to: number; v: number; at: number } | null = null
+  /** It moved, and onRest hasn't been told where it stopped. */
+  private restDue = false
   private trackWidth = 0
   private painted = new WeakMap<HTMLElement, Painted>()
   /** Where the row is going (or is): a whole cover. */
@@ -96,17 +103,19 @@ export class CoverFlowEngine {
     const t = this.clampIndex(index)
     this.target = t
     this.drag = null
+    const carried = this.scroll?.v ?? 0
     this.scroll = null
     const ms = this.o.glideMs()
     if (ms <= 0 || Math.abs(t - this.pos) < 1e-4) {
       this.glide = null
       this.setPos(t)
-      this.o.onRest?.(t)
+      this.restDue = true
+      this.arrive()
       return t
     }
     const now = performance.now()
     const was = this.glide ? glideAt(this.glide, now) : null
-    this.glide = startGlide(was?.position ?? this.pos, t, now, ms, velocity ?? was?.velocity ?? 0)
+    this.glide = startGlide(was?.position ?? this.pos, t, now, ms, velocity ?? was?.velocity ?? carried)
     this.run()
     return t
   }
@@ -150,26 +159,39 @@ export class CoverFlowEngine {
   dragEnd(t: number): number {
     const d = this.drag
     this.drag = null
-    if (!d || Number.isNaN(d.startPos)) return this.target
+    if (!d || Number.isNaN(d.startPos)) {
+      // A press that never moved: the glide under it may have ended meanwhile.
+      this.arrive()
+      return this.target
+    }
     const v = releaseVelocity(this.pos, dragVelocity(d.samples, t), this.o.count)
     return this.glideTo(flingTarget(this.pos, v, this.o.count), v)
   }
 
-  /** A swipe: the row moves with the fingers, and gives a little past the ends. */
+  /** A swipe has the row (nothing else has moved it since). */
+  get scrolling(): boolean { return this.scroll !== null }
+
+  /** Where the fingers have brought the row (it is a moment behind them). */
+  get aim(): number { return this.scroll?.to ?? this.pos }
+
+  /** A swipe: the row moves with the fingers, as far as its ends. */
   scrollBy(covers: number): void {
-    this.scroll ??= { raw: this.pos, from: Math.round(this.pos) }
-    this.glide = null
-    this.scroll.raw = Math.max(-1, Math.min(this.o.count, this.scroll.raw + covers))
-    this.pos = rubberBand(this.scroll.raw, this.o.count)
-    this.target = this.clampIndex(this.pos)
+    if (!this.scroll) {
+      const now = performance.now()
+      const v = this.glide ? glideAt(this.glide, now).velocity : 0
+      this.scroll = { from: this.clampIndex(this.pos), to: this.pos, v, at: now }
+      this.glide = null
+    }
+    const s = this.scroll
+    s.to = Math.max(Math.min(0, s.to), Math.min(Math.max(this.o.count - 1, s.to), s.to + covers))
+    this.target = this.clampIndex(s.to)
     this.run()
   }
 
-  /** The fingers let go: on by the swipe's speed to a cover; returns where it will land. */
-  scrollEnd(velocity: number): number {
+  /** The swipe is over: to a cover; returns where it will land. */
+  scrollEnd(): number {
     const s = this.scroll
-    if (!s) return this.target
-    return this.glideTo(scrollLanding(this.pos, velocity, s.from, this.o.count), releaseVelocity(this.pos, velocity, this.o.count))
+    return s ? this.glideTo(scrollLanding(s.to, s.from, this.o.count)) : this.target
   }
 
   /** The scroll bar: the thumb under the pointer, `x` px into the track. */
@@ -240,6 +262,12 @@ export class CoverFlowEngine {
     this.noteCentre()
   }
 
+  private arrive(): void {
+    if (!this.restDue || !this.resting) return
+    this.restDue = false
+    this.o.onRest?.(this.target)
+  }
+
   private noteCentre(): void {
     const c = this.clampIndex(this.pos)
     if (c === this.centre) return
@@ -248,6 +276,7 @@ export class CoverFlowEngine {
   }
 
   private run(): void {
+    this.restDue = true
     if (!this.raf) this.raf = requestAnimationFrame(this.frame)
   }
 
@@ -257,10 +286,19 @@ export class CoverFlowEngine {
       const g = glideAt(this.glide, now)
       this.pos = g.position
       if (g.done) this.glide = null
+    } else if (this.scroll) {
+      const s = this.scroll
+      const dt = Math.max(0, Math.min(0.1, (now - s.at) / 1000))
+      s.at = Math.max(s.at, now)
+      const x = this.pos - s.to
+      const c = s.v + FOLLOW_RATE * x
+      const e = Math.exp(-FOLLOW_RATE * dt)
+      this.pos = s.to + (x + c * dt) * e
+      s.v = (s.v - FOLLOW_RATE * c * dt) * e
     }
     this.paint()
     this.noteCentre()
-    if (this.resting) this.o.onRest?.(this.target)
-    if (this.glide) this.run()
+    this.arrive()
+    if (this.glide || (this.scroll && (Math.abs(this.pos - this.scroll.to) > 5e-4 || Math.abs(this.scroll.v) > 5e-3))) this.run()
   }
 }

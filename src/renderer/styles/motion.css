@@ -145,6 +145,9 @@
 :root.jt-page-vt::view-transition-old(jt-page) {
   animation: none;
 }
+:root.jt-page-vt::view-transition-group(jt-page) {
+  overflow: clip;
+}
 :root.jt-page-vt::view-transition-old(jt-page),
 :root.jt-page-vt::view-transition-new(jt-page) {
   mix-blend-mode: normal;
@@ -217,11 +220,6 @@
   to   { transform: translateX(100%); opacity: 0.85; }
 }
 
-@keyframes card-stagger-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
 @keyframes art-fade-in {
   from { opacity: 0; }
   to   { opacity: 1; }
@@ -288,8 +286,7 @@
   .album-art-image {
     animation: none;
   }
-  .ltl-suggestions,
-  .ltl-mm-card {
+  .ltl-suggestions {
     animation: none;
   }
   .ltl-mm-refresh[aria-busy="true"] {

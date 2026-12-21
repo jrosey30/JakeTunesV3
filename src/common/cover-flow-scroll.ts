@@ -1,49 +1,67 @@
 /**
  * The library's Cover Flow under a wheel, a thumb wheel or a trackpad (2026-12-21; Jake, on
- * swipes that moved whole covers at a time: "jumpy and weak"). A swipe moves the row with the
- * fingers, any part of a cover, and lets go into a glide that ends on one:
+ * swipes that moved whole covers at a time: "jumpy and weak"). The row moves with the fingers,
+ * any part of a cover, and comes to rest on one:
  *
  *   notch   an event with no other within NOTCH_MS either side is a click of a mouse wheel:
  *           one cover, whatever its size.
  *   stream  anything closer together (a trackpad, a smooth-scrolling mouse) moves the row by its
- *           pixels, PX_PER_COVER to a cover.
- *   throw   the Mac keeps sending a flick's momentum, slower and slower, for a second or more.
- *           Once that tail is slow the row takes over at the speed it has and glides to a cover;
- *           what is left of the tail is dropped, unless the fingers come back (faster, or the
- *           other way).
- *   rest    REST_MS of quiet ends a stream that was never thrown: the row settles where it is.
+ *           pixels, PX_PER_COVER to a cover. Every event moves it: none is ever thrown away.
+ *   coast   the Mac keeps sending a flick's momentum, slower and slower, for a second or more, and
+ *           doesn't say so. When a stream is slowing, how far it has left is known (it fades at a
+ *           fixed rate), so each step is made a little longer or shorter and the momentum itself
+ *           ends on a cover, or eases into the end of the row. Its last pixels say nothing about
+ *           how many are left, so they carry the row the rest of the way as they come. Fingers that are only slowing down
+ *           to aim still have the row: their steps count too.
+ *   rest    REST_MS of quiet and the row settles on the nearest cover.
  *
- * Either axis moves the covers; a gesture keeps the axis it started on. Pure: no DOM, no clock.
- * useCoverFlowScroll feeds it events and calls quiet() at `at` when none came first.
+ * If something else takes the row mid-stream (an arrow key, a click), what is left of the momentum
+ * is ignored until the fingers come back. Either axis moves the covers; a gesture keeps the axis it
+ * started on. Pure: no DOM, no clock. useCoverFlowScroll feeds it events and calls quiet() at `at`
+ * when none came first.
  */
 import type { WheelSample } from './cover-flow-wheel.ts'
 
 export const PX_PER_COVER = 80
 export const NOTCH_MS = 40
-export const REST_MS = 80
-/** Quiet that ends a gesture (and frees its axis). */
-const GESTURE_MS = 160
-/** A lone event smaller than this is a twitch, not a notch (a slow Mac notch is ~4 px). */
-const NOTCH_MIN_PX = 2
+export const REST_MS = 90
+/** A lone event smaller than this is a touch, not a notch (a slow Mac notch is 4 px). */
+const NOTCH_MIN_PX = 3.5
 const LINE_PX = 40
 const PAGE_PX = 800
-/** Only a real flick is thrown: it got this fast, covers a second… */
-const FLICK_SPEED = 5
-/** …and its tail has come down to this, and to half its fastest. */
-const TAIL_SPEED = 4
-/** Speed is measured over this much of the stream. */
-const SPEED_MS = 60
-/** The fingers are back when an event is this much bigger than the tail was. */
-const BACK_RATIO = 1.6
-const BACK_PX = 3
+/** Speed, and whether it is falling, are read over this much of the stream, in two halves. */
+const LOOK_MS = 100
+/** Momentum loses 1/e of its speed in about this long; each flick's own is read as it slows. */
+const COAST_MS = 325
+const COAST_MIN = 220
+const COAST_MAX = 550
+/** A half this much slower than the one before it is slowing (momentum: 0.86). */
+const SLOWING = 0.94
+/** Momentum's last pixels: events this small, for no longer than LAST_MS (longer is a slow finger). */
+const LAST_PX = 2
+const LAST_MS = 600
+/** How far a coasting step may be bent. */
+const STEP_MIN = 0.5
+const STEP_MAX = 1.6
+/** The fingers are back when an ignored event is this much bigger than the momentum had come down to. */
+const BACK_RATIO = 1.5
+const BACK_PX = 2
+
+/** The row, as the event finds it. */
+export interface FlowRow {
+  position: number
+  count: number
+  /** The last thing to move it was this stream. */
+  held: boolean
+}
 
 export interface ScrollAnswer {
   /** Whole covers to step (mouse notches). */
   step: number
   /** Covers to move the row by, any fraction. */
   move: number
-  /** Let go now, at this many covers a second (0: just settle); null: still held. */
-  release: number | null
+  /** The stream is over: settle on a cover. Comes before `step` and `move`. */
+  settle: boolean
   /** preventDefault: the covers own the wheel over them. */
   consume: boolean
   /** Call quiet() at this time (event clock) unless another event comes first. */
@@ -51,115 +69,143 @@ export interface ScrollAnswer {
 }
 
 export interface FlowScroll {
-  push(sample: WheelSample): ScrollAnswer
+  push(sample: WheelSample, row: FlowRow): ScrollAnswer
   quiet(now: number): ScrollAnswer
 }
 
 interface Gesture {
   axis: 'x' | 'y'
   lastT: number
-  pending: { d: number; t: number } | null
-  stream: boolean
-  /** The stream's last SPEED_MS: when, and how far. */
+  /** The first event, until a second says what it was. */
+  pending: number | null
+  moved: boolean
   recent: { t: number; d: number }[]
-  peak: number
-  lastD: number
-  /** The size of the event the row was thrown on; null while the fingers have it. */
-  thrown: { dir: number; d: number } | null
+  slowing: boolean
+  /** The cover the momentum is being brought to. */
+  goal: number | null
+  /** The rate it is slowing at, summed over the readings so far (1/ms). */
+  fade: { sum: number; n: number }
+  /** Its last pixels: since when, and how fast they close on the goal (1/e of the way in `ms`). */
+  last: { since: number; ms: number } | null
+  /** Something else took the row: how small the momentum has come down to since. */
+  ignoring: number | null
 }
 
 const fin = (n: number): number => (Number.isFinite(n) ? n : 0)
 
 export function createFlowScroll(): FlowScroll {
   let g: Gesture | null = null
-  const answer = (a: Partial<ScrollAnswer>): ScrollAnswer => ({ step: 0, move: 0, release: null, consume: true, at: null, ...a })
-
-  const notch = (s: Gesture): number => {
-    const p = s.pending
-    s.pending = null
-    return p && Math.abs(p.d) >= NOTCH_MIN_PX ? Math.sign(p.d) : 0
+  const answer = (a: Partial<ScrollAnswer>): ScrollAnswer => ({ step: 0, move: 0, settle: false, consume: true, at: null, ...a })
+  const notch = (d: number): number => (Math.abs(d) >= NOTCH_MIN_PX ? Math.sign(d) : 0)
+  const restAt = (): number | null => (!g ? null : g.lastT + (g.pending !== null ? NOTCH_MS : REST_MS))
+  /** The gesture is over: what it leaves to do. */
+  const finish = (): Partial<ScrollAnswer> => {
+    const was = g
+    g = null
+    if (!was) return {}
+    if (was.pending !== null) return { step: notch(was.pending) }
+    return { settle: was.moved && was.ignoring === null }
   }
 
-  const startStream = (s: Gesture): void => {
-    s.stream = true
-    s.recent = []
-    s.peak = 0
-    s.lastD = 0
-    s.thrown = null
-  }
-
-  /** One stream event: how far it moves the row, and the speed it is thrown at if this is a flick's tail. */
-  const feed = (s: Gesture, d: number, t: number): { move: number; release: number | null } => {
+  /** How many covers this event moves the row. */
+  const feed = (s: Gesture, d: number, t: number, row: FlowRow): number => {
     const dir = Math.sign(d)
     const size = Math.abs(d)
-    if (s.thrown) {
-      if (dir === s.thrown.dir && size <= s.thrown.d * BACK_RATIO + BACK_PX) return { move: 0, release: null }
-      startStream(s)
+    if (s.moved && s.ignoring === null && !row.held) s.ignoring = Math.abs(s.recent[s.recent.length - 1]?.d ?? size)
+    const last = s.recent[s.recent.length - 1]
+    if (last && Math.sign(last.d) !== dir) {
+      s.recent = []
+      s.slowing = false
+      s.goal = null
+      s.fade = { sum: 0, n: 0 }
+      s.last = null
+      s.ignoring = null
     }
-    s.recent = s.recent.filter((r) => t - r.t < SPEED_MS)
-    const since = s.recent.length > 0 ? t - s.recent[0].t : 0
-    // Events between the first one and now, over the time they took.
-    const speed = since > 0 ? Math.abs(s.recent.slice(1).reduce((a, r) => a + r.d, d)) / PX_PER_COVER / (since / 1000) : 0
+    if (s.ignoring !== null) {
+      if (size <= s.ignoring * BACK_RATIO + BACK_PX) {
+        s.ignoring = Math.min(s.ignoring, size)
+        s.recent = [{ t, d }]
+        return 0
+      }
+      s.ignoring = null
+      s.recent = []
+    }
+    s.moved = true
     s.recent.push({ t, d })
-    if (since >= SPEED_MS / 2) s.peak = Math.max(s.peak, speed)
-    const slowing = size <= s.lastD
-    s.lastD = size
-    if (slowing && since >= SPEED_MS / 2 && s.peak >= FLICK_SPEED && speed <= TAIL_SPEED && speed <= s.peak / 2) {
-      s.thrown = { dir, d: size }
-      return { move: d / PX_PER_COVER, release: dir * speed }
+    while (s.recent.length > 1 && t - s.recent[0].t > LOOK_MS) s.recent.shift()
+    const move = d / PX_PER_COVER
+    const span = t - s.recent[0].t
+    if (span < LOOK_MS / 2) return move
+
+    // Two halves of the last moment, each by the time it covers.
+    const mid = s.recent[0].t + span / 2
+    let before = 0
+    let after = 0
+    for (const r of s.recent.slice(1)) { if (r.t <= mid) before += Math.abs(r.d); else after += Math.abs(r.d) }
+    if (size > LAST_PX || (s.last && t - s.last.since > LAST_MS)) s.last = null
+    s.slowing = s.last !== null || after <= before * SLOWING
+    if (!s.slowing) { s.goal = null; s.fade = { sum: 0, n: 0 }; return move }
+    if (after > 0 && size > LAST_PX) s.fade = { sum: s.fade.sum + Math.log(before / after) / (span / 2), n: s.fade.n + 1 }
+    const coast = s.fade.n < 4 ? COAST_MS : Math.max(COAST_MIN, Math.min(COAST_MAX, s.fade.n / s.fade.sum))
+
+    const speed = after / (span / 2) / PX_PER_COVER
+    const clamp = (i: number): number => Math.max(0, Math.min(row.count - 1, i))
+    const left = dir * (Math.abs(move) + speed * coast)
+    const end = row.position + left
+    if (s.last === null) {
+      if (s.goal === null || dir * (s.goal - row.position) <= 0 || Math.abs(s.goal - end) > 0.8) s.goal = clamp(Math.round(end))
+      if (size <= LAST_PX) s.last = { since: t, ms: Math.max(60, Math.min(250, Math.abs(s.goal - row.position) / speed)) }
     }
-    return { move: d / PX_PER_COVER, release: null }
+    const toGoal = (s.goal ?? row.position) - row.position
+    if (s.last) return toGoal * (1 - Math.exp(-(t - s.lastT) / s.last.ms))
+    return move * Math.max(clamp(end) !== end ? 0 : STEP_MIN, Math.min(STEP_MAX, toGoal / left))
   }
 
   return {
-    push(sample) {
-      if (sample.ctrlKey || sample.metaKey) return answer({ consume: false, at: g?.pending ? g.pending.t + NOTCH_MS : null })
+    push(sample, row) {
+      // A zoom is not ours, but a swipe it interrupts still has to come to rest.
+      if (sample.ctrlKey || sample.metaKey) return answer({ consume: false, at: restAt() })
       const k = sample.deltaMode === 1 ? LINE_PX : sample.deltaMode === 2 ? PAGE_PX : 1
       let dx = fin(sample.deltaX) * k
       let dy = fin(sample.deltaY) * k
       if (sample.shiftKey && dx === 0) { dx = dy; dy = 0 }
       const t = fin(sample.timeStamp)
-      let step = 0
-      if (g?.pending && t - g.pending.t >= NOTCH_MS) step += notch(g)
-      if (g && t - g.lastT >= GESTURE_MS) g = null
+      const at = restAt()
+      const over = at !== null && t >= at ? finish() : {}
       if (!g) {
-        if (dx === 0 && dy === 0) return answer({ step })
-        g = { axis: Math.abs(dx) > Math.abs(dy) ? 'x' : 'y', lastT: t, pending: null, stream: false, recent: [], peak: 0, lastD: 0, thrown: null }
+        if (dx === 0 && dy === 0) return answer(over)
+        const axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        g = { axis, lastT: t, pending: axis === 'x' ? dx : dy, moved: false, recent: [], slowing: false, goal: null, fade: { sum: 0, n: 0 }, last: null, ignoring: null }
+        return answer({ ...over, at: restAt() })
       }
       const d = g.axis === 'x' ? dx : dy
-      const rest = (): number | null => (g?.pending ? g.pending.t + NOTCH_MS : g?.stream && !g.thrown ? t + REST_MS : null)
-      if (d === 0) return answer({ step, at: rest() })
-      g.lastT = t
-      if (!g.stream) {
-        const p = g.pending
-        if (!p) { g.pending = { d, t }; return answer({ step, at: rest() }) }
+      if (d === 0) return answer({ at: restAt() })
+      let move = 0
+      if (g.pending !== null) {
         // A neighbour inside NOTCH_MS: fingers, not clicks.
+        const first = g.pending
         g.pending = null
-        startStream(g)
-        const first = feed(g, p.d, p.t)
-        const second = feed(g, d, t)
-        return answer({ step, move: first.move + second.move, release: second.release, at: rest() })
+        g.recent.push({ t: g.lastT, d: first })
+        move = first / PX_PER_COVER
       }
-      const r = feed(g, d, t)
-      return answer({ step, move: r.move, release: r.release, at: rest() })
+      move += feed(g, d, t, row)
+      g.lastT = t
+      return answer({ move, at: restAt() })
     },
     quiet(now) {
-      if (!g) return answer({})
-      if (g.pending) return now - g.pending.t < NOTCH_MS ? answer({ at: g.pending.t + NOTCH_MS }) : answer({ step: notch(g) })
-      if (!g.stream || g.thrown) return answer({})
-      if (now - g.lastT < REST_MS) return answer({ at: g.lastT + REST_MS })
-      g.stream = false
-      return answer({ release: 0 })
+      const at = restAt()
+      if (at === null) return answer({})
+      return now < at ? answer({ at }) : answer(finish())
     },
   }
 }
 
-/** Where the row lands when it is let go at `position`, having started from the cover `from`: on by
- *  its speed, and at least one cover on once it has clearly left (a short swipe is never undone). */
-export function scrollLanding(position: number, velocity: number, from: number, count: number): number {
+/** The cover a stream that began on `from` settles on: the nearest, but at least one along once the
+ *  row has clearly left it (a short swipe is never undone). */
+export function scrollLanding(position: number, from: number, count: number): number {
   if (count <= 0) return 0
-  const to = Math.round(position + fin(velocity) * 0.2)
-  const left = position - from
-  const at = to === from && Math.abs(left) > 0.2 ? from + Math.sign(left) : to
+  const near = Math.round(position)
+  const off = position - from
+  const at = near === from && Math.abs(off) > 0.2 ? from + Math.sign(off) : near
   return Math.max(0, Math.min(count - 1, at))
 }

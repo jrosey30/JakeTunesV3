@@ -142,6 +142,10 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasAlbums])
 
+  // Who moved the covers last: when the list did, the list keeps its scroll
+  // (its cursor is already in view) and only bands.
+  const origin = useRef<'covers' | 'list'>('covers')
+
   // A new list (sorted, filtered, edited): the covers re-order with it and
   // stay on the album they were on, if it is still there.
   const lastOrder = useRef(index.order)
@@ -152,6 +156,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
     if (!engine || prev === index.order) return
     const key = prev[engine.target]
     const at = key ? index.order.indexOf(key) : -1
+    origin.current = 'covers'
     engine.setCount(index.order.length)
     const to = engine.jumpTo(at >= 0 ? at : engine.target)
     setIdx(to)
@@ -175,9 +180,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
   const { from, to } = coverWindow(centre, albums.length, radius)
   useLayoutEffect(() => { engineRef.current?.paint() }, [from, to, albums])
 
-  // ── Moving the covers. `origin` says who moved them: when the list did, the
-  // list keeps its scroll (its cursor is already in view) and only bands.
-  const origin = useRef<'covers' | 'list'>('covers')
+  // ── Moving the covers.
   const pick = useCallback((i: number) => {
     const engine = engineRef.current
     if (!engine) return
@@ -217,10 +220,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
     if (origin.current === 'list') showAlbumRows(idx, false)
     else if (engineRef.current?.resting !== false) showAlbumRows(idx, true)
   }, [idx, index, showAlbumRows])
-  onRestRef.current = (i) => {
-    if (origin.current === 'covers') showAlbumRows(i, true)
-    origin.current = 'covers'
-  }
+  onRestRef.current = (i) => showAlbumRows(i, origin.current === 'covers')
   // The same element while nothing about the list changed, so a cover passing
   // the middle doesn't draw the whole song table again.
   const songList = useMemo(() => list(link), [list, link])
@@ -266,7 +266,8 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
   useCoverFlowScroll(stageRef, {
     step: go,
     move: (covers) => { origin.current = 'covers'; engineRef.current?.scrollBy(covers) },
-    release: (velocity) => { const engine = engineRef.current; if (engine) setIdx(engine.scrollEnd(velocity)) },
+    settle: () => { const engine = engineRef.current; if (engine) setIdx(engine.scrollEnd()) },
+    row: () => { const e = engineRef.current; return { position: e?.aim ?? 0, count: e?.count ?? 0, held: e?.scrolling ?? false } },
   }, albums.length > 0)
   useArrowKeyOwner(stageRef, { step: (d) => go(d) }, albums.length > 0)
 
@@ -288,7 +289,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
       // Held by the stage until release, so the row keeps following outside it.
       try { e.currentTarget.setPointerCapture(d.pointerId) } catch { /* the pointer is gone */ }
     }
-    if (d.moved) engine.dragMove(e.clientX, e.timeStamp)
+    if (d.moved) { origin.current = 'covers'; engine.dragMove(e.clientX, e.timeStamp) }
   }, [])
   // A drag lets go into a glide to a cover (a plain click leaves any glide be).
   const release = useCallback((at: number) => {
@@ -296,10 +297,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
     if (!engine) return
     const before = engine.target
     const landing = engine.dragEnd(at)
-    if (landing !== before || engine.position !== landing) {
-      origin.current = 'covers'
-      setIdx(landing)
-    }
+    if (landing !== before || engine.position !== landing) setIdx(landing)
   }, [])
   // pointerup clears the drag before the browser's click arrives, so the
   // "moved" answer is kept by the guard until that click reads it.
@@ -310,6 +308,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
     if (e.button !== 0) return
     e.stopPropagation()
     scrubbing.current = true
+    origin.current = 'covers'
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* the pointer is gone */ }
     engineRef.current?.scrubTo(e.clientX - e.currentTarget.getBoundingClientRect().left)
   }, [])

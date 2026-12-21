@@ -1,101 +1,205 @@
 // The library Cover Flow under a trackpad or a mouse wheel (common/cover-flow-scroll.ts,
 // renderer/utils/coverFlowEngine.ts). Jake, 2026-12-21, on swipes that stepped whole covers:
-// "need to work on the smoothness and flow. its jumpy and weak".
+// "need to work on the smoothness and flow. its jumpy and weak". The real rules drive the real
+// engine on a fake clock, 125 frames a second.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
 import { createFlowScroll, scrollLanding, PX_PER_COVER, type ScrollAnswer } from '../../common/cover-flow-scroll.ts'
 
-type Ev = { d: number; t: number; y?: boolean }
-const evs = (ds: number[], every: number, t0 = 1000): Ev[] => ds.map((d, i) => ({ d, t: t0 + i * every }))
+let clock = 0
+let queued: ((t: number) => void) | null = null
+Object.assign(globalThis, {
+  requestAnimationFrame: (f: (t: number) => void) => { queued = f; return 1 },
+  cancelAnimationFrame: () => { queued = null },
+})
+Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => clock } })
+// The renderer imports without extensions (Vite); Node wants one.
+registerHooks({
+  resolve(spec, ctx, next) {
+    try { return next(spec, ctx) } catch (err) { if (spec.startsWith('.')) return next(`${spec}.ts`, ctx); throw err }
+  },
+})
+const { CoverFlowEngine } = await import('../../renderer/utils/coverFlowEngine.ts')
+type Engine = InstanceType<typeof CoverFlowEngine>
 
-/** Runs a recording as the renderer would: quiet() at `at` when no event came first. */
-function run(list: Ev[]): { step: number; moved: number; releases: { v: number; t: number }[]; movedAfterThrow: number } {
+interface Ev { d: number; t: number; y?: boolean; cmd?: boolean }
+const evs = (ds: number[], every: number, t0 = 1000): Ev[] => ds.map((d, i) => ({ d, t: t0 + Math.round(i * every) }))
+/** Fingers, then the Mac's momentum: slower by the same share each event, in whole pixels. */
+function flick(peak: number, fade = 325, every = 8, t0 = 1000): Ev[] {
+  const ds: number[] = []
+  for (let i = 1; i <= 8; i++) ds.push(Math.round((peak * i) / 8))
+  for (let v = Math.abs(peak) * Math.exp(-every / fade); v >= 0.5; v *= Math.exp(-every / fade)) ds.push(Math.sign(peak) * Math.max(1, Math.round(v)))
+  return evs(ds, every, t0)
+}
+const START = 100
+interface Run { e: Engine; path: { t: number; p: number }[]; rests: number[] }
+function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; do?: [number, (e: Engine) => void][] } = {}): Run {
+  queued = null
+  clock = 900
+  const rests: number[] = []
+  const e = new CoverFlowEngine({
+    fan: { children: [], style: { setProperty() { /* no DOM */ } } } as unknown as HTMLElement,
+    track: null, thumb: null, count: o.count ?? 300, position: o.start ?? START,
+    geometry: { size: 180, top: 20, sides: 6, spacing: 60, sideGap: 110, perspective: 600 } as never,
+    glideMs: () => (o.still ? 0 : 560), onCentre: () => { /* unused */ }, onRest: (i: number) => { rests.push(i) },
+  })
   const s = createFlowScroll()
-  const out = { step: 0, moved: 0, releases: [] as { v: number; t: number }[], movedAfterThrow: 0 }
   let at: number | null = null
-  const take = (r: ScrollAnswer, t: number): void => {
-    out.step += r.step
-    if (out.releases.length > 0) out.movedAfterThrow += r.move
-    out.moved += r.move
-    if (r.release !== null) out.releases.push({ v: r.release, t })
+  const act = (r: ScrollAnswer): void => {
+    if (r.settle) e.scrollEnd()
+    if (r.step) e.glideTo(e.target + r.step)
+    if (r.move) e.scrollBy(r.move)
     at = r.at
   }
-  for (const e of list) {
-    while (at !== null && at <= e.t) { const n: number = at; take(s.quiet(n), n) }
-    take(s.push({ deltaX: e.y ? 0 : e.d, deltaY: e.y ? e.d : 0, deltaMode: 0, shiftKey: false, timeStamp: e.t }), e.t)
+  const path: { t: number; p: number }[] = []
+  const end = Math.max(list[list.length - 1]?.t ?? 0, ...(o.do ?? []).map((x) => x[0])) + 1500
+  let i = 0
+  for (; clock <= end; clock++) {
+    for (const [t, f] of o.do ?? []) if (t === clock) f(e)
+    while (i < list.length && list[i].t <= clock) {
+      const v = list[i++]
+      act(s.push(
+        { deltaX: v.y ? 0 : v.d, deltaY: v.y ? v.d : 0, deltaMode: 0, shiftKey: false, metaKey: v.cmd, timeStamp: v.t },
+        { position: e.aim, count: e.count, held: e.scrolling },
+      ))
+    }
+    if (at !== null && clock >= at) act(s.quiet(at))
+    if (clock % 8 === 0) {
+      const f = queued
+      queued = null
+      f?.(clock)
+      path.push({ t: clock, p: e.position })
+    }
   }
-  for (let i = 0; at !== null && i < 5; i++) { const n: number = at; take(s.quiet(n), n) }
-  return out
+  return { e, path, rests }
 }
-/** Fingers, then the Mac's momentum tail. */
-const flick = (fingers: number[], decay = 0.96): number[] => {
-  const ds = [...fingers]
-  for (let v = fingers[fingers.length - 1] * decay; Math.abs(v) >= 1; v *= decay) ds.push(Math.round(v))
-  return ds
+const at = (r: Run, t: number): number => r.path.reduce((a, x) => (x.t <= t ? x.p : a), START)
+/** Whatever happened: the row is on a cover, still, and the list was told which. */
+function rested(r: Run, what: string): void {
+  assert.ok(r.e.resting && Number.isInteger(r.e.position), `${what}: left at ${r.e.position}`)
+  assert.equal(r.rests[r.rests.length - 1], r.e.position, `${what}: the list shows another album`)
 }
-const FAST = flick([3, 8, 14, 18, 20, 20])
 
 describe('mouse clicks', () => {
   test('one cover a click, whatever its size, either axis', () => {
-    assert.deepEqual([run(evs([40, 40, 40], 100)).step, run(evs([4], 1)).step, run(evs([-400], 1)).step], [3, 1, -1])
-    assert.equal(run(evs([40, 40], 200).map((e) => ({ ...e, y: true }))).step, 2)
-    assert.equal(run(evs([1], 1)).step, 0, 'a twitch')
+    for (const [list, by] of [[evs([40, 40, 40], 100), 3], [evs([4], 1), 1], [evs([-400], 1), -1], [evs([40, 40], 200).map((e) => ({ ...e, y: true })), 2]] as [Ev[], number][]) {
+      const r = run(list)
+      assert.equal(r.e.position - START, by)
+      rested(r, 'clicks')
+    }
   })
-  test('a click moves nothing by pixels', () => assert.equal(run(evs([40, 40], 100)).moved, 0))
+  test('a touch is not a click', () => assert.equal(run(evs([2, 2, 1], 60)).e.position, START))
+  test('slow clicks right after a fast spin all count', () => {
+    const spin = evs(Array(10).fill(40), 20)
+    const before = run(spin).e.position
+    assert.equal(run([...spin, ...evs(Array(5).fill(4), 120, 1400)]).e.position, before + 5)
+  })
 })
 
 describe('fingers', () => {
-  test('the row moves by every pixel of a swipe, no steps', () => {
-    const r = run(evs([4, 6, 8, 8, 6, 4], 16))
-    assert.equal(r.step, 0)
-    assert.ok(Math.abs(r.moved - 36 / PX_PER_COVER) < 1e-9, `${r.moved}`)
-  })
-  test('a slow drag is held to the end, then settles: never thrown', () => {
-    const r = run(evs([...Array(60).fill(3), 2, 1, 1], 16))
-    assert.deepEqual(r.releases.map((x) => x.v), [0])
-    assert.ok(Math.abs(r.moved - 184 / PX_PER_COVER) < 1e-9)
-  })
-  test('a flick is let go once, still moving its way, while its tail is still coming', () => {
-    for (const dir of [1, -1]) {
-      const list = evs(FAST.map((d) => d * dir), 8)
-      const r = run(list)
-      assert.equal(r.releases.length, 1)
-      const { v, t } = r.releases[0]
-      assert.ok(v * dir > 1 && v * dir <= 4, `let go at ${v}`)
-      assert.ok(t < list[list.length - 1].t - 80, 'the row does not wait for the last of the momentum')
-      assert.equal(r.movedAfterThrow, 0, 'what is left of the tail moves nothing')
+  test('the row follows every pixel of a swipe, a moment behind', () => {
+    const r = run(evs(Array(60).fill(10), 16))
+    for (const t of [1300, 1600, 1900]) {
+      const fingers = START + (10 * (Math.floor((t - 1000) / 16) + 1)) / PX_PER_COVER
+      assert.ok(Math.abs(at(r, t) - fingers) < 0.6, `${t}: ${at(r, t)} against ${fingers}`)
     }
+    rested(r, 'a drag')
   })
-  test('fingers back during the tail take the row again, faster or the other way', () => {
-    const tail = evs(FAST, 8)
-    const thrown = run(tail).releases[0].t
-    const before = tail.filter((e) => e.t <= thrown + 40)
-    const last = before[before.length - 1].t
-    for (const again of [[20, 24, 24, 20], [-6, -8, -8, -6]]) {
-      const r = run([...before, ...again.map((d, i) => ({ d, t: last + 8 * (i + 1) }))])
-      assert.ok(Math.abs(r.movedAfterThrow - again.reduce((a, b) => a + b, 0) / PX_PER_COVER) < 1e-9)
-      assert.equal(r.releases.length, 2)
-    }
+  test('slowing down to aim never takes the row away from the fingers', () => {
+    const ds = [...Array(20).fill(14), 12, 10, 8, 7, 6, ...Array(80).fill(5)]
+    const r = run(evs(ds, 8))
+    const slow0 = 1000 + 25 * 8
+    const moved = at(r, slow0 + 640) - at(r, slow0)
+    assert.ok(moved > 0.7 * ((80 * 5) / PX_PER_COVER), `the slow part moved ${moved.toFixed(2)} covers`)
+    assert.ok(Math.abs(r.e.position - START - ds.reduce((a, b) => a + b, 0) / PX_PER_COVER) <= 1.2)
+    rested(r, 'aiming')
   })
-  test('a pinch is not a scroll', () => {
-    const r = createFlowScroll().push({ deltaX: 0, deltaY: 30, deltaMode: 0, shiftKey: false, ctrlKey: true, timeStamp: 1 })
-    assert.deepEqual([r.consume, r.step, r.move], [false, 0, 0])
+  test('a gentle swipe soon after a flick moves the row like any other', () => {
+    const f = flick(20)
+    const alone = run(f).e.position
+    const both = run([...f, ...evs(Array(125).fill(5), 8, f[f.length - 1].t + 100)])
+    assert.ok(Math.abs(both.e.position - alone - 625 / PX_PER_COVER) <= 1.2, `${both.e.position - alone}`)
+  })
+  test('a swipe straight back is not lost', () => {
+    const back = flick(-24, 325, 8, 1080)
+    const r = run([...evs([5, 10, 15, 20, 20, 20, 20, 20, 20, 20], 8), ...back])
+    const px = 170 + back.reduce((a, e) => a + e.d, 0)
+    assert.ok(Math.abs(r.e.position - START - px / PX_PER_COVER) <= 1.5, `${r.e.position - START} for ${px} px`)
+    rested(r, 'back')
   })
 })
 
-describe('where it lands', () => {
-  test('the nearest cover, on by its speed, never past the ends', () => {
-    assert.equal(scrollLanding(7.4, 0, 3, 100), 7)
-    assert.equal(scrollLanding(7.4, 3, 3, 100), 8)
-    assert.equal(scrollLanding(-0.4, -4, 2, 100), 0)
-    assert.equal(scrollLanding(99.4, 4, 97, 100), 99)
-    assert.equal(scrollLanding(0, 0, 0, 0), 0)
+describe('a flick', () => {
+  test('ends on a cover, about as far as it was thrown, with no jump at the end', () => {
+    for (const every of [8, 16.7]) {
+      for (const fade of [250, 325, 420]) {
+        for (let peak = 8; peak <= 64; peak += 4) {
+          const list = flick(peak, fade, every)
+          const r = run(list)
+          const what = `${peak} px, ${fade} ms, every ${every}`
+          rested(r, what)
+          const raw = list.reduce((a, e) => a + e.d, 0) / PX_PER_COVER
+          assert.ok(Math.abs(r.e.position - START - raw) <= Math.max(1.2, raw * 0.2), `${what}: ${r.e.position - START} for ${raw}`)
+          const speed = r.path.slice(1).map((x, i) => (x.p - r.path[i].p) * 125)
+          let low = Infinity
+          let surge = 0
+          for (const v of speed.slice(speed.indexOf(Math.max(...speed)))) { low = Math.min(low, v); surge = Math.max(surge, v - low) }
+          assert.ok(surge < 2.2, `${what}: sped up again by ${surge.toFixed(2)} covers a second`)
+          assert.ok(Math.min(...speed) > -0.6, `${what}: went back`)
+        }
+      }
+    }
   })
-  test('a short swipe still moves one; a brush of the fingers does not', () => {
-    assert.equal(scrollLanding(5.3, 0, 5, 100), 6)
-    assert.equal(scrollLanding(4.7, 0, 5, 100), 4)
-    assert.equal(scrollLanding(5.1, 0, 5, 100), 5)
+  test('into an end: it eases there and stays, never past it', () => {
+    for (const [start, peak, end] of [[296, 40, 299], [3, -40, 0]]) {
+      const r = run(flick(peak), { start })
+      assert.ok(r.path.every((x) => x.p >= -0.001 && x.p <= 299.001))
+      assert.equal(r.e.position, end)
+      rested(r, 'the end')
+    }
+  })
+})
+
+describe('always comes to rest', () => {
+  test('⌘ in the middle of a swipe', () => {
+    const list = flick(24).map((e, i) => ({ ...e, cmd: i >= 14 }))
+    rested(run(list), '⌘')
+  })
+  test('a swipe that turns: the other axis is not the row’s, and does not hold it', () => {
+    rested(run([...evs([8, 10, 12, 10], 8), ...evs(Array(60).fill(3), 16, 1032).map((e) => ({ ...e, y: true }))]), 'a turn')
+  })
+  test('a page that stalled, then one more pixel', () => rested(run([...evs([8, 10, 12, 10], 8), { d: 1, t: 1400 }]), 'a stall'))
+  test('one album, or none', () => {
+    assert.equal(run(flick(20), { count: 1, start: 0 }).e.position, 0)
+    assert.equal(run(flick(20), { count: 0, start: 0 }).e.position, 0)
+  })
+  test('Reduce Motion', () => rested(run(flick(20), { still: true }), 'still'))
+})
+
+describe('something else takes the row', () => {
+  test('an arrow key during the momentum wins; the fingers get it back', () => {
+    const f = flick(24)
+    const key: [number, (e: Engine) => void] = [1150, (e) => { e.glideTo(50) }]
+    assert.equal(run(f, { do: [key] }).e.position, 50)
+    const again = evs(Array(20).fill(24), 8, 1400)
+    assert.ok(run([...f.filter((e) => e.t < 1400), ...again], { do: [key] }).e.position > 53)
+  })
+  test('a press that never moves, let go after the covers stopped, still tells the list', () => {
+    const r = run(evs([40], 1), { do: [[1100, (e) => { e.dragStart(10, 1100) }], [2400, (e) => { e.dragEnd(2400) }]] })
+    rested(r, 'a held press')
+  })
+})
+
+describe('where it settles', () => {
+  test('the nearest cover; a short swipe moves one; a brush of the fingers does not', () => {
+    assert.equal(scrollLanding(7.4, 3, 100), 7)
+    assert.equal(scrollLanding(5.3, 5, 100), 6)
+    assert.equal(scrollLanding(4.7, 5, 100), 4)
+    assert.equal(scrollLanding(5.1, 5, 100), 5)
+    assert.equal(scrollLanding(99.4, 99, 100), 99)
+    assert.equal(scrollLanding(0, 0, 0), 0)
   })
 })
 
@@ -112,5 +216,9 @@ describe('nothing in the way of a frame (source locks)', () => {
     assert.match(src, /const songList = useMemo\(\(\) => list\(link\), \[list, link\]\)/)
     assert.equal(src.match(/list\(link\)/g)?.length, 1)
     assert.match(src, /setTimeout\(\(\) => \{\s*const missing/)
+  })
+  test('the list keeps its place when it moved the covers, Reduce Motion too', () => {
+    const src = read('views/CoverFlowView.tsx')
+    assert.match(src, /onRestRef\.current = \(i\) => showAlbumRows\(i, origin\.current === 'covers'\)/)
   })
 })

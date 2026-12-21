@@ -408,12 +408,7 @@
   background: #f4ece0;
   border-radius: 8px;
   padding: 10px 12px;
-  animation: card-stagger-in var(--motion-normal) var(--motion-ease) both;
 }
-.ltl-mm-card:nth-child(1) { animation-delay: 0ms; }
-.ltl-mm-card:nth-child(2) { animation-delay: var(--motion-stagger); }
-.ltl-mm-card:nth-child(3) { animation-delay: calc(var(--motion-stagger) * 2); }
-.ltl-mm-card--loading { animation: none; }
 .ltl-mm-card-text { flex: 1; min-width: 0; }
 .ltl-mm-song {
   font-size: 13px;
