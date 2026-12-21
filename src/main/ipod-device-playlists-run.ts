@@ -92,7 +92,7 @@ export function parseAssigned(body: unknown): HeldPlaylist[] | null {
   for (const r of rows as Array<{ id?: unknown; name?: unknown; trackIds?: unknown; folded?: unknown }>) {
     if (!r || typeof r.id !== 'string' || typeof r.name !== 'string' || !Array.isArray(r.trackIds)) continue
     const folded = Array.isArray(r.folded) ? r.folded.filter((x): x is string => typeof x === 'string') : null
-    out.push({ id: r.id, name: r.name, trackIds: r.trackIds.map((x) => Number(x)).filter((n) => Number.isInteger(n)), ...(folded ? { folded } : {}) })
+    out.push({ id: r.id, name: r.name, trackIds: songIdsFrom(r.trackIds), ...(folded ? { folded } : {}) })
   }
   return out
 }

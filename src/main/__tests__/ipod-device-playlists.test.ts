@@ -109,6 +109,14 @@ describe('what one iPod gets', () => {
     { id: 'old', name: 'Best of 2019', trackIds: [9] },
   ]
 
+  test('an iPod playlist keeps song 0 and never turns a blank id into that song', () => {
+    const t = songs([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 2000)
+    const blanks = [8, null, '', 3]
+    assert.deepEqual(set({ tracks: t, passed: [{ id: 's', name: 'Starred', trackIds: blanks }] }).playlists.find((p) => p.name === 'Starred')?.trackIds, [8, 3])
+    assert.deepEqual(set({ tracks: t, onTheGo: [{ id: 'otg-1', name: 'On-The-Go Saved', trackIds: blanks as unknown as number[] }] }).playlists.find((p) => p.name === 'On-The-Go Saved')?.trackIds, [8, 3])
+    assert.deepEqual(set({ tracks: t, assigned: [{ id: 'mine', name: 'Mine', trackIds: blanks as unknown as number[] }] }).playlists.find((p) => p.name === 'Mine')?.trackIds, [8, 3])
+    assert.deepEqual(set({ tracks: t, assigned: [{ id: 'mine', name: 'Mine', trackIds: [8, 0, 3] }] }).playlists.find((p) => p.name === 'Mine')?.trackIds, [8, 0, 3])
+  })
   test('the library’s own playlists are not written; the log is told which', () => {
     const r = set({ tracks, passed })
     assert.deepEqual(r.removed, ['Office Musick', 'Justification II', 'Best of 2019'])
@@ -605,6 +613,7 @@ describe('gathering an iPod’s playlists for a sync', () => {
   test('a body that isn’t playlists is not playlists', () => {
     assert.equal(parseAssigned({ nope: 1 }), null)
     assert.deepEqual(parseAssigned({ playlists: [{ id: 1, name: 'x', trackIds: [] }, { id: 'a', name: 'A', trackIds: [1, 'x', 2] }] }), [{ id: 'a', name: 'A', trackIds: [1, 2] }])
+    assert.deepEqual(parseAssigned({ playlists: [{ id: 'a', name: 'A', trackIds: [8, null, '', 3, 0] }] }), [{ id: 'a', name: 'A', trackIds: [8, 3, 0] }])
   })
 })
 
