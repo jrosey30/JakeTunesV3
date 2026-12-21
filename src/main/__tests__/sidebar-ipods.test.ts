@@ -232,10 +232,10 @@ describe('section order: saved, merged with what is showing', () => {
   it('the default list names every section the sidebar draws', () => {
     const sidebar = read('renderer/components/sidebar/Sidebar.tsx')
     const keys = [...sidebar.matchAll(/^ {4}\['([a-z-]+)', /gm)].map((m) => m[1])
-    // Six since iPODS left the desktop (2026-12-13), plus the years.
+    // Six since iPODS left the desktop (2026-12-13); the release months left for the Home (2026-12-21).
     assert.ok(keys.length >= 6, `found ${keys.join(',')}`)
     for (const k of keys) assert.ok(DEFAULT_SECTION_ORDER.includes(k), `${k} missing from DEFAULT_SECTION_ORDER`)
-    assert.match(sidebar, /`\$\{YEAR_PREFIX\}\$\{year\}`/)
+    assert.doesNotMatch(sidebar, /YEAR_PREFIX/)
   })
 })
 

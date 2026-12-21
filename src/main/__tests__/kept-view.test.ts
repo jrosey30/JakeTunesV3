@@ -16,7 +16,7 @@ describe('keptView — which browse page survives under a detail page', () => {
     for (const r of ['artists', 'albums']) assert.equal(nextKeptRoot(r, null), r)
   })
 
-  it('Home is never kept (jewel-case reverse + Cover Flow arrow ownership need it to remount)', () => {
+  it('Home is never kept (a hidden copy would keep its rows working behind the album page)', () => {
     assert.equal(nextKeptRoot('home', null), null)
     assert.equal(nextKeptRoot('home', 'artists'), null)
     assert.deepEqual(walk(['home', 'album-detail', 'home']), [null, null, null])

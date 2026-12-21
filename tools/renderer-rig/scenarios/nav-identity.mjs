@@ -9,7 +9,7 @@
 //   P1-3  open an artist, search for that same artist and pick it (the page already showing),
 //         open Albums, Back: Back lands on the artist and must NOT reopen the search (the
 //         search return attached itself to the next unrelated page).
-//   P0-4  Made for You → mix A → Made for You (sidebar) → mix B → Back → Back: must show mix A (the page
+//   P0-4  Home → mix A → Home (sidebar) → mix B → Back → Back: must show mix A (the page
 //         showed whichever mix was opened last). Then relaunch on a concert, on an iPod
 //         playlist, on a mixtape and on a mix: each must reopen as itself (concert: "This live album
 //         is no longer available."; iPod playlist, mixtape and mix: reopened elsewhere).
@@ -109,12 +109,12 @@ export default async function navIdentity(h) {
   if (searchOpen) { await h.key('Escape'); await sleep(200) }
 
   // ── P0-4 (a): Back to a mix shows that mix ──
-  await h.step('P0-4 made for you', side('Made for You'), { expect: 'made-for-you' })
+  await h.step('P0-4 home', side('Home'), { expect: 'home' })
   await h.waitFor(`[...document.querySelectorAll('.home-mixes-row *')].some((e) => e.textContent.trim() === ${JSON.stringify(MIXES[0].title)})`, { what: 'the mix cards', timeout: 8000 })
   await h.step('P0-4 mix A', () => h.clickText(MIXES[0].title, { within: '.home-mixes-row' }), { expect: 'mix-detail' })
-  await h.step('P0-4 made for you again', side('Made for You'), { expect: 'made-for-you' })   // a new entry: history keeps mix A behind it
+  await h.step('P0-4 home again', side('Home'), { expect: 'home' })   // a new entry: history keeps mix A behind it
   await h.step('P0-4 mix B', () => h.clickText(MIXES[1].title, { within: '.home-mixes-row' }), { expect: 'mix-detail' })
-  await h.step('P0-4 back to made for you', back, { expect: 'made-for-you' })
+  await h.step('P0-4 back to home', back, { expect: 'home' })
   await h.step('P0-4 back to mix A', back, { expect: 'mix-detail' })
   const mixShown = await h.page(`(() => { const v = document.querySelector('.main-content-view:not(.main-content-view--parked):not([style*="display: none"])'); return v ? (v.textContent || '').includes(${JSON.stringify(MIXES[0].title)}) ? 'A' : (v.textContent || '').includes(${JSON.stringify(MIXES[1].title)}) ? 'B' : null : null })()`)
   say('P0-4 back to mix', mixShown === 'A', { shown: mixShown })
@@ -150,7 +150,7 @@ export default async function navIdentity(h) {
     await h.step('P0-4 mixtape', side(TAPE.title, false), { expect: 'mixtape-detail' })
   }, (t) => t.includes(TAPE.title) && !/isn.t on the shelf/i.test(t))
   await relaunchOn('mix', async () => {
-    await h.step('P0-4 made for you (relaunch)', side('Made for You'), { expect: 'made-for-you' })
+    await h.step('P0-4 home (relaunch)', side('Home'), { expect: 'home' })
     await h.waitFor(`[...document.querySelectorAll('.home-mixes-row *')].some((e) => e.textContent.trim() === ${JSON.stringify(MIXES[1].title)})`, { what: 'the mix cards', timeout: 8000 })
     await h.step('P0-4 mix B (relaunch)', () => h.clickText(MIXES[1].title, { within: '.home-mixes-row' }), { expect: 'mix-detail' })
   }, (t) => t.includes(MIXES[1].title))

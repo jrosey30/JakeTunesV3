@@ -1,7 +1,7 @@
 /**
  * Year in Review (2026-10-12, Jake: "build it"; format = BOTH): the story
  * slides for the December 17 reveal, and the whole year on one page to
- * browse. Opened from its card (Made for You all year; the Home in December). Facts: the nightly homemini build,
+ * browse. Opened from its card (on the Home, in December). Facts: the nightly homemini build,
  * mirrored here (src/main/yir-mirror.ts); cards: src/common/yir-story.ts.
  *
  * ⚠️ TWIN: JakeTunesMobile ios/JakeTunesMobile/YirPageView.swift (YearInReviewPage) + YirStoryView.swift.
@@ -9,7 +9,6 @@
 import { useMemo, useState } from 'react'
 import { useLibrary } from '../context/LibraryContext'
 import { useNavigation } from '../context/NavigationContext'
-import { yearInReviewHomeView } from '../../common/home-layout'
 import { buildNormalizedArtworkIndex } from '../utils/artworkLookup'
 import { buildStory } from '../../common/yir-story'
 import { useYirFacts, useStoryConcerts } from '../components/yir/yirData'
@@ -34,8 +33,8 @@ export default function YearInReviewView(): JSX.Element {
   if (!facts) return <div className="yir-wait">Your Year in Review hasn't reached this Mac yet.</div>
   if (mode === 'story') {
     // Closing goes back where you came from; with nowhere to go back to, to the
-    // page its card is on: the Home in December, Made for You otherwise (V7).
-    const close = (): void => { if (canGoBack) goBack(); else dispatch({ type: 'SET_VIEW', view: yearInReviewHomeView(new Date()) }) }
+    // page its card is on: the Home.
+    const close = (): void => { if (canGoBack) goBack(); else dispatch({ type: 'SET_VIEW', view: 'home' }) }
     return <YirStory slides={slides} ctx={ctx} onClose={close} onSeeAll={() => setMode('page')} />
   }
   return <YirPage y={facts} ctx={ctx} onStory={() => setMode('story')} />

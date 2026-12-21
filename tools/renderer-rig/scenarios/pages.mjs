@@ -9,7 +9,7 @@
 // The iPod (with two playlists) is the one ipod-playlist-wrong-target.mjs installs.
 export { setup } from './ipod-playlist-wrong-target.mjs'
 
-const PAGES = ['Home', 'Made for You', 'Songs', 'Artists', 'Albums', 'Live Albums', 'Genres', 'The Music Man', 'Record Shop', 'Downloads']
+const PAGES = ['Home', 'Songs', 'Artists', 'Albums', 'Live Albums', 'Genres', 'The Music Man', 'Record Shop', 'Downloads']
 
 export default async function pages(h) {
   const { picks } = h.backend

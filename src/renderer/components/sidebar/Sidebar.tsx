@@ -24,7 +24,6 @@ import ContextMenu from '../ContextMenu'
 import ConfirmDialog from '../ConfirmDialog'
 import type { ViewName, SmartPlaylistId, Track, Playlist } from '../../types'
 import { isJustificationPlaylist, sortJustifications } from '../../utils/justification'
-import { useReleaseMonths } from '../../releaseMonths'
 import { useIpodLists, useIpodListsRole } from '../../ipodLists'
 import { useIpodRegistry } from '../../ipodRegistry'
 import { useTop1000List } from '../../top1000List'
@@ -32,8 +31,7 @@ import { useTop1000Name, renameTop1000 } from '../../top1000Name'
 import { renameIpodList } from '../../ipodLists'
 import ListRenameField from '../ListRenameField'
 import { ipodSidebarRows, isIpodPlaylistId, TOP_1000_PLAYLIST_ID } from '../../../common/sidebar-ipods'
-import { SIDEBAR_ORDER_KEY, DEFAULT_SECTION_ORDER, YEAR_PREFIX, parseSavedOrder, orderSections, moveSection, nudgeSection } from '../../../common/sidebar-order'
-import { monthPlaylistId, monthPlaylistName, yearsOf } from '../../../common/release-months'
+import { SIDEBAR_ORDER_KEY, DEFAULT_SECTION_ORDER, parseSavedOrder, orderSections, moveSection, nudgeSection } from '../../../common/sidebar-order'
 import { setNotice } from '../../activity'
 import { setMixtapeId, getMixtapeId, getMixtapes, subscribeMixtapes, refreshMixtapes } from '../../mixtapes'
 import { getAiMixtapes, subscribeAiMixtapes, ensureAiMixtapesLoaded, removeKeptAiTape } from '../../aiMixtapes'
@@ -54,12 +52,6 @@ const NO_IPOD_IDS: number[] = []
 
 const LIBRARY_ICONS: Record<string, JSX.Element> = {
   home: <HomeIcon />,
-  // Made for You (V7, 2026-11-24): a four-point sparkle, 14×14 in the row's 14px icon box.
-  'made-for-you': (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" aria-hidden="true">
-      <path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z" />
-    </svg>
-  ),
   songs: <SongsIcon />,
   artists: <ArtistsIcon />,
   albums: <AlbumsIcon />,
@@ -114,10 +106,6 @@ const libraryItems: { label: string; view: ViewName; highlight?: string }[] = [
   // 4.4.19: Home/Dashboard. Surfaces Recently Added + Top Artists,
   // future ships add Listening Stats / Picks / Music News / Bandsintown.
   { label: 'Home', view: 'home' },
-  // V7 (2026-11-24): what left the Home lives here — island albums, Now
-  // digging, today's tapes, Rediscover, the Music Man's line, Year in Review
-  // (common/home-layout.ts MOVED_OFF_HOME).
-  { label: 'Made for You', view: 'made-for-you' },
   { label: 'Songs', view: 'songs' },
   { label: 'Artists', view: 'artists' },
   { label: 'Albums', view: 'albums' },
@@ -354,8 +342,6 @@ export default function Sidebar() {
   const [ipodColorAt, setIpodColorAt] = useState<{ x: number; y: number; deviceId: string } | null>(null)
   // "Use a photo…" / "Use the drawing" (2026-11-09) from the Top 1000's or an iPod list's row.
   const ctxHasPhoto = useHasIpodPhoto(plCtxMenu?.playlistId)
-  // This year's releases by month (2026-10-24): a section per year, a smart playlist per month.
-  const releaseMonths = useReleaseMonths()
   // iPODS (2026-11-07, Jake: "the ipod pool for each ipod is in the playlists area...they should
   // have their own section"). One row per iPod this Mac has met: the Original opens its Top 1000,
   // every other iPod opens its list on homemini (src/renderer/ipodLists.ts) — what each one's Sync
@@ -945,22 +931,6 @@ export default function Sidebar() {
         ))}
       </SidebarSection>
     )],
-    // This year's releases month by month (2026-10-24): homemini dates every album on
-    // MusicBrainz (singles off an unreleased album sit in the album's month). One section
-    // per year, months in order, a smart playlist each. Sidebar only — not synced to the iPod.
-    ...yearsOf(releaseMonths).map((year): [string, JSX.Element] => [`${YEAR_PREFIX}${year}`, (
-      <SidebarSection key={`${YEAR_PREFIX}${year}`} {...sectionProps(`${YEAR_PREFIX}${year}`)} title={year}>
-        {(releaseMonths?.months ?? []).filter((ym) => ym.startsWith(year)).map((ym) => (
-          <SidebarItem
-            key={ym}
-            label={monthPlaylistName(ym)}
-            icon={<SmartPlaylistIcon />}
-            selected={state.currentView === 'smart-playlist' && state.activeSmartPlaylist === monthPlaylistId(ym)}
-            onClick={() => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: monthPlaylistId(ym) })}
-          />
-        ))}
-      </SidebarSection>
-    )]),
     ['playlists', (
       <SidebarSection key={'playlists'} {...sectionProps('playlists')} title="PLAYLISTS">
         {/* Pinned first (max 3, any mix of defaults + user playlists),
@@ -1169,8 +1139,8 @@ export default function Sidebar() {
             const wasOpen = state.currentView === 'mixtape-detail' && getMixtapeId() === id
             void window.electronAPI.deleteMixtape?.(id)
               .then(() => refreshMixtapes())
-              // V7: tapes live on Made for You, so a thrown-out open tape lands there.
-              .then(() => { if (wasOpen) dispatch({ type: 'SET_VIEW', view: 'made-for-you' }) })
+              // Tapes live on the Home, so a thrown-out open tape lands there.
+              .then(() => { if (wasOpen) dispatch({ type: 'SET_VIEW', view: 'home' }) })
           }}
           onCancel={() => setTapeDeleteConfirm(null)}
         />
