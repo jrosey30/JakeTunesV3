@@ -16,6 +16,8 @@
  * months as built-in playlists. Change a name or the order on both sides.
  */
 
+import { songIdsFrom, toSongId } from './song-id.ts'
+
 export type MonthSource = 'mb' | 'added'
 /** [song id, 'YYYY-MM', the release date as known, how it was known] — already in playlist order. */
 export type MonthRow = [string, string, string, MonthSource]
@@ -43,7 +45,7 @@ export function monthPlaylistName(ym: string): string {
 }
 
 const isRow = (r: unknown): r is MonthRow =>
-  Array.isArray(r) && r.length >= 4 && typeof r[0] === 'string' && /^\d{4}-\d{2}$/.test(String(r[1])) && typeof r[2] === 'string' && (r[3] === 'mb' || r[3] === 'added')
+  Array.isArray(r) && r.length >= 4 && typeof r[0] === 'string' && toSongId(r[0]) !== null && /^\d{4}-\d{2}$/.test(String(r[1])) && typeof r[2] === 'string' && (r[3] === 'mb' || r[3] === 'added')
 
 /** Pure: parse + validate homemini's document. Null on anything malformed. */
 export function parseReleaseMonths(raw: string): ReleaseMonths | null {
@@ -61,7 +63,7 @@ export function parseReleaseMonths(raw: string): ReleaseMonths | null {
 /** A month's song ids (the library's numeric ids), in playlist order. */
 export function monthTrackIds(rm: Pick<ReleaseMonths, 'tracks'> | null, ym: string): number[] {
   if (!rm) return []
-  return rm.tracks.filter((r) => r[1] === ym).map((r) => Number(r[0])).filter((n) => Number.isFinite(n))
+  return songIdsFrom(rm.tracks.filter((r) => r[1] === ym).map((r) => r[0]))
 }
 
 /** The years that have months, ascending ('2026', '2027', …). */
