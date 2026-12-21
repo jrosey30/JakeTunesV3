@@ -13,6 +13,9 @@
  *     a time;
  *   - the presets under the dial, in the dial's order, FM then AM
  *     (RADIO_NUMBERS), the ones homemini doesn't serve dimmed;
+ *   - the real stations among them by their numbers (2026-12-21; Jake: "can
+ *     we get the real radio stations on desktop"): WFAN, the Mets, ESPN and
+ *     1010 WINS, streamed from the internet, so they tune with homemini away;
  *   - POWER, and the TUNED and STEREO lamps.
  * The song and artist are NOT here: they are shown once, in the toolbar pill
  * (components/playback/RadioNowPlaying.tsx; Jake: "cant be redundant").
@@ -209,8 +212,11 @@ export default function RadioView(): JSX.Element {
   const shownStation = shownPlace !== null ? presets.find((p) => p.place === shownPlace) ?? null : null
   // The song on air, beside the logo (Jake: "song artist info etc should appear in that dead space").
   const onAirSong = onAir && radio.track && !radio.track.voice && shownStation?.id === radio.stationId ? radio.track : null
+  // A real station on the air: what it is, beside its logo (it has no song to show).
+  const onAirLive = onAir && radio.live && shownStation?.id === radio.stationId ? radio.live : null
   let line: string | null = null
-  if (radio.status === 'unreachable' || (away && stations === null)) line = 'Can’t reach homemini'
+  if (radio.live && radio.status === 'unreachable') line = `Can’t reach ${radio.live.call}`
+  else if (radio.status === 'unreachable' || (away && stations === null && !radio.live)) line = 'Can’t reach homemini'
   else if (radio.status === 'nothing') line = 'Nothing on right now'
   const lit = powered || scanning || line !== null
   const digits = lit ? radioDigits(shownStation?.number) : [' ', ' ', ' ', ' ']
@@ -229,6 +235,12 @@ export default function RadioView(): JSX.Element {
                 <span className="jt-rx-station-logo">{lit && shownStation ? <RadioStationLogo station={shownStation} size="display" /> : '\u00a0'}</span>
               </div>
               <div className="jt-rx-song" aria-live="polite">
+                {onAirLive && (
+                  <>
+                    <div className="jt-rx-song-title">{onAirLive.name}</div>
+                    <div className="jt-rx-song-artist">Live</div>
+                  </>
+                )}
                 {onAirSong && (
                   <>
                     <div className="jt-rx-song-title">{onAirSong.title}</div>
@@ -245,7 +257,7 @@ export default function RadioView(): JSX.Element {
           <div className="jt-rx-controls">
             <div className="jt-rx-lamps">
               <span className={`jt-rx-lamp${onAir ? ' jt-rx-lamp--on' : ''}`}><i />TUNED</span>
-              <span className={`jt-rx-lamp${onAir && radio.track ? ' jt-rx-lamp--on' : ''}`}><i />STEREO</span>
+              <span className={`jt-rx-lamp${onAir && (radio.track || radio.live) ? ' jt-rx-lamp--on' : ''}`}><i />STEREO</span>
             </div>
             <button type="button" className={`jt-rx-power${powered ? ' jt-rx-power--on' : ''}`} aria-pressed={powered} onClick={power}>
               <span className="jt-rx-power-lamp" />

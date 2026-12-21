@@ -292,23 +292,66 @@ export interface RadioPreset extends RadioStationInfo {
   place: number
   number: string
   band: 'FM' | 'AM'
-  /** homemini serves it, so it tunes. */
+  /** homemini serves it (or, for a real station, it streams from the internet), so it tunes. */
   served: boolean
+  /** A real station: it plays from its own stream, not from homemini. */
+  live?: LiveStation
 }
 
-/** Every station in the dial's order; one homemini serves takes its id and name by channel (RadioScreen.presets). */
+/** A real station on the dial. */
+export interface LiveStation {
+  /** Its id on the dial; never one of homemini's station ids. */
+  id: string
+  /** Its place in the lineup's channel numbers, past JakeTunes's own. */
+  channel: number
+  /** What the dial and the presets call it. */
+  call: string
+  /** What it is: the pill's second line. */
+  name: string
+  number: string
+  band: 'FM' | 'AM'
+  url: string
+}
+
+/**
+ * The real stations (2026-12-21; Jake: "can we get the real radio stations on desktop??? i dont like
+ * how theyre only on mobile"). TWIN of the phone's FMRadioEngine.builtInStations and homemini's
+ * routes/fm.ts: the same four, the same numbers. They stream from the internet, so they play with
+ * homemini away. WINS plays its direct AAC stream: the phone's address is HLS, which an <audio>
+ * element can't play.
+ */
+export const LIVE_STATIONS: ReadonlyArray<LiveStation> = [
+  { id: 'live-wfan', channel: 101, call: 'WFAN', name: 'Sports Radio', number: '101.9', band: 'FM', url: 'https://live.amperwave.net/direct/audacy-wfanamaac-imc' },
+  { id: 'live-mets', channel: 102, call: 'Mets Radio', name: 'New York Mets', number: '88.0', band: 'FM', url: 'https://live.amperwave.net/direct/audacy-metsradioaac-imc' },
+  { id: 'live-wins', channel: 103, call: 'WINS', name: 'All News', number: '1010', band: 'AM', url: 'https://live.amperwave.net/direct/audacy-winsamaac-imc' },
+  { id: 'live-wepn', channel: 104, call: 'WEPN', name: 'ESPN New York', number: '98.7', band: 'FM', url: 'https://stream.abacast.net/direct/goodkarma-wepnamaac-ibc' },
+]
+
+/** The real station with this id, or null. */
+export function liveStation(id: string | null | undefined): LiveStation | null {
+  return LIVE_STATIONS.find((s) => s.id === id) ?? null
+}
+
+/** Every stop on the dial: JakeTunes's stations and the real ones. */
+export const DIAL_STOPS = RADIO_LINEUP.length + LIVE_STATIONS.length
+
+/** Every station in the dial's order, the real ones among them by their numbers; one homemini serves takes its id and name by channel (RadioScreen.presets). */
 export function radioLineup(served: readonly RadioStationInfo[]): RadioPreset[] {
   const byChannel = new Map<number, RadioStationInfo>()
   for (const s of served) if (!byChannel.has(s.channel)) byChannel.set(s.channel, s)
-  const at = (c: number): number => Number(RADIO_NUMBERS[c].number) + (RADIO_NUMBERS[c].band === 'AM' ? 10_000 : 0)
-  return [...RADIO_LINEUP].sort((a, b) => at(a.channel) - at(b.channel)).map((slot, i) => {
+  const ours: RadioPreset[] = RADIO_LINEUP.map((slot) => {
     const s = byChannel.get(slot.channel)
-    const dial = { place: i + 1, ...RADIO_NUMBERS[slot.channel] }
+    const dial = { place: 0, ...RADIO_NUMBERS[slot.channel] }
     if (!s) return { ...slot, ...dial, name: radioShortName(slot.name, slot.channel), served: false }
     const p: RadioPreset = { channel: slot.channel, id: s.id, ...dial, name: radioShortName(s.name, slot.channel), served: true }
     if (s.logo) p.logo = s.logo
     return p
   })
+  const real: RadioPreset[] = LIVE_STATIONS.map((s) => ({
+    channel: s.channel, id: s.id, name: s.call, place: 0, number: s.number, band: s.band, served: true, live: s,
+  }))
+  const at = (p: RadioPreset): number => Number(p.number) + (p.band === 'AM' ? 10_000 : 0)
+  return [...ours, ...real].sort((a, b) => at(a) - at(b)).map((p, i) => ({ ...p, place: i + 1 }))
 }
 
 /** The display's four digit cells, a point lit after the one it follows: "88.2" is [" ", "8", "8.", "2"]. */

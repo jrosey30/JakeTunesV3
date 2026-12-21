@@ -7,15 +7,15 @@
  * it; src/main/__tests__/radio-dial.test.ts holds the rules.
  */
 
-import { RADIO_LINEUP } from './jaketunes-radio.ts'
+import { DIAL_STOPS } from './jaketunes-radio.ts'
 
 /** The first and last places sit this far in from the glass's ends. */
 export const DIAL_EDGE = 0.06
 /** Closer than this (in places) the needle is on a station; past it, quiet. */
 export const DIAL_CAPTURE = 0.25
 const FIRST = 1
-/** One place per station on the lineup. */
-export const DIAL_LAST = RADIO_LINEUP.length
+/** One place per station on the lineup, the real ones too. */
+export const DIAL_LAST = DIAL_STOPS
 /** One scroll notch, in wheel pixels. */
 const WHEEL_NOTCH = 100
 

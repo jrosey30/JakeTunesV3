@@ -14,7 +14,8 @@
  */
 import { useSyncExternalStore } from 'react'
 import { createRadioEngine, type RadioAudio, type RadioSnapshot } from './jtRadioEngine.ts'
-import { radioLineup, type RadioPreset, type RadioStationInfo } from '../common/jaketunes-radio.ts'
+import { createLiveRadio, type LiveAudio, type LiveSnapshot } from './jtLiveRadio.ts'
+import { radioLineup, liveStation, type RadioPreset, type RadioStationInfo } from '../common/jaketunes-radio.ts'
 import { radioTransport, type RadioTransportAction } from '../common/radio-dial.ts'
 
 let musicRoot: string | null = null
@@ -33,7 +34,7 @@ async function breakUrl(key: string): Promise<string | null> {
   return url
 }
 
-export const jtRadio = createRadioEngine({
+const songRadio = createRadioEngine({
   fetchStation: async (id) => (await window.electronAPI.jtRadioStation?.(id)) ?? { ok: false, reason: 'unreachable' },
   makeAudio: () => new Audio() as unknown as RadioAudio,
   urlFor: async (row) => {
@@ -46,6 +47,64 @@ export const jtRadio = createRadioEngine({
   setTimer: (fn, ms) => window.setTimeout(fn, ms),
   clearTimer: (h) => window.clearTimeout(h),
 })
+
+/** The real stations (WFAN, the Mets, ESPN, WINS): an internet stream each (jtLiveRadio.ts). */
+const liveRadio = createLiveRadio({
+  makeAudio: () => new Audio() as unknown as LiveAudio,
+  setTimer: (fn, ms) => window.setTimeout(fn, ms),
+  clearTimer: (h) => window.clearTimeout(h),
+})
+
+let lastSong: RadioSnapshot | null = null
+let lastLive: LiveSnapshot | null = null
+let joined: RadioSnapshot = songRadio.snapshot()
+
+/** What every surface reads: the real station when one is on, else JakeTunes's. Kept while nothing changes. */
+function joinedSnapshot(): RadioSnapshot {
+  const song = songRadio.snapshot()
+  const live = liveRadio.snapshot()
+  if (song === lastSong && live === lastLive) return joined
+  lastSong = song
+  lastLive = live
+  const s = liveStation(live.stationId)
+  joined = s && live.status !== 'off'
+    ? { stationId: s.id, station: { id: s.id, channel: s.channel, name: s.call }, status: live.status, track: null, live: s }
+    : song
+  return joined
+}
+
+/**
+ * The radio, one for the whole window: JakeTunes's stations from homemini, and the real ones
+ * (2026-12-21; Jake: "can we get the real radio stations on desktop"). Tuning one turns the other
+ * off, so the two never sound together; every surface (the dial, the pill, the keys) goes through here.
+ */
+export const jtRadio = {
+  snapshot: joinedSnapshot,
+  subscribe(cb: () => void): () => void {
+    const a = songRadio.subscribe(cb)
+    const b = liveRadio.subscribe(cb)
+    return () => { a(); b() }
+  },
+  /** A station by its id: a real one plays its stream, one of JakeTunes's plays from homemini. */
+  async tune(stationId: string): Promise<void> {
+    const s = liveStation(stationId)
+    if (s) { songRadio.stop(); liveRadio.tune(s); return }
+    liveRadio.stop()
+    await songRadio.tune(stationId)
+  },
+  stop(): void {
+    liveRadio.stop()
+    songRadio.stop()
+  },
+  /** The song on the air, for the pill; a real station has no song to time. */
+  clock(): { elapsedMs: number; durationMs: number } | null {
+    return liveRadio.snapshot().stationId !== null ? null : songRadio.clock()
+  },
+  setVolume(v: number): void {
+    songRadio.setVolume(v)
+    liveRadio.setVolume(v)
+  },
+}
 
 export function useJtRadio(): RadioSnapshot {
   return useSyncExternalStore(jtRadio.subscribe, jtRadio.snapshot)
@@ -81,7 +140,7 @@ export function useRadioStations(): { stations: RadioStationInfo[] | null; away:
   )
 }
 
-/** The twelve presets in the dial's order, with homemini's own names where it serves them. */
+/** The presets in the dial's order, the real stations among them, with homemini's own names where it serves them. */
 export function radioPresetsNow(): RadioPreset[] {
   return radioLineup(stations ?? [])
 }

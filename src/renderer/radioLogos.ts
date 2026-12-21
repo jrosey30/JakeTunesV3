@@ -23,6 +23,9 @@ import oneHitWonderLogo from './assets/radio-logos/10-one-hit-wonder.svg'
 import rocksurgenceLogo from './assets/radio-logos/11-rocksurgence.svg'
 import randomLogo from './assets/radio-logos/12-random.svg'
 import justificationLogo from './assets/radio-logos/13-justification.svg'
+import wfanLogo from './assets/station-logos/wfan.png'
+import winsLogo from './assets/station-logos/wins.png'
+import wepnLogo from './assets/station-logos/wepn.png'
 
 const LOGOS: Readonly<Record<string, string>> = {
   'top100': top100Logo,
@@ -40,9 +43,12 @@ const LOGOS: Readonly<Record<string, string>> = {
   'justification': justificationLogo,
 }
 
-/** The bundled logo for a homemini station id, or null. */
+/** The real stations' own logos, the phone's (its StationLogos); the Mets have none, so their name stands in. */
+const LIVE_LOGOS: Readonly<Record<string, string>> = { 'live-wfan': wfanLogo, 'live-wins': winsLogo, 'live-wepn': wepnLogo }
+
+/** The bundled logo for a station id (homemini's, or a real station's), or null. */
 export function bundledRadioLogo(stationId: string | null | undefined): string | null {
-  return stationId ? LOGOS[stationId] ?? null : null
+  return stationId ? LOGOS[stationId] ?? LIVE_LOGOS[stationId] ?? null : null
 }
 
 /** What a station wears: homemini's `logo` when it sends one, else the
