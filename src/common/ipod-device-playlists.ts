@@ -261,7 +261,7 @@ export interface DevicePlaylistResult {
 }
 
 const idsOf = (v: unknown): number[] =>
-  Array.isArray(v) ? v.map((x) => Number(x)).filter((n) => Number.isInteger(n)) : []
+  Array.isArray(v) ? v.map(songIdOf).filter((n): n is number => n !== null) : []
 
 /** Two names the iPod would show as one: the writer folds curly quotes and dashes
  *  (core/db_reader.py), and the menu is case-blind. */

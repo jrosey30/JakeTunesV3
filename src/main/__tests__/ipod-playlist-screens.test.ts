@@ -46,7 +46,7 @@ describe('the defaults, as the sync writes them', () => {
     // Change either here, copy it to JakeTunesMobile (backend/src/util/__tests__/fixtures/ and
     // backend/src/util/ipodDevicePlaylists.ts) and move the pins in BOTH repos' tests.
     assert.equal(sha(FIXTURE), '8f7cdfbbba1e9472e83ccc64f4209df44a2475231d8330e26e2ce3da227cfbae')
-    assert.equal(sha('src/common/ipod-device-playlists.ts'), '0a3f04887d4a5ffd54048fd6e3eb41a5f951dc2488b285be0c49203560f63d10')
+    assert.equal(sha('src/common/ipod-device-playlists.ts'), '978b12dadace42097b505d94f7cfab37f8c397597655be1ae21a54b708a0a3b7')
     assert.match(readFileSync(join(ROOT, 'src/common/ipod-device-playlists.ts'), 'utf-8'), /⚠️ TWIN: one file, byte for byte, in two repos/)
   })
 
