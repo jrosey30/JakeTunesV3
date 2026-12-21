@@ -13,10 +13,7 @@ import { groupTracksInListOrder, type Album } from '../utils/albumGroups'
 import type { Track } from '../types'
 import '../styles/coverflow.css'
 import { albumMenuEntries } from '../utils/libraryMenus'
-import { sortAlbumTracks } from '../utils/albumTrackOrder'
 import { ensureLiveSetsLoaded } from '../liveSets'
-import { isCompleteRecord } from '../utils/liveSetCompleteness'
-import PlayButton from '../components/PlayButton'
 import type { SongTableCoverFlowLink, SongTableHandle } from '../components/SongTable'
 import { LIBRARY_FLOW_WHEEL_OPTIONS } from '../../common/cover-flow-wheel'
 import { coverFlowGeometry, coverWindow, visibleSides, type CoverFlowGeometry } from '../../common/cover-flow-stage'
@@ -59,8 +56,9 @@ import { motionMs } from '../motion'
 ///               table, no focus taken); a click or ↑/↓ in the list glides the
 ///               covers to that song's album.
 ///   the rules   a side cover's click brings it to the middle; the middle
-///               one's click (or Enter) opens the album, its ▶ plays it; a
-///               song's double-click plays it (the table's rule).
+///               one's click (or Enter) opens the album (no ▶ on a cover:
+///               Jake, 2026-12-21; right-click has Play); a song's
+///               double-click plays it (the table's rule).
 ///
 /// Only the covers near the middle exist (coverWindow), keyed by album, so a
 /// cover that stays on screen keeps its node and its loaded picture.
@@ -373,10 +371,6 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
   const albumMenuItems = useCallback((album: Album): MenuEntry[] => albumMenuEntries({
     album, library: lib.tracks, playlists: lib.playlists, playTrack, libDispatch, pbDispatch,
   }), [lib.tracks, lib.playlists, playTrack, libDispatch, pbDispatch])
-  const playAlbum = useCallback((album: Album) => {
-    const ordered = sortAlbumTracks(album.tracks)
-    if (ordered.length) playTrack(ordered[0], ordered, 0, undefined, true, true)
-  }, [playTrack])
   const openAlbum = useCallback((album: Album) => {
     libDispatch({ type: 'VIEW_ALBUM_DETAIL', albumKey: albumKeyFromStrings(album.artist, album.name) })
   }, [libDispatch])
@@ -422,7 +416,6 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
                 near={Math.abs(i - centre) <= 2}
                 onClick={onCardClick}
                 onMenu={onCardMenu}
-                onPlay={playAlbum}
               />
             )
           })}
@@ -471,25 +464,24 @@ interface CoverFlowCardProps {
   album: Album
   index: number
   artHash: string | undefined
-  /** The album the covers are on: its click opens it and it wears the ▶. */
+  /** The album the covers are on: its click opens it. */
   active: boolean
   /** Near the middle: its picture loads first. */
   near: boolean
   onClick: (index: number, album: Album, active: boolean) => void
   onMenu: (e: React.MouseEvent, album: Album) => void
-  onPlay: (album: Album) => void
 }
 
 // Memoized: a window slide or a new centre re-renders only the covers whose
 // props changed. The engine owns transform, opacity and stacking; React never
 // writes them, so a re-render can't fight a glide.
-const CoverFlowCard = memo(function CoverFlowCard({ album, index: i, artHash, active, near, onClick, onMenu, onPlay }: CoverFlowCardProps) {
+const CoverFlowCard = memo(function CoverFlowCard({ album, index: i, artHash, active, near, onClick, onMenu }: CoverFlowCardProps) {
   // Decided once, when the cover mounts: AlbumArtImage's fade-in is set up
   // for one mode, and switching it mid-load could leave a cover unseen.
   const [eager] = useState(near)
   return (
     // V7: a side cover's click brings it to the front; the front cover's
-    // click OPENS the album and its hover ▶ plays it.
+    // click OPENS the album.
     <div
       data-index={i}
       role="button"
@@ -521,8 +513,6 @@ const CoverFlowCard = memo(function CoverFlowCard({ album, index: i, artHash, ac
         <span className="coverflow-shade coverflow-shade--l" aria-hidden="true" />
         <span className="coverflow-shade coverflow-shade--r" aria-hidden="true" />
       </span>
-      {/* Outside the sleeve, so the floor doesn't reflect it. */}
-      {active && isCompleteRecord(album.tracks) && <PlayButton variant="overlay" className="jt-card-play" name={album.name} onPlay={() => onPlay(album)} />}
     </div>
   )
 })

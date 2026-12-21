@@ -235,10 +235,10 @@ describe('drag, fling and the ends', () => {
     assert.ok(slow > 10 && fast > slow, `${slow} ${fast}`)
     assert.ok(flingTarget(10, -30, 100) < 10)
   })
-  test('even the hardest throw carries a screenful or so, never hundreds', () => {
+  test('even the hardest throw carries less than a screenful', () => {
     const far = flingTarget(100, 5000, 4000)
-    assert.ok(far > 110 && far <= 125, `${far}`)
-    assert.ok(flingTarget(100, -5000, 4000) >= 75)
+    assert.ok(far > 105 && far <= 110, `${far}`)
+    assert.ok(flingTarget(100, -5000, 4000) >= 90)
   })
   test('a fling stops at the ends', () => {
     assert.equal(flingTarget(98, 500, 100), 99)
