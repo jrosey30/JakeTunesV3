@@ -338,6 +338,13 @@ describe('pool edits by hand: the Original only', () => {
     assert.deepEqual(r.ids, [1, 2, 3])
   })
 
+  it('the Original pool keeps song 0 and never turns a blank into that song', async () => {
+    writeFileSync(originalPool, JSON.stringify({ ids: [1, null, '', 0, 2], names: {}, updatedAt: now }))
+    const r = await harness(() => null)('activity-pool-get')
+    assert.equal(r.ok, true)
+    assert.deepEqual(r.ids, [1, 0, 2])
+  })
+
   it('the Original (and no iPod) still takes drops, removals and a clear', async () => {
     for (const plugged of [() => original, () => null]) {
       writePool(originalPool, [5])

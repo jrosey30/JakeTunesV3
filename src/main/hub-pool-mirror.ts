@@ -14,6 +14,7 @@
 import { readFile, writeFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { HUB_POOL_PLAYLIST_ID, parseHubPoolBody } from '../common/hub-pool.ts'
+import { songIdsFrom } from '../common/song-id.ts'
 import { withCompanionInit } from './hub-companion.ts'
 
 export const HUB_POOL_FILE = 'activity-pool-hub.json'
@@ -46,7 +47,7 @@ export function createHubPoolMirror(deps: HubPoolMirrorDeps): HubPoolMirror {
   async function loadFile(): Promise<number[]> {
     try {
       const parsed = JSON.parse(await readFile(file, 'utf-8')) as { ids?: unknown }
-      return Array.isArray(parsed.ids) ? parsed.ids.map(Number).filter((n) => Number.isFinite(n)) : []
+      return songIdsFrom(parsed.ids)
     } catch { return [] }
   }
 

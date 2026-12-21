@@ -87,6 +87,13 @@ describe('createHubPoolMirror', () => {
     assert.deepEqual(await m.get(), [4, 5, 6])
   })
 
+  it('cold start keeps song 0 and never turns a blank into that song', async () => {
+    const { dir } = await setup()
+    await writeFile(join(dir, HUB_POOL_FILE), JSON.stringify({ ids: [4, null, '', 0, 6] }))
+    const m = createHubPoolMirror({ stateDir: dir, hubBase: async () => 'http://hub', fetchImpl: (async () => { throw new Error('offline') }) as never })
+    assert.deepEqual(await m.get(), [4, 0, 6])
+  })
+
   it('a 404 is the hub saying the pool is empty', async () => {
     const { dir } = await setup()
     let status = 200; let t = 0
@@ -119,5 +126,12 @@ describe('replica pool is display-only (wiring locks)', () => {
   it('the mirror module never writes activity-pool.json', () => {
     const src = readFileSync(new URL('../hub-pool-mirror.ts', import.meta.url), 'utf-8')
     assert.ok(!/['"`]activity-pool\.json/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')))
+  })
+  it('pool files read ids through the song-id rule', () => {
+    const mirror = readFileSync(new URL('../hub-pool-mirror.ts', import.meta.url), 'utf-8')
+    assert.match(mirror, /songIdsFrom\(/, 'the replica pool copy does not use the song-id rule')
+    assert.doesNotMatch(mirror, /map\(Number\)/, 'the replica pool copy still turns a blank into song 0')
+    assert.match(ipc, /songIdsFrom\(/, 'the activity pool file does not use the song-id rule')
+    assert.doesNotMatch(ipc, /map\(Number\)/, 'the activity pool file still turns a blank into song 0')
   })
 })
