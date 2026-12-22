@@ -267,6 +267,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
     step: go,
     move: (covers, t) => { origin.current = 'covers'; engineRef.current?.scrollBy(covers, t) },
     toss: (covers) => { const engine = engineRef.current; if (engine) setIdx(engine.toss(covers)) },
+    halt: () => { const engine = engineRef.current; if (engine) setIdx(engine.halt()) },
     settle: () => { const engine = engineRef.current; if (engine) setIdx(engine.scrollEnd()) },
     row: () => ({ count: engineRef.current?.count ?? 0, held: engineRef.current?.scrolling ?? false }),
   }, albums.length > 0)

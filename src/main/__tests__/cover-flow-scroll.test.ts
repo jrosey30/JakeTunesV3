@@ -36,7 +36,7 @@ function flick(peak: number, fade = 325, every = 8, t0 = 1000): Ev[] {
 }
 const START = 100
 interface Run { e: Engine; path: { t: number; p: number }[]; rests: number[] }
-function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; do?: [number, (e: Engine) => void][] } = {}): Run {
+function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; stall?: [number, number]; do?: [number, (e: Engine) => void][] } = {}): Run {
   queued = null
   clock = 900
   const rests: number[] = []
@@ -49,6 +49,7 @@ function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; d
   const s = createFlowScroll()
   let at: number | null = null
   const act = (r: ScrollAnswer, t: number): void => {
+    if (r.halt) e.halt()
     if (r.settle) e.scrollEnd()
     if (r.step) e.glideTo(e.target + r.step)
     if (r.move) e.scrollBy(r.move, t)
@@ -68,7 +69,7 @@ function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; d
       ), v.t)
     }
     if (at !== null && clock >= at) act(s.quiet(at), at)
-    if (clock % 8 === 0) {
+    if (clock % 8 === 0 && !(o.stall && clock >= o.stall[0] && clock <= o.stall[0] + o.stall[1])) {
       const f = queued
       queued = null
       f?.(clock)
@@ -309,6 +310,83 @@ describe('a flick', () => {
   })
 })
 
+describe('the hand comes back', () => {
+  const px = (r: Run, a: number, b: number): number => (at(r, b) - at(r, a)) * PX_PER_COVER
+  /** `list`, cut where a finger touches the pad. */
+  const until = (list: Ev[], t: number): Ev[] => list.filter((e) => e.t < t)
+  /** A steady drag in whole pixels. */
+  const drag = (pxPerSec: number, t0: number, ms: number): Ev[] => {
+    const list: Ev[] = []
+    let owed = 0
+    for (let t = t0; t < t0 + ms; t += 8) { owed += pxPerSec * 0.008; const d = Math.floor(owed); owed -= d; if (d > 0) list.push({ d, t }) }
+    return list
+  }
+  test('a slow drag soon after a flick moves the row at once', () => {
+    for (const [speed, after, slow] of [[1, 700, 120], [2, 1000, 250], [2, 1500, 120], [4, 700, 500], [8, 700, 1000]]) {
+      const from = 1064 + after
+      const r = run([...until(flick(speed * 8), from - 60), ...drag(slow, from, 1500)])
+      // A quarter second in, it goes with the hand.
+      const moved = px(r, from + 250, from + 750)
+      assert.ok(moved > slow * 0.5 * 0.7, `${speed} px/ms, ${slow} px/s ${after} ms on: ${moved.toFixed(0)} px in half a second`)
+      rested(r, 'a drag after a flick')
+    }
+  })
+  test('a finger laid down stops the row', () => {
+    for (const [speed, most] of [[1.5, 2.2], [3, 4], [6, 7]]) {
+      const touch = 1064 + 150
+      const r = run(until(flick(speed * 8), touch))
+      const on = r.e.position - at(r, touch)
+      assert.ok(on <= most, `${speed} px/ms: ${on.toFixed(1)} covers after the touch`)
+      const there = r.path.find((x) => Math.abs(x.p - r.e.position) < 0.02)!.t
+      assert.ok(there - touch < 480, `${speed} px/ms: ${there - touch} ms after the touch`)
+      rested(r, 'a touch')
+    }
+  })
+  test('a hand that slows to a stop and stays down keeps the row with it', () => {
+    let seed = 13
+    const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    for (const [dist, ms] of [[200, 500], [400, 800], [800, 1000]]) {
+      let sum = 0
+      for (let n = 0; n < 20; n++) {
+        // A reach of the arm: it gathers speed and loses it as evenly.
+        const list: Ev[] = []
+        let gone = 0
+        for (let t = 8; t <= ms; t += 8) {
+          const u = Math.min(1, (t + rnd()) / ms)
+          const want = dist * (10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5)
+          const d = Math.round(want - gone)
+          gone += d
+          if (d > 0) list.push({ d, t: 1000 + t })
+        }
+        const r = run(list)
+        sum += r.e.position - START - gone / PX_PER_COVER
+        rested(r, 'a reach')
+      }
+      assert.ok(sum / 20 < Math.max(1.2, (dist / PX_PER_COVER) * 0.2), `${dist} px in ${ms} ms: ran ${(sum / 20).toFixed(2)} covers past the hand`)
+    }
+  })
+  test('a gentle nudge is one motion too', () => {
+    for (const speed of [0.4, 0.5, 0.6]) {
+      const r = run(flick(speed * 8))
+      rested(r, `${speed}`)
+      const v = r.path.slice(1).map((x, i) => ({ t: x.t, v: (x.p - r.path[i].p) * 125, left: Math.abs(x.p - r.e.position) }))
+      let low = Infinity
+      for (const x of v.filter((y) => y.t > 1300 && y.left > 0.01)) {
+        assert.ok(x.v - low < 0.6, `${speed} px/ms: a second push, ${low.toFixed(2)} then ${x.v.toFixed(2)}`)
+        assert.ok(x.v > -0.4, `${speed} px/ms: slid back`)
+        low = Math.min(low, x.v)
+      }
+    }
+  })
+  test('a key right after the page stalled does not jump the row', () => {
+    for (const stall of [60, 150, 300]) {
+      const r = run(evs(Array(40).fill(12), 8), { stall: [1200, stall], do: [[1200 + stall, (e) => { e.glideTo(e.target + 5) }]] })
+      const most = Math.max(...r.path.slice(1).map((x, i) => Math.abs(x.p - r.path[i].p)))
+      assert.ok(most < 0.9, `${stall} ms: ${most.toFixed(2)} covers in a frame`)
+    }
+  })
+})
+
 describe('always comes to rest', () => {
   test('⌘ in the middle of a swipe', () => {
     const list = flick(24).map((e, i) => ({ ...e, cmd: i >= 14 }))
@@ -373,6 +451,9 @@ describe('where it settles', () => {
 
 describe('nothing in the way of a frame (source locks)', () => {
   const read = (p: string): string => readFileSync(new URL(`../../renderer/${p}`, import.meta.url), 'utf8')
+  test('the row is drawn by the even clock', () => {
+    assert.match(read('utils/coverFlowEngine.ts'), /const now = this\.clock\.tick\(given\)/)
+  })
   test('a passing title holds still', () => {
     const css = read('styles/coverflow.css')
     const caption = css.slice(css.indexOf('.coverflow-caption {'), css.indexOf('.coverflow-caption-title {'))

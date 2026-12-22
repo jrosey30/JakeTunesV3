@@ -53,3 +53,25 @@ test('time never runs backwards; a pause starts afresh', () => {
   c.rest()
   assert.equal(c.tick(5004), 5004)
 })
+test('one badly stamped frame, early or late, does not spoil the beat', () => {
+  for (const by of [5, -5]) {
+    const c = createFrameClock()
+    const even: number[] = []
+    let was = 0
+    for (let i = 0; i < 600; i++) {
+      const t = c.tick(1000 + i * 8.333 + (rnd() * 2 - 1) * 0.6 + (i === 200 ? by : 0))
+      if (i > 260) even.push(t - was)
+      was = t
+    }
+    assert.ok(spread(even) < 0.12, `${by}: ${spread(even)}`)
+  }
+})
+test('never back, whatever the screen changes to', () => {
+  const c = createFrameClock()
+  let now = 0
+  let t = -1
+  for (const every of [8.33, 12.5, 8.33, 20.8, 8.33, 16.7, 12.5, 25]) {
+    for (let i = 0; i < 80; i++) { now += every + (rnd() * 2 - 1) * 0.6; const next = c.tick(now); assert.ok(next >= t, `${every}: ${next - t}`); t = next }
+    assert.ok(Math.abs(t - now) < 5, `${every}: ${t - now}`)
+  }
+})

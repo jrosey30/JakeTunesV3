@@ -53,6 +53,11 @@ const HAND_DELAY = 16
 /** and closes on that place at this rate (1/s), which rounds off the pixels. */
 const FOLLOW_RATE = 65
 
+/** How far a stopped row still goes, at the speed it had. */
+const HALT_SECONDS = 0.06
+/** The last frame's time stands for now only this long (ms): past it the page had stalled. */
+const FRAME_STALE = 25
+
 interface Painted { o: number; z: number; l: number; r: number }
 
 export class CoverFlowEngine {
@@ -126,7 +131,7 @@ export class CoverFlowEngine {
     }
     const now = this.moment()
     const was = this.glide ? glideAt(this.glide, now) : null
-    this.glide = startGlide(was?.position ?? this.pos, t, now, ms, velocity ?? was?.velocity ?? carried)
+    this.glide = startGlide(this.pos, t, now, ms, velocity ?? was?.velocity ?? carried)
     this.run()
     return t
   }
@@ -226,9 +231,17 @@ export class CoverFlowEngine {
     return this.land(tossLanding(s.to, covers, this.o.count), startToss)
   }
 
-  private land(to: number, start: typeof startToss): number {
+  /** A finger stopped a flick: the row stops too, on the next cover or so. */
+  halt(): number {
+    if (!this.glide) return this.target
+    const v = glideAt(this.glide, this.moment()).velocity
+    // All but there already.
+    if (Math.abs(this.target - this.pos) < 1) return this.target
+    return this.land(tossLanding(this.pos, v * HALT_SECONDS, this.o.count), startToss, v)
+  }
+
+  private land(to: number, start: typeof startToss, v = this.scroll?.v ?? 0): number {
     if (this.o.glideMs() <= 0 || Math.abs(to - this.pos) < 1e-4) return this.glideTo(to)
-    const v = this.scroll?.v ?? 0
     this.target = to
     this.scroll = null
     this.glide = start(this.pos, to, this.moment(), v)
@@ -318,7 +331,8 @@ export class CoverFlowEngine {
   }
 
   private moment(): number {
-    return this.live && this.at > 0 ? this.at : performance.now()
+    const now = performance.now()
+    return this.live && this.at > 0 && now - this.at < FRAME_STALE ? this.at : now
   }
 
   private run(): void {

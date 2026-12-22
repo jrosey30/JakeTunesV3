@@ -25,18 +25,21 @@ export function createFrameClock(): FrameClock {
   let period = 0
   /** Gaps the beat was learned from. */
   let seen = 0
+  let short = 0
   return {
     tick(now) {
       const dt = raw === null ? Infinity : now - raw
       raw = now
       if (!(dt > 0 && dt < PAUSE)) { even = now; return even }
-      // The beat is learned from the first gap; a screen that changes speed is believed at once.
-      if (period === 0 || dt < period * 0.6) { period = dt; seen = 1 }
+      // The beat is learned from the first gap. A faster one is believed on the third short gap in a row:
+      // one alone is a frame stamped late, or the one after it.
+      short = dt < period * 0.7 ? short + 1 : 0
+      if (period === 0 || short >= 3) { period = dt; seen = 1; short = 0 }
       const frames = Math.max(1, Math.round(dt / period))
       period += (Math.min(dt / frames, PERIOD_DEFAULT * 3) - period) * Math.max(LEARN, 1 / ++seen)
       const next = even + frames * period
       const off = now - next
-      even = Math.abs(off) > period ? now : Math.max(even, next + off * PULL)
+      even = Math.abs(off) > period ? Math.max(even, now) : Math.max(even, next + off * PULL)
       return even
     },
     rest() { raw = null },

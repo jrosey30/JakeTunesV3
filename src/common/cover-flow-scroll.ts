@@ -14,8 +14,11 @@
  *   notch   an event with no other within NOTCH_MS either side is a click of a mouse wheel: one
  *           cover, whatever its size.
  *
+ *   halt    a finger laid down stops the momentum, and nothing says that either: it goes quiet while
+ *           it should still be sending every frame. The row is stopped on the next cover or so.
+ *
  * The fingers are back when what comes no longer looks like that momentum: faster than it could still
- * be, suddenly slower (a touch stops it), or the other way. A steady drag wrongly taken for a throw is
+ * be, suddenly slower, after a silence, or the other way. A steady drag wrongly taken for a throw is
  * given back the same way, and the row had its speed all along, so it shows as nothing.
  *
  * Either axis moves the covers; a gesture keeps the axis it started on. Pure: no DOM, no clock.
@@ -31,17 +34,19 @@ const NOTCH_MIN_PX = 3.5
 const LINE_PX = 40
 const PAGE_PX = 800
 
-/** Fading is read over this long, in four quarters; a fast one, whose pixels say more, sooner. */
-const LOOK_MS = 160
-const LOOK_FAST_MS = 100
-const FAST = 0.8
+/** Fading is read over this long (ms), in four quarters: from this speed on (px/ms), the faster the
+ *  sooner, because a slow one's few whole pixels waver by themselves. */
+const LOOKS: ReadonlyArray<{ ms: number; from: number }> = [{ ms: 100, from: 0.8 }, { ms: 160, from: 0.4 }, { ms: 240, from: 0.12 }]
+const LOOK_MS = 240
 /** Momentum loses 1/e of its speed in about 325 ms. Anything well outside that is the fingers. */
 const FADE_MIN = 180
-const FADE_MAX = 650
+const FADE_MAX = 500
 /** Every quarter slower than the one before: a hand that has only just begun to slow is still a hand. */
 const FALLING = 0.98
-/** Slower than this is only ever the fingers (px/ms). */
-const THROW_SPEED = 0.3
+/** A hand coming to a stop slows more and more; momentum fades at one rate. The second half of the look
+ *  may have faded this much more than the first, and a little for the pixels' rounding. */
+const EVENLY = 1.35
+const EVENLY_BY = 0.04
 /** What a flick has left is its speed for this long (ms); its own fade, read from whole pixels, is
  *  only half believed. */
 const COAST_MS = 300
@@ -50,12 +55,16 @@ const COAST_MS = 300
 const TAIL_LOOK_MS = 48
 /** The slowest and the fastest momentum fades (1/e, ms), and how far outside them is the fingers. */
 const TAIL_SLOW = 600
-const TAIL_FAST = 180
+const TAIL_FAST = 200
 const TAIL_ABOVE = 1.2
 const TAIL_ABOVE_BY = 0.06
-const TAIL_BELOW = 0.6
+const TAIL_BELOW = 0.73
 /** Below this it is whole pixels and gaps, and says nothing by being slow. */
 const TAIL_LOW = 0.25
+/** Momentum is never silent for longer than it takes to go this far (px), within these (ms): a touch. */
+const TOUCH_PX = 5
+const TOUCH_MIN_MS = 40
+const TOUCH_MAX_MS = 100
 const TAIL_MS = 3000
 
 /** The row, as the event finds it. */
@@ -72,6 +81,8 @@ export interface ScrollAnswer {
   move: number
   /** The flick was let go: covers it has left, any fraction, in one glide. Comes after `move`. */
   toss: number
+  /** A finger stopped the momentum: stop the row soon. */
+  halt: boolean
   /** The fingers stopped: settle on a cover. Comes before `step` and `move`. */
   settle: boolean
   /** preventDefault: the covers own the wheel over them. */
@@ -101,12 +112,12 @@ interface Tail { axis: 'x' | 'y'; dir: number; since: number; speed: number; rec
 
 const fin = (n: number): number => (Number.isFinite(n) ? n : 0)
 
-/** px/ms over the events after the first (whose own pixels came before it). */
-function speedOf(list: readonly Moved[]): number {
+/** px/ms over the events after the first (whose own pixels came before it), and over `least` ms. */
+function speedOf(list: readonly Moved[], least = 1): number {
   if (list.length < 2) return 0
   let px = 0
   for (let i = 1; i < list.length; i++) px += Math.abs(list[i].d)
-  return px / Math.max(1, list[list.length - 1].t - list[0].t)
+  return px / Math.max(least, list[list.length - 1].t - list[0].t)
 }
 
 /** How fast, and how long it takes to fade (1/e), when momentum is what these events look like. */
@@ -126,29 +137,46 @@ function fading(all: readonly Moved[], look: number): { speed: number; fade: num
     for (let k = 0; k < 4; k++) q[k] += rate * Math.max(0, Math.min(b, (k + 1) * part) - Math.max(a, k * part))
   }
   if (q[1] > q[0] * FALLING || q[2] > q[1] * FALLING || q[3] > q[2] * FALLING) return null
+  const early = Math.log((q[0] + q[1]) / (q[1] + q[2]))
+  const late = Math.log((q[1] + q[2]) / (q[2] + q[3]))
+  if (late > early * EVENLY + EVENLY_BY) return null
   const fade = (part * 3) / -Math.log(q[3] / q[0])
   if (!(fade >= FADE_MIN && fade <= FADE_MAX)) return null
   // The last quarter's speed is its middle's; it has faded a little since.
-  const speed = (q[3] / part) * Math.exp(-part / 2 / fade)
-  return speed >= THROW_SPEED ? { speed, fade } : null
+  return { speed: (q[3] / part) * Math.exp(-part / 2 / fade), fade }
 }
 
 function thrown(recent: readonly Moved[]): { speed: number; fade: number } | null {
-  const fast = fading(recent, LOOK_FAST_MS)
-  return fast && fast.speed >= FAST ? fast : fading(recent, LOOK_MS)
+  for (const look of LOOKS) {
+    const seen = fading(recent, look.ms)
+    if (seen && seen.speed >= look.from) return seen
+  }
+  return null
 }
 
 export function createFlowScroll(): FlowScroll {
   let g: Gesture | null = null
   let tail: Tail | null = null
-  const answer = (a: Partial<ScrollAnswer>): ScrollAnswer => ({ step: 0, move: 0, toss: 0, settle: false, consume: true, at: null, ...a })
+  const answer = (a: Partial<ScrollAnswer>): ScrollAnswer => ({ step: 0, move: 0, toss: 0, halt: false, settle: false, consume: true, at: null, ...a })
   const notch = (d: number): number => (Math.abs(d) >= NOTCH_MIN_PX ? Math.sign(d) : 0)
-  const restAt = (): number | null => (!g ? null : g.lastT + (g.pending !== null ? NOTCH_MS : REST_MS))
-  /** The gesture is over: what it leaves to do. */
+  /** The least momentum could be by now (px/ms). */
+  const least = (s: Tail, t: number): number => s.speed * Math.exp(-(t - s.since) / TAIL_FAST) * TAIL_BELOW
+  /** When silence means the momentum was stopped, or is over. */
+  const touchAt = (s: Tail): number => {
+    const last = s.recent[s.recent.length - 1].t
+    const speed = s.speed * Math.exp(-(last - s.since) / COAST_MS)
+    return last + Math.max(TOUCH_MIN_MS, Math.min(TOUCH_MAX_MS, TOUCH_PX / speed))
+  }
+  const restAt = (): number | null => (g ? g.lastT + (g.pending !== null ? NOTCH_MS : REST_MS) : tail ? touchAt(tail) : null)
+  /** It went quiet: what that leaves to do. */
   const finish = (): Partial<ScrollAnswer> => {
     const was = g
     g = null
-    if (!was) return {}
+    if (!was) {
+      const stopped = tail !== null
+      tail = null
+      return { halt: stopped }
+    }
     return was.pending !== null ? { step: notch(was.pending) } : { settle: was.moved }
   }
 
@@ -158,18 +186,15 @@ export function createFlowScroll(): FlowScroll {
     const d = tail.axis === 'x' ? dx : dy
     if (d === 0) return true
     const age = t - tail.since
-    const before = tail.recent[tail.recent.length - 1].t
     if (age > TAIL_MS || Math.sign(d) !== tail.dir) { tail = null; return false }
     tail.recent.push({ t, d })
     while (tail.recent.length > 2 && t - tail.recent[0].t > TAIL_LOOK_MS) tail.recent.shift()
-    const speed = speedOf(tail.recent)
+    const speed = speedOf(tail.recent, TAIL_LOOK_MS)
     const most = tail.speed * Math.exp(-age / TAIL_SLOW) * TAIL_ABOVE + TAIL_ABOVE_BY
-    const least = tail.speed * Math.exp(-age / TAIL_FAST) * TAIL_BELOW
     // Judged only on what came after the throw.
     const settled = age >= TAIL_LOOK_MS
-    // A touch stops momentum dead: a gap, then little for it.
-    const touched = t - before > NOTCH_MS && Math.abs(d) / (t - before) < least
-    if (touched || (settled && Math.abs(d) > 2 && speed > most) || (settled && least > TAIL_LOW && speed < least)) { tail = null; return false }
+    const slow = least(tail, t)
+    if (settled && (speed > most || (slow > TAIL_LOW && speed < slow))) { tail = null; return false }
     return true
   }
 
@@ -182,9 +207,9 @@ export function createFlowScroll(): FlowScroll {
       let dy = fin(sample.deltaY) * k
       if (sample.shiftKey && dx === 0) { dx = dy; dy = 0 }
       const t = fin(sample.timeStamp)
-      if (swallow(dx, dy, t)) return answer({})
       const at = restAt()
       const over = at !== null && t >= at ? finish() : {}
+      if (swallow(dx, dy, t)) return answer({ at: restAt() })
       if (!g) {
         if (dx === 0 && dy === 0) return answer(over)
         const axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
@@ -199,7 +224,7 @@ export function createFlowScroll(): FlowScroll {
         const recent = [...g.recent, { t, d }]
         tail = { axis: g.axis, dir, since: t, speed: speedOf(recent), recent: recent.slice(-2) }
         g = null
-        return answer({})
+        return answer({ at: restAt() })
       }
       let move = 0
       if (g.pending !== null) {
@@ -218,7 +243,7 @@ export function createFlowScroll(): FlowScroll {
       if (!throw_) return answer({ move, at: restAt() })
       tail = { axis: g.axis, dir, since: t, speed: throw_.speed, recent: g.recent.filter((r) => t - r.t <= TAIL_LOOK_MS) }
       g = null
-      return answer({ move, toss: (dir * throw_.speed * Math.sqrt(COAST_MS * throw_.fade)) / PX_PER_COVER })
+      return answer({ move, toss: (dir * throw_.speed * Math.sqrt(COAST_MS * throw_.fade)) / PX_PER_COVER, at: restAt() })
     },
     quiet(now) {
       const at = restAt()
