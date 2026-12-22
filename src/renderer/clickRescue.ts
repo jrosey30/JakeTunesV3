@@ -1,18 +1,18 @@
 /**
- * A click during a page slide (V7 motion, pageSlide.ts) or the jewel case's disc morph
+ * A click during a page fade (pageFade.ts) or the jewel case's disc morph
  * (discHandoff.ts, Project Fluidity P3-1) is never lost.
  *
  * While a View Transition runs, Electron 30's Chromium (124) sends every
  * pointer event to <html>, whatever motion.css's
  * `::view-transition { pointer-events: none }` says (newer Chromium honours
  * the rule; then the press reaches its real target and nothing here acts).
- * So, for a press that lands on <html> while a slide runs:
- *   - the slide ends at once (the new page is already live underneath);
+ * So, for a press that lands on <html> while one runs:
+ *   - it ends at once (the new page is already live underneath);
  *   - only a primary-button click is carried over, and only if press and
  *     release were within a few px (a drag is never turned into a click);
  *   - it goes to whatever element is under the pointer, SVG icons included,
  *     as a real MouseEvent with its modifiers kept, delivered exactly once;
- *   - inside the page area that was sliding (what you pressed is gone) the
+ *   - inside the page area that was changing (what you pressed is gone) the
  *     click is dropped; a text field there or anywhere is focused.
  *
  * One rescuer for the whole app (module level), so a click can never be

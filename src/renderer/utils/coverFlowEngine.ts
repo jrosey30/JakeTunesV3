@@ -2,7 +2,9 @@
  * Cover Flow's motion (views/CoverFlowView.tsx). The DOM end of
  * common/cover-flow-stage.ts: one position for the whole row, fractional while
  * it glides or follows a finger, and one paint that writes every drawn
- * cover's transform from it. React draws which covers exist (a window around
+ * cover's transform from it. The paint only writes: reading a size there would
+ * make the browser lay the whole page out again on every frame (it did, for the
+ * scroll bar's width, until 2026-12-21). React draws which covers exist (a window around
  * the centre, keyed by album) and never their transforms, so a glide costs
  * nothing but compositor work: no re-render per frame, no CSS transition to
  * retarget, no snapping. React hears only when the centre cover changes.
@@ -14,6 +16,8 @@
  *           there.
  *   drag    the row follows the finger, gives a little past the ends, and on
  *           release carries on, at the finger's speed, to a cover.
+ *   scroll  a trackpad swipe moves the row with the fingers and lets go the same
+ *           way (common/cover-flow-scroll.ts).
  *   scrub   the scroll bar under the covers sets the position directly.
  *
  * Framework-free, so the static harness drives the very same code.
@@ -22,6 +26,7 @@ import {
   coverPose, coverTransform, startGlide, glideAt, flingTarget, rubberBand, dragVelocity, releaseVelocity,
   scrollbarThumb, positionAtScrollbar, type CoverFlowGeometry, type Glide,
 } from '../../common/cover-flow-stage'
+import { scrollLanding } from '../../common/cover-flow-scroll'
 
 export interface CoverFlowEngineOptions {
   /** The covers' parent: each cover is a child with data-index. */
@@ -36,6 +41,8 @@ export interface CoverFlowEngineOptions {
   glideMs: () => number
   /** The cover in the middle changed (whole covers only). */
   onCentre: (index: number) => void
+  /** The row came to a stop on a cover. */
+  onRest?: (index: number) => void
 }
 
 interface Painted { o: number; z: number; l: number; r: number }
@@ -47,6 +54,8 @@ export class CoverFlowEngine {
   private raf = 0
   private centre = -1
   private drag: { startX: number; startPos: number; samples: { t: number; p: number }[] } | null = null
+  private scroll: { raw: number; from: number } | null = null
+  private trackWidth = 0
   private painted = new WeakMap<HTMLElement, Painted>()
   /** Where the row is going (or is): a whole cover. */
   target: number
@@ -61,6 +70,8 @@ export class CoverFlowEngine {
   }
 
   get position(): number { return this.pos }
+  /** Nothing is moving it. */
+  get resting(): boolean { return !this.glide && !this.scroll && !this.drag && this.pos === this.target }
   get count(): number { return this.o.count }
 
   private clampIndex(i: number): number {
@@ -85,10 +96,12 @@ export class CoverFlowEngine {
     const t = this.clampIndex(index)
     this.target = t
     this.drag = null
+    this.scroll = null
     const ms = this.o.glideMs()
     if (ms <= 0 || Math.abs(t - this.pos) < 1e-4) {
       this.glide = null
       this.setPos(t)
+      this.o.onRest?.(t)
       return t
     }
     const now = performance.now()
@@ -104,6 +117,7 @@ export class CoverFlowEngine {
     this.target = t
     this.glide = null
     this.drag = null
+    this.scroll = null
     this.setPos(t)
     return t
   }
@@ -119,6 +133,7 @@ export class CoverFlowEngine {
     if (Number.isNaN(d.startPos)) {
       // The drag takes the row from wherever the glide had got to.
       this.glide = null
+      this.scroll = null
       d.startPos = this.pos
       d.startX = clientX
       d.samples = [{ t, p: this.pos }]
@@ -140,12 +155,30 @@ export class CoverFlowEngine {
     return this.glideTo(flingTarget(this.pos, v, this.o.count), v)
   }
 
+  /** A swipe: the row moves with the fingers, and gives a little past the ends. */
+  scrollBy(covers: number): void {
+    this.scroll ??= { raw: this.pos, from: Math.round(this.pos) }
+    this.glide = null
+    this.scroll.raw = Math.max(-1, Math.min(this.o.count, this.scroll.raw + covers))
+    this.pos = rubberBand(this.scroll.raw, this.o.count)
+    this.target = this.clampIndex(this.pos)
+    this.run()
+  }
+
+  /** The fingers let go: on by the swipe's speed to a cover; returns where it will land. */
+  scrollEnd(velocity: number): number {
+    const s = this.scroll
+    if (!s) return this.target
+    return this.glideTo(scrollLanding(this.pos, velocity, s.from, this.o.count), releaseVelocity(this.pos, velocity, this.o.count))
+  }
+
   /** The scroll bar: the thumb under the pointer, `x` px into the track. */
   scrubTo(x: number): void {
     const track = this.o.track
     if (!track) return
     this.glide = null
-    this.pos = positionAtScrollbar(x, this.o.count, track.clientWidth, this.o.geometry.sides)
+    this.scroll = null
+    this.pos = positionAtScrollbar(x, this.o.count, this.trackWidth, this.o.geometry.sides)
     this.run()
   }
 
@@ -178,7 +211,7 @@ export class CoverFlowEngine {
     }
     const { track, thumb } = this.o
     if (track && thumb) {
-      const th = scrollbarThumb(this.pos, this.o.count, track.clientWidth, g.sides)
+      const th = scrollbarThumb(this.pos, this.o.count, this.trackWidth, g.sides)
       thumb.style.width = `${th.width}px`
       thumb.style.transform = `translate3d(${th.left.toFixed(2)}px, 0, 0)`
     }
@@ -194,6 +227,7 @@ export class CoverFlowEngine {
   private writeGeometry(): void {
     const g = this.o.geometry
     const fan = this.o.fan
+    this.trackWidth = this.o.track?.clientWidth ?? 0
     fan.style.setProperty('--cf-size', `${g.size}px`)
     fan.style.setProperty('--cf-top', `${g.top}px`)
     fan.style.perspective = `${Math.round(g.perspective)}px`
@@ -226,6 +260,7 @@ export class CoverFlowEngine {
     }
     this.paint()
     this.noteCentre()
+    if (this.resting) this.o.onRest?.(this.target)
     if (this.glide) this.run()
   }
 }

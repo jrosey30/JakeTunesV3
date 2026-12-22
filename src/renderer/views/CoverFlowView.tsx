@@ -15,14 +15,13 @@ import '../styles/coverflow.css'
 import { albumMenuEntries } from '../utils/libraryMenus'
 import { ensureLiveSetsLoaded } from '../liveSets'
 import type { SongTableCoverFlowLink, SongTableHandle } from '../components/SongTable'
-import { LIBRARY_FLOW_WHEEL_OPTIONS } from '../../common/cover-flow-wheel'
 import { coverFlowGeometry, coverWindow, visibleSides, type CoverFlowGeometry } from '../../common/cover-flow-stage'
 import {
   albumAtRow, rowRuns, sameListAlbums, clampDivider, parseCoverFlowSplit,
   COVER_FLOW_SPLIT_DEFAULT, COVER_FLOW_SPLIT_KEY, type ListAlbumIndex,
 } from '../../common/cover-flow-list'
 import { CoverFlowEngine } from '../utils/coverFlowEngine'
-import { useCoverFlowWheel } from '../hooks/useCoverFlowWheel'
+import { useCoverFlowScroll } from '../hooks/useCoverFlowScroll'
 import { useArrowKeyOwner } from '../hooks/useArrowKeyOwner'
 import { dragClickGuard } from '../../common/drag-click'
 import { overlayOpen } from '../utils/arrowKeyOwner'
@@ -46,13 +45,14 @@ import { motionMs } from '../motion'
 ///               dark floor, the title and artist under the centre one and a
 ///               scroll bar under them all.
 ///   the motion  one fractional position painted on the compositor
-///               (utils/coverFlowEngine.ts): ←/→ and the wheel step and glide
+///               (utils/coverFlowEngine.ts): a swipe moves the row with the
+///               fingers, ←/→ and a mouse wheel's clicks step and glide
 ///               on one spring that keeps its speed from step to step, a drag
 ///               follows the finger and flings at its speed, a side cover's
 ///               click glides it to the middle, the scroll bar scrubs. Reduce
 ///               Motion: covers just appear.
-///   together    covers moving scroll the list to the centre album's songs and
-///               band them (through the table's handle: no re-render of the
+///   together    once the covers stop, the list scrolls to the centre album's
+///               songs and bands them (through the table's handle: no re-render of the
 ///               table, no focus taken); a click or ↑/↓ in the list glides the
 ///               covers to that song's album.
 ///   the rules   a side cover's click brings it to the middle; the middle
@@ -121,6 +121,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
   const indexRef = useRef<ListAlbumIndex>(index)
   indexRef.current = index
   const hasAlbums = albums.length > 0
+  const onRestRef = useRef<(i: number) => void>(() => {})
   useLayoutEffect(() => {
     const fan = fanRef.current
     if (!fan) return
@@ -133,6 +134,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
       geometry: geom,
       glideMs: () => motionMs('slow'),
       onCentre: setCentre,
+      onRest: (i) => onRestRef.current(i),
     })
     engineRef.current = engine
     return () => { engine.destroy(); engineRef.current = null }
@@ -209,36 +211,63 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
       setIdx(engine.glideTo(a))
     },
   }), [showAlbumRows])
+  // The list's own move bands its album at once. A move by the covers waits for
+  // them to stop: scrolling a list of thousands mid-glide costs them frames.
   useEffect(() => {
-    showAlbumRows(idx, origin.current === 'covers')
-    origin.current = 'covers'
+    if (origin.current === 'list') showAlbumRows(idx, false)
+    else if (engineRef.current?.resting !== false) showAlbumRows(idx, true)
   }, [idx, index, showAlbumRows])
+  onRestRef.current = (i) => {
+    if (origin.current === 'covers') showAlbumRows(i, true)
+    origin.current = 'covers'
+  }
+  // The same element while nothing about the list changed, so a cover passing
+  // the middle doesn't draw the whole song table again.
+  const songList = useMemo(() => list(link), [list, link])
 
   // ── Artwork: the same lookup + idle-resolution + prefetch chain as the
   // Albums view, for the covers around the middle (the window and a margin).
   const normalizedArtIndex = useMemo(() => buildNormalizedArtworkIndex(lib.artworkMap), [lib.artworkMap])
-  const findArtHash = useCallback((album: Album): string | undefined => {
+  const foundArt = useMemo(() => new Map<Album, string>(), [lib.artworkMap]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lookUpArt = useCallback((album: Album): string | undefined => {
     for (const artist of album.artists) {
       const hit = lookupArtwork(lib.artworkMap, normalizedArtIndex, artist, album.name)
       if (hit) return hit
     }
     return lookupArtwork(lib.artworkMap, normalizedArtIndex, album.artist, album.name)
   }, [lib.artworkMap, normalizedArtIndex])
+  // Once per album and artwork map: every cover asks on every draw.
+  const findArtHash = useCallback((album: Album): string | undefined => {
+    const known = foundArt.get(album)
+    if (known !== undefined) return known
+    const hash = lookUpArt(album)
+    if (hash) foundArt.set(album, hash)
+    return hash
+  }, [foundArt, lookUpArt])
   useEffect(() => {
-    const around = albums.slice(Math.max(0, centre - radius - 6), Math.min(albums.length, centre + radius + 7))
-    const missing = around.filter(a => !findArtHash(a))
-    if (missing.length > 0) {
-      queueArtworkResolutions(
-        missing.map(a => ({ artist: a.artist || a.artists[0] || '', album: a.name })),
-        libDispatch,
-      )
-    }
+    const around = albums.slice(Math.max(0, centre - radius - 12), Math.min(albums.length, centre + radius + 13))
     prefetchAlbumArtHashes(around.map(a => findArtHash(a)), 420)
-  }, [centre, radius, albums, findArtHash, libDispatch, lib.artworkMap])
+    // Looking for a missing cover changes the library's artwork map, which every
+    // page reads: only once the covers have stopped passing.
+    const wait = window.setTimeout(() => {
+      const missing = around.filter(a => !findArtHash(a))
+      if (missing.length > 0) {
+        queueArtworkResolutions(
+          missing.map(a => ({ artist: a.artist || a.artists[0] || '', album: a.name })),
+          libDispatch,
+        )
+      }
+    }, 400)
+    return () => window.clearTimeout(wait)
+  }, [centre, radius, albums, findArtHash, libDispatch])
 
-  // ── Input: the wheel (either axis, common/cover-flow-wheel.ts), ←/→ while
+  // ── Input: the wheel and the trackpad (common/cover-flow-scroll.ts), ←/→ while
   // the covers are on screen (utils/arrowKeyOwner.ts), a drag, the scroll bar.
-  useCoverFlowWheel(stageRef, go, LIBRARY_FLOW_WHEEL_OPTIONS, albums.length > 0)
+  useCoverFlowScroll(stageRef, {
+    step: go,
+    move: (covers) => { origin.current = 'covers'; engineRef.current?.scrollBy(covers) },
+    release: (velocity) => { const engine = engineRef.current; if (engine) setIdx(engine.scrollEnd(velocity)) },
+  }, albums.length > 0)
   useArrowKeyOwner(stageRef, { step: (d) => go(d) }, albums.length > 0)
 
   const drag = useRef<{ startX: number; startY: number; moved: boolean; pointerId: number } | null>(null)
@@ -451,7 +480,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
         onPointerCancel={onDividerUp}
       />
 
-      <div className="coverflow-list">{list(link)}</div>
+      <div className="coverflow-list">{songList}</div>
 
       {ctxMenu && (
         <ContextMenu x={ctxMenu.x} y={ctxMenu.y} items={albumMenuItems(ctxMenu.album)} onClose={() => setCtxMenu(null)} />

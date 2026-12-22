@@ -14,10 +14,6 @@
   background: #211D1E;
   color: #FFFFFF;
   /* the motion tokens (V7 motion, styles/motion.css): one speed, one curve */
-  animation: home-section-in var(--motion-normal) var(--motion-ease) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .home-hero { animation: none; }
 }
 /* Waiting for the answer (HomeHero, heroChoice 'hold'): the card's own
    size and colour, empty, so the page below never jumps and no album is

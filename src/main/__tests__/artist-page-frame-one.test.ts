@@ -5,7 +5,6 @@
 // space and no fade. These are the rules that replace that, each run here
 // without a window: what is known is on the first frame, a slow or absent
 // homemini never holds it, and what arrives later arrives without a swap.
-import { MOTION_MS } from '../../renderer/motion.ts'
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -441,32 +440,17 @@ describe('artist → artist is a new page', () => {
   })
 })
 
-describe('the entrance is one knob, 250 ms or less', () => {
+describe('the page stands still from its first frame', () => {
   const css = renderer('styles', 'artist-detail.css')
-  it('the whole entrance — the last block standing still — takes at most 250 ms', () => {
-    // V7: the knob is the app's normal speed (motion.css / motion.ts).
-    assert.match(css, /--ad-enter-total:\s*var\(--motion-normal\);/)
-    const total = MOTION_MS.normal
-    assert.ok(total > 0 && total <= 250, `--ad-enter-total is ${total} ms`)
-    const rise = /\.ad-rise \{ animation: ad-rise calc\(var\(--ad-enter-total\) \* ([0-9.]+)\)/.exec(css)
-    assert.ok(rise, 'the rise is a share of the knob')
-    const delays = [...css.matchAll(/\.ad-d[1-6] \{ animation-delay: calc\(var\(--ad-enter-total\) \* ([0-9.]+)\); \}/g)].map((m) => Number(m[1]))
-    assert.equal(delays.length, 6, 'every stagger step is a share of the knob')
-    assert.ok(Number(rise![1]) + Math.max(...delays) <= 1.0001, 'the last block has finished when the knob is up')
+  it('no block rises: the page fades in whole (pageFade.ts)', () => {
+    assert.doesNotMatch(css, /ad-rise|--ad-enter-total/)
+    assert.doesNotMatch(renderer('views', 'ArtistDetailView.tsx'), /ad-rise/)
   })
-  it('nothing in the entrance is a number of its own any more', () => {
-    assert.doesNotMatch(css, /\.ad-rise \{ animation: ad-rise 0\.\d+s/)
-    assert.doesNotMatch(css, /\.ad-d[1-6] \{ animation-delay: 0\.\d+s; \}/)
-  })
-  it('reduced motion: no rise, no drift, and pictures appear without a fade', () => {
+  it('reduced motion: no drift, and pictures appear without a fade', () => {
     const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
-    assert.match(reduced, /\.ad-rise \{ animation: none; \}/)
     // V7 cut the header photo's drift: it doesn't move at all, Reduce Motion or not.
     assert.doesNotMatch(css, /animation(-name)?:\s*ad-drift/)
     assert.match(reduced, /\.ad-hero-layer, \.ad-member-img \{ transition: none; \}/)
-  })
-  it('Back still skips the entrance altogether', () => {
-    assert.match(renderer('styles', 'main-content.css'), /\.main-content-view\[data-nav='return'\] :is\(\s*\.ad-rise,/)
   })
 })
 
@@ -523,7 +507,7 @@ describe('a first-ever bio lands in room that was held for it', () => {
     assert.match(css, /\.ad-about\.is-reserved \{ height: 248px;[^}]*overflow: hidden;/)
   })
   it('a longer bio is cut at the edge with "More": only Jake\'s click moves what is below', () => {
-    assert.match(view, /className=\{`ad-about ad-rise ad-d4\$\{aboutReserved && !aboutOpen \? ' is-reserved' : ''\}`\}/)
+    assert.match(view, /className=\{`ad-about\$\{aboutReserved && !aboutOpen \? ' is-reserved' : ''\}`\}/)
     assert.match(view, /aboutReserved && !aboutOpen && aboutOverflows && \(\s+<button type="button" className="ad-about-more" onClick=\{\(\) => setAboutOpen\(true\)\}>More<\/button>/)
   })
   it('a cached bio is on the first frame and is never held or cut', () => {

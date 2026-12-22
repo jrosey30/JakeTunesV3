@@ -289,7 +289,6 @@
   border: 1px solid rgba(85, 78, 64, 0.12);
   border-radius: 12px;
   box-shadow: 0 1px 2px rgba(70, 55, 40, 0.05), 0 10px 30px rgba(70, 55, 40, 0.08);
-  animation: home-card-in var(--motion-normal) var(--motion-ease) both;
 }
 
 /* 4.5 polish: a soft, blurred bleed of the album's OWN art filling the hero's
@@ -480,7 +479,6 @@
   border-radius: 10px;
   box-shadow: inset 0 1px 3px rgba(70, 55, 40, 0.06), 0 1px 0 rgba(255, 255, 255, 0.55);
   overflow: hidden;
-  animation: home-card-in var(--motion-normal) var(--motion-ease) both;
 }
 .home-stat {
   padding: 14px 18px;
@@ -538,16 +536,6 @@
    voice that made the page read as two different apps. */
 .home-section {
   margin-bottom: var(--home-section-gap, 44px);
-  /* 2026-09-02 — bands ease in as their data lands (the page no longer waits
-     behind a gate), so a late arrival reads as intentional, not as a pop. */
-  animation: home-section-in var(--motion-normal) var(--motion-ease) both;
-}
-@keyframes home-section-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .home-section { animation: none; }
 }
 
 .home-section-header {
@@ -656,7 +644,6 @@
   /* 4.4.24: stagger-fade in on mount — each card animates a few ms
      after the previous one. Feels alive instead of "boom they're all
      here." See the nth-child rules below. */
-  animation: home-card-in var(--motion-normal) var(--motion-ease) both;
 }
 .home-album-card .home-album-art {
   transition: box-shadow var(--motion-instant) var(--motion-ease), transform var(--motion-instant) var(--motion-ease);
@@ -837,7 +824,6 @@
   cursor: pointer;
   box-sizing: border-box;
   /* 4.4.24: stagger-fade in on mount, same animation as album cards. */
-  animation: home-card-in var(--motion-normal) var(--motion-ease) both;
 }
 .home-artist-card .home-artist-art {
   transition: box-shadow var(--motion-instant) var(--motion-ease), transform var(--motion-instant) var(--motion-ease);
@@ -946,7 +932,6 @@
     box-shadow var(--motion-instant) var(--motion-ease),
     transform var(--motion-instant) var(--motion-ease),
     background-color var(--motion-instant) var(--motion-ease);
-  animation: home-card-in var(--motion-normal) var(--motion-ease) both;
 }
 .home-tour-card:hover {
   background: #fdfaf4;
@@ -1006,7 +991,6 @@
   flex-direction: column;
   cursor: pointer;
   box-sizing: border-box;
-  animation: home-card-in var(--motion-normal) var(--motion-ease) both;
 }
 .home-upcoming-card .home-upcoming-art {
   position: relative;
@@ -1081,7 +1065,6 @@
   flex-direction: column;
   cursor: pointer;
   box-sizing: border-box;
-  animation: home-card-in var(--motion-normal) var(--motion-ease) both;
 }
 .home-release-card .home-release-art {
   position: relative;   /* anchors the hover ▶ preview disc */
@@ -1126,7 +1109,6 @@
   background: rgba(0, 0, 0, 0.02);
   border-radius: 6px;
   transition: background-color var(--motion-instant) var(--motion-ease), transform var(--motion-instant) var(--motion-ease);
-  animation: home-card-in var(--motion-normal) var(--motion-ease) both;
 }
 .home-news-card:hover {
   background: rgba(var(--brand-orange-rgb), 0.07);
@@ -1173,50 +1155,6 @@
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-/* 4.4.24: stagger-fade-in keyframe + per-card delays. Each card lands
-   ~28ms after the previous one — under 12 cards the whole row is
-   in place in <340ms, fast enough to feel snappy, slow enough to be
-   perceived as deliberate motion rather than a hard cut. */
-@keyframes home-card-in {
-  from { opacity: 0; transform: translateY(14px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.home-card-row > *:nth-child(1)  { animation-delay:   0ms; }
-.home-card-row > *:nth-child(2)  { animation-delay:  calc(var(--motion-stagger) * 1); }
-.home-card-row > *:nth-child(3)  { animation-delay:  calc(var(--motion-stagger) * 2); }
-.home-card-row > *:nth-child(4)  { animation-delay:  calc(var(--motion-stagger) * 3); }
-.home-card-row > *:nth-child(5)  { animation-delay: calc(var(--motion-stagger) * 4); }
-.home-card-row > *:nth-child(6)  { animation-delay: calc(var(--motion-stagger) * 5); }
-.home-card-row > *:nth-child(7)  { animation-delay: calc(var(--motion-stagger) * 6); }
-.home-card-row > *:nth-child(8)  { animation-delay: calc(var(--motion-stagger) * 7); }
-.home-card-row > *:nth-child(9)  { animation-delay: calc(var(--motion-stagger) * 8); }
-.home-card-row > *:nth-child(10) { animation-delay: calc(var(--motion-stagger) * 9); }
-.home-card-row > *:nth-child(11) { animation-delay: calc(var(--motion-stagger) * 10); }
-.home-card-row > *:nth-child(12) { animation-delay: calc(var(--motion-stagger) * 11); }
-
-/* 4.5 polish: stagger the home SECTIONS so their entrance cascades instead of
-   ~8 firing simultaneously (8 concurrent subtree layer-rasterizations janked
-   the Home mount). Position-based ramp; non-animating children (scroll-top
-   button, header) simply ignore the delay. Keeps the subtle rise — just spreads
-   it over time so each frame composites one section, not eight. */
-.home-view > *:nth-child(3)  { animation-delay:  calc(var(--motion-stagger) * 1); }
-.home-view > *:nth-child(4)  { animation-delay:  calc(var(--motion-stagger) * 2); }
-.home-view > *:nth-child(5)  { animation-delay:  calc(var(--motion-stagger) * 3); }
-.home-view > *:nth-child(6)  { animation-delay: calc(var(--motion-stagger) * 4); }
-.home-view > *:nth-child(7)  { animation-delay: calc(var(--motion-stagger) * 5); }
-.home-view > *:nth-child(8)  { animation-delay: calc(var(--motion-stagger) * 6); }
-.home-view > *:nth-child(9)  { animation-delay: calc(var(--motion-stagger) * 7); }
-.home-view > *:nth-child(10) { animation-delay: calc(var(--motion-stagger) * 8); }
-.home-view > *:nth-child(11) { animation-delay: calc(var(--motion-stagger) * 9); }
-.home-view > *:nth-child(12) { animation-delay: calc(var(--motion-stagger) * 10); }
-/* Respect users who turn down motion in System Settings. */
-@media (prefers-reduced-motion: reduce) {
-  .home-album-card,
-  .home-artist-card {
-    animation: none;
-  }
 }
 
 /* ── Listening Memory — the Music Man's one line (the phone's quote) ─────
@@ -1303,24 +1241,6 @@
      words, which is 4-5 lines at 200px — the old 3-line clamp clipped
      prompt-compliant pitches mid-sentence. The row grows instead. */
 }
-
-
-/* ── V6 motion: the page ARRIVES. Every section rises in sequence (16px
-   fade-up, ~55ms stagger) so landing on Home feels like the app setting
-   the table, not a static document. Uses the existing home-card-in
-   keyframes; sections after the 8th share the last delay. ── */
-.home-section {
-  animation: home-card-in var(--motion-normal) var(--motion-ease) both;
-}
-.home-section:nth-of-type(1) { animation-delay: calc(var(--motion-stagger) * 2); }
-.home-section:nth-of-type(2) { animation-delay: calc(var(--motion-stagger) * 4); }
-.home-section:nth-of-type(3) { animation-delay: calc(var(--motion-stagger) * 6); }
-.home-section:nth-of-type(4) { animation-delay: calc(var(--motion-stagger) * 8); }
-.home-section:nth-of-type(5) { animation-delay: calc(var(--motion-stagger) * 9); }
-.home-section:nth-of-type(6) { animation-delay: calc(var(--motion-stagger) * 11); }
-.home-section:nth-of-type(n+7) { animation-delay: calc(var(--motion-stagger) * 13); }
-.home-stats { animation-delay: calc(var(--motion-stagger) * 1); }
-.home-mixes { animation-delay: calc(var(--motion-stagger) * 1); }
 
 
 /* New This Week: 30s preview of a song off the album, in place (2026-08-07).
