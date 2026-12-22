@@ -43,6 +43,11 @@ test('half an album is owned; with no count, four songs', () => {
   assert.equal(isOwned('song', 0), false)
 })
 
+test('the bins are the same file on homemini too', () => {
+  const sha = createHash('sha256').update(readFileSync(new URL('../../common/record-shop-bins.ts', import.meta.url))).digest('hex')
+  assert.equal(sha, '3ec1d3e5f5c142c040b763d898079d34c20052f19e9e9b3931e47aba8ec65c1e', 'copy it to JakeTunesMobile backend/src/v3/common/record-shop-bins.ts and move both pins')
+})
+
 test('homemini and the Macs read the same file', () => {
   const sha = createHash('sha256').update(readFileSync(new URL('../../common/store-owned.ts', import.meta.url))).digest('hex')
   assert.equal(sha, '2ae05cd8f9bf2d19cd89498aebed828e0bc93c73722b7593c48ac7377b3ee767', 'copy it to JakeTunesMobile backend/src/v3/common/store-owned.ts and move both pins')
