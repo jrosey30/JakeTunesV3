@@ -1339,6 +1339,7 @@ declare global {
       recordStoreCached?: () => Promise<import('../common/record-store-doc').StorePage | null>
       recordStoreRefresh?: () => Promise<import('../common/record-store-doc').StorePage | null>
       recordStoreNotForMe?: (id: string, away: boolean) => Promise<boolean>
+      recordStoreSaved?: (id: string) => Promise<boolean>
       // 2026-10-29 — friend share; see src/common/friend-share-doc.ts.
       friendShareInfo?: (trackId: string | number, kind: 'song' | 'album') => Promise<{ ok: true; value: import('../common/friend-share-doc').ShareInfo } | { ok: false; error: string }>
       friendShareFriends?: () => Promise<{ ok: true; value: import('../common/friend-services-doc').FriendPerson[] } | { ok: false; error: string }>

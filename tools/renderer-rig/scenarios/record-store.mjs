@@ -12,7 +12,8 @@ const made = (n, week, tag) => Array.from({ length: n }, (_, i) => ({
 }))
 let page = process.env.JT_STORE_PAGE
   ? JSON.parse(readFileSync(process.env.JT_STORE_PAGE, 'utf8'))
-  : { week: '2026-12-18', late: true, records: made(30, '2026-12-18', 'New'), past: [{ week: '2026-12-11', records: made(12, '2026-12-11', 'Old') }] }
+  : { week: '2026-12-18', late: true, records: made(30, '2026-12-18', 'New'), ipods: ['Gen 1', 'Indie Sleaze', 'Y2K', 'punkPod'].map((name) => ({ id: name, name, records: made(5, '2026-12-18', name).map((r) => ({ ...r, front: undefined, ipodId: name })) })), past: [{ week: '2026-12-11', records: made(12, '2026-12-11', 'Old') }] }
+page.ipods ??= []
 const asked = []
 
 export function setup(backend) {
@@ -30,25 +31,30 @@ const look = `(() => { const v = document.querySelector('.rs-page'); const cut =
   return { front: v.querySelectorAll('.rs-front .rs-card').length, bins: [...v.querySelectorAll('.rs-bins h2')].map((e) => e.textContent), cards: v.querySelectorAll('.rs-card').length, cut, fits: v.scrollWidth <= v.clientWidth + 1, line: v.querySelector('.rs-line').textContent } })()`
 
 export default async function recordStore(h) {
-  const n = page.records.length, hasPast = page.past.length > 0
+  const n = page.records.length + page.ipods.reduce((t, p) => t + p.records.length, 0), hasPast = page.past.length > 0
   await h.clickText('Record Store', { within: '.sidebar', exact: true })
   await h.waitFor(`!!document.querySelector('.rs-front .rs-card')`, { timeout: 8000, what: 'the front table' })
   await h.settle()
   await new Promise((r) => setTimeout(r, 2500))
   const first = await h.page(look)
   await h.screenshot('store-top')
+  if (page.ipods.length) {
+    await h.page(`document.querySelector('.rs-ipods').scrollIntoView()`)
+    await h.settle()
+    await h.screenshot('store-ipods')
+  }
   await h.page(`document.querySelector('.rs-page').scrollTo(0, 99999)`)
   await h.settle()
   await h.screenshot('store-bins')
   // Down here, a small record opens with its reason, and Undo is on the screen.
-  await h.page(`document.querySelector('.rs-bins .rs-title-open').click()`)
+  await h.page(`document.querySelector('.rs-bins:not(.rs-ipods) .rs-title-open').click()`)
   await h.settle()
   const why = await h.page(`document.querySelector('.rs-sheet .rs-why')?.textContent ?? null`)
   await h.screenshot('store-record')
   await h.clickText('Close', { within: '.rs-sheet' })
   await h.settle()
   const closed = await h.page(`!document.querySelector('.rs-sheet')`)
-  await h.page(`document.querySelector('.rs-bins .rs-nope--x').click()`)
+  await h.page(`document.querySelector('.rs-bins:not(.rs-ipods) .rs-nope--x').click()`)
   await h.settle()
   const toast = await h.page(`(() => { const r = document.querySelector('.undo-toast').getBoundingClientRect(); return r.top > 0 && r.bottom <= innerHeight })()`)
   const downTo = await h.page(`document.querySelectorAll('.rs-page .rs-card').length`)

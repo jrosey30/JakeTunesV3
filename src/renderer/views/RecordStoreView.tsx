@@ -1,7 +1,8 @@
 /**
  * The Record Store (Brief 273; the picture Jake approved 2026-12-22): records
  * ChatGPT picks every Friday. A front table of six with the reason for each,
- * then the rest in Jake's own bins (click one for its reason), then Past weeks.
+ * then a shelf for each iPod (what he saves there goes on that iPod too), then the
+ * rest in Jake's own bins (click one for its reason), then Past weeks.
  * homemini decides what is in it (common/record-store-doc.ts); nothing here downloads until Save.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -31,8 +32,11 @@ const songJob = (r: StoreRecord): QResult => ({
   desc: `${r.title} — ${r.artist}`, artist: r.artist, title: r.title, askedArtist: r.artist,
 })
 
+/** An iPod's pick goes on that iPod: homemini's to do, once the song is in the library. */
+const tellSaved = (r: StoreRecord): void => { if (r.ipodId) void window.electronAPI.recordStoreSaved?.(r.id).catch(() => false) }
+
 /** Save for a song: the button follows its download, like Save album's. */
-function SongSaveButton({ record }: { record: StoreRecord }): JSX.Element {
+function SongSaveButton({ record, onSave }: { record: StoreRecord; onSave: () => void }): JSX.Element {
   const queue = useSyncExternalStore(subscribeQueue, getQueue)
   const job = songJob(record)
   const item = queue.find((q) => q.key === queueKey(job))
@@ -40,7 +44,7 @@ function SongSaveButton({ record }: { record: StoreRecord }): JSX.Element {
   return (
     <>
       <button type="button" className="rs-save" disabled={!b.clickable} title={b.failed ? (item?.primary || 'Try again') : 'Save to your library'}
-        onClick={() => enqueue(job, { askAgain: true })}>
+        onClick={() => { onSave(); enqueue(job, { askAgain: true }) }}>
         {item && item.status !== 'canceled' ? b.label : SHOP_WORDS.save}
       </button>
       {b.failed && <OfferButtons jobKey={item?.key} compact className="rs-offer" />}
@@ -86,8 +90,8 @@ function Card({ record: r, big, have, onNotForMe, onOpen }: CardProps): JSX.Elem
           {owned
             ? <span className="rs-owned">In your library</span>
             : r.type === 'album'
-              ? <AlbumSaveButton artist={r.artist} album={r.title} surface="for-you" className="rs-save" offerClassName="rs-offer" />
-              : <SongSaveButton record={r} />}
+              ? <AlbumSaveButton artist={r.artist} album={r.title} surface="for-you" className="rs-save" offerClassName="rs-offer" onSave={() => tellSaved(r)} />
+              : <SongSaveButton record={r} onSave={() => tellSaved(r)} />}
           {!owned && (big
             ? <button type="button" className="rs-nope" onClick={() => onNotForMe(r)}>Not for me</button>
             : <button type="button" className="rs-nope rs-nope--x" aria-label="Not for me" title="Not for me" onClick={() => onNotForMe(r)}><CloseIcon /></button>)}
@@ -154,7 +158,7 @@ export default function RecordStoreView(): JSX.Element {
     void window.electronAPI.recordStoreRefresh?.().catch(() => null).then((fresh) => { if (fresh) show(fresh) })
   }
 
-  const have = useMemo(() => countOwned(lib.tracks, all ? [...all.records, ...all.past.flatMap((p) => p.records)] : []), [all, lib.tracks])
+  const have = useMemo(() => countOwned(lib.tracks, all ? [...all.records, ...all.ipods.flatMap((p) => p.records), ...all.past.flatMap((p) => p.records)] : []), [all, lib.tracks])
   const has = (r: StoreRecord): number => have.get(r.id) ?? 0
   // The back room is what he hasn't got.
   const back = (page?.past ?? []).map((p) => ({ ...p, records: p.records.filter((r) => !isOwned(r.type, has(r), r.trackCount)) })).filter((p) => p.records.length > 0)
@@ -184,6 +188,16 @@ export default function RecordStoreView(): JSX.Element {
       )) : (
         <>
           {front.length > 0 && <section className="rs-front" aria-label="The front table">{front.map((r) => card(r, true))}</section>}
+          {!!page?.ipods.length && (
+            <div className="rs-bins rs-ipods">
+              {page.ipods.map((p) => (
+                <section key={p.id} className="rs-bin">
+                  <h2>For {p.name}</h2>
+                  <div className="rs-row">{p.records.map((r) => card(r))}</div>
+                </section>
+              ))}
+            </div>
+          )}
           {bins.length > 0 && (
             <div className="rs-bins">
               {bins.map((b) => (
@@ -194,7 +208,7 @@ export default function RecordStoreView(): JSX.Element {
               ))}
             </div>
           )}
-          {!page?.records.length && answered && (
+          {!page?.records.length && !page?.ipods.length && answered && (
             <p className="rs-empty">{!page ? 'homemini isn’t answering, so the store can’t open right now.' : page.week ? 'That’s all of them. New records come on Friday.' : 'The first records come on Friday.'}</p>
           )}
         </>

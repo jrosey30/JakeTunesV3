@@ -23,7 +23,7 @@ import type { AlbumSaveSurface } from '../../../common/album-preflight'
 /** artist|album|surface → the key of the job that card's save made. */
 const saveJobs = new Map<string, string>()
 
-export default function AlbumSaveButton({ artist, album, surface, className, offerClassName }: { artist: string; album: string; surface: AlbumSaveSurface; className?: string; offerClassName?: string }) {
+export default function AlbumSaveButton({ artist, album, surface, className, offerClassName, onSave }: { artist: string; album: string; surface: AlbumSaveSurface; className?: string; offerClassName?: string; onSave?: () => void }) {
   const queue = useSyncExternalStore(subscribeQueue, getQueue)
   const record = `${artist}|${album}|${surface}`
   const [, setTick] = useState(0)
@@ -34,6 +34,7 @@ export default function AlbumSaveButton({ artist, album, surface, className, off
   const save = (): void => {
     if (!b.clickable) return
     setWaiting(true)
+    onSave?.()
     void saveAlbumNamed(artist, album, surface)
       .then((r) => {
         const next = followSave(key, item?.status, r.key)

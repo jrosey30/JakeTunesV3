@@ -7,6 +7,9 @@
  * Pure and node-tested. SHOP_BINS / binForGenre are the critic wall's coarse
  * reading of a sheet genre (critic-picks.ts criticGenre). The page files
  * into CRATES (below), Jake's own filing, since 2026-11-09.
+ *
+ * ⚠️ TWIN, byte for byte: JakeTunesMobile backend/src/v3/common/record-shop-bins.ts
+ * (homemini files the Record Store's records for the phone).
  */
 
 export const SHOP_BINS = [
