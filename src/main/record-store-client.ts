@@ -4,7 +4,8 @@
  *
  * "Not for me" is homemini's to keep, so it counts on every Mac. A click goes on
  * this disk first and is done; homemini hears it now or when it next answers,
- * and it stays here until an answer from after that has it.
+ * and it stays here until an answer from after that has it. A Save of an iPod's
+ * pick goes the same way: homemini puts it on that iPod once it is in the library.
  * Pure of electron: fetch is injected.
  */
 import { readFile } from 'node:fs/promises'
@@ -16,6 +17,8 @@ import type { FetchLike } from './friend-share-client.ts'
 const TIMEOUT_MS = 10_000
 
 interface Said { away: boolean; sent: boolean }
+/** A Save's own line among them. */
+const SAVED = 'saved '
 
 export function createRecordStoreClient(opts: { baseUrl: string; cachePath: string; saidPath: string; fetchImpl?: FetchLike }) {
   const fetchImpl: FetchLike = opts.fetchImpl ?? (fetch as unknown as FetchLike)
@@ -47,7 +50,9 @@ export function createRecordStoreClient(opts: { baseUrl: string; cachePath: stri
     for (const [id, v] of [...said]) {
       if (v.sent) continue
       try {
-        const { status } = await fetchImpl(`${base}/api/store-picks/not-for-me/${encodeURIComponent(id)}`, init(v.away ? 'PUT' : 'DELETE'))
+        const { status } = id.startsWith(SAVED)
+          ? await fetchImpl(`${base}/api/store-picks/saved/${encodeURIComponent(id.slice(SAVED.length))}`, init('PUT'))
+          : await fetchImpl(`${base}/api/store-picks/not-for-me/${encodeURIComponent(id)}`, init(v.away ? 'PUT' : 'DELETE'))
         // 404: no such record there, so there is nothing left to say.
         if (status !== 200 && status !== 404) continue
       } catch { return false }
@@ -88,6 +93,13 @@ export function createRecordStoreClient(opts: { baseUrl: string; cachePath: stri
     async notForMe(id: string, away: boolean): Promise<void> {
       await ready
       said.set(id, { away, sent: false })
+      await keep()
+      void inTurn(tell)
+    },
+    /** He saved an iPod's pick. Done once it is on this disk. */
+    async saved(id: string): Promise<void> {
+      await ready
+      said.set(SAVED + id, { away: false, sent: false })
       await keep()
       void inTurn(tell)
     },

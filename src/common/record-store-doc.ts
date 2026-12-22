@@ -26,6 +26,8 @@ export interface StoreRecord {
   sampleArtist?: string
   /** How many songs the album has. */
   trackCount?: number
+  /** The iPod list it was picked for: saved from there, it goes on that iPod too. */
+  ipodId?: string
   /** On the front table: homemini's choice, so turning one down moves nothing. */
   front?: boolean
 }
@@ -35,8 +37,11 @@ export interface StorePage {
   /** The newest Friday's records aren't here yet. */
   late: boolean
   records: StoreRecord[]
+  /** Each iPod's newest picks (2026-12-22; Jake: "have recs per ipod too"). */
+  ipods: StoreShelf[]
   past: Array<{ week: string; records: StoreRecord[] }>
 }
+export interface StoreShelf { id: string; name: string; records: StoreRecord[] }
 
 const o = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
 const s = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
@@ -55,6 +60,7 @@ function records(raw: unknown): StoreRecord[] {
       genre: s(r.genre) || undefined,
       artUrl: https(r.artUrl), previewUrl: https(r.previewUrl), sampleTitle: s(r.sampleTitle) || undefined, sampleArtist: s(r.sampleArtist) || undefined,
       trackCount: typeof r.trackCount === 'number' && r.trackCount > 0 ? r.trackCount : undefined,
+      ...(s(r.ipodId) ? { ipodId: s(r.ipodId) } : {}),
       ...(r.front === true ? { front: true } : {}),
     })
   }
@@ -68,7 +74,10 @@ export function parseStorePage(raw: unknown): StorePage | null {
   const past = (Array.isArray(b.past) ? b.past : [])
     .map((p) => ({ week: s(o(p).week), records: records(o(p).records) }))
     .filter((p) => isWeek(p.week) && p.records.length > 0)
-  return { week: b.week as string | null, late: b.late === true, records: records(b.records), past }
+  const ipods = (Array.isArray(b.ipods) ? b.ipods : [])
+    .map((p) => ({ id: s(o(p).id), name: s(o(p).name), records: records(o(p).records) }))
+    .filter((p) => p.id && p.name && p.records.length > 0)
+  return { week: b.week as string | null, late: b.late === true, records: records(b.records), ipods, past }
 }
 
 /** "Friday, December 18" */
@@ -78,7 +87,7 @@ export function weekWords(week: string): string {
 
 /** "10 records, picked by ChatGPT. Friday, December 18" */
 export function storeLine(page: StorePage): string {
-  const n = page.records.length
+  const n = page.records.length + page.ipods.reduce((t, p) => t + p.records.length, 0)
   return `${n} ${n === 1 ? 'record' : 'records'}, picked by ChatGPT. ${page.week ? weekWords(page.week) : ''}`.trim()
 }
 
@@ -100,6 +109,7 @@ export function without(page: StorePage, gone: (id: string) => boolean): StorePa
   return {
     ...page,
     records: page.records.filter((r) => !gone(r.id)),
+    ipods: page.ipods.map((p) => ({ ...p, records: p.records.filter((r) => !gone(r.id)) })).filter((p) => p.records.length > 0),
     past: page.past.map((p) => ({ ...p, records: p.records.filter((r) => !gone(r.id)) })).filter((p) => p.records.length > 0),
   }
 }

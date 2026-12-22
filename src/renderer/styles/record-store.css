@@ -11,6 +11,7 @@
 
 .rs-front { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 36px; padding-bottom: 28px; }
 .rs-bins { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 28px 32px; padding-top: 24px; border-top: 1px solid rgba(0, 0, 0, 0.13); }
+.rs-ipods { padding-bottom: 28px; }
 .rs-bin h2 { margin-bottom: 12px; font-size: 16.5px; font-weight: 700; }
 .rs-bin + .rs-bin:not(.rs-bins > *) { margin-top: 30px; }
 .rs-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 22px 14px; }

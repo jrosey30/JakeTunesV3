@@ -4,6 +4,7 @@
  *   'store-picks:cached'      ()           → StorePage | null   this Mac's copy, no network
  *   'store-picks:refresh'     ()           → StorePage | null   homemini's; null = no answer
  *   'store-picks:not-for-me'  (id, away)   → boolean            true once it is on this Mac's disk
+ *   'store-picks:saved'       (id)         → boolean            he saved an iPod's pick; the same
  */
 import { app } from 'electron'
 import { join } from 'node:path'
@@ -20,6 +21,11 @@ export function registerRecordStoreIpc(ipc: IpcRegistrar): void {
   ipc.handle('store-picks:not-for-me', async (_e, id: unknown, away: unknown) => {
     if (typeof id !== 'string' || !id || id.length > 400) return false
     await client.notForMe(id, away === true)
+    return true
+  }, { refuse: false })
+  ipc.handle('store-picks:saved', async (_e, id: unknown) => {
+    if (typeof id !== 'string' || !id || id.length > 400) return false
+    await client.saved(id)
     return true
   }, { refuse: false })
 }
