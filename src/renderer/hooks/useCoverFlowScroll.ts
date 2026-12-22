@@ -13,7 +13,7 @@ export interface CoverFlowScrollHandlers {
   /** The fingers: the row moves with them. */
   move: (covers: number) => void
   /** The stream is over: come to rest on a cover. */
-  settle: () => void
+  settle: (onward: number) => void
   /** The row as it is now. */
   row: () => FlowRow
 }
@@ -27,7 +27,7 @@ export function useCoverFlowScroll(ref: RefObject<HTMLElement>, handlers: CoverF
     const scroll = createFlowScroll()
     let timer: number | null = null
     const act = (r: ScrollAnswer, now: number): void => {
-      if (r.settle) live.current.settle()
+      if (r.settle) live.current.settle(r.onward)
       if (r.step !== 0) live.current.step(r.step)
       if (r.move !== 0) live.current.move(r.move)
       if (timer !== null) window.clearTimeout(timer)

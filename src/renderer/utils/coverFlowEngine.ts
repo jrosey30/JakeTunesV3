@@ -190,9 +190,9 @@ export class CoverFlowEngine {
   }
 
   /** The swipe is over: to a cover; returns where it will land. */
-  scrollEnd(): number {
+  scrollEnd(onward = 0): number {
     const s = this.scroll
-    return s ? this.glideTo(scrollLanding(s.to, s.from, this.o.count)) : this.target
+    return s ? this.glideTo(scrollLanding(s.to, s.from, this.o.count, onward)) : this.target
   }
 
   /** The scroll bar: the thumb under the pointer, `x` px into the track. */

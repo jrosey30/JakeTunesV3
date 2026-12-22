@@ -266,7 +266,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
   useCoverFlowScroll(stageRef, {
     step: go,
     move: (covers) => { origin.current = 'covers'; engineRef.current?.scrollBy(covers) },
-    settle: () => { const engine = engineRef.current; if (engine) setIdx(engine.scrollEnd()) },
+    settle: (onward) => { const engine = engineRef.current; if (engine) setIdx(engine.scrollEnd(onward)) },
     row: () => { const e = engineRef.current; return { position: e?.aim ?? 0, count: e?.count ?? 0, held: e?.scrolling ?? false } },
   }, albums.length > 0)
   useArrowKeyOwner(stageRef, { step: (d) => go(d) }, albums.length > 0)

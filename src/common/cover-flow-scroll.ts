@@ -13,7 +13,8 @@
  *           ends on a cover, or eases into the end of the row. Its last pixels say nothing about
  *           how many are left, so they carry the row the rest of the way as they come. Fingers that are only slowing down
  *           to aim still have the row: their steps count too.
- *   rest    REST_MS of quiet and the row settles on the nearest cover.
+ *   rest    REST_MS of quiet and the row settles on the nearest cover; after a flick, on the next
+ *           one along unless it is only just past one.
  *
  * If something else takes the row mid-stream (an arrow key, a click), what is left of the momentum
  * is ignored until the fingers come back. Either axis moves the covers; a gesture keeps the axis it
@@ -39,9 +40,15 @@ const COAST_MAX = 550
 const SLOWING = 0.94
 /** Only a stream that got this fast can be a flick (px/ms); a slow drag is always just the fingers. */
 const FLICK_SPEED = 0.45
-/** Not slowing for this long, or this much faster than a moment ago: it is the fingers again. */
-const STEADY_MS = 150
-const QUICKER = 1.25
+/** No new low for this long, or this much faster than the lowest: it is the fingers again. Events come
+ *  unevenly, so the lowest speed so far is the measure, never one half of a moment against the other. */
+const STEADY_MS = 240
+const QUICKER = 1.5
+const QUICKER_BY = 0.1
+/** A flick's momentum is spent this long after it was last fast. */
+const SPENT_MS = 1400
+/** The most a flick may slide back to its cover. */
+const SLIDE_BACK = 0.12
 /** Momentum's last pixels: events this small, for no longer than LAST_MS, nor HOLD_MS once there. */
 const LAST_PX = 2
 const LAST_MS = 600
@@ -68,6 +75,8 @@ export interface ScrollAnswer {
   move: number
   /** The stream is over: settle on a cover. Comes before `step` and `move`. */
   settle: boolean
+  /** With settle: the way a flick was going (1, -1), 0 for fingers that just stopped. */
+  onward: number
   /** preventDefault: the covers own the wheel over them. */
   consume: boolean
   /** Call quiet() at this time (event clock) unless another event comes first. */
@@ -90,7 +99,10 @@ interface Gesture {
   flick: boolean
   /** That flick is slowing: its momentum is what comes. */
   coasting: boolean
-  /** The last time it was seen slowing. */
+  /** The last time it was. */
+  fastAt: number | null
+  /** Its lowest speed since it began slowing, and when. */
+  low: number
   slowedAt: number
   /** The cover the momentum is being brought to. */
   goal: number | null
@@ -106,7 +118,7 @@ const fin = (n: number): number => (Number.isFinite(n) ? n : 0)
 
 export function createFlowScroll(): FlowScroll {
   let g: Gesture | null = null
-  const answer = (a: Partial<ScrollAnswer>): ScrollAnswer => ({ step: 0, move: 0, settle: false, consume: true, at: null, ...a })
+  const answer = (a: Partial<ScrollAnswer>): ScrollAnswer => ({ step: 0, move: 0, settle: false, onward: 0, consume: true, at: null, ...a })
   const notch = (d: number): number => (Math.abs(d) >= NOTCH_MIN_PX ? Math.sign(d) : 0)
   const restAt = (): number | null => (!g ? null : g.lastT + (g.pending !== null ? NOTCH_MS : REST_MS))
   /** The gesture is over: what it leaves to do. */
@@ -115,12 +127,14 @@ export function createFlowScroll(): FlowScroll {
     g = null
     if (!was) return {}
     if (was.pending !== null) return { step: notch(was.pending) }
-    return { settle: was.moved && was.ignoring === null }
+    const onward = was.fastAt !== null && was.lastT - was.fastAt < SPENT_MS ? Math.sign(was.recent[was.recent.length - 1]?.d ?? 0) : 0
+    return { settle: was.moved && was.ignoring === null, onward }
   }
 
   /** The fingers have it. */
   const hand = (s: Gesture): void => {
     s.coasting = false
+    s.low = Infinity
     s.goal = null
     s.fade = { sum: 0, n: 0 }
     s.last = null
@@ -135,6 +149,7 @@ export function createFlowScroll(): FlowScroll {
     if (last && Math.sign(last.d) !== dir) {
       s.recent = []
       s.flick = false
+      s.fastAt = null
       hand(s)
       s.ignoring = null
     }
@@ -160,14 +175,20 @@ export function createFlowScroll(): FlowScroll {
     let after = 0
     for (const r of s.recent.slice(1)) { if (r.t <= mid) before += Math.abs(r.d); else after += Math.abs(r.d) }
     const pxPerMs = after / (span / 2)
-    if (pxPerMs >= FLICK_SPEED) s.flick = true
-    if (after <= before * SLOWING) { s.slowedAt = t; s.coasting = s.flick }
+    if (pxPerMs >= FLICK_SPEED) { s.flick = true; s.fastAt = t }
+    if (s.flick && after <= before * SLOWING && (!s.coasting || pxPerMs <= s.low * SLOWING)) {
+      s.coasting = true
+      s.low = pxPerMs
+      s.slowedAt = t
+    }
+    // Momentum never grows again.
+    if (s.last && size > LAST_PX) { s.flick = pxPerMs >= FLICK_SPEED; hand(s) }
     if (s.last && (t - s.last.since > LAST_MS || (s.last.there !== null && t - s.last.there > HOLD_MS))) {
       // Momentum would have ended by now: these are the fingers, slowly.
       s.flick = false
       hand(s)
     }
-    if (!s.last && s.coasting && (t - s.slowedAt > STEADY_MS || after > before * QUICKER + LAST_PX)) {
+    if (!s.last && s.coasting && (t - s.slowedAt > STEADY_MS || pxPerMs > s.low * QUICKER + QUICKER_BY)) {
       s.flick = pxPerMs >= FLICK_SPEED
       hand(s)
     }
@@ -205,7 +226,7 @@ export function createFlowScroll(): FlowScroll {
       if (!g) {
         if (dx === 0 && dy === 0) return answer(over)
         const axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
-        g = { axis, lastT: t, pending: axis === 'x' ? dx : dy, moved: false, recent: [], flick: false, coasting: false, slowedAt: 0, goal: null, fade: { sum: 0, n: 0 }, last: null, ignoring: null }
+        g = { axis, lastT: t, pending: axis === 'x' ? dx : dy, moved: false, recent: [], flick: false, coasting: false, fastAt: null, low: Infinity, slowedAt: 0, goal: null, fade: { sum: 0, n: 0 }, last: null, ignoring: null }
         return answer({ ...over, at: restAt() })
       }
       const d = g.axis === 'x' ? dx : dy
@@ -231,10 +252,12 @@ export function createFlowScroll(): FlowScroll {
 }
 
 /** The cover a stream that began on `from` settles on: the nearest, but at least one along once the
- *  row has clearly left it (a short swipe is never undone). */
-export function scrollLanding(position: number, from: number, count: number): number {
+ *  row has clearly left it (a short swipe is never undone), and the next one the way a flick was
+ *  going (`onward`), so a flick doesn't slide back. */
+export function scrollLanding(position: number, from: number, count: number, onward = 0): number {
   if (count <= 0) return 0
-  const near = Math.round(position)
+  const past = onward * (position - Math.round(position))
+  const near = Math.round(position) + (past > SLIDE_BACK ? onward : 0)
   const off = position - from
   const at = near === from && Math.abs(off) > 0.2 ? from + Math.sign(off) : near
   return Math.max(0, Math.min(count - 1, at))

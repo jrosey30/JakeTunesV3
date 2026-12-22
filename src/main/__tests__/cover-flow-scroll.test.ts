@@ -48,7 +48,7 @@ function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; d
   const s = createFlowScroll()
   let at: number | null = null
   const act = (r: ScrollAnswer): void => {
-    if (r.settle) e.scrollEnd()
+    if (r.settle) e.scrollEnd(r.onward)
     if (r.step) e.glideTo(e.target + r.step)
     if (r.move) e.scrollBy(r.move)
     at = r.at
@@ -152,6 +152,30 @@ describe('fingers', () => {
       }
     }
   })
+  test('a swipe that turns into a steady drag never stalls under the fingers', () => {
+    let seed = 11
+    const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    for (const every of [8, 16.7]) {
+      for (const speed of [180, 250, 320, 400]) {
+        for (let n = 0; n < 15; n++) {
+          const list = evs([...Array(20).fill(14), 12, 10, 8].map((d) => Math.round((d * every) / 8)), every)
+          const from = list[list.length - 1].t
+          let owed = 0
+          for (let t = from + every; t < from + 2500; t += every) {
+            owed += (speed * every * (0.8 + 0.4 * rnd())) / 1000
+            const d = Math.floor(owed)
+            owed -= d
+            if (d > 0) list.push({ d, t: Math.round(t) })
+          }
+          const r = run(list)
+          for (let t = from + 200; t < from + 2300; t += 40) {
+            const moved = (at(r, t + 120) - at(r, t)) * PX_PER_COVER
+            assert.ok(moved > 0.25 * speed * 0.12, `${speed} px/s, every ${every}: ${moved.toFixed(1)} px in 120 ms at ${t - from}`)
+          }
+        }
+      }
+    }
+  })
   test('a gentle swipe soon after a flick moves the row like any other', () => {
     const f = flick(20)
     const alone = run(f).e.position
@@ -168,6 +192,30 @@ describe('fingers', () => {
 })
 
 describe('a flick', () => {
+  test('events that come unevenly, as a real trackpad\'s do, never slide it back', () => {
+    let seed = 5
+    const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    let flicks = 0
+    let back = 0
+    for (const every of [8, 16.7]) {
+      for (const fade of [250, 325, 420, 550]) {
+        for (let peak = 6; peak <= 70; peak += 4) {
+          for (let n = 0; n < 3; n++) {
+            let last = 0
+            const list = flick(peak, fade, every).map((e) => { last = Math.max(last + 1, Math.round(e.t + (rnd() * 2 - 1) * 1.5)); return { ...e, t: last } })
+            const r = run(list)
+            let furthest = -Infinity
+            let slid = 0
+            for (const x of r.path) { furthest = Math.max(furthest, x.p); slid = Math.max(slid, furthest - x.p) }
+            flicks++
+            if (slid > 0.15) back++
+            rested(r, `${peak} px, ${fade} ms, every ${every}`)
+          }
+        }
+      }
+    }
+    assert.ok(back / flicks < 0.03, `${back} of ${flicks} flicks slid back`)
+  })
   test('ends on a cover, about as far as it was thrown, with no jump at the end', () => {
     for (const every of [8, 16.7]) {
       for (const fade of [250, 325, 420]) {
