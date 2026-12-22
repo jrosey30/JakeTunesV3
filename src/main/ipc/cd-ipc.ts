@@ -18,7 +18,9 @@ import {
   hasOpticalMedia, listMountPoints, volumeNameFromMount,
 } from '../platform'
 import { safeIpcError } from '../safe-ipc-error'
+import { releaseForDisc } from '../cd-lookup'
 import { createCdPoll } from '../cd-poll'
+import { byTrackNumber, findCdTrack, isCdTrack } from '../cd-tracks'
 import type { ImportFormat } from '../../common/import-format'
 
 export interface CdIpcHost {
@@ -112,17 +114,13 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
 
       const files = await readdirFS(cd.volumePath)
       const aiffFiles = files
-        .filter(f => f.toLowerCase().endsWith('.aiff') || f.toLowerCase().endsWith('.aif'))
-        .sort((a, b) => {
-          const numA = parseInt(a) || 0
-          const numB = parseInt(b) || 0
-          return numA - numB
-        })
+        .filter(isCdTrack)
+        .sort(byTrackNumber)
 
       const tracks: { number: number; title: string; duration: number; filePath: string }[] = []
       for (let i = 0; i < aiffFiles.length; i++) {
         const filePath = join(cd.volumePath, aiffFiles[i])
-        let title = aiffFiles[i].replace(/\.(aiff|aif)$/i, '')
+        let title = aiffFiles[i].replace(/\.(aiff|aif)$/i, '').replace(/^\d+ (?!Audio Track$)/, '')
         let duration = 0
 
         try {
@@ -157,9 +155,15 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
           // first-release date when a specific release has no date, and pull
           // a genre from MusicBrainz release / release-group tags.
           const url = `https://musicbrainz.org/ws/2/discid/-?toc=${encodeURIComponent(toc)}&fmt=json&cdstubs=no&inc=recordings+artist-credits+release-groups+tags`
-          const res = await fetch(url, {
+          const ask = () => fetch(url, {
             headers: { 'User-Agent': `JakeTunes/${app.getVersion()} (jaketunes@example.com)` }
           })
+          let res = await ask()
+          for (let i = 0; i < 3; i++) {   // busy (one request a second for this address): a disc is worth asking again
+            if (res.status !== 503) break
+            await new Promise((done) => setTimeout(done, 1500))
+            res = await ask()
+          }
           if (res.ok) {
             type MBTag = { name: string; count?: number }
             const data = await res.json() as {
@@ -168,17 +172,14 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
                 title: string
                 date?: string
                 'artist-credit'?: Array<{ artist: { name: string } }>
-                media?: Array<{ tracks?: Array<{ position: number; title: string }> }>
+                media?: Array<{ tracks?: Array<{ position: number; title: string; length?: number | null; recording?: { length?: number | null } }> }>
                 'release-group'?: { 'first-release-date'?: string; tags?: MBTag[] }
                 tags?: MBTag[]
               }>
             }
             const releases = data.releases || []
-            // Pick release with matching track count
-            const release = releases.find(r => {
-              const disc = (r.media || [])[0]
-              return disc?.tracks?.length === tracks.length
-            }) || releases[0]
+            const found = releaseForDisc(releases, tracks)
+            const release = found?.release
 
             if (release) {
               artist = release['artist-credit']?.[0]?.artist?.name || ''
@@ -201,7 +202,7 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
               }
               genre = pickTopTag(release.tags) || pickTopTag(release['release-group']?.tags) || ''
 
-              const mbTracks = (release.media || [])[0]?.tracks || []
+              const mbTracks = found!.tracks
               for (let i = 0; i < Math.min(tracks.length, mbTracks.length); i++) {
                 if (mbTracks[i].title) tracks[i].title = mbTracks[i].title
               }
@@ -275,6 +276,12 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
     const fmt: ImportFormat = await host.readImportFormat()
     const destExt = extensionForFormat(fmt)
 
+    const discNow = {
+      size: async (p: string) => (await stat(p)).size,
+      volume: async () => (await detectAudioCD()).volumePath,
+      list: (dir: string) => readdir(dir),
+    }
+
     const cdBatchBaseTime = Date.now()
     let cdTrackIndex = 0
 
@@ -304,7 +311,15 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
         // watchdog stays as belt-and-suspenders: 4× duration + 2 min, min
         // 5 min — slow-but-progressing converts finish, hung encoders die.
         const ripTimeoutMs = Math.max(300000, Math.round((cdTrack.duration || 0) * 1000 * 4) + 120000)
-        await stageCdTrackLocally(cdTrack.filePath, stagedPath)
+        // macOS may have renamed the disc and its files since the page read them (cd-tracks.ts),
+        // even halfway through this song: then it is read again under its new name.
+        for (let again = false; ; again = true) {
+          const src = await findCdTrack(cdTrack, discNow)
+          if (!src) throw new Error('This song is not on the disc in the drive')
+          try { await stageCdTrackLocally(src, stagedPath); break } catch (err) {
+            if (again || await stat(src).then(() => true, () => false)) throw err
+          }
+        }
         await convertAudio(stagedPath, workPath, fmt, {
           title: cdTrack.title,
           artist: metadata.artist,
