@@ -159,7 +159,7 @@ export interface Mixtape {
   seasonal?: string
 }
 
-export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'music-news' | 'shows' | 'radio'
+export type ViewName = 'home' | 'songs' | 'artists' | 'artist-detail' | 'albums' | 'album-detail' | 'genres' | 'musicman' | 'playlist' | 'smart-playlist' | 'device' | 'cd-import' | 'scotus' | 'rock-dna' | 'listen-to-the-list' | 'record-store' | 'qobuz' | 'bandcamp' | 'mix-detail' | 'concerts' | 'concert-detail' | 'mixtape-detail' | 'dj' | 'year-in-review' | 'top1000' | 'ipod-playlist' | 'ipod-menu' | 'music-news' | 'shows' | 'radio'
 
 // V5 Live Concert Mode — a declared album's merged "live set". Key'd by
 // albumKey (artist|||album) in live-sets.json; the merged file is a REAL
@@ -1335,6 +1335,10 @@ declare global {
       homeSpotlightRefresh?: () => Promise<{ ok: boolean; state?: import('../common/home-spotlight-doc').HomeSpotlightState }>
       onHomeSpotlightUpdated?: (callback: (state: import('../common/home-spotlight-doc').HomeSpotlightState) => void) => () => void
       // 2026-10-20 — the three Home rows under G; see src/common/home-shelves-doc.ts.
+      // The Record Store (Brief 273); see src/common/record-store-doc.ts.
+      recordStoreCached?: () => Promise<import('../common/record-store-doc').StorePage | null>
+      recordStoreRefresh?: () => Promise<import('../common/record-store-doc').StorePage | null>
+      recordStoreNotForMe?: (id: string, away: boolean) => Promise<boolean>
       // 2026-10-29 — friend share; see src/common/friend-share-doc.ts.
       friendShareInfo?: (trackId: string | number, kind: 'song' | 'album') => Promise<{ ok: true; value: import('../common/friend-share-doc').ShareInfo } | { ok: false; error: string }>
       friendShareFriends?: () => Promise<{ ok: true; value: import('../common/friend-services-doc').FriendPerson[] } | { ok: false; error: string }>

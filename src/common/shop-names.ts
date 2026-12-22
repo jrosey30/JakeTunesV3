@@ -8,6 +8,9 @@
  * STORE is Qobuz and Bandcamp (the real sites, in the embedded window) and
  * Downloads; the Listening List is its own page.
  *
+ * 2026-12-22 (Jake): a new Record Store comes first in STORE, stocked by
+ * ChatGPT every Friday (Brief 273, common/record-store-doc.ts).
+ *
  * shop-names.test.ts reads every screen's words and fails on a retired name,
  * so a new button can't bring one back.
  */
@@ -23,7 +26,7 @@ export const SHOP_WORDS = {
 } as const
 
 /** The sidebar's STORE section: these rows and no others. */
-export const STORE_ROWS = ['Qobuz', 'Bandcamp', SHOP_WORDS.downloads] as const
+export const STORE_ROWS = ['Record Store', 'Qobuz', 'Bandcamp', SHOP_WORDS.downloads] as const
 
 /** The mark on a result that is on the Listening List. */
 export const LIST_MARK = `On your ${SHOP_WORDS.list}`

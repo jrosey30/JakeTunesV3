@@ -1,0 +1,54 @@
+/* The Record Store (Brief 273). Names wrap, never cut. */
+.rs-page { height: 100%; overflow-y: auto; box-sizing: border-box; padding: 26px 30px 48px; background: var(--white); color: var(--text-primary); container-type: inline-size; }
+.rs-page h1, .rs-page h2, .rs-page h3, .rs-page p { margin: 0; }
+.rs-head { margin-bottom: 26px; }
+.rs-head h1 { font-size: 27px; font-weight: 700; letter-spacing: -0.01em; }
+.rs-line { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-top: 4px; min-height: 19px; font-size: 13.5px; color: var(--text-secondary); }
+.rs-link { margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent-text); cursor: pointer; }
+.rs-link:hover { text-decoration: underline; }
+.rs-note { margin-top: 6px !important; font-size: 13px; color: var(--text-secondary); }
+.rs-empty { padding: 40px 0; font-size: 14px; color: var(--text-secondary); }
+
+.rs-front { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 36px; padding-bottom: 28px; }
+.rs-bins { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 28px 32px; padding-top: 24px; border-top: 1px solid rgba(0, 0, 0, 0.13); }
+.rs-bin h2 { margin-bottom: 12px; font-size: 16.5px; font-weight: 700; }
+.rs-bin + .rs-bin:not(.rs-bins > *) { margin-top: 30px; }
+.rs-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 22px 14px; }
+
+.rs-card { display: flex; flex-direction: column; min-width: 0; }
+.rs-art { position: relative; aspect-ratio: 1; background: #ebe9e4; box-shadow: 0 2px 7px rgba(0, 0, 0, 0.26); }
+.rs-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rs-art-none { position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; color: #b6b0a5; }
+.rs-play { position: absolute; left: 8px; bottom: 8px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 1.5px solid rgba(255, 255, 255, 0.92); border-radius: 50%; background: rgba(0, 0, 0, 0.62); color: #fff; cursor: pointer; }
+.rs-play:hover { background: rgba(0, 0, 0, 0.82); }
+.rs-play svg { width: 11px; height: 11px; }
+.rs-words { display: flex; flex-direction: column; flex: 1; min-width: 0; padding-top: 8px; }
+.rs-kind { font-size: 10.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #6f685e; }
+.rs-title { font-size: 13px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.rs-artist { margin-top: 1px; font-size: 12.5px; line-height: 1.3; color: var(--text-secondary); overflow-wrap: anywhere; }
+.rs-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: 9px; }
+.rs-save, .rs-nope { height: 23px; padding: 0 11px; border-radius: 5px; font-family: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.rs-save { border: 1px solid var(--brand-orange-border); background: var(--accent-text); color: #fff; }
+.rs-save:hover:enabled { filter: brightness(1.08); }
+.rs-save:disabled { border-color: transparent; background: none; padding: 0; color: var(--text-secondary); cursor: default; }
+.rs-nope { border: 1px solid #c3beb5; background: #fff; color: var(--text-primary); }
+.rs-nope:hover { background: #f3f0ea; }
+.rs-nope--x { display: grid; place-items: center; width: 28px; padding: 0; }
+.rs-nope--x svg { width: 9px; height: 9px; }
+.rs-owned { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
+.rs-offer { flex-basis: 100%; }
+.rs-play:focus-visible, .rs-save:focus-visible, .rs-nope:focus-visible, .rs-link:focus-visible { outline: 2px solid var(--selection-bottom); outline-offset: 2px; }
+
+.rs-card--big { flex-direction: row; gap: 16px; }
+.rs-card--big .rs-art { flex: 0 0 168px; align-self: flex-start; }
+.rs-card--big .rs-play { width: 30px; height: 30px; left: 9px; bottom: 9px; }
+.rs-card--big .rs-words { padding-top: 4px; }
+.rs-card--big .rs-title { margin-top: 3px; font-size: 18.5px; line-height: 1.2; }
+.rs-card--big .rs-artist { margin-top: 3px; font-size: 14.5px; }
+.rs-card--big .rs-why { margin-top: 8px; font-size: 13.5px; line-height: 1.38; }
+.rs-card--big .rs-buttons { margin-top: 0; padding-top: 11px; }
+
+@container (max-width: 760px) {
+  .rs-front { grid-template-columns: minmax(0, 1fr); }
+  .rs-bins { grid-template-columns: minmax(0, 1fr); }
+}

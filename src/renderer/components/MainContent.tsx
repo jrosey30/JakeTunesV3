@@ -14,6 +14,7 @@ import IpodPlaylistView from '../views/IpodPlaylistView'
 import IpodMenuView from '../views/IpodMenuView'
 import GenresPage from '../views/GenresPage'
 import QobuzView from '../views/QobuzStore/QobuzView'
+import RecordStoreView from '../views/RecordStoreView'
 import StoreView from '../views/BandcampStore/StoreView'
 import ListenToTheListView from '../views/ListenToTheListView'
 import DJView from '../views/DJView'
@@ -200,6 +201,7 @@ export default function MainContent() {
     // STORE (2026-12-13): Qobuz and Bandcamp are the real sites in the
     // embedded window. The Record Shop page and its For You are gone; a session
     // saved on either reopens on Home (nav-history.ts savedLocation).
+    case 'record-store': viewElement = <RecordStoreView />; break   // ChatGPT's picks, every Friday (Brief 273)
     case 'qobuz': viewElement = <QobuzView />; break
     case 'bandcamp': viewElement = <StoreView />; break
     case 'dj': viewElement = <DJView />; break

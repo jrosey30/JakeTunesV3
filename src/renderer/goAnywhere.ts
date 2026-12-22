@@ -41,6 +41,7 @@ export const GO_PAGES: readonly { title: string; view: string; also?: string }[]
   { title: 'Full Sets', view: 'concerts', also: 'live albums live concerts recordings' },
   { title: 'Radio', view: 'radio', also: 'stations jaketunes radio' },
   { title: 'Genres', view: 'genres' },
+  { title: 'Record Store', view: 'record-store', also: 'shop chatgpt picks new music recommendations' },
   { title: 'Qobuz', view: 'qobuz', also: 'store record shop download' },
   { title: 'Bandcamp', view: 'bandcamp', also: 'store' },
   { title: 'Listening List', view: 'listen-to-the-list', also: 'listen to the list inbox recommendations' },
