@@ -18,7 +18,9 @@ import {
   hasOpticalMedia, listMountPoints, volumeNameFromMount,
 } from '../platform'
 import { safeIpcError } from '../safe-ipc-error'
+import { releaseForDisc } from '../cd-lookup'
 import { createCdPoll } from '../cd-poll'
+import { byTrackNumber, discIdOf, findCdTrack, isCdTrack, msOfCdFile } from '../cd-tracks'
 import type { ImportFormat } from '../../common/import-format'
 
 export interface CdIpcHost {
@@ -39,7 +41,13 @@ export interface CdIpcHost {
 export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
   // ── CD Drive Detection & Import ──
 
-  async function detectAudioCD(): Promise<{ hasCd: boolean; volumeName?: string; volumePath?: string; trackCount?: number }> {
+  const discNow = {
+    size: async (p: string) => (await stat(p)).size,
+    volume: async () => (await detectAudioCD()).volumePath,
+    list: (dir: string) => readdir(dir),
+  }
+
+  async function detectAudioCD(): Promise<{ hasCd: boolean; volumeName?: string; volumePath?: string; trackCount?: number; discId?: string }> {
     try {
       // Ask the platform helper whether any optical drive has media.
       const hasMedia = await hasOpticalMedia()
@@ -75,6 +83,7 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
               volumeName: volumeNameFromMount(mountPath),
               volumePath: mountPath,
               trackCount: audioFiles.length,
+              discId: await discIdOf(mountPath, discNow).catch(() => undefined),   // being renamed: the next look has it
             }
           }
         } catch { /* not readable */ }
@@ -100,45 +109,49 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
   })
   ipc.handle('check-cd-drive', () => pollCd(), { public: true })
 
-  ipc.handle('get-cd-info', async () => {
-    const cd = await detectAudioCD()
-    if (!cd.hasCd || !cd.volumePath) {
-      return { ok: false, error: 'No audio CD found' }
-    }
+  type DiscTrack = { number: number; title: string; duration: number; filePath: string }
 
-    try {
-      const { readdir: readdirFS } = await import('fs/promises')
-      const mm = await import('music-metadata')
-
-      const files = await readdirFS(cd.volumePath)
-      const aiffFiles = files
-        .filter(f => f.toLowerCase().endsWith('.aiff') || f.toLowerCase().endsWith('.aif'))
-        .sort((a, b) => {
-          const numA = parseInt(a) || 0
-          const numB = parseInt(b) || 0
-          return numA - numB
-        })
-
-      const tracks: { number: number; title: string; duration: number; filePath: string }[] = []
-      for (let i = 0; i < aiffFiles.length; i++) {
-        const filePath = join(cd.volumePath, aiffFiles[i])
-        let title = aiffFiles[i].replace(/\.(aiff|aif)$/i, '')
-        let duration = 0
-
-        try {
-          const metadata = await mm.parseFile(filePath)
-          if (metadata.common.title) title = metadata.common.title
-          duration = Math.round((metadata.format.duration || 0) * 1000)
-        } catch { /* use filename as title */ }
-
-        tracks.push({ number: i + 1, title, duration, filePath })
+  /** The disc's songs as the Mac names them. Read again if it was renamed meanwhile (cd-tracks.ts). */
+  async function readDisc(): Promise<{ cd: Awaited<ReturnType<typeof detectAudioCD>>; tracks: DiscTrack[] } | null> {
+    const mm = await import('music-metadata')
+    for (let look = 1; ; look++) {
+      const cd = await detectAudioCD()
+      if (!cd.hasCd || !cd.volumePath) return null
+      const tracks: DiscTrack[] = []
+      try {
+        const names = (await readdir(cd.volumePath)).filter(isCdTrack).sort(byTrackNumber)
+        for (const [i, name] of names.entries()) {
+          const filePath = join(cd.volumePath, name)
+          let title = name.replace(/\.(aiff|aif)$/i, '').replace(/^\d+ (?!Audio Track$)/, '')
+          let duration = msOfCdFile((await stat(filePath)).size)
+          try {
+            const metadata = await mm.parseFile(filePath)
+            if (metadata.common.title) title = metadata.common.title
+            if (metadata.format.duration) duration = Math.round(metadata.format.duration * 1000)
+          } catch { /* the file's name and size say enough */ }
+          tracks.push({ number: i + 1, title, duration, filePath })
+        }
+        const after = await detectAudioCD()
+        if (look >= 3 || (after.volumePath === cd.volumePath && after.discId && after.discId === cd.discId)) return { cd, tracks }
+      } catch (err) {
+        if (look >= 3) throw err
       }
+      await new Promise((done) => setTimeout(done, 1000))
+    }
+  }
+
+  ipc.handle('get-cd-info', async () => {
+    try {
+      const read = await readDisc()
+      if (!read) return { ok: false, error: 'No audio CD found' }
+      const { cd, tracks } = read
 
       // Look up metadata from MusicBrainz using TOC
       let artist = ''
       let album = cd.volumeName || 'Audio CD'
       let year = ''
       let genre = ''
+      let matched = false
 
       if (tracks.length > 0) {
         const durations = tracks.map(t => t.duration)
@@ -157,9 +170,15 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
           // first-release date when a specific release has no date, and pull
           // a genre from MusicBrainz release / release-group tags.
           const url = `https://musicbrainz.org/ws/2/discid/-?toc=${encodeURIComponent(toc)}&fmt=json&cdstubs=no&inc=recordings+artist-credits+release-groups+tags`
-          const res = await fetch(url, {
+          const ask = () => fetch(url, {
             headers: { 'User-Agent': `JakeTunes/${app.getVersion()} (jaketunes@example.com)` }
           })
+          let res = await ask()
+          for (let i = 0; i < 3; i++) {   // busy (one request a second for this address): a disc is worth asking again
+            if (res.status !== 503) break
+            await new Promise((done) => setTimeout(done, 1500))
+            res = await ask()
+          }
           if (res.ok) {
             type MBTag = { name: string; count?: number }
             const data = await res.json() as {
@@ -168,19 +187,17 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
                 title: string
                 date?: string
                 'artist-credit'?: Array<{ artist: { name: string } }>
-                media?: Array<{ tracks?: Array<{ position: number; title: string }> }>
+                media?: Array<{ tracks?: Array<{ position: number; title: string; length?: number | null; recording?: { length?: number | null } }> }>
                 'release-group'?: { 'first-release-date'?: string; tags?: MBTag[] }
                 tags?: MBTag[]
               }>
             }
             const releases = data.releases || []
-            // Pick release with matching track count
-            const release = releases.find(r => {
-              const disc = (r.media || [])[0]
-              return disc?.tracks?.length === tracks.length
-            }) || releases[0]
+            const found = releaseForDisc(releases, tracks)
+            const release = found?.release
 
             if (release) {
+              matched = true
               artist = release['artist-credit']?.[0]?.artist?.name || ''
               album = release.title || album
               // Prefer the specific release date; fall back to the
@@ -201,7 +218,7 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
               }
               genre = pickTopTag(release.tags) || pickTopTag(release['release-group']?.tags) || ''
 
-              const mbTracks = (release.media || [])[0]?.tracks || []
+              const mbTracks = found!.tracks
               for (let i = 0; i < Math.min(tracks.length, mbTracks.length); i++) {
                 if (mbTracks[i].title) tracks[i].title = mbTracks[i].title
               }
@@ -210,7 +227,7 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
         } catch { /* MusicBrainz lookup failed, continue with defaults */ }
       }
 
-      return { ok: true, volumeName: cd.volumeName, volumePath: cd.volumePath, artist, album, year, genre, tracks }
+      return { ok: true, volumeName: cd.volumeName, volumePath: cd.volumePath, discId: cd.discId, matched, artist, album, year, genre, tracks }
     } catch (err) {
       return { ok: false, error: safeIpcError(err, 'io-failed') }
     }
@@ -254,6 +271,7 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
     nextId: number,
   ) => {
     const imported: Array<Record<string, unknown>> = []
+    let readSome = false   // a song came off the disc, so a failure after it isn't the disc's
 
     // The renderer passes `nextId = max(library.id, max-imported-NNNN-in-paths)
     // + 1` (App.tsx useEffect, fixed Apr 26). The on-disk scan below is the
@@ -304,7 +322,15 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
         // watchdog stays as belt-and-suspenders: 4× duration + 2 min, min
         // 5 min — slow-but-progressing converts finish, hung encoders die.
         const ripTimeoutMs = Math.max(300000, Math.round((cdTrack.duration || 0) * 1000 * 4) + 120000)
-        await stageCdTrackLocally(cdTrack.filePath, stagedPath)
+        // macOS may have renamed the disc and its files since the page read them (cd-tracks.ts),
+        // even halfway through this song: then it is read again under its new name.
+        for (let again = false; ; again = true) {
+          const src = await findCdTrack(cdTrack, discNow)
+          if (!src) throw new Error('This song is not on the disc in the drive')
+          try { await stageCdTrackLocally(src, stagedPath); readSome = true; break } catch (err) {
+            if (again || await stat(src).then(() => true, () => false)) throw err
+          }
+        }
         await convertAudio(stagedPath, workPath, fmt, {
           title: cdTrack.title,
           artist: metadata.artist,
@@ -390,6 +416,15 @@ export function registerCdIpc(ipc: IpcRegistrar, host: CdIpcHost): void {
         await unlink(stagedPath).catch(() => {})
         // Gone already after a successful rename; a failed rip's partial.
         await unlink(workPath).catch(() => {})
+      }
+    }
+
+    if (cdTracks.length > 0 && imported.length === 0) {
+      return {
+        ok: false,
+        error: readSome
+          ? 'The songs were read but couldn’t be saved. Check that this Mac has free space, then try again.'
+          : 'None of the songs could be read from the disc. Eject it, put it back in and try again.',
       }
     }
 

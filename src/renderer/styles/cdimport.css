@@ -404,3 +404,8 @@
   border-top: 1px solid #e0e0e0;
   background: #f8fdf8;
 }
+
+.cd-done-message--failed {
+  color: var(--color-danger);
+  background: transparent;
+}

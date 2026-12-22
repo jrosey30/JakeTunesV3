@@ -1144,8 +1144,8 @@ declare global {
       loadPlaylistPins: () => Promise<{ ok: boolean; pins: { pinnedPlaylists: string[]; updatedAt: string } | null }>
       savePlaylistPins: (pinnedPlaylists: string[]) => Promise<{ ok: boolean }>
       // CD drive
-      checkCdDrive: () => Promise<{ hasCd: boolean; volumeName?: string; volumePath?: string; trackCount?: number }>
-      getCdInfo: () => Promise<{ ok: boolean; volumeName?: string; volumePath?: string; artist?: string; album?: string; year?: string; genre?: string; tracks?: { number: number; title: string; duration: number; filePath: string }[]; error?: string }>
+      checkCdDrive: () => Promise<{ hasCd: boolean; volumeName?: string; volumePath?: string; trackCount?: number; discId?: string }>
+      getCdInfo: () => Promise<{ ok: boolean; volumeName?: string; volumePath?: string; discId?: string; matched?: boolean; artist?: string; album?: string; year?: string; genre?: string; tracks?: { number: number; title: string; duration: number; filePath: string }[]; error?: string }>
       ripCdTracks: (tracks: { number: number; title: string; duration: number; filePath: string }[], metadata: { artist: string; album: string; year: string; genre: string }, nextId: number) => Promise<{ ok: boolean; tracks?: Track[]; error?: string }>
       onCdRipProgress: (callback: (progress: { current: number; total: number; trackNumber: number; trackTitle: string; track?: Track; error?: string }) => void) => () => void
       onImportProgress: (callback: (progress: { current: number; total: number; title: string; error?: string }) => void) => () => void

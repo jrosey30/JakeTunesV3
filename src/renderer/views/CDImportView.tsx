@@ -2,24 +2,10 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useLibrary } from '../context/LibraryContext'
 import { Track } from '../types'
 import { IMPORT_FORMAT_LABELS, importFormatFromSettings, type ImportFormat } from '../../common/import-format'
+import { afterRename, discStep, fieldsAfterReread, type CdRead } from '../utils/cdReread'
 import '../styles/cdimport.css'
 
-interface CdTrack {
-  number: number
-  title: string
-  duration: number
-  filePath: string
-}
-
-interface CdInfo {
-  volumeName: string
-  volumePath: string
-  artist: string
-  album: string
-  year: string
-  genre: string
-  tracks: CdTrack[]
-}
+type CdInfo = CdRead
 
 type ImportStatus = 'idle' | 'loading' | 'ready' | 'importing' | 'done' | 'error'
 function formatDuration(ms: number): string {
@@ -85,6 +71,16 @@ export function noteCdRipProgress(progress: { trackNumber: number; current: numb
   }
 }
 
+/** The disc in the drive, or why it couldn't be read. */
+async function readCd(): Promise<CdInfo | string> {
+  const r = await window.electronAPI.getCdInfo()
+  if (!r.ok || !r.tracks || r.tracks.length === 0) return r.error || 'Could not read CD'
+  return {
+    volumeName: r.volumeName || 'Audio CD', volumePath: r.volumePath || '', discId: r.discId || '', matched: r.matched === true,
+    artist: r.artist || '', album: r.album || 'Audio CD', year: r.year || '', genre: r.genre || '', tracks: r.tracks,
+  }
+}
+
 function CdIcon() {
   return (
     <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
@@ -141,6 +137,7 @@ export default function CDImportView() {
   const [rippedTracks, setRippedTracks] = useState<Set<number>>(new Set(cachedRipProgress.rippedTracks))
   const [currentTrack, setCurrentTrack] = useState<number | null>(cachedRipProgress.currentTrack)
   const [importCount, setImportCount] = useState(cachedRipProgress.importCount)
+  const [importTotal, setImportTotal] = useState(cachedRipProgress.total)   // asked for, whatever is ticked since
 
   // The format is Settings › Library's, the one every import uses
   // (common/import-format.ts). Shown here, never picked here: the main
@@ -154,79 +151,73 @@ export default function CDImportView() {
   const [editGenre, setEditGenre] = useState(cachedEdits?.editGenre ?? '')
   const [editTitles, setEditTitles] = useState<Record<number, string>>(cachedEdits?.editTitles ?? {})
 
-  const loadedRef = useRef(false)
+  // Read the disc in the drive, as if the page were new.
+  const loadDisc = useCallback(async () => {
+    setStatus('loading')
+    const info = await readCd().catch((err) => String(err))
+    if (typeof info === 'string') {
+      setError(info)
+      setStatus('error')
+      return
+    }
+    setEditArtist(info.artist)
+    setEditAlbum(info.album)
+    setEditYear(info.year)
+    setEditGenre(info.genre)
+    setEditTitles({})
+    const all = info.tracks.map(t => t.number)   // all of them by default
+    setChecked(new Set(all))
+    cachedCdInfo = info
+    // Here as well as in the effect below: he may have left the page while the disc was read.
+    cachedEdits = { checked: all, editArtist: info.artist, editAlbum: info.album, editYear: info.year, editGenre: info.genre, editTitles: {} }
+    setCdInfo(info)
+    setStatus('ready')
+  }, [])
 
-  // Load CD info on mount.
-  //
-  // If we already have a cache for THIS CD (same volumePath), reuse it
-  // and skip the fetch. If there's no cache or the inserted disc has
-  // changed, fetch fresh. This kills the "shows 'Reading CD...' every
-  // time you visit the CD view" annoyance without removing the re-fetch
-  // behavior for genuinely new discs.
+  // Nothing read yet: read it. A disc already read is kept (no "Reading CD..." on every visit),
+  // and the look below says whether it is still the one in the drive.
+  const loadedRef = useRef(false)
   useEffect(() => {
     if (loadedRef.current) return
     loadedRef.current = true
+    if (!cachedCdInfo) void loadDisc()
+  }, [loadDisc])
 
-    // If the cached CD matches what's currently mounted, no work to do.
-    if (cachedCdInfo) {
-      window.electronAPI.checkCdDrive().then(r => {
-        if (r.hasCd && r.volumePath === cachedCdInfo!.volumePath) {
-          // Still the same disc — keep using cached state.
+  // Is the disc in the drive still the one on the page? macOS renames a disc once it has looked it
+  // up, a few seconds after the page read it: new names in, anything typed kept. Another disc is
+  // read as a new one, whatever it is called (utils/cdReread.ts). Never during a rip.
+  const typed = useRef({ artist: '', album: '', year: '', genre: '' })
+  typed.current = { artist: editArtist, album: editAlbum, year: editYear, genre: editGenre }
+  useEffect(() => {
+    if (!cdInfo || status === 'importing' || status === 'loading') return
+    let gone = false, busy = false, tries = 0
+    const look = async () => {
+      if (busy || tries >= 3) return
+      busy = true
+      try {
+        const step = discStep(cdInfo, await window.electronAPI.checkCdDrive())
+        if (gone || step === 'keep') return
+        if (step === 'other') {
+          clearCdImportCache()
+          setCdInfo(null)
+          void loadDisc()
           return
         }
-        // Different disc (or no disc) — clear cache and fall through to fetch.
-        clearCdImportCache()
-        setCdInfo(null)
-        setChecked(new Set())
-        setEditArtist(''); setEditAlbum(''); setEditYear(''); setEditGenre('')
-        setEditTitles({})
-        doFetchCdInfo()
-      }).catch(() => { doFetchCdInfo() })
-      return
+        tries++
+        const read = await readCd()
+        if (gone || typeof read === 'string' || read.discId !== cdInfo.discId) return
+        const info = afterRename(cdInfo, read)
+        const next = fieldsAfterReread(cdInfo, info, typed.current)
+        setEditArtist(next.artist); setEditAlbum(next.album); setEditYear(next.year); setEditGenre(next.genre)
+        cachedCdInfo = info
+        setCdInfo(info)
+        setStatus((was) => (was === 'error' ? 'ready' : was))
+      } catch { /* the next look */ } finally { busy = false }
     }
-    doFetchCdInfo()
-
-    function doFetchCdInfo() {
-      setStatus('loading')
-      window.electronAPI.getCdInfo().then(result => {
-        if (result.ok && result.tracks && result.tracks.length > 0) {
-          const info: CdInfo = {
-            volumeName: result.volumeName || 'Audio CD',
-            volumePath: result.volumePath || '',
-            artist: result.artist || '',
-            album: result.album || 'Audio CD',
-            year: result.year || '',
-            genre: result.genre || '',
-            tracks: result.tracks,
-          }
-          setCdInfo(info)
-          cachedCdInfo = info
-          setEditArtist(info.artist)
-          setEditAlbum(info.album)
-          setEditYear(info.year)
-          setEditGenre(info.genre)
-          // All tracks checked by default
-          const defaultChecked = new Set(info.tracks.map(t => t.number))
-          setChecked(defaultChecked)
-          cachedEdits = {
-            checked: Array.from(defaultChecked),
-            editArtist: info.artist,
-            editAlbum: info.album,
-            editYear: info.year,
-            editGenre: info.genre,
-            editTitles: {},
-          }
-          setStatus('ready')
-        } else {
-          setError(result.error || 'Could not read CD')
-          setStatus('error')
-        }
-      }).catch(err => {
-        setError(String(err))
-        setStatus('error')
-      })
-    }
-  }, [])
+    void look()
+    const timer = setInterval(look, 2500)
+    return () => { gone = true; clearInterval(timer) }
+  }, [cdInfo, status, loadDisc])
 
   // Keep the module-level cache of user edits in sync so they survive
   // view remounts. Only update the cache once we actually have cdInfo.
@@ -269,6 +260,15 @@ export default function CDImportView() {
     return cleanup
   }, [])
 
+  // Came back to a rip another visit started: that visit hears how it ends, this one asks.
+  useEffect(() => {
+    if (status !== 'importing') return
+    const timer = setInterval(() => {
+      if (cachedRipProgress.status === 'done' || cachedRipProgress.status === 'error') setStatus(cachedRipProgress.status)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [status])
+
   const toggleTrack = useCallback((num: number) => {
     setChecked(prev => {
       const next = new Set(prev)
@@ -298,6 +298,7 @@ export default function CDImportView() {
     setRippedTracks(new Set())
     setCurrentTrack(null)
     setImportCount(0)
+    setImportTotal(checked.size)
     // Mirror into module-level cache so view remounts mid-rip still
     // show live progress.
     cachedRipProgress = {
@@ -330,7 +331,7 @@ export default function CDImportView() {
         setStatus('done')
         cachedRipProgress.status = 'done'
       } else {
-        setError(result.error || 'Import failed')
+        setError(result.error || 'The import stopped. Try again.')
         setStatus('error')
         cachedRipProgress.status = 'error'
       }
@@ -450,7 +451,7 @@ export default function CDImportView() {
           </div>
         </div>
         <div className="cd-header-actions">
-          {isDone && <div className="cd-done-badge">Import Complete</div>}
+          {isDone && importCount >= importTotal && <div className="cd-done-badge">Import Complete</div>}
           <button className="cd-btn cd-btn--eject" onClick={handleEject} disabled={isImporting}>
             Eject
           </button>
@@ -460,7 +461,7 @@ export default function CDImportView() {
             disabled={isImporting || checked.size === 0}
           >
             {isImporting
-              ? `Importing ${importCount}/${checked.size}...`
+              ? `Importing ${importCount}/${importTotal}...`
               : (isDone ? 'Import Again' : 'Import CD')}
           </button>
         </div>
@@ -470,7 +471,7 @@ export default function CDImportView() {
         <div className="cd-progress-bar">
           <div
             className="cd-progress-fill"
-            style={{ width: `${(importCount / checked.size) * 100}%` }}
+            style={{ width: `${(importCount / Math.max(1, importTotal)) * 100}%` }}
           />
         </div>
       )}
@@ -535,6 +536,12 @@ export default function CDImportView() {
       {isDone && (
         <div className="cd-done-message">
           Successfully imported {importCount} song{importCount !== 1 ? 's' : ''} to your library.
+          {importCount < importTotal && ` ${importTotal - importCount} couldn’t be imported.`}
+        </div>
+      )}
+      {status === 'error' && (
+        <div className="cd-done-message cd-done-message--failed">
+          {error}
         </div>
       )}
     </div>
