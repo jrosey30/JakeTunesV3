@@ -145,12 +145,7 @@
   text-align: center;
   pointer-events: none;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
-  animation: coverflow-caption-in var(--motion-normal) var(--motion-ease);
-}
-/* Never from nothing: in a long scroll the titles still go by. */
-@keyframes coverflow-caption-in {
-  from { opacity: 0.5; transform: translateY(3px); }
-  to { opacity: 1; transform: none; }
+  /* It changes with the cover and holds still: fading or shifting each title made a flick flicker. */
 }
 .coverflow-caption-title {
   font-size: var(--font-title);

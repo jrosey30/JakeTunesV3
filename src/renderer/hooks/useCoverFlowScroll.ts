@@ -11,9 +11,11 @@ export interface CoverFlowScrollHandlers {
   /** Mouse clicks: whole covers. */
   step: (covers: number) => void
   /** The fingers: the row moves with them. */
-  move: (covers: number) => void
-  /** The stream is over: come to rest on a cover. */
-  settle: (onward: number) => void
+  move: (covers: number, t: number) => void
+  /** A flick was let go: this many covers left, in one glide. */
+  toss: (covers: number) => void
+  /** The fingers stopped: come to rest on a cover. */
+  settle: () => void
   /** The row as it is now. */
   row: () => FlowRow
 }
@@ -27,9 +29,10 @@ export function useCoverFlowScroll(ref: RefObject<HTMLElement>, handlers: CoverF
     const scroll = createFlowScroll()
     let timer: number | null = null
     const act = (r: ScrollAnswer, now: number): void => {
-      if (r.settle) live.current.settle(r.onward)
+      if (r.settle) live.current.settle()
       if (r.step !== 0) live.current.step(r.step)
-      if (r.move !== 0) live.current.move(r.move)
+      if (r.move !== 0) live.current.move(r.move, now)
+      if (r.toss !== 0) live.current.toss(r.toss)
       if (timer !== null) window.clearTimeout(timer)
       const at = r.at
       timer = at === null ? null : window.setTimeout(() => { timer = null; act(scroll.quiet(at), at) }, Math.max(0, at - now))

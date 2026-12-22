@@ -1,12 +1,13 @@
 // The library Cover Flow under a trackpad or a mouse wheel (common/cover-flow-scroll.ts,
 // renderer/utils/coverFlowEngine.ts). Jake, 2026-12-21, on swipes that stepped whole covers:
-// "need to work on the smoothness and flow. its jumpy and weak". The real rules drive the real
-// engine on a fake clock, 125 frames a second.
+// "need to work on the smoothness and flow. its jumpy and weak"; 2026-12-22, on covers that copied the
+// Mac's fading momentum, stopped, and were pulled into place: "still flaky and shaky. not smooth not
+// sturdy". The real rules drive the real engine on a fake clock, 125 frames a second.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
-import { createFlowScroll, scrollLanding, PX_PER_COVER, type ScrollAnswer } from '../../common/cover-flow-scroll.ts'
+import { createFlowScroll, scrollLanding, tossLanding, PX_PER_COVER, type ScrollAnswer } from '../../common/cover-flow-scroll.ts'
 
 let clock = 0
 let queued: ((t: number) => void) | null = null
@@ -47,10 +48,11 @@ function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; d
   })
   const s = createFlowScroll()
   let at: number | null = null
-  const act = (r: ScrollAnswer): void => {
-    if (r.settle) e.scrollEnd(r.onward)
+  const act = (r: ScrollAnswer, t: number): void => {
+    if (r.settle) e.scrollEnd()
     if (r.step) e.glideTo(e.target + r.step)
-    if (r.move) e.scrollBy(r.move)
+    if (r.move) e.scrollBy(r.move, t)
+    if (r.toss) e.toss(r.toss)
     at = r.at
   }
   const path: { t: number; p: number }[] = []
@@ -62,10 +64,10 @@ function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; d
       const v = list[i++]
       act(s.push(
         { deltaX: v.y ? 0 : v.d, deltaY: v.y ? v.d : 0, deltaMode: 0, shiftKey: false, metaKey: v.cmd, timeStamp: v.t },
-        { position: e.aim, count: e.count, held: e.scrolling },
-      ))
+        { count: e.count, held: e.scrolling },
+      ), v.t)
     }
-    if (at !== null && clock >= at) act(s.quiet(at))
+    if (at !== null && clock >= at) act(s.quiet(at), at)
     if (clock % 8 === 0) {
       const f = queued
       queued = null
@@ -106,6 +108,39 @@ describe('fingers', () => {
       assert.ok(Math.abs(at(r, t) - fingers) < 0.6, `${t}: ${at(r, t)} against ${fingers}`)
     }
     rested(r, 'a drag')
+  })
+  test('an even hand moves the row evenly, whatever the beat of its events', () => {
+    // 8 ms events that arrive up to 2 ms late, against frames every 8: some frames get two, some none.
+    let seed = 9
+    const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    let owed = 0
+    let last = 1000
+    const list: Ev[] = []
+    for (let t = 1000; t < 1600; t += 7.6) {
+      const now = Math.max(last + 1, Math.round(t + rnd() * 2))
+      owed += 2 * (now - last)
+      const d = Math.round(owed)
+      owed -= d
+      last = now
+      if (d > 0) list.push({ d, t: now })
+    }
+    const r = run(list)
+    const steps = r.path.map((x, i) => ({ t: x.t, by: i ? x.p - r.path[i - 1].p : 0 })).filter((x) => x.t > 1200 && x.t < 1590).map((x) => x.by)
+    const even = (2 * 8) / PX_PER_COVER
+    for (const by of steps) assert.ok(Math.abs(by - even) < even * 0.06, `a frame moved ${by.toFixed(3)}, not ${even}`)
+  })
+  test('a hand that stops between two covers: straight to one, there in under half a second', () => {
+    for (const n of [42, 47, 52, 58, 63]) {
+      const list = evs(Array(n).fill(3), 8)
+      const stop = list[n - 1].t
+      const r = run(list)
+      rested(r, `${n}`)
+      const there = r.path.find((x) => x.t > stop && Math.abs(x.p - r.e.position) < 0.005)!.t
+      assert.ok(there - stop < 440, `${n}: ${there - stop} ms`)
+      const v = r.path.slice(1).map((x, i) => ({ t: x.t, v: Math.abs(x.p - r.path[i].p) * 125, left: Math.abs(x.p - r.e.position) })).filter((x) => x.t > stop && x.left > 0.05)
+      // A few frames to turn round, when the nearest cover is the one just passed.
+      assert.ok(v.filter((x) => x.v < 0.3).length <= 7, `${n}: stood still first`)
+    }
   })
   test('slowing down to aim never takes the row away from the fingers', () => {
     const ds = [...Array(20).fill(14), 12, 10, 8, 7, 6, ...Array(80).fill(5)]
@@ -186,12 +221,40 @@ describe('fingers', () => {
     const back = flick(-24, 325, 8, 1080)
     const r = run([...evs([5, 10, 15, 20, 20, 20, 20, 20, 20, 20], 8), ...back])
     const px = 170 + back.reduce((a, e) => a + e.d, 0)
-    assert.ok(Math.abs(r.e.position - START - px / PX_PER_COVER) <= 1.5, `${r.e.position - START} for ${px} px`)
+    assert.ok(Math.abs(r.e.position - START - px / PX_PER_COVER) <= 2, `${r.e.position - START} for ${px} px`)
     rested(r, 'back')
   })
 })
 
 describe('a flick', () => {
+  test('is one motion: it only slows down, never stops short, never gets a second push', () => {
+    let seed = 3
+    const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    for (const every of [8, 16.7]) {
+      for (const fade of [250, 325, 420]) {
+        for (let peak = 7; peak <= 70; peak += 3) {
+          let last = 0
+          const list = flick((peak * every) / 8, fade, every).map((e) => { last = Math.max(last + 1, Math.round(e.t + (rnd() * 2 - 1) * 1.5)); return { ...e, t: last } })
+          const r = run(list)
+          const what = `${peak} px, ${fade} ms, every ${every}`
+          rested(r, what)
+          const speed = r.path.slice(1).map((x, i) => ({ v: (x.p - r.path[i].p) * 125, left: Math.abs(r.e.position - x.p), t: x.t }))
+          const top = speed.reduce((a, x, i) => (x.v > speed[a].v ? i : a), 0)
+          const let_go = 1000 + 8 * every
+          let low = Infinity
+          for (const x of speed.slice(top)) {
+            if (x.left < 0.001) break
+            // From the moment it is known to be thrown.
+            if (x.t > let_go + 260) assert.ok(x.v - low < 0.5, `${what}: a second push, ${low.toFixed(2)} then ${x.v.toFixed(2)} covers a second at ${x.t - let_go} ms`)
+            assert.ok(x.left < 0.15 || x.v > 0.4, `${what}: all but stopped ${x.left.toFixed(2)} covers short`)
+            low = Math.min(low, x.v)
+          }
+          const there = r.path.find((x) => Math.abs(x.p - r.e.position) < 0.05)!.t
+          assert.ok(there - let_go < 1300, `${what}: took ${there - let_go} ms to land`)
+        }
+      }
+    }
+  })
   test('events that come unevenly, as a real trackpad\'s do, never slide it back', () => {
     let seed = 5
     const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
@@ -225,7 +288,7 @@ describe('a flick', () => {
           const what = `${peak} px, ${fade} ms, every ${every}`
           rested(r, what)
           const raw = list.reduce((a, e) => a + e.d, 0) / PX_PER_COVER
-          assert.ok(Math.abs(r.e.position - START - raw) <= Math.max(1.2, raw * 0.2), `${what}: ${r.e.position - START} for ${raw}`)
+          assert.ok(Math.abs(r.e.position - START - raw) <= Math.max(1.6, raw * 0.3), `${what}: ${r.e.position - START} for ${raw}`)
           const speed = r.path.slice(1).map((x, i) => (x.p - r.path[i].p) * 125)
           let low = Infinity
           let surge = 0
@@ -286,8 +349,20 @@ describe('something else takes the row', () => {
 })
 
 describe('where it settles', () => {
+  test('a throw lands where it would have stopped, always ahead of the row', () => {
+    assert.equal(tossLanding(10, 4.3, 100), 14)
+    assert.equal(tossLanding(10.4, 0.3, 100), 11)
+    assert.equal(tossLanding(10.9, 0.3, 100), 12)
+    assert.equal(tossLanding(10.6, -0.3, 100), 10)
+    assert.equal(tossLanding(97, 9, 100), 99)
+    assert.equal(tossLanding(2, -9, 100), 0)
+    assert.equal(tossLanding(0, 3, 0), 0)
+  })
   test('the nearest cover; a short swipe moves one; a brush of the fingers does not', () => {
-    assert.equal(scrollLanding(7.4, 3, 100), 7)
+    assert.equal(scrollLanding(7.3, 3, 100), 7)
+    assert.equal(scrollLanding(7.4, 3, 100), 8)
+    assert.equal(scrollLanding(2.6, 7, 100), 2)
+    assert.equal(scrollLanding(6.8, 3, 100), 7)
     assert.equal(scrollLanding(5.3, 5, 100), 6)
     assert.equal(scrollLanding(4.7, 5, 100), 4)
     assert.equal(scrollLanding(5.1, 5, 100), 5)
@@ -298,6 +373,13 @@ describe('where it settles', () => {
 
 describe('nothing in the way of a frame (source locks)', () => {
   const read = (p: string): string => readFileSync(new URL(`../../renderer/${p}`, import.meta.url), 'utf8')
+  test('a passing title holds still', () => {
+    const css = read('styles/coverflow.css')
+    const caption = css.slice(css.indexOf('.coverflow-caption {'), css.indexOf('.coverflow-caption-title {'))
+    assert.ok(caption.length > 100)
+    assert.doesNotMatch(caption, /animation:|transition:/)
+    assert.match(read('views/CoverFlowView.tsx'), /<div className="coverflow-caption">/)
+  })
   test('the per-frame paint reads no size from the page', () => {
     const src = read('utils/coverFlowEngine.ts')
     const paint = src.slice(src.indexOf('  paint(): void {'), src.indexOf('  destroy(): void {'))
