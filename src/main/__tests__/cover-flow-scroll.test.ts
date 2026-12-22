@@ -35,8 +35,8 @@ function flick(peak: number, fade = 325, every = 8, t0 = 1000): Ev[] {
   return evs(ds, every, t0)
 }
 const START = 100
-interface Run { e: Engine; path: { t: number; p: number }[]; rests: number[] }
-function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; stall?: [number, number]; do?: [number, (e: Engine) => void][] } = {}): Run {
+interface Run { e: Engine; path: { t: number; p: number }[]; rests: number[]; again: boolean }
+function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; stall?: [number, number]; busy?: [number, number]; do?: [number, (e: Engine) => void][] } = {}): Run {
   queued = null
   clock = 900
   const rests: number[] = []
@@ -48,18 +48,33 @@ function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; s
   })
   const s = createFlowScroll()
   let at: number | null = null
+  let tossed = false
+  let again = false
   const act = (r: ScrollAnswer, t: number): void => {
     if (r.halt) e.halt()
     if (r.settle) e.scrollEnd()
     if (r.step) e.glideTo(e.target + r.step)
     if (r.move) e.scrollBy(r.move, t)
+    // The row handed back to the hand after a throw.
+    again ||= tossed && (r.move !== 0 || r.toss !== 0)
+    tossed ||= r.toss !== 0
     if (r.toss) e.toss(r.toss)
     at = r.at
   }
   const path: { t: number; p: number }[] = []
   const end = Math.max(list[list.length - 1]?.t ?? 0, ...(o.do ?? []).map((x) => x[0])) + 1500
   let i = 0
+  // A busy page: nothing runs, then what waited comes as one event stamped with the newest time.
+  if (o.busy) {
+    const [from, ms] = o.busy
+    const held = list.filter((v) => v.t >= from && v.t < from + ms)
+    if (held.length > 0) {
+      const one = { ...held[held.length - 1], d: held.reduce((a, v) => a + v.d, 0) }
+      list = [...list.filter((v) => v.t < from), one, ...list.filter((v) => v.t >= from + ms)]
+    }
+  }
   for (; clock <= end; clock++) {
+    if (o.busy && clock >= o.busy[0] && clock < o.busy[0] + o.busy[1]) continue
     for (const [t, f] of o.do ?? []) if (t === clock) f(e)
     while (i < list.length && list[i].t <= clock) {
       const v = list[i++]
@@ -76,7 +91,7 @@ function run(list: Ev[], o: { count?: number; start?: number; still?: boolean; s
       path.push({ t: clock, p: e.position })
     }
   }
-  return { e, path, rests }
+  return { e, path, rests, again }
 }
 const at = (r: Run, t: number): number => r.path.reduce((a, x) => (x.t <= t ? x.p : a), START)
 /** Whatever happened: the row is on a cover, still, and the list was told which. */
@@ -376,6 +391,49 @@ describe('the hand comes back', () => {
         assert.ok(x.v > -0.4, `${speed} px/ms: slid back`)
         low = Math.min(low, x.v)
       }
+    }
+  })
+  /** The most the row speeds up again once it is on its own (covers/s). */
+  const surge = (r: Run, from: number): number => {
+    let low = Infinity
+    let most = 0
+    r.path.slice(1).forEach((x, i) => {
+      const was = r.path[i]
+      if (x.t <= from) return
+      const v = ((x.p - was.p) / (x.t - was.t)) * 1000
+      most = Math.max(most, v - low)
+      low = Math.min(low, v)
+    })
+    return most
+  }
+  test('a page busy for a moment during the glide is not a finger', () => {
+    for (const every of [8, 16.7]) {
+      for (const ms of [30, 40, 50, 80, 120]) {
+        for (let from = 1260; from < 1500; from += 12) {
+          const r = run(flick((16 * every) / 8, 325, every), { busy: [from, ms] })
+          const by = surge(r, from + ms + 8)
+          assert.ok(by < 0.6, `events every ${every}, busy ${ms} ms at ${from}: sped up by ${by.toFixed(1)}`)
+          rested(r, 'a busy page')
+        }
+      }
+    }
+  })
+  test('a flick whose events wander is still one glide', () => {
+    let seed = 5
+    const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    for (let n = 0; n < 1500; n++) {
+      let last = 0
+      const list = flick(12 + (n % 40), 325, 16.7).map((e) => { last = Math.max(last + 1, Math.round(e.t + (rnd() * 2 - 1) * 3)); return { ...e, t: last } })
+      assert.ok(!run(list).again, `flick ${n}: the momentum was taken for fingers`)
+    }
+  })
+  test('an album picked during the momentum is reached, touch or not', () => {
+    for (const [from, ms] of [[1400, 0], [1400, 60]]) {
+      const list = flick(16)
+      const r = run(ms ? list : until(list, from + 60), { do: [[from, (e) => { e.glideTo(e.target + 8) }]], ...(ms ? { busy: [from + 20, ms] as [number, number] } : {}) })
+      const plain = run(list).e.position
+      assert.equal(r.e.position, plain + 8, ms ? 'a busy page' : 'a touch')
+      rested(r, 'a pick')
     }
   })
   test('a key right after the page stalled does not jump the row', () => {

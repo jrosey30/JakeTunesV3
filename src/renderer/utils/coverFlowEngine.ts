@@ -64,6 +64,8 @@ export class CoverFlowEngine {
   private o: CoverFlowEngineOptions
   private pos: number
   private glide: Glide | null = null
+  /** The glide a flick began. */
+  private tossed: Glide | null = null
   private raf = 0
   /** The time `pos` is for: the last frame. What takes over a moving row starts from there, not from
    *  the middle of a frame, or that part of the frame is a hitch. */
@@ -228,12 +230,15 @@ export class CoverFlowEngine {
   toss(covers: number): number {
     const s = this.scroll
     if (!s) return this.target
-    return this.land(tossLanding(s.to, covers, this.o.count), startToss)
+    const to = this.land(tossLanding(s.to, covers, this.o.count), startToss)
+    this.tossed = this.glide
+    return to
   }
 
-  /** A finger stopped a flick: the row stops too, on the next cover or so. */
+  /** A finger stopped a flick: the row stops too, on the next cover or so. An album picked since is
+   *  still gone to. */
   halt(): number {
-    if (!this.glide) return this.target
+    if (!this.glide || this.glide !== this.tossed) return this.target
     const v = glideAt(this.glide, this.moment()).velocity
     // All but there already.
     if (Math.abs(this.target - this.pos) < 1) return this.target

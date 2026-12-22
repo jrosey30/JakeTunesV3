@@ -56,7 +56,7 @@ const TAIL_LOOK_MS = 48
 /** The slowest and the fastest momentum fades (1/e, ms), and how far outside them is the fingers. */
 const TAIL_SLOW = 600
 const TAIL_FAST = 200
-const TAIL_ABOVE = 1.2
+const TAIL_ABOVE = 1.25
 const TAIL_ABOVE_BY = 0.06
 const TAIL_BELOW = 0.73
 /** Below this it is whole pixels and gaps, and says nothing by being slow. */
@@ -66,6 +66,8 @@ const TOUCH_PX = 5
 const TOUCH_MIN_MS = 40
 const TOUCH_MAX_MS = 100
 const TAIL_MS = 3000
+/** The longest a busy page holds momentum back (ms). */
+const BUSY_MS = 250
 
 /** The row, as the event finds it. */
 export interface FlowRow {
@@ -168,6 +170,13 @@ export function createFlowScroll(): FlowScroll {
     return last + Math.max(TOUCH_MIN_MS, Math.min(TOUCH_MAX_MS, TOUCH_PX / speed))
   }
   const restAt = (): number | null => (g ? g.lastT + (g.pending !== null ? NOTCH_MS : REST_MS) : tail ? touchAt(tail) : null)
+  /** A busy page hands over what waited as one event: late, but as big as the time it covers. */
+  const waited = (dx: number, dy: number, t: number): boolean => {
+    if (!tail) return false
+    const d = (tail.axis === 'x' ? dx : dy) * tail.dir
+    const gap = t - tail.recent[tail.recent.length - 1].t
+    return gap > 0 && gap < BUSY_MS && d > 2 && d / gap >= least(tail, t) * 0.9
+  }
   /** It went quiet: what that leaves to do. */
   const finish = (): Partial<ScrollAnswer> => {
     const was = g
@@ -194,7 +203,7 @@ export function createFlowScroll(): FlowScroll {
     // Judged only on what came after the throw.
     const settled = age >= TAIL_LOOK_MS
     const slow = least(tail, t)
-    if (settled && (speed > most || (slow > TAIL_LOW && speed < slow))) { tail = null; return false }
+    if (settled && (speed > most || (slow > TAIL_LOW && speedOf(tail.recent) < slow))) { tail = null; return false }
     return true
   }
 
@@ -208,7 +217,7 @@ export function createFlowScroll(): FlowScroll {
       if (sample.shiftKey && dx === 0) { dx = dy; dy = 0 }
       const t = fin(sample.timeStamp)
       const at = restAt()
-      const over = at !== null && t >= at ? finish() : {}
+      const over = at !== null && t >= at && !waited(dx, dy, t) ? finish() : {}
       if (swallow(dx, dy, t)) return answer({ at: restAt() })
       if (!g) {
         if (dx === 0 && dy === 0) return answer(over)
