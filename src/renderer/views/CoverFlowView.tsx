@@ -295,9 +295,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
   const release = useCallback((at: number) => {
     const engine = engineRef.current
     if (!engine) return
-    const before = engine.target
-    const landing = engine.dragEnd(at)
-    if (landing !== before || engine.position !== landing) setIdx(landing)
+    setIdx(engine.dragEnd(at))
   }, [])
   // pointerup clears the drag before the browser's click arrives, so the
   // "moved" answer is kept by the guard until that click reads it.

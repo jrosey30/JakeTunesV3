@@ -116,6 +116,42 @@ describe('fingers', () => {
     assert.ok(Math.abs(r.e.position - START - ds.reduce((a, b) => a + b, 0) / PX_PER_COVER) <= 1.2)
     rested(r, 'aiming')
   })
+  test('a slow, uneven drag is only ever the fingers: from rest, or after a fast swipe', () => {
+    // A fixed unevenness (±20% of each step, in whole pixels), so a failure repeats.
+    let seed = 7
+    const uneven = (): number => { seed = (seed * 16807) % 2147483647; return 0.8 + (0.4 * seed) / 2147483647 }
+    const slow = (pxPerSec: number, every: number, t0: number, ms: number): Ev[] => {
+      const list: Ev[] = []
+      let owed = 0
+      for (let t = t0; t < t0 + ms; t += every) {
+        owed += (pxPerSec * every * uneven()) / 1000
+        const d = Math.floor(owed)
+        owed -= d
+        if (d > 0) list.push({ d, t: Math.round(t) })
+      }
+      return list
+    }
+    for (const every of [8, 16.7]) {
+      for (const speed of [60, 80, 125, 180, 250]) {
+        for (let n = 0; n < 12; n++) {
+          for (const fast of [[], evs([...Array(20).fill(14), 12, 10, 8, 6, 5, 4, 3], 8)] as Ev[][]) {
+            const from = fast.length > 0 ? fast[fast.length - 1].t + every : 1000
+            const drag = slow(speed, every, from, 3000)
+            const r = run([...fast, ...drag])
+            const what = `${speed} px/s, every ${every}${fast.length > 0 ? ', after a fast swipe' : ''}`
+            // After a fast swipe its last pixels may be taken for momentum once; from then on it is the fingers'.
+            const t0 = from + (fast.length > 0 ? 900 : 200)
+            for (let t = t0; t + 400 <= from + 3000; t += 100) {
+              const px = drag.filter((e) => e.t > t && e.t <= t + 400).reduce((a, e) => a + e.d, 0)
+              const moved = at(r, t + 440) - at(r, t + 40)
+              assert.ok(moved > 0.6 * (px / PX_PER_COVER) - 0.03, `${what}: ${moved.toFixed(2)} covers for ${px} px at ${t - from} ms`)
+            }
+            rested(r, what)
+          }
+        }
+      }
+    }
+  })
   test('a gentle swipe soon after a flick moves the row like any other', () => {
     const f = flick(20)
     const alone = run(f).e.position
@@ -185,6 +221,15 @@ describe('something else takes the row', () => {
     assert.equal(run(f, { do: [key] }).e.position, 50)
     const again = evs(Array(20).fill(24), 8, 1400)
     assert.ok(run([...f.filter((e) => e.t < 1400), ...again], { do: [key] }).e.position > 53)
+  })
+  test('a press as the swipe settles can still drag the row', () => {
+    const swipe = evs([10, 12, 12, 10], 8)
+    const grab: [number, (e: Engine) => void][] = [[1040, (e) => { e.dragStart(600, 1040) }]]
+    for (let i = 1; i <= 30; i++) grab.push([1200 + i * 8, (e) => { e.dragMove(600 - i * 8, 1200 + i * 8) }])
+    grab.push([1700, (e) => { e.dragEnd(1700) }])
+    const r = run(swipe, { do: grab })
+    assert.ok(r.e.position >= START + 4, `at ${r.e.position}`)
+    rested(r, 'a grab')
   })
   test('a press that never moves, let go after the covers stopped, still tells the list', () => {
     const r = run(evs([40], 1), { do: [[1100, (e) => { e.dragStart(10, 1100) }], [2400, (e) => { e.dragEnd(2400) }]] })

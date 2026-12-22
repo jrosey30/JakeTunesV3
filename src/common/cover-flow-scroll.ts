@@ -8,7 +8,7 @@
  *   stream  anything closer together (a trackpad, a smooth-scrolling mouse) moves the row by its
  *           pixels, PX_PER_COVER to a cover. Every event moves it: none is ever thrown away.
  *   coast   the Mac keeps sending a flick's momentum, slower and slower, for a second or more, and
- *           doesn't say so. When a stream is slowing, how far it has left is known (it fades at a
+ *           doesn't say so. When a stream that was fast enough to be a flick is slowing, how far it has left is known (it fades at a
  *           fixed rate), so each step is made a little longer or shorter and the momentum itself
  *           ends on a cover, or eases into the end of the row. Its last pixels say nothing about
  *           how many are left, so they carry the row the rest of the way as they come. Fingers that are only slowing down
@@ -37,9 +37,15 @@ const COAST_MIN = 220
 const COAST_MAX = 550
 /** A half this much slower than the one before it is slowing (momentum: 0.86). */
 const SLOWING = 0.94
-/** Momentum's last pixels: events this small, for no longer than LAST_MS (longer is a slow finger). */
+/** Only a stream that got this fast can be a flick (px/ms); a slow drag is always just the fingers. */
+const FLICK_SPEED = 0.45
+/** Not slowing for this long, or this much faster than a moment ago: it is the fingers again. */
+const STEADY_MS = 150
+const QUICKER = 1.25
+/** Momentum's last pixels: events this small, for no longer than LAST_MS, nor HOLD_MS once there. */
 const LAST_PX = 2
 const LAST_MS = 600
+const HOLD_MS = 120
 /** How far a coasting step may be bent. */
 const STEP_MIN = 0.5
 const STEP_MAX = 1.6
@@ -80,13 +86,18 @@ interface Gesture {
   pending: number | null
   moved: boolean
   recent: { t: number; d: number }[]
-  slowing: boolean
+  /** It has been fast enough to be a flick. */
+  flick: boolean
+  /** That flick is slowing: its momentum is what comes. */
+  coasting: boolean
+  /** The last time it was seen slowing. */
+  slowedAt: number
   /** The cover the momentum is being brought to. */
   goal: number | null
   /** The rate it is slowing at, summed over the readings so far (1/ms). */
   fade: { sum: number; n: number }
   /** Its last pixels: since when, and how fast they close on the goal (1/e of the way in `ms`). */
-  last: { since: number; ms: number } | null
+  last: { since: number; ms: number; there: number | null } | null
   /** Something else took the row: how small the momentum has come down to since. */
   ignoring: number | null
 }
@@ -107,6 +118,14 @@ export function createFlowScroll(): FlowScroll {
     return { settle: was.moved && was.ignoring === null }
   }
 
+  /** The fingers have it. */
+  const hand = (s: Gesture): void => {
+    s.coasting = false
+    s.goal = null
+    s.fade = { sum: 0, n: 0 }
+    s.last = null
+  }
+
   /** How many covers this event moves the row. */
   const feed = (s: Gesture, d: number, t: number, row: FlowRow): number => {
     const dir = Math.sign(d)
@@ -115,10 +134,8 @@ export function createFlowScroll(): FlowScroll {
     const last = s.recent[s.recent.length - 1]
     if (last && Math.sign(last.d) !== dir) {
       s.recent = []
-      s.slowing = false
-      s.goal = null
-      s.fade = { sum: 0, n: 0 }
-      s.last = null
+      s.flick = false
+      hand(s)
       s.ignoring = null
     }
     if (s.ignoring !== null) {
@@ -142,22 +159,35 @@ export function createFlowScroll(): FlowScroll {
     let before = 0
     let after = 0
     for (const r of s.recent.slice(1)) { if (r.t <= mid) before += Math.abs(r.d); else after += Math.abs(r.d) }
-    if (size > LAST_PX || (s.last && t - s.last.since > LAST_MS)) s.last = null
-    s.slowing = s.last !== null || after <= before * SLOWING
-    if (!s.slowing) { s.goal = null; s.fade = { sum: 0, n: 0 }; return move }
-    if (after > 0 && size > LAST_PX) s.fade = { sum: s.fade.sum + Math.log(before / after) / (span / 2), n: s.fade.n + 1 }
+    const pxPerMs = after / (span / 2)
+    if (pxPerMs >= FLICK_SPEED) s.flick = true
+    if (after <= before * SLOWING) { s.slowedAt = t; s.coasting = s.flick }
+    if (s.last && (t - s.last.since > LAST_MS || (s.last.there !== null && t - s.last.there > HOLD_MS))) {
+      // Momentum would have ended by now: these are the fingers, slowly.
+      s.flick = false
+      hand(s)
+    }
+    if (!s.last && s.coasting && (t - s.slowedAt > STEADY_MS || after > before * QUICKER + LAST_PX)) {
+      s.flick = pxPerMs >= FLICK_SPEED
+      hand(s)
+    }
+    if (!s.coasting) return move
+    if (after > 0 && before > after && size > LAST_PX) s.fade = { sum: s.fade.sum + Math.log(before / after) / (span / 2), n: s.fade.n + 1 }
     const coast = s.fade.n < 4 ? COAST_MS : Math.max(COAST_MIN, Math.min(COAST_MAX, s.fade.n / s.fade.sum))
 
-    const speed = after / (span / 2) / PX_PER_COVER
+    const speed = pxPerMs / PX_PER_COVER
     const clamp = (i: number): number => Math.max(0, Math.min(row.count - 1, i))
     const left = dir * (Math.abs(move) + speed * coast)
     const end = row.position + left
     if (s.last === null) {
       if (s.goal === null || dir * (s.goal - row.position) <= 0 || Math.abs(s.goal - end) > 0.8) s.goal = clamp(Math.round(end))
-      if (size <= LAST_PX) s.last = { since: t, ms: Math.max(60, Math.min(250, Math.abs(s.goal - row.position) / speed)) }
+      if (size <= LAST_PX && s.fade.n >= 4) s.last = { since: t, ms: Math.max(60, Math.min(250, Math.abs(s.goal - row.position) / speed)), there: null }
     }
     const toGoal = (s.goal ?? row.position) - row.position
-    if (s.last) return toGoal * (1 - Math.exp(-(t - s.lastT) / s.last.ms))
+    if (s.last) {
+      if (Math.abs(toGoal) < 0.03) s.last.there ??= t
+      return toGoal * (1 - Math.exp(-(t - s.lastT) / s.last.ms))
+    }
     return move * Math.max(clamp(end) !== end ? 0 : STEP_MIN, Math.min(STEP_MAX, toGoal / left))
   }
 
@@ -175,7 +205,7 @@ export function createFlowScroll(): FlowScroll {
       if (!g) {
         if (dx === 0 && dy === 0) return answer(over)
         const axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
-        g = { axis, lastT: t, pending: axis === 'x' ? dx : dy, moved: false, recent: [], slowing: false, goal: null, fade: { sum: 0, n: 0 }, last: null, ignoring: null }
+        g = { axis, lastT: t, pending: axis === 'x' ? dx : dy, moved: false, recent: [], flick: false, coasting: false, slowedAt: 0, goal: null, fade: { sum: 0, n: 0 }, last: null, ignoring: null }
         return answer({ ...over, at: restAt() })
       }
       const d = g.axis === 'x' ? dx : dy

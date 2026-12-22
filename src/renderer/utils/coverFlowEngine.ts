@@ -102,7 +102,8 @@ export class CoverFlowEngine {
   glideTo(index: number, velocity?: number): number {
     const t = this.clampIndex(index)
     this.target = t
-    this.drag = null
+    // A press that hasn't moved yet can still take the row.
+    if (this.drag && !Number.isNaN(this.drag.startPos)) this.drag = null
     const carried = this.scroll?.v ?? 0
     this.scroll = null
     const ms = this.o.glideMs()
