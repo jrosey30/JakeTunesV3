@@ -20,7 +20,7 @@ const BACK_LABELS: Record<ViewName, string> = {
   scotus: '← Beck v. Prupis',
   'rock-dna': '← Rock DNA',
   'listen-to-the-list': '← Listening List',
-  'record-store': 'Record Store',
+  'record-store': '← Record Store',
   qobuz: '← Qobuz',
   bandcamp: '← Bandcamp',
   'mix-detail': '← Mix',

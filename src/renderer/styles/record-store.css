@@ -19,6 +19,10 @@
 .rs-art { position: relative; aspect-ratio: 1; background: #ebe9e4; box-shadow: 0 2px 7px rgba(0, 0, 0, 0.26); }
 .rs-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .rs-art-none { position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; color: #b6b0a5; }
+.rs-open { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.rs-title-open { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.rs-title-open:hover { text-decoration: underline; }
+.rs-have { margin-top: 3px; font-size: 12px; font-weight: 700; color: var(--accent-text); }
 .rs-play { position: absolute; left: 8px; bottom: 8px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 1.5px solid rgba(255, 255, 255, 0.92); border-radius: 50%; background: rgba(0, 0, 0, 0.62); color: #fff; cursor: pointer; }
 .rs-play:hover { background: rgba(0, 0, 0, 0.82); }
 .rs-play svg { width: 11px; height: 11px; }
@@ -37,7 +41,7 @@
 .rs-nope--x svg { width: 9px; height: 9px; }
 .rs-owned { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
 .rs-offer { flex-basis: 100%; }
-.rs-play:focus-visible, .rs-save:focus-visible, .rs-nope:focus-visible, .rs-link:focus-visible { outline: 2px solid var(--selection-bottom); outline-offset: 2px; }
+.rs-open:focus-visible, .rs-title-open:focus-visible, .rs-play:focus-visible, .rs-save:focus-visible, .rs-nope:focus-visible, .rs-link:focus-visible { outline: 2px solid var(--selection-bottom); outline-offset: 2px; }
 
 .rs-card--big { flex-direction: row; gap: 16px; }
 .rs-card--big .rs-art { flex: 0 0 168px; align-self: flex-start; }
@@ -47,6 +51,11 @@
 .rs-card--big .rs-artist { margin-top: 3px; font-size: 14.5px; }
 .rs-card--big .rs-why { margin-top: 8px; font-size: 13.5px; line-height: 1.38; }
 .rs-card--big .rs-buttons { margin-top: 0; padding-top: 11px; }
+
+/* One record, bigger: its own margins, since it is outside the page. */
+.rs-sheet { width: min(560px, 100%); }
+.rs-sheet h3, .rs-sheet p { margin: 0; }
+.rs-sheet .rs-title { color: var(--text-primary); }
 
 @container (max-width: 760px) {
   .rs-front { grid-template-columns: minmax(0, 1fr); }

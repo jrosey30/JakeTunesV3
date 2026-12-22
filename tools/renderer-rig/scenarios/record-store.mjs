@@ -8,7 +8,7 @@ const GENRES = ['Punk', 'Alternative', 'Hip-Hop', 'Electronic', 'Rock', 'Soul', 
 const made = (n, week, tag) => Array.from({ length: n }, (_, i) => ({
   id: `song:${tag}${i}`, type: i % 3 ? 'song' : 'album', artist: `${tag} Artist ${i}`, week, year: 1980 + i,
   title: i % 5 === 4 ? `A Very Long Title That Has to Wrap Onto Several Lines ${i}` : `${tag} Title ${i}`,
-  why: 'A bass-and-drums stomp with a shouted hook that gets more frantic on each pass.', genre: GENRES[i % GENRES.length], previewUrl: 'https://example.invalid/a.mp3',
+  why: 'A bass-and-drums stomp with a shouted hook that gets more frantic on each pass.', genre: GENRES[i % GENRES.length], ...(i < 6 ? { front: true } : {}), ...(i % 3 ? {} : { trackCount: 12 }), previewUrl: 'https://example.invalid/a.mp3',
 }))
 let page = process.env.JT_STORE_PAGE
   ? JSON.parse(readFileSync(process.env.JT_STORE_PAGE, 'utf8'))
@@ -40,6 +40,21 @@ export default async function recordStore(h) {
   await h.page(`document.querySelector('.rs-page').scrollTo(0, 99999)`)
   await h.settle()
   await h.screenshot('store-bins')
+  // Down here, a small record opens with its reason, and Undo is on the screen.
+  await h.page(`document.querySelector('.rs-bins .rs-title-open').click()`)
+  await h.settle()
+  const why = await h.page(`document.querySelector('.rs-sheet .rs-why')?.textContent ?? null`)
+  await h.screenshot('store-record')
+  await h.clickText('Close', { within: '.rs-sheet' })
+  await h.settle()
+  const closed = await h.page(`!document.querySelector('.rs-sheet')`)
+  await h.page(`document.querySelector('.rs-bins .rs-nope--x').click()`)
+  await h.settle()
+  const toast = await h.page(`(() => { const r = document.querySelector('.undo-toast').getBoundingClientRect(); return r.top > 0 && r.bottom <= innerHeight })()`)
+  const downTo = await h.page(`document.querySelectorAll('.rs-page .rs-card').length`)
+  await h.screenshot('store-undo-below')
+  await h.clickText('Undo', { within: '.undo-toast' })
+  await h.waitFor(`document.querySelectorAll('.rs-page .rs-card').length === ${n}`, { timeout: 4000, what: 'the small record back' })
   await h.page(`document.querySelector('.rs-page').scrollTo(0, 0)`)
   await h.clickText('Not for me', { within: '.rs-front' })
   await h.settle()
@@ -55,7 +70,8 @@ export default async function recordStore(h) {
     await h.screenshot('store-past')
   }
   const pass = first.front === Math.min(6, n) && first.cards === n && first.cut === 0 && first.fits && gone.cards === n - 1 &&
-    asked.length === 2 && asked[0][1] === true && asked[1][1] === false && (!hasPast || (past.h1 === 'Past weeks' && past.weeks[0] === 'Friday, December 11'))
-  h.note('recordStore', { pass, first, gone: gone.cards, asked, past })
-  console.log(`record store: ${pass ? 'PASS' : 'FAIL'} ${JSON.stringify({ first, gone: gone.cards, asked, past })}`)
+    !!why && closed && toast && downTo === n - 1 && gone.front === Math.min(6, n) - 1 &&
+    asked.length === 4 && asked.every(([, away], i) => away === (i % 2 === 0)) && (!hasPast || (past.h1 === 'Past weeks' && past.weeks[0] === 'Friday, December 11'))
+  h.note('recordStore', { pass, first, gone: gone.cards, why, closed, toast, asked, past })
+  console.log(`record store: ${pass ? 'PASS' : 'FAIL'} ${JSON.stringify({ first, gone, why, closed, toast, downTo, asked: asked.length, past })}`)
 }

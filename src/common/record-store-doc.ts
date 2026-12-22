@@ -22,6 +22,10 @@ export interface StoreRecord {
   /** A 30-second sample, when a catalogue has one, and the song it is. */
   previewUrl?: string
   sampleTitle?: string
+  /** How many songs the album has. */
+  trackCount?: number
+  /** On the front table: homemini's choice, so turning one down moves nothing. */
+  front?: boolean
 }
 export interface StorePage {
   /** The newest week in the store; null before the first one. */
@@ -31,9 +35,6 @@ export interface StorePage {
   records: StoreRecord[]
   past: Array<{ week: string; records: StoreRecord[] }>
 }
-
-/** Records on the front table. */
-export const FRONT_TABLE = 6
 
 const o = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
 const s = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
@@ -51,6 +52,8 @@ function records(raw: unknown): StoreRecord[] {
       year: typeof r.year === 'number' ? r.year : undefined,
       genre: s(r.genre) || undefined,
       artUrl: https(r.artUrl), previewUrl: https(r.previewUrl), sampleTitle: s(r.sampleTitle) || undefined,
+      trackCount: typeof r.trackCount === 'number' && r.trackCount > 0 ? r.trackCount : undefined,
+      ...(r.front === true ? { front: true } : {}),
     })
   }
   return out
@@ -81,20 +84,20 @@ export interface StoreBin { id: string; label: string; records: StoreRecord[] }
 
 /** The front table, then the bins: Jake's own crates in their order, no empty one. */
 export function layOut(all: readonly StoreRecord[]): { front: StoreRecord[]; bins: StoreBin[] } {
-  const rest = all.slice(FRONT_TABLE)
+  const rest = all.filter((r) => !r.front)
   return {
-    front: all.slice(0, FRONT_TABLE),
+    front: all.filter((r) => r.front),
     bins: CRATES
       .map((c) => ({ id: c.id, label: c.label, records: rest.filter((r) => fileGenre(r.genre).bin === c.id) }))
       .filter((b) => b.records.length > 0),
   }
 }
 
-/** The page without one record, everything else where it was. */
-export function withoutRecord(page: StorePage, id: string): StorePage {
+/** The page without some of its records, everything else where it was. */
+export function without(page: StorePage, gone: (id: string) => boolean): StorePage {
   return {
     ...page,
-    records: page.records.filter((r) => r.id !== id),
-    past: page.past.map((p) => ({ ...p, records: p.records.filter((r) => r.id !== id) })).filter((p) => p.records.length > 0),
+    records: page.records.filter((r) => !gone(r.id)),
+    past: page.past.map((p) => ({ ...p, records: p.records.filter((r) => !gone(r.id)) })).filter((p) => p.records.length > 0),
   }
 }

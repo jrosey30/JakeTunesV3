@@ -1,11 +1,13 @@
 /**
  * The Record Store (Brief 273; the picture Jake approved 2026-12-22): records
  * ChatGPT picks every Friday. A front table of six with the reason for each,
- * then the rest in Jake's own bins, then Past weeks. homemini decides what is
- * in it (common/record-store-doc.ts); nothing here downloads until Save.
+ * then the rest in Jake's own bins (click one for its reason), then Past weeks.
+ * homemini decides what is in it (common/record-store-doc.ts); nothing here downloads until Save.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { useScrollPersistence } from '../hooks/useScrollPersistence'
+import { useEscape } from '../hooks/useKeyboard'
 import { useLibrary } from '../context/LibraryContext'
 import { getPreviewSnapshot, subscribePreview, togglePreview } from '../previewPlayer'
 import { PlayIcon, PauseIcon, CloseIcon } from '../components/TransportIcons'
@@ -15,13 +17,14 @@ import OfferButtons from './DownloadStore/OfferButtons'
 import { enqueue, getQueue, queueKey, subscribeQueue, trackQueryId, type QResult } from './DownloadStore/downloadQueue'
 import { albumSaveButton } from '../../common/shop-save-button'
 import { SHOP_WORDS } from '../../common/shop-names'
-import { libraryMarks, ownedAlbum, ownsSong } from '../../common/shop-search'
-import { nameKey } from '../../common/fold-text'
-import { layOut, storeLine, weekWords, withoutRecord, type StorePage, type StoreRecord } from '../../common/record-store-doc'
+import { countOwned, isOwned } from '../../common/store-owned'
+import { layOut, storeLine, weekWords, without, type StorePage, type StoreRecord } from '../../common/record-store-doc'
+import '../styles/activity-sheet.css'
 import '../styles/record-store.css'
 
-/** The store as last seen, so coming back to it paints at once. */
+/** The store as last seen, so coming back to it paints at once, and what was turned down since. */
 let kept: StorePage | null = null
+const away = new Set<string>()
 
 const songJob = (r: StoreRecord): QResult => ({
   kind: 'query', source: 'qobuz', mediaType: 'track', id: trackQueryId(r.artist, r.title),
@@ -45,7 +48,18 @@ function SongSaveButton({ record }: { record: StoreRecord }): JSX.Element {
   )
 }
 
-function Card({ record: r, big, owned, onNotForMe }: { record: StoreRecord; big?: boolean; owned: boolean; onNotForMe: (r: StoreRecord) => void }): JSX.Element {
+interface CardProps {
+  record: StoreRecord
+  big?: boolean
+  /** How many of its songs are in the library. */
+  have: number
+  onNotForMe: (r: StoreRecord) => void
+  /** A small record opens bigger, with the reason. */
+  onOpen?: (r: StoreRecord) => void
+}
+
+function Card({ record: r, big, have, onNotForMe, onOpen }: CardProps): JSX.Element {
+  const owned = isOwned(r.type, have, r.trackCount)
   const preview = useSyncExternalStore(subscribePreview, getPreviewSnapshot)
   const playing = preview.playingId === r.id
   const sample = r.sampleTitle || r.title
@@ -54,6 +68,7 @@ function Card({ record: r, big, owned, onNotForMe }: { record: StoreRecord; big?
       <div className="rs-art">
         <span className="rs-art-none" aria-hidden="true">♪</span>
         {r.artUrl && <img src={r.artUrl} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+        {onOpen && <button type="button" className="rs-open" aria-label={`About ${r.title}`} title="Why it’s here" onClick={() => onOpen(r)} />}
         {r.previewUrl && (
           <button type="button" className="rs-play" aria-label={playing ? 'Stop' : `Play 30 seconds of ${sample}`} title={playing ? 'Stop' : `Play 30 seconds of ${sample}`}
             onClick={() => togglePreview(r.id, r.previewUrl!, sample, r.artist)}>
@@ -63,12 +78,13 @@ function Card({ record: r, big, owned, onNotForMe }: { record: StoreRecord; big?
       </div>
       <div className="rs-words">
         <div className="rs-kind">{r.type}{r.year ? ` · ${r.year}` : ''}</div>
-        <h3 className="rs-title">{r.title}</h3>
+        <h3 className="rs-title">{onOpen ? <button type="button" className="rs-title-open" title="Why it’s here" onClick={() => onOpen(r)}>{r.title}</button> : r.title}</h3>
         <div className="rs-artist">{r.artist}</div>
         {big && r.why && <p className="rs-why">{r.why}</p>}
+        {!owned && have > 0 && !!r.trackCount && <div className="rs-have">You have {have} of {r.trackCount}</div>}
         <div className="rs-buttons">
           {owned
-            ? <span className="rs-owned">In your library ✓</span>
+            ? <span className="rs-owned">In your library</span>
             : r.type === 'album'
               ? <AlbumSaveButton artist={r.artist} album={r.title} surface="for-you" className="rs-save" offerClassName="rs-offer" />
               : <SongSaveButton record={r} />}
@@ -81,22 +97,33 @@ function Card({ record: r, big, owned, onNotForMe }: { record: StoreRecord; big?
   )
 }
 
+/** One record, bigger, with the reason. */
+function RecordSheet({ onClose, ...card }: Omit<CardProps, 'big' | 'onOpen'> & { onClose: () => void }): JSX.Element {
+  useEscape('record-store-record', true, onClose)
+  return createPortal(
+    <div className="activity-sheet-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="activity-sheet rs-sheet" role="dialog" aria-modal="true" aria-label={card.record.title}>
+        <Card {...card} big />
+        <div className="activity-sheet-actions"><button type="button" className="activity-btn activity-btn--ghost" autoFocus onClick={onClose}>Close</button></div>
+      </div>
+    </div>, document.body)
+}
+
 export default function RecordStoreView(): JSX.Element {
   const { state: lib } = useLibrary()
-  const [page, setPage] = useState<StorePage | null>(kept)
+  const [all, setAll] = useState<StorePage | null>(kept)
+  const [turnedDown, setTurnedDown] = useState(0)
   const [answered, setAnswered] = useState(kept !== null)
   const [past, setPast] = useState(false)
   const [gone, setGone] = useState<StoreRecord | null>(null)
-  const [said, setSaid] = useState<string | null>(null)
-  /** Turned down here while homemini's answer was on its way: it must not bring them back. */
-  const away = useRef(new Set<string>())
+  const [open, setOpen] = useState<StoreRecord | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
   useScrollPersistence('record-store', pageRef)
 
-  const show = (p: StorePage): void => {
-    kept = [...away.current].reduce(withoutRecord, p)
-    setPage(kept)
-  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `away` changes with turnedDown
+  const page = useMemo(() => all && without(all, (id) => away.has(id)), [all, turnedDown])
+
+  const show = (p: StorePage): void => { kept = p; setAll(p) }
   useEffect(() => {
     let left = false
     void (async () => {
@@ -113,50 +140,28 @@ export default function RecordStoreView(): JSX.Element {
     return () => { left = true }
   }, [])
 
-  const reload = async (): Promise<void> => {
-    const fresh = await window.electronAPI.recordStoreRefresh?.().catch(() => null)
-    if (fresh) show(fresh)
+  // On this Mac's disk at the click; homemini hears it when it answers.
+  const say = (r: StoreRecord, no: boolean): void => {
+    if (no) away.add(r.id)
+    else away.delete(r.id)
+    setTurnedDown((n) => n + 1)
+    void window.electronAPI.recordStoreNotForMe?.(r.id, no).catch(() => false)
   }
-  const notForMe = (r: StoreRecord): void => {
-    const before = page
-    away.current.add(r.id)
-    if (page) show(page)
-    setSaid(null)
-    setGone(r)
-    void window.electronAPI.recordStoreNotForMe?.(r.id, true).catch(() => false).then((ok) => {
-      if (ok !== false) return
-      away.current.delete(r.id)
-      setGone(null)
-      if (before) show(before)
-      setSaid('homemini isn’t answering, so that wasn’t saved.')
-    })
-  }
+  const notForMe = (r: StoreRecord): void => { setOpen(null); say(r, true); setGone(r) }
   const undo = (r: StoreRecord): void => {
-    void window.electronAPI.recordStoreNotForMe?.(r.id, false).catch(() => false).then((ok) => {
-      if (ok === false) { setSaid('homemini isn’t answering, so that wasn’t undone.'); return }
-      away.current.delete(r.id)
-      void reload()
-    })
+    say(r, false)
+    // An answer that came in between was without it.
+    void window.electronAPI.recordStoreRefresh?.().catch(() => null).then((fresh) => { if (fresh) show(fresh) })
   }
 
-  // Only the store's own artists are looked at: a whole library's marks take a tenth of a second.
-  const owned = useMemo(() => {
-    const all = page ? [...page.records, ...page.past.flatMap((p) => p.records)] : []
-    const wanted = new Set(all.map((r) => nameKey(r.artist, '')))
-    const ours = new Map<string, boolean>()
-    const has = (name: string | undefined): boolean => {
-      if (!name) return false
-      let yes = ours.get(name)
-      if (yes === undefined) { yes = wanted.has(nameKey(name, '')); ours.set(name, yes) }
-      return yes
-    }
-    const marks = libraryMarks(lib.tracks.filter((t) => has(t.artist) || has(t.albumArtist)))
-    return new Set(all.filter((r) => (r.type === 'song' ? ownsSong(marks, r.artist, r.title) : (ownedAlbum(marks, r.artist, r.title)?.have ?? 0) >= 4)).map((r) => r.id))
-  }, [page, lib.tracks])
+  const have = useMemo(() => countOwned(lib.tracks, all ? [...all.records, ...all.past.flatMap((p) => p.records)] : []), [all, lib.tracks])
+  const has = (r: StoreRecord): number => have.get(r.id) ?? 0
+  // The back room is what he hasn't got.
+  const back = (page?.past ?? []).map((p) => ({ ...p, records: p.records.filter((r) => !isOwned(r.type, has(r), r.trackCount)) })).filter((p) => p.records.length > 0)
 
-  const card = (r: StoreRecord, big?: boolean): JSX.Element => <Card key={r.id} record={r} big={big} owned={owned.has(r.id)} onNotForMe={notForMe} />
+  const card = (r: StoreRecord, big?: boolean): JSX.Element => <Card key={r.id} record={r} big={big} have={has(r)} onNotForMe={notForMe} onOpen={big ? undefined : setOpen} />
   const { front, bins } = layOut(page?.records ?? [])
-  const inPast = past && !!page?.past.length
+  const inPast = past && back.length > 0
 
   return (
     <div className="rs-page" ref={pageRef}>
@@ -164,15 +169,14 @@ export default function RecordStoreView(): JSX.Element {
         <h1>{inPast ? 'Past weeks' : 'Record Store'}</h1>
         <div className="rs-line">
           {!inPast && page?.week && <span>{storeLine(page)}</span>}
-          {!!page?.past.length && (
+          {back.length > 0 && (
             <button type="button" className="rs-link" onClick={() => { setPast(!inPast); pageRef.current?.scrollTo(0, 0) }}>{inPast ? 'Back to the store' : 'Past weeks'}</button>
           )}
         </div>
         {!inPast && page?.late && <p className="rs-note">New records haven’t arrived yet.</p>}
-        {said && <p className="rs-note" role="status">{said}</p>}
       </header>
 
-      {inPast ? page!.past.map((p) => (
+      {inPast ? back.map((p) => (
         <section key={p.week} className="rs-bin">
           <h2>{weekWords(p.week)}</h2>
           <div className="rs-row">{p.records.map((r) => card(r))}</div>
@@ -190,12 +194,14 @@ export default function RecordStoreView(): JSX.Element {
               ))}
             </div>
           )}
-          {front.length === 0 && answered && (
+          {!page?.records.length && answered && (
             <p className="rs-empty">{!page ? 'homemini isn’t answering, so the store can’t open right now.' : page.week ? 'That’s all of them. New records come on Friday.' : 'The first records come on Friday.'}</p>
           )}
         </>
       )}
-      {gone && <UndoToast key={gone.id} message={`“${gone.title}” won’t show again.`} onUndo={() => undo(gone)} onDismiss={() => setGone(null)} />}
+      {open && <RecordSheet record={open} have={has(open)} onNotForMe={notForMe} onClose={() => setOpen(null)} />}
+      {/* Outside the page: a scrolling container holds a "fixed" child to itself, a page away. */}
+      {gone && createPortal(<UndoToast key={gone.id} message={`“${gone.title}” won’t show again.`} onUndo={() => undo(gone)} onDismiss={() => setGone(null)} />, document.body)}
     </div>
   )
 }

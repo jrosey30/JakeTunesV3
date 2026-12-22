@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FRONT_TABLE, layOut, parseStorePage, storeLine, withoutRecord, type StoreRecord } from '../../common/record-store-doc.ts'
+import { layOut, parseStorePage, storeLine, without, type StoreRecord } from '../../common/record-store-doc.ts'
 import { createRecordStoreClient } from '../record-store-client.ts'
 
 const rec = (n: number, more: Partial<StoreRecord> = {}): StoreRecord => ({ id: `song:band${n}:tune${n}`, type: 'song', artist: `Band ${n}`, title: `Tune ${n}`, why: 'Loud.', week: '2026-12-18', genre: 'Rock', ...more })
@@ -23,12 +23,17 @@ describe('homemini’s answer', () => {
 })
 
 describe('the page', () => {
-  it('six on the front table, the rest in Jake’s bins, in their order, none empty and none lost', () => {
-    const all = [...Array.from({ length: FRONT_TABLE }, (_, i) => rec(i)), rec(10, { genre: 'Hip-Hop' }), rec(11, { genre: 'Punk' }), rec(12, { genre: undefined }), rec(13)]
+  it('homemini’s front table, the rest in Jake’s bins, in their order, none empty and none lost', () => {
+    const all = [rec(0, { front: true }), rec(10, { genre: 'Hip-Hop' }), rec(1, { front: true }), rec(11, { genre: 'Punk' }), rec(12, { genre: undefined }), rec(13)]
     const { front, bins } = layOut(all)
-    assert.equal(front.length, FRONT_TABLE)
+    assert.deepEqual(front.map((r) => r.id), [rec(0).id, rec(1).id])
     assert.deepEqual(bins.map((b) => b.id), ['punk', 'rock', 'rap', 'other'])
     assert.equal(bins.flatMap((b) => b.records).length, 4)
+  })
+  it('one turned down from the front table pulls nothing up', () => {
+    const p = parseStorePage(page([rec(0, { front: true }), rec(1, { front: true }), rec(2)]))!
+    const { front, bins } = layOut(without(p, (id) => id === rec(0).id).records)
+    assert.deepEqual([front.length, bins.flatMap((b) => b.records).length], [1, 1])
   })
   it('the line under the name', () => {
     assert.equal(storeLine(parseStorePage(page([rec(1), rec(2)]))!), '2 records, picked by ChatGPT. Friday, December 18')
@@ -36,40 +41,99 @@ describe('the page', () => {
   })
   it('a record turned down leaves the store and the past weeks; an emptied week goes', () => {
     const p = parseStorePage(page([rec(1), rec(2)], { past: [{ week: '2026-12-11', records: [rec(1, { week: '2026-12-11' })] }] }))!
-    const after = withoutRecord(p, rec(1).id)
+    const after = without(p, (id) => id === rec(1).id)
     assert.deepEqual(after.records.map((r) => r.id), [rec(2).id])
     assert.deepEqual(after.past, [])
   })
 })
 
+/** homemini, as it would answer. */
+function hub(records: StoreRecord[]) {
+  const gone = new Set<string>()
+  const h = {
+    down: false, asked: [] as string[], gone,
+    override: null as { status: number; body: unknown } | null,
+    fetchImpl: async (url: string, init?: Record<string, unknown>) => {
+      if (h.down) throw new Error('down')
+      h.asked.push(`${String(init?.method)} ${url.replace('http://hub:3000/api/store-picks', '')}`)
+      const id = decodeURIComponent(url.split('/not-for-me/')[1] ?? '')
+      let a = { status: 200, body: { ok: true } as unknown }
+      if (!id) a = h.override ?? { status: 200, body: page(records.filter((r) => !gone.has(r.id))) }
+      else if (!records.some((r) => r.id === id)) a = { status: 404, body: {} }
+      else if (init?.method === 'PUT') gone.add(id)
+      else gone.delete(id)
+      return { ok: a.status === 200, status: a.status, json: async () => a.body }
+    },
+  }
+  return h
+}
+
 describe('this Mac’s copy', () => {
-  it('is kept from the last answer and stands when homemini is away or answers badly', async () => {
+  const withDir = (fn: (make: (h: ReturnType<typeof hub>) => ReturnType<typeof createRecordStoreClient>, cachePath: string) => Promise<void>) => async () => {
     const dir = await mkdtemp(join(tmpdir(), 'jt-record-store-'))
-    try {
-      const cachePath = join(dir, 'record-store.json')
-      let answer: { status: number; body: unknown } | null = { status: 200, body: page([rec(1)]) }
-      const asked: string[] = []
-      const c = createRecordStoreClient({ baseUrl: 'http://hub:3000/', cachePath, fetchImpl: async (url, init) => {
-        asked.push(`${String(init?.method)} ${url}`)
-        if (!answer) throw new Error('down')
-        const a = answer
-        return { ok: a.status === 200, status: a.status, json: async () => a.body }
-      } })
-      assert.equal(await c.cached(), null)
-      assert.equal((await c.refresh())?.records.length, 1)
-      for (const bad of [null, { status: 500, body: {} }, { status: 200, body: { nope: 1 } }]) {
-        answer = bad
-        assert.equal(await c.refresh(), null)
-        assert.equal((await c.cached())?.records.length, 1)
-      }
-      answer = null
-      assert.equal(await c.notForMe('song:a:b', true), false)
-      answer = { status: 200, body: { ok: true } }
-      assert.equal(await c.notForMe('song:a:b', true), true)
-      assert.equal(await c.notForMe('song:a:b', false), true)
-      assert.deepEqual(asked.slice(-2), ['PUT http://hub:3000/api/store-picks/not-for-me/song%3Aa%3Ab', 'DELETE http://hub:3000/api/store-picks/not-for-me/song%3Aa%3Ab'])
-      await writeFile(cachePath, '{"week":')
-      assert.equal(await c.cached(), null)
-    } finally { await rm(dir, { recursive: true, force: true }) }
-  })
+    const cachePath = join(dir, 'record-store.json')
+    try { await fn((h) => createRecordStoreClient({ baseUrl: 'http://hub:3000/', cachePath, saidPath: join(dir, 'said.json'), fetchImpl: h.fetchImpl }), cachePath) }
+    finally { await rm(dir, { recursive: true, force: true }) }
+  }
+
+  it('is kept from the last answer and stands when homemini is away or answers badly', withDir(async (make, cachePath) => {
+    const h = hub([rec(1)])
+    const c = make(h)
+    assert.equal(await c.cached(), null)
+    assert.equal((await c.refresh())?.records.length, 1)
+    h.down = true
+    assert.equal(await c.refresh(), null)
+    h.down = false
+    for (const bad of [{ status: 500, body: {} }, { status: 200, body: { nope: 1 } }]) {
+      h.override = bad
+      assert.equal(await c.refresh(), null)
+      assert.equal((await c.cached())?.records.length, 1)
+    }
+    await writeFile(cachePath, '{"week":')
+    assert.equal(await c.cached(), null)
+  }))
+
+  it('a “Not for me” with homemini away holds, outlives a restart, and is sent when it answers', withDir(async (make) => {
+    const h = hub([rec(1), rec(2)])
+    const c = make(h)
+    await c.refresh()
+    h.down = true
+    await c.notForMe(rec(1).id, true)
+    assert.deepEqual((await c.cached())?.records.map((r) => r.id), [rec(2).id])
+    const again = make(h)
+    assert.deepEqual((await again.cached())?.records.map((r) => r.id), [rec(2).id])
+    assert.equal(await again.refresh(), null)
+    h.down = false
+    h.asked = []
+    assert.deepEqual((await again.refresh())?.records.map((r) => r.id), [rec(2).id])
+    assert.deepEqual(h.asked, [`PUT /not-for-me/${encodeURIComponent(rec(1).id)}`, 'GET '])
+    // Heard once: never sent again.
+    await again.refresh()
+    assert.equal(h.asked.length, 3)
+  }))
+
+  it('Undo brings it back, sent after the “Not for me”, or with homemini never having heard', withDir(async (make) => {
+    const h = hub([rec(1)])
+    const c = make(h)
+    await c.refresh()
+    await c.notForMe(rec(1).id, true)
+    await c.notForMe(rec(1).id, false)
+    assert.equal((await c.refresh())?.records.length, 1)
+    assert.equal(h.gone.size, 0)
+    h.down = true
+    await c.notForMe(rec(1).id, true)
+    await c.notForMe(rec(1).id, false)
+    assert.equal((await c.cached())?.records.length, 1)
+    h.down = false
+    assert.equal((await c.refresh())?.records.length, 1)
+  }))
+
+  it('a record homemini doesn’t know is said once, and never blocks the rest', withDir(async (make) => {
+    const h = hub([rec(1)])
+    const c = make(h)
+    await c.notForMe('song:nobody:nothing', true)
+    await c.notForMe(rec(1).id, true)
+    assert.equal((await c.refresh())?.records.length, 0)
+    assert.deepEqual([...h.gone], [rec(1).id])
+  }))
 })

@@ -1,38 +1,97 @@
 /**
  * The Record Store's client (Brief 273): homemini's GET /api/store-picks, kept
  * on this Mac's disk so the page paints at once and opens with homemini away.
- * "Not for me" is homemini's to keep, so it counts on every Mac.
+ *
+ * "Not for me" is homemini's to keep, so it counts on every Mac. A click goes on
+ * this disk first and is done; homemini hears it now or when it next answers,
+ * and it stays here until an answer from after that has it.
  * Pure of electron: fetch is injected.
  */
 import { readFile } from 'node:fs/promises'
 import { withCompanionInit } from './hub-companion.ts'
 import { writeJsonAtomic } from './atomic-write.ts'
-import { parseStorePage, type StorePage } from '../common/record-store-doc.ts'
+import { parseStorePage, without, type StorePage } from '../common/record-store-doc.ts'
 import type { FetchLike } from './friend-share-client.ts'
 
 const TIMEOUT_MS = 10_000
 
-export function createRecordStoreClient(opts: { baseUrl: string; cachePath: string; fetchImpl?: FetchLike }) {
+interface Said { away: boolean; sent: boolean }
+
+export function createRecordStoreClient(opts: { baseUrl: string; cachePath: string; saidPath: string; fetchImpl?: FetchLike }) {
   const fetchImpl: FetchLike = opts.fetchImpl ?? (fetch as unknown as FetchLike)
   const base = opts.baseUrl.replace(/\/+$/, '').replace(/\/audio$/, '')
   const init = (method: string) => withCompanionInit({ method, signal: AbortSignal.timeout(TIMEOUT_MS) }) as Record<string, unknown>
+
+  const said = new Map<string, Said>()
+  const ready = (async () => {
+    try {
+      const raw = JSON.parse(await readFile(opts.saidPath, 'utf8')) as Record<string, { away?: unknown; sent?: unknown }>
+      for (const [id, v] of Object.entries(raw)) if (typeof v?.away === 'boolean') said.set(id, { away: v.away, sent: v.sent === true })
+    } catch { /* nothing said yet */ }
+  })()
+  let writing: Promise<unknown> = Promise.resolve()
+  const keep = (): Promise<unknown> => (writing = writing.then(() => writeJsonAtomic(opts.saidPath,
+    Object.fromEntries([...said].map(([id, v]) => [id, { away: v.away, sent: v.sent }])))).catch((err) => { console.warn('[record-store] not kept:', (err as Error).message) }))
+  const seen = (page: StorePage): StorePage => without(page, (id) => said.get(id)?.away === true)
+
+  // One conversation with homemini at a time, so an Undo never arrives before its "Not for me".
+  let net: Promise<unknown> = Promise.resolve()
+  const inTurn = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = net.then(fn)
+    net = run.catch(() => undefined)
+    return run
+  }
+  /** Tell homemini what it hasn't heard. False: it isn't answering. */
+  async function tell(): Promise<boolean> {
+    await ready
+    for (const [id, v] of [...said]) {
+      if (v.sent) continue
+      try {
+        const { status } = await fetchImpl(`${base}/api/store-picks/not-for-me/${encodeURIComponent(id)}`, init(v.away ? 'PUT' : 'DELETE'))
+        // 404: no such record there, so there is nothing left to say.
+        if (status !== 200 && status !== 404) return false
+      } catch { return false }
+      // Clicked again meanwhile: the newer word is still to be sent.
+      if (said.get(id) === v) said.set(id, { ...v, sent: true })
+      await keep()
+    }
+    return true
+  }
+
   return {
     /** The copy on disk, or null. */
     async cached(): Promise<StorePage | null> {
-      try { return parseStorePage(JSON.parse(await readFile(opts.cachePath, 'utf8'))) } catch { return null }
-    },
-    /** homemini's store now; null when it didn't answer (the copy on disk stands). */
-    async refresh(): Promise<StorePage | null> {
+      await ready
       try {
-        const res = await fetchImpl(`${base}/api/store-picks`, init('GET'))
-        const page = res.status === 200 ? parseStorePage(await res.json()) : null
-        if (page) await writeJsonAtomic(opts.cachePath, page).catch(() => { /* the next visit asks again */ })
-        return page
+        const page = parseStorePage(JSON.parse(await readFile(opts.cachePath, 'utf8')))
+        return page && seen(page)
       } catch { return null }
     },
-    /** Take a record away for good, or bring it back. False: homemini didn't take it. */
-    async notForMe(id: string, away: boolean): Promise<boolean> {
-      try { return (await fetchImpl(`${base}/api/store-picks/not-for-me/${encodeURIComponent(id)}`, init(away ? 'PUT' : 'DELETE'))).status === 200 } catch { return false }
+    /** homemini's store now; null when it didn't answer (the copy on disk stands). */
+    refresh(): Promise<StorePage | null> {
+      return inTurn(async () => {
+        if (!(await tell())) return null
+        const heard = [...said].filter(([, v]) => v.sent)
+        try {
+          const res = await fetchImpl(`${base}/api/store-picks`, init('GET'))
+          const page = res.status === 200 ? parseStorePage(await res.json()) : null
+          if (!page) return null
+          await writeJsonAtomic(opts.cachePath, page).catch(() => { /* the next visit asks again */ })
+          // This answer already has them.
+          for (const [id, v] of heard) if (said.get(id) === v) said.delete(id)
+          if (heard.length) await keep()
+          return seen(page)
+        } catch { return null }
+      })
     },
+    /** Take a record away for good, or bring it back. Done once it is on this disk. */
+    async notForMe(id: string, away: boolean): Promise<void> {
+      await ready
+      said.set(id, { away, sent: false })
+      await keep()
+      void inTurn(tell)
+    },
+    /** Send what homemini missed, if anything. */
+    async catchUp(): Promise<void> { await inTurn(tell) },
   }
 }
