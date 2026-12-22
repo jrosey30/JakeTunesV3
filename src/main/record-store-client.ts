@@ -41,7 +41,7 @@ export function createRecordStoreClient(opts: { baseUrl: string; cachePath: stri
     net = run.catch(() => undefined)
     return run
   }
-  /** Tell homemini what it hasn't heard. False: it isn't answering. */
+  /** Tell homemini what it hasn't heard. False: it isn't answering. One it refuses stays for next time. */
   async function tell(): Promise<boolean> {
     await ready
     for (const [id, v] of [...said]) {
@@ -49,7 +49,7 @@ export function createRecordStoreClient(opts: { baseUrl: string; cachePath: stri
       try {
         const { status } = await fetchImpl(`${base}/api/store-picks/not-for-me/${encodeURIComponent(id)}`, init(v.away ? 'PUT' : 'DELETE'))
         // 404: no such record there, so there is nothing left to say.
-        if (status !== 200 && status !== 404) return false
+        if (status !== 200 && status !== 404) continue
       } catch { return false }
       // Clicked again meanwhile: the newer word is still to be sent.
       if (said.get(id) === v) said.set(id, { ...v, sent: true })

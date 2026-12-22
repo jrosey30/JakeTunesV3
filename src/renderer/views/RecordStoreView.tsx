@@ -71,7 +71,7 @@ function Card({ record: r, big, have, onNotForMe, onOpen }: CardProps): JSX.Elem
         {onOpen && <button type="button" className="rs-open" aria-label={`About ${r.title}`} title="Why it’s here" onClick={() => onOpen(r)} />}
         {r.previewUrl && (
           <button type="button" className="rs-play" aria-label={playing ? 'Stop' : `Play 30 seconds of ${sample}`} title={playing ? 'Stop' : `Play 30 seconds of ${sample}`}
-            onClick={() => togglePreview(r.id, r.previewUrl!, sample, r.artist)}>
+            onClick={() => togglePreview(r.id, r.previewUrl!, sample, r.sampleArtist || r.artist)}>
             {playing ? <PauseIcon /> : <PlayIcon />}
           </button>
         )}

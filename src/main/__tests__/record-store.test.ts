@@ -52,6 +52,7 @@ function hub(records: StoreRecord[]) {
   const gone = new Set<string>()
   const h = {
     down: false, asked: [] as string[], gone,
+    refuse: false,
     override: null as { status: number; body: unknown } | null,
     fetchImpl: async (url: string, init?: Record<string, unknown>) => {
       if (h.down) throw new Error('down')
@@ -60,6 +61,7 @@ function hub(records: StoreRecord[]) {
       let a = { status: 200, body: { ok: true } as unknown }
       if (!id) a = h.override ?? { status: 200, body: page(records.filter((r) => !gone.has(r.id))) }
       else if (!records.some((r) => r.id === id)) a = { status: 404, body: {} }
+      else if (h.refuse) a = { status: 500, body: {} }
       else if (init?.method === 'PUT') gone.add(id)
       else gone.delete(id)
       return { ok: a.status === 200, status: a.status, json: async () => a.body }
@@ -126,6 +128,17 @@ describe('this Mac’s copy', () => {
     assert.equal((await c.cached())?.records.length, 1)
     h.down = false
     assert.equal((await c.refresh())?.records.length, 1)
+  }))
+
+  it('one homemini refuses stays hidden here, and the store still opens', withDir(async (make) => {
+    const h = hub([rec(1), rec(2)])
+    const c = make(h)
+    h.refuse = true
+    await c.notForMe(rec(1).id, true)
+    assert.deepEqual((await c.refresh())?.records.map((r) => r.id), [rec(2).id])
+    h.refuse = false
+    await c.refresh()
+    assert.deepEqual([...h.gone], [rec(1).id])
   }))
 
   it('a record homemini doesn’t know is said once, and never blocks the rest', withDir(async (make) => {

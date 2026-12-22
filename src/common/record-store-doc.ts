@@ -22,6 +22,8 @@ export interface StoreRecord {
   /** A 30-second sample, when a catalogue has one, and the song it is. */
   previewUrl?: string
   sampleTitle?: string
+  /** As the catalogue credits it: a sample's link is asked for again by this name. */
+  sampleArtist?: string
   /** How many songs the album has. */
   trackCount?: number
   /** On the front table: homemini's choice, so turning one down moves nothing. */
@@ -51,7 +53,7 @@ function records(raw: unknown): StoreRecord[] {
       id, type: r.type, artist, title, why, week: r.week,
       year: typeof r.year === 'number' ? r.year : undefined,
       genre: s(r.genre) || undefined,
-      artUrl: https(r.artUrl), previewUrl: https(r.previewUrl), sampleTitle: s(r.sampleTitle) || undefined,
+      artUrl: https(r.artUrl), previewUrl: https(r.previewUrl), sampleTitle: s(r.sampleTitle) || undefined, sampleArtist: s(r.sampleArtist) || undefined,
       trackCount: typeof r.trackCount === 'number' && r.trackCount > 0 ? r.trackCount : undefined,
       ...(r.front === true ? { front: true } : {}),
     })
