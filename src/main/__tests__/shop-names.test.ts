@@ -98,14 +98,14 @@ describe('no screen says a retired name', () => {
   })
 })
 
-describe('STORE is Qobuz, Bandcamp and Downloads (Jake, 2026-12-13)', () => {
+describe('STORE is the Record Store, Qobuz, Bandcamp and Downloads (Jake, 2026-12-13 and 12-22)', () => {
   const sidebar = src('renderer/components/sidebar/Sidebar.tsx')
   const store = sidebar.slice(sidebar.indexOf("['store', ("), sidebar.indexOf(')],', sidebar.indexOf("['store', (")))
   it('the rows are STORE_ROWS, in order, and nothing else', () => {
-    assert.deepEqual([...STORE_ROWS], ['Qobuz', 'Bandcamp', 'Downloads'])
+    assert.deepEqual([...STORE_ROWS], ['Record Store', 'Qobuz', 'Bandcamp', 'Downloads'])
     assert.ok(store.length > 0, 'the STORE section is found')
     const labels = [...withoutComments(store).matchAll(/<SidebarItem\s+label=\{?([^\n}]+)\}?/g)].map((m) => m[1].trim())
-    assert.deepEqual(labels, ['STORE_ROWS[0]', 'STORE_ROWS[1]', 'STORE_ROWS[2]'])
+    assert.deepEqual(labels, ['STORE_ROWS[0]', 'STORE_ROWS[1]', 'STORE_ROWS[2]', 'STORE_ROWS[3]'])
   })
   it('Qobuz and Bandcamp each open their own page and are lit only there', () => {
     assert.match(store, /selected=\{state\.currentView === 'qobuz'\}\s*onClick=\{\(\) => dispatch\(\{ type: 'SET_VIEW', view: 'qobuz' \}\)\}/)

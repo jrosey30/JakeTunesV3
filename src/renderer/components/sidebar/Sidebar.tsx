@@ -88,6 +88,13 @@ const LIBRARY_ICONS: Record<string, JSX.Element> = {
     </svg>
   ),
   // STORE (2026-12-13): Qobuz, a black record; Bandcamp, its blue slant.
+  // The Record Store: records leaning in their bin.
+  'record-store': (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M1.8 8.5h12.4l-1 5.5H2.8z" />
+      <path d="M4 8.5V3.2M6.7 8.5V2M9.4 8.5V3.2M12 8.5V2" />
+    </svg>
+  ),
   qobuz: (
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
       <circle cx="8" cy="8" r="6.5" fill="#111" />
@@ -773,18 +780,24 @@ export default function Sidebar() {
     )],
     ['store', (
       <SidebarSection key={'store'} {...sectionProps('store')} title="STORE">
-        {/* STORE is where you get more (LIBRARY is what you own): Qobuz,
-            Bandcamp and Downloads, nothing else (Jake, 2026-12-13;
-            common/shop-names.ts STORE_ROWS). Qobuz and Bandcamp are the real
-            sites in the embedded window; the Record Shop page is gone. */}
+        {/* STORE is where you get more (LIBRARY is what you own): the Record
+            Store ChatGPT stocks (Jake, 2026-12-22), Qobuz, Bandcamp and
+            Downloads, nothing else (common/shop-names.ts STORE_ROWS). Qobuz and
+            Bandcamp are the real sites in the embedded window. */}
         <SidebarItem
           label={STORE_ROWS[0]}
+          icon={LIBRARY_ICONS['record-store']}
+          selected={state.currentView === 'record-store'}
+          onClick={() => dispatch({ type: 'SET_VIEW', view: 'record-store' })}
+        />
+        <SidebarItem
+          label={STORE_ROWS[1]}
           icon={LIBRARY_ICONS['qobuz']}
           selected={state.currentView === 'qobuz'}
           onClick={() => dispatch({ type: 'SET_VIEW', view: 'qobuz' })}
         />
         <SidebarItem
-          label={STORE_ROWS[1]}
+          label={STORE_ROWS[2]}
           icon={LIBRARY_ICONS['bandcamp']}
           selected={state.currentView === 'bandcamp'}
           onClick={() => dispatch({ type: 'SET_VIEW', view: 'bandcamp' })}
@@ -794,7 +807,7 @@ export default function Sidebar() {
             empty and the count rides inside it. Brief 253: the old Download page
             is gone (the panel is the one place for progress and failures). */}
         <SidebarItem
-          label={STORE_ROWS[2]}
+          label={STORE_ROWS[3]}
           icon={(
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#7a5ca8" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
               <path d="M8 2.5v6" />
