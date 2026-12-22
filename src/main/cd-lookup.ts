@@ -8,8 +8,17 @@ export interface LookupTrack { title: string; length?: number | null; recording?
 export interface LookupRelease { media?: Array<{ tracks?: LookupTrack[]; [k: string]: unknown }> }
 export interface DiscSong { title: string; duration: number }
 
-/** How far off, on average, the same pressing's songs can be. Jump Salty is 0.5 s off, the strangers 14 to 20 s. */
-const CLOSE_MS = 3000
+/**
+ * How far off the songs may be on average, in ms. Jump Salty is 0.5 s off, the strangers 14 to 20 s.
+ * A short disc finds a stranger as close as that every time (2 and 3 songs: 12 of 12 made-up discs),
+ * so there length alone says little; and a disc whose own names are on none of the album's songs
+ * needs a long, tight fit (the same record in another script).
+ */
+function lengthLimit(songs: number, discIsNamed: boolean, names: number): number {
+  if (discIsNamed && names === 0) return songs >= 8 ? 1000 : 0
+  if (names > 0 || songs >= 6) return 3000
+  return songs >= 4 ? 500 : 0
+}
 
 const words = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '')
 /** "1 Audio Track", "Track 01": the Mac hasn't named the disc. */
@@ -29,7 +38,8 @@ export function releaseForDisc<R extends LookupRelease>(releases: R[], disc: Dis
       const known = lengths.filter(Boolean).length
       const off = known * 2 >= disc.length
         ? lengths.reduce((sum, ms, i) => sum + (ms ? Math.abs(ms - disc[i]!.duration) : 0), 0) / known : Infinity
-      if (off > CLOSE_MS && !(nameable > 0 && names * 2 >= nameable)) continue
+      const byName = nameable > 0 && names * 2 >= nameable
+      if (!byName && !(off < lengthLimit(disc.length, nameable > 0, names))) continue
       if (!best || names > best.names || (names === best.names && off < best.off)) best = { release, tracks, names, off }
     }
   }

@@ -875,9 +875,9 @@ const electronAPI = {
   savePlaylistPins: (pinnedPlaylists: string[]): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('save-playlist-pins', pinnedPlaylists),
   // CD drive
-  checkCdDrive: (): Promise<{ hasCd: boolean; volumeName?: string; volumePath?: string; trackCount?: number }> =>
+  checkCdDrive: (): Promise<{ hasCd: boolean; volumeName?: string; volumePath?: string; trackCount?: number; discId?: string }> =>
     ipcRenderer.invoke('check-cd-drive'),
-  getCdInfo: (): Promise<{ ok: boolean; volumeName?: string; volumePath?: string; artist?: string; album?: string; year?: string; genre?: string; tracks?: { number: number; title: string; duration: number; filePath: string }[]; error?: string }> =>
+  getCdInfo: (): Promise<{ ok: boolean; volumeName?: string; volumePath?: string; discId?: string; matched?: boolean; artist?: string; album?: string; year?: string; genre?: string; tracks?: { number: number; title: string; duration: number; filePath: string }[]; error?: string }> =>
     ipcRenderer.invoke('get-cd-info'),
   ripCdTracks: (tracks: { number: number; title: string; duration: number; filePath: string }[], metadata: { artist: string; album: string; year: string; genre: string }, nextId: number): Promise<{ ok: boolean; tracks?: unknown[]; error?: string }> =>
     ipcRenderer.invoke('rip-cd-tracks', tracks, metadata, nextId),
