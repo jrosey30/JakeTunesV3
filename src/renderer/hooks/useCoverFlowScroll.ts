@@ -5,15 +5,17 @@
  * useCoverFlowWheel: a busy page must not read a swipe's events as lone clicks.
  */
 import { useEffect, useRef, type RefObject } from 'react'
-import { createFlowScroll, type ScrollAnswer } from '../../common/cover-flow-scroll'
+import { createFlowScroll, type FlowRow, type ScrollAnswer } from '../../common/cover-flow-scroll'
 
 export interface CoverFlowScrollHandlers {
   /** Mouse clicks: whole covers. */
   step: (covers: number) => void
   /** The fingers: the row moves with them. */
   move: (covers: number) => void
-  /** Let go, at this many covers a second. */
-  release: (velocity: number) => void
+  /** The stream is over: come to rest on a cover. */
+  settle: (onward: number) => void
+  /** The row as it is now. */
+  row: () => FlowRow
 }
 
 export function useCoverFlowScroll(ref: RefObject<HTMLElement>, handlers: CoverFlowScrollHandlers, mounted: boolean): void {
@@ -25,15 +27,15 @@ export function useCoverFlowScroll(ref: RefObject<HTMLElement>, handlers: CoverF
     const scroll = createFlowScroll()
     let timer: number | null = null
     const act = (r: ScrollAnswer, now: number): void => {
+      if (r.settle) live.current.settle(r.onward)
       if (r.step !== 0) live.current.step(r.step)
       if (r.move !== 0) live.current.move(r.move)
-      if (r.release !== null) live.current.release(r.release)
       if (timer !== null) window.clearTimeout(timer)
       const at = r.at
       timer = at === null ? null : window.setTimeout(() => { timer = null; act(scroll.quiet(at), at) }, Math.max(0, at - now))
     }
     const onWheel = (e: WheelEvent): void => {
-      const r = scroll.push(e)
+      const r = scroll.push(e, live.current.row())
       if (r.consume && e.cancelable) e.preventDefault()
       act(r, e.timeStamp)
     }
