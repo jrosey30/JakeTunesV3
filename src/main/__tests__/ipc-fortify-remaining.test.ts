@@ -63,7 +63,7 @@ test('index.ts leftover pockets use ipc.handle with public or refuse', () => {
 })
 
 test('paid / mutate leftovers still default-deny at the registrar', () => {
-  for (const ch of ['get-related-artists', 'prepare-alac-cache', 'record-store:get-shelves']) {
+  for (const ch of ['get-related-artists', 'prepare-alac-cache', 'store-picks:get-shelves']) {
     assert.throws(
       () => assertIpcRegisterOptions(ch, undefined),
       /must pass \{ refuse \} or \{ public: true \}/,

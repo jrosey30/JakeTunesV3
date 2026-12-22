@@ -224,9 +224,9 @@ const electronAPI = {
     ipcRenderer.invoke('genre-check:resolve', key, genre),
   // Rock DNA (Rocksurgence step 2): userData/rock-dna.json, saved after every answer.
   // The Record Store (Brief 273): this Mac's copy, homemini's, and Not for me.
-  recordStoreCached: (): Promise<unknown> => ipcRenderer.invoke('record-store:cached'),
-  recordStoreRefresh: (): Promise<unknown> => ipcRenderer.invoke('record-store:refresh'),
-  recordStoreNotForMe: (id: string, away: boolean): Promise<boolean> => ipcRenderer.invoke('record-store:not-for-me', id, away),
+  recordStoreCached: (): Promise<unknown> => ipcRenderer.invoke('store-picks:cached'),
+  recordStoreRefresh: (): Promise<unknown> => ipcRenderer.invoke('store-picks:refresh'),
+  recordStoreNotForMe: (id: string, away: boolean): Promise<boolean> => ipcRenderer.invoke('store-picks:not-for-me', id, away),
   // Friend share (2026-10-29): the message + links from homemini, and macOS's Share menu / clipboard / save for the card.
   friendShareInfo: (trackId: string | number, kind: 'song' | 'album'): Promise<unknown> => ipcRenderer.invoke('friend-share:info', trackId, kind),
   friendShareFriends: (): Promise<unknown> => ipcRenderer.invoke('friend-share:friends'),
