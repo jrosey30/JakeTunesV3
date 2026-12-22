@@ -116,6 +116,7 @@ the first render needs). The driver `h`:
 | `qobuz-songs.mjs` | Songs on a Qobuz album: the list opens beside the page (which shrinks), a clicked song says Downloading, a failed load offers Try again |
 | `radio-dial.mjs` | Every station wears its FM number on the dial, its preset and the display, in the dial's order, and → goes to the next one along |
 | `radio-cover.mjs` | The sidebar's bottom-left cover is the song on the radio while the radio is on, and the library's song again when it is off |
+| `cover-flow.mjs` | Cover Flow under a trackpad, frame by frame: one motion per swipe, even steps, no standing still, frames missed. Give it `--art-index`, or the covers are blank |
 | `full-set-pause.mjs` | A Full Set's button, on its card and on its page: play starts it and turns to the pause bars, pause pauses it and turns back |
 | `ranked-playing-row.mjs` | The Top 1000 and Top 25 row that is playing keeps its rank and movement, with the speaker before them |
 | `home-one-page.mjs` | the Home as one page: the rows in order, the month row (one line, scrolls sideways, opens its playlist), no Made for You and no month sections in the sidebar |

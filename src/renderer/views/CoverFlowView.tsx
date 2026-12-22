@@ -265,9 +265,11 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
   // the covers are on screen (utils/arrowKeyOwner.ts), a drag, the scroll bar.
   useCoverFlowScroll(stageRef, {
     step: go,
-    move: (covers) => { origin.current = 'covers'; engineRef.current?.scrollBy(covers) },
-    settle: (onward) => { const engine = engineRef.current; if (engine) setIdx(engine.scrollEnd(onward)) },
-    row: () => { const e = engineRef.current; return { position: e?.aim ?? 0, count: e?.count ?? 0, held: e?.scrolling ?? false } },
+    move: (covers, t) => { origin.current = 'covers'; engineRef.current?.scrollBy(covers, t) },
+    toss: (covers) => { const engine = engineRef.current; if (engine) setIdx(engine.toss(covers)) },
+    halt: () => { const engine = engineRef.current; if (engine) setIdx(engine.halt()) },
+    settle: () => { const engine = engineRef.current; if (engine) setIdx(engine.scrollEnd()) },
+    row: () => ({ count: engineRef.current?.count ?? 0, held: engineRef.current?.scrolling ?? false }),
   }, albums.length > 0)
   useArrowKeyOwner(stageRef, { step: (d) => go(d) }, albums.length > 0)
 
@@ -446,8 +448,7 @@ export default function CoverFlowView({ tracks, emptyNoun, stateKey = 'default',
             )
           })}
         </div>
-        {/* Keyed by album: a new title fades in as its cover reaches the middle. */}
-        <div className="coverflow-caption" key={index.order[centre]}>
+        <div className="coverflow-caption">
           <div className="coverflow-caption-title">{shown.name}</div>
           <div className="coverflow-caption-artist">{shown.artist}</div>
         </div>

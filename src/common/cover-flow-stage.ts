@@ -147,6 +147,12 @@ const SPRING_TIMES = 9
 /** Close enough, and slow enough, to be there (covers, covers a second). */
 const REST_DISTANCE = 0.001
 const REST_SPEED = 0.02
+/** A throw takes this many times as long as its distance would at full speed (3: all of the stopping
+ *  is gradual; 2: even braking), within these. */
+const TOSS_SLOWING = 2.6
+const TOSS_MIN_MS = 180
+const TOSS_MAX_MS = 1000
+const SETTLE_MS = 340
 /** A longer trip (a song far down the list) starts this many covers short of
  *  its end instead of flying past hundreds of covers too fast to see or load.
  *  More than the hardest fling carries (FLING_MAX_SPEED × FLING_SECONDS = 15),
@@ -161,6 +167,8 @@ export interface Glide {
   velocity: number
   /** The spring's rate, per second. */
   rate: number
+  /** A throw or a settle: how long it takes. */
+  ms?: number
 }
 
 /** A glide from where the covers are now, at the speed they have now. */
@@ -175,7 +183,40 @@ export function startGlide(from: number, to: number, now: number, slowMs: number
   return { from: near, to, start: now, velocity: d === 0 ? 0 : v, rate }
 }
 
+/** A throw's one glide: it leaves at the row's own speed, so there is no seam where the fingers let
+ *  go, only ever slows down, and stops on `to` at a set moment instead of creeping up to it. */
+export function startToss(from: number, to: number, start: number, velocity: number): Glide {
+  const d = to - from
+  const v = velocity * d > 0 ? Math.abs(fin(velocity)) : 0
+  const ms = d === 0 ? 0 : clamp((TOSS_SLOWING * Math.abs(d) * 1000) / Math.max(v, 1e-6), TOSS_MIN_MS, TOSS_MAX_MS)
+  // Faster than this it would run past `to` and come back (a hard flick into an end).
+  const most = ms > 0 ? (3 * Math.abs(d) * 1000) / ms : 0
+  return { from, to, start, velocity: Math.sign(d) * Math.min(v, most), rate: 0, ms }
+}
+
+/** Fingers that stopped between two covers: to one of them, from the speed the row still has, and there
+ *  at a set moment. */
+export function startSettle(from: number, to: number, start: number, velocity: number): Glide {
+  const most = (3 * Math.abs(to - from) * 1000) / SETTLE_MS
+  return { from, to, start, velocity: clamp(fin(velocity), -most, most), rate: 0, ms: SETTLE_MS }
+}
+
+/** The curve with that speed at one end and none at the other. */
+function tossAt(g: Glide, ms: number, now: number): { position: number; velocity: number; done: boolean } {
+  const u = Math.max(0, now - g.start) / Math.max(1e-6, ms)
+  if (u >= 1) return { position: g.to, velocity: 0, done: true }
+  const s = ms / 1000
+  const d = g.to - g.from
+  const run = g.velocity * s
+  return {
+    position: g.from + run * (u - 2 * u * u + u * u * u) + d * (3 * u * u - 2 * u * u * u),
+    velocity: (run * (1 - 4 * u + 3 * u * u) + d * (6 * u - 6 * u * u)) / s,
+    done: false,
+  }
+}
+
 export function glideAt(g: Glide, now: number): { position: number; velocity: number; done: boolean } {
+  if (g.ms !== undefined) return tossAt(g, g.ms, now)
   const t = Math.max(0, now - g.start) / 1000
   const d = g.from - g.to
   const k = g.velocity + g.rate * d
