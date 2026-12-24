@@ -366,6 +366,25 @@ describe('review of #425: only a real byte change is refused', () => {
     }
   })
 
+  test('a same-size rewrite that keeps the same rounded mtime is refused', async () => {
+    // fileVersion is mtime rounded to 1 ms plus size. A same-size tag write in
+    // that millisecond looks like the same version (2026-12-24: 35 of 40
+    // rewrites). The next piece must still be refused, not served from the new file.
+    let t = 0
+    const A = bytes(47, 200_000)
+    const s = song(A)
+    const h = hold({ now: () => t, idleMs: 1000 })
+    await body(await request(h, s, s.url, 'bytes=0-'))
+    t += 5000; h.sweep()
+    const before = statSync(s.path)
+    const B = Buffer.from(A)
+    B[100] ^= 0xff
+    await rewriteUnder(s.path, B)
+    await utimes(s.path, before.atime, before.mtime)
+    assert.equal(fileVersion(statSync(s.path)), fileVersion(before), 'the rewrite kept the version the load remembered')
+    assert.equal((await request(h, s, s.url, 'bytes=5000-5999')).status, 409)
+  })
+
   test('contentSignature: an MP4 whose audio moved differs even with equal edges and size; a date does not count', async () => {
     const atom = (type: string, len: number): Buffer => { const b = Buffer.alloc(len); b.writeUInt32BE(len, 0); b.write(type, 4, 'latin1'); return b }
     const tail = Buffer.alloc(70_000, 7)

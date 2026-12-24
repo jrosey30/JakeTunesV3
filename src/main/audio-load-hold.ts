@@ -356,13 +356,16 @@ export function createLoadHold(deps: LoadHoldDeps): LoadHold {
       sweep()
       const h = await openHold(path, source, headers)
       const was = versions.get(key)
+      // Version is mtime rounded to 1 ms plus size. A same-size rewrite in that
+      // millisecond keeps the version, so the bytes decide: a changed signature
+      // is refused even when the version string did not move.
+      if (was && was.signature !== h.signature) {
+        close(h)
+        st.refused++
+        warn(`[audio-load-hold] ${path}: the file's bytes changed under a load (was ${was.version}, now ${h.version}); refused, the player reloads it`)
+        return new Response('The file changed under this load', { status: 409 })
+      }
       if (was && was.version !== h.version) {
-        if (was.signature !== h.signature) {
-          close(h)
-          st.refused++
-          warn(`[audio-load-hold] ${path}: the file's bytes changed under a load (was ${was.version}, now ${h.version}); refused, the player reloads it`)
-          return new Response('The file changed under this load', { status: 409 })
-        }
         st.sameBytes++                                   // a new date on the same bytes: nothing to splice
       }
       install(key, h)
@@ -393,8 +396,9 @@ export function createLoadHold(deps: LoadHoldDeps): LoadHold {
  * The ipod-audio:// handler's local serve, both of its branches: a request
  * that starts a load opens the file (`load`); a piece of a load that is no
  * longer held opens it again only if it is the version that load had
- * (`reopen`). (A piece of a held load never gets here: the handler answers it
- * from the hold before anything else.) Anything that can't be read is 404,
+ * (`reopen`). A remembered load is refused when the bytes changed, even if
+ * the rounded mtime-size version did not. (A piece of a held load never gets
+ * here: the handler answers it from the hold before anything else.) Anything that can't be read is 404,
  * as the two inline serves it replaced answered.
  */
 export async function serveHeldFile(hold: LoadHold, req: {
