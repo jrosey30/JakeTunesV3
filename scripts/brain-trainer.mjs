@@ -29,7 +29,7 @@ import { planMoodPrune } from './brain-prune.mjs'
 import { writeBrainStatus } from './brain-status.mjs'
 import { comparePurity, gateDecision, PURITY_MAX_REGRESSION } from './brain-purity.mjs'
 import { pickBatch } from './brain-batch.mjs'
-import { musicStreamActive, nightlyTrainerActive, bpmKeyWorkerActive, untilMs, redescribeCandidates, candidateDescriptors, promoteNext, staleStaged, describeTrack, nextFilePath, PROMPT_VERSION, memoryYieldReason, parseSwapUsedMB, listeningByStamp } from './brain-redescribe.mjs'
+import { musicStreamActive, nightlyTrainerActive, bpmKeyWorkerActive, untilMs, redescribeCandidates, candidateDescriptors, promoteNext, staleStaged, describeTrack, nextFilePath, PROMPT_VERSION, memoryYieldReason, parseSwapUsedMB, listeningByStamp, saveOnStop } from './brain-redescribe.mjs'
 import { baseText, moodText, tempoEnergy } from '../src/common/embedding-text.ts'   // Brief 181: the text twins' ONE source of truth (the app imports it too)
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -633,6 +633,14 @@ async function main() {
     log(`redescribe-all: ${cands.length} track(s) need ${GEMMA_MODEL} descriptors from prompt v${PROMPT_VERSION}${redo ? ` (${redo} staged by an older prompt go first)` : ''} (staged in ${DESC_NEXT}${Number.isFinite(stopAt) ? `, window ends ${new Date(stopAt).toLocaleTimeString()}` : ''})`)
     let n = 0, fails = 0, stopped = false
     const t0 = Date.now()
+    // The night script ends a run by signal (the music server stopped
+    // answering, or swap passed its limit): save what was described first.
+    saveOnStop(process, () => {
+      persistNext()
+      const left = cands.length - n - fails
+      writeStatus({ ok: true, mode: 'redescribe-all', model: GEMMA_MODEL, staged: n, fails, left, of: cands.length, endedEarly: true })
+      log(`redescribe-all: ended by the night script — ${n} staged tonight saved (${fails} fails), ${left} left for the next night.`)
+    })
     for (const t of cands) {
       if (Date.now() >= stopAt) { stopped = true; break }
       let why

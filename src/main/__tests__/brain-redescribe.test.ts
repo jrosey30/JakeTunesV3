@@ -7,11 +7,12 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { EventEmitter } from 'node:events'
 import {
   musicStreamActive, nightlyTrainerActive, untilMs, redescribeCandidates, candidateDescriptors, promoteNext,
   staleStaged, PROMPT_VERSION, stockHits, formulaOpener, stockScore, needsRetry, pickDescriptor,
   describePrompt, describeTrack, audioFacts, cleanDescriptor, bpmKeyWorkerActive, nextFilePath,
-  memoryYieldReason, parseSwapUsedMB, MAX_SWAP_MB, listeningByStamp, LISTENING_QUIET_MS,
+  memoryYieldReason, parseSwapUsedMB, MAX_SWAP_MB, listeningByStamp, LISTENING_QUIET_MS, saveOnStop,
 } from '../../../scripts/brain-redescribe.mjs'
 
 const PV = PROMPT_VERSION
@@ -370,5 +371,42 @@ describe('stepping aside for the 02:00 trainer', () => {
   it('ignores an editor or grep that merely mentions the file', () => {
     assert.equal(nightlyTrainerActive('/usr/bin/grep brain-trainer.mjs\nvim scripts/brain-trainer.mjs'), false)
     assert.equal(nightlyTrainerActive(''), false)
+  })
+})
+
+describe('ended by the night script (2026-12-24: the music server stopped answering)', () => {
+  // The script ends a night by signal. Before this the trainer just died, and
+  // up to 49 described songs (it saved every 50) were described again the next night.
+  const fakeProcess = () => {
+    const p = new EventEmitter() as EventEmitter & { exits: number[]; exit: (code: number) => void }
+    p.exits = []
+    p.exit = (code) => { p.exits.push(code) }
+    return p
+  }
+  it('saves what was described, then leaves', () => {
+    const p = fakeProcess(); const order: string[] = []
+    p.exit = (code) => { order.push(`exit ${code}`) }
+    saveOnStop(p, () => order.push('save'))
+    p.emit('SIGTERM')
+    assert.deepEqual(order, ['save', 'exit 143'])
+  })
+  it('saves once, however many signals arrive', () => {
+    const p = fakeProcess(); let saves = 0
+    saveOnStop(p, () => { saves++ })
+    p.emit('SIGTERM'); p.emit('SIGINT'); p.emit('SIGTERM')
+    assert.equal(saves, 1)
+    assert.deepEqual(p.exits, [143])
+  })
+  it('a save that fails still leaves (the script is waiting to get the memory back)', () => {
+    const p = fakeProcess()
+    saveOnStop(p, () => { throw new Error('the NAS is away') })
+    assert.doesNotThrow(() => p.emit('SIGTERM'))
+    assert.deepEqual(p.exits, [143])
+  })
+  it('the trainer saves the staged file this way, for the whole re-describe', () => {
+    const trainer = readFileSync(join(import.meta.dirname, '..', '..', '..', 'scripts', 'brain-trainer.mjs'), 'utf8')
+    const block = trainer.slice(trainer.indexOf("process.argv.includes('--redescribe-all')"), trainer.indexOf('// Candidate mood index for the eval gate'))
+    assert.match(block, /saveOnStop\(process, \(\) => \{[^}]*persistNext\(\)/)
+    assert.equal(block.indexOf('saveOnStop(process') < block.indexOf('for (const t of cands)'), true)
   })
 })
