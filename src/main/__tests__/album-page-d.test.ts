@@ -122,6 +122,15 @@ describe('album page — Brief 275', () => {
     assert.match(pageCss, /\.apg-people-row\s*\{[^}]*flex-wrap:\s*wrap/)
     assert.doesNotMatch(view + pageCss, /apg-credits--beside/)
   })
+  it('a declared concert\'s one long file ("… (Live Set)") is not a record: no tile in "More by", no place in the pager', () => {
+    assert.match(view, /const mergedSetIds = useMemo\(\(\) => new Set\(Object\.values\(liveSnap\.sets\)\.map\(\(e\) => e\.mergedTrackId\)\), \[liveSnap\]\)/)
+    const pager = view.slice(view.indexOf('const siblingAlbums = useMemo'), view.indexOf('const curIdx'))
+    const more = view.slice(view.indexOf('const moreBy = useMemo'), view.indexOf('return moreByRecords('))
+    for (const [name, body] of [['pager', pager], ['more by', more]] as const) {
+      assert.match(body, /if \(mergedSetIds\.has\(t\.id\)\) continue/, name)
+    }
+    assert.ok(view.indexOf('const mergedSetIds') < view.indexOf('const siblingAlbums = useMemo'), 'known before the pager is worked out')
+  })
   it('each song has the orange play line with "N plays", in rows 40 px tall', () => {
     assert.match(view, /rowHeight=\{40\}/)
     assert.match(view, /playLine=\{narrowSongs \? 56 : 150\}/)

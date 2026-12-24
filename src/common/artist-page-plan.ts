@@ -127,7 +127,8 @@ export function firstSentence(text: string): string {
 export interface Story {
   /** The first sentence, set large. */
   sentence: string
-  /** What follows it in the same opening, shown under it. '' when the sentence was all of it. */
+  /** What follows it, shown under it: the rest of the same opening, or, after a one-sentence
+   *  opening, the story's first two sentences. '' when there is nothing more. */
   next: string
   /** The rest, a paragraph each, behind "Read the whole story". [] = no link. */
   rest: string[]
@@ -144,6 +145,19 @@ export function artistStory(bio: { lede?: string; body?: string } | null | undef
   const sentence = firstSentence(opening)
   if (!sentence) return null
   const next = opening.startsWith(sentence) ? opening.slice(sentence.length).trim() : ''
+  // An opening that is one sentence (most are) has nothing under it, and the page's left half
+  // stood empty beside five top songs. As drawn: the first two sentences of the story go under it,
+  // and the link opens what is left.
+  if (lede && !next && body.length > 0) {
+    const first = body[0]
+    const one = firstSentence(first)
+    const afterOne = first.startsWith(one) ? first.slice(one.length).trim() : ''
+    const two = afterOne ? firstSentence(afterOne) : ''
+    const afterTwo = two && afterOne.startsWith(two) ? afterOne.slice(two.length).trim() : ''
+    if (one && first.startsWith(one)) {
+      return { sentence, next: two ? `${one} ${two}` : one, rest: [...(afterTwo ? [afterTwo] : []), ...body.slice(1)] }
+    }
+  }
   return { sentence, next, rest: lede ? body : body.slice(1) }
 }
 

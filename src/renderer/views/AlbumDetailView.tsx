@@ -171,6 +171,12 @@ export default function AlbumDetailView() {
   const year = tracks.find((t) => t.year)?.year || ''
   const genre = tracks.find((t) => t.genre)?.genre || ''
 
+  // A declared concert's one long file is a library row of its own, on an album named
+  // "<show> (Live Set)". It is not a record: on Jake's real Nirvana it put MTV Unplugged and
+  // Amsterdam '91 in "More by Nirvana" twice and made the pager count nine records for seven.
+  const liveSnap = useSyncExternalStore(subscribeLiveSets, getLiveSetsSnapshot)
+  const mergedSetIds = useMemo(() => new Set(Object.values(liveSnap.sets).map((e) => e.mergedTrackId)), [liveSnap])
+
   // nav #4 — flip through this artist's other albums without backing out.
   // Owned albums by the same artist, newest-first (matches the artist page).
   const siblingAlbums = useMemo(() => {
@@ -179,11 +185,12 @@ export default function AlbumDetailView() {
     const byKey = new Map<string, { key: string; name: string; year: string }>()
     for (const t of lib.tracks) {
       if (norm(t.albumArtist || t.artist) !== target) continue
+      if (mergedSetIds.has(t.id)) continue
       const k = albumKeyOf(t)
       if (!byKey.has(k)) byKey.set(k, { key: k, name: t.album || 'Unknown', year: String(t.year || '') })
     }
     return [...byKey.values()].sort((a, b) => (b.year || '').localeCompare(a.year || '') || compareAlbumNames(a.name, b.name))
-  }, [lib.tracks, albumArtist])
+  }, [lib.tracks, albumArtist, mergedSetIds])
   const curIdx = useMemo(() => siblingAlbums.findIndex(a => a.key === albumKey), [siblingAlbums, albumKey])
   const prevAlbum = curIdx > 0 ? siblingAlbums[curIdx - 1] : null
   const nextAlbum = curIdx >= 0 && curIdx < siblingAlbums.length - 1 ? siblingAlbums[curIdx + 1] : null
@@ -202,7 +209,6 @@ export default function AlbumDetailView() {
   // ── V5 Live Concert Mode ──
   // Declared-set state for THIS album; merge progress; undeclare confirm.
   useEffect(() => { void ensureLiveSetsLoaded() }, [])
-  useSyncExternalStore(subscribeLiveSets, getLiveSetsSnapshot)
   const liveSet = liveSetFor(albumKey, lib.tracks)
   const mergedTrack = liveSet ? (lib.tracks.find(t => t.id === liveSet.mergedTrackId) ?? null) : null
   // Don't offer declaring ON a merged set's own album page (it'd merge
@@ -440,6 +446,7 @@ export default function AlbumDetailView() {
     const byKey = new Map<string, Track[]>()
     for (const t of lib.tracks) {
       if (norm(t.albumArtist || t.artist) !== target) continue
+      if (mergedSetIds.has(t.id)) continue
       const k = albumKeyOf(t)
       const rows = byKey.get(k)
       if (rows) rows.push(t)
@@ -450,7 +457,7 @@ export default function AlbumDetailView() {
       kind: releaseKindForRows(rows, storedKinds, albumFacts, foldName),
     }))
     return moreByRecords(records, albumKey)
-  }, [lib.tracks, albumArtist, albumKey, storedKinds, albumFacts])
+  }, [lib.tracks, albumArtist, albumKey, storedKinds, albumFacts, mergedSetIds])
 
   // The "•••": the album's own menu, as on every album tile. Declare Full Set is offered there
   // only on a complete record (the menu's rule), and asks on this page when the files cannot

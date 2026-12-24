@@ -88,6 +88,19 @@ describe('the story', () => {
     assert.deepEqual(s, { sentence: 'First one.', next: 'Second one.', rest: ['Next paragraph.'] })
   })
 
+  test('a one-sentence opening takes the first two sentences of the story under it; the rest waits behind the link', () => {
+    const s = artistStory({ lede: 'When they first played under that name, the flyer listed every name they had tried.', body: 'Their songs came out of a harbour town. Quiet verses ran into loud choruses. The singer chased older bands. The label signed them late.\n\nPara two.' })!
+    assert.equal(s.sentence, 'When they first played under that name, the flyer listed every name they had tried.')
+    assert.equal(s.next, 'Their songs came out of a harbour town. Quiet verses ran into loud choruses.')
+    assert.deepEqual(s.rest, ['The singer chased older bands. The label signed them late.', 'Para two.'])
+    // a story of one short paragraph: all of it is shown, and there is no link
+    const short = artistStory({ lede: 'One sentence.', body: 'Two. Three.' })!
+    assert.deepEqual(short, { sentence: 'One sentence.', next: 'Two. Three.', rest: [] })
+    // an opening of two sentences already has its second line: the story stays behind the link
+    const two = artistStory({ lede: 'One. Two.', body: 'Three. Four. Five.' })!
+    assert.deepEqual(two, { sentence: 'One.', next: 'Two.', rest: ['Three. Four. Five.'] })
+  })
+
   test('nothing is ever said twice, and nothing to say is no story', () => {
     assert.equal(artistStory(null), null)
     assert.equal(artistStory({ lede: '', body: '  ' }), null)
