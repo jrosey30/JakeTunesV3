@@ -1307,7 +1307,7 @@ const electronAPI = {
     return ipcRenderer.invoke('artist-profile:set-member-photo', artist, member, path)
   },
   /** Jake's own photo of the artist (a picker), and the usual picture back (Brief 275). */
-  artistPhotoSet: (artist: string): Promise<unknown> => ipcRenderer.invoke('artist-profile:set-artist-photo', artist, null),
+  artistPhotoSet: (artist: string): Promise<unknown> => ipcRenderer.invoke('artist-profile:set-artist-photo', artist),
   artistPhotoClear: (artist: string): Promise<unknown> => ipcRenderer.invoke('artist-profile:clear-artist-photo', artist),
   // 2026-10-18 — synced picks (TOP 20 ISLAND ALBUMS + 10 FAVORITE ARTISTS),
   // shared with the phone through homemini. kind = 'island-albums' |

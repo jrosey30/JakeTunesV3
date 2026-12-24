@@ -24,9 +24,10 @@
  *       which face-crops it and keeps it as that member's override. A failure comes back as a readable error the page shows
  *       inline — nothing is saved locally on a failure, so the phone and the
  *       Macs never disagree about whose face is on the tile.
- *   'artist-profile:set-artist-photo' (artist, path | null) / 'artist-profile:clear-artist-photo' (artist)
+ *   'artist-profile:set-artist-photo' (artist) / 'artist-profile:clear-artist-photo' (artist)
  *                                     → { ok, state } | { ok: false, canceled?, error? }
- *       Jake's own photo of the ARTIST, and the usual picture back (Brief 275): PUT / DELETE
+ *       Jake's own photo of the ARTIST, and the usual picture back (Brief 275). The page never
+ *       names a file: main opens the picker and reads only what he picks. PUT / DELETE
  *       /api/artist/:name/photo. homemini keeps the pick; the page's header takes it from
  *       the re-read profile at once, and this Mac's other pictures of the artist (the Artists
  *       grid) follow at the next picks pull (artist-photo-picks.ts: launch, then every 3 h).
@@ -49,6 +50,7 @@ import { REFUSED_SENDER } from '../ipc-register.ts'
 import { quietWarn } from '../flight-recorder'
 import { MOBILE_BACKEND_URL } from './recommendations-ipc.ts'
 import { createArtistProfileClient } from '../artist-profile-client.ts'
+import { pickAndSetArtistPhoto } from '../artist-photo-pick.ts'
 import { createProfileSync } from '../artist-profile-sync.ts'
 import { createArtistExtrasClient } from '../artist-extras-client.ts'
 import { createCoverColourStore } from '../cover-colours.ts'
@@ -200,26 +202,19 @@ export function registerArtistProfileIpc(ipc: IpcRegistrar): void {
     return client.putMemberPhoto(a, m, jpeg.bytes)
   }, { refuse: REFUSED_SENDER })
 
-  // Brief 275: the artist page's ••• menu. path = a file; null = open a picker.
-  ipc.handle('artist-profile:set-artist-photo', async (event, artist: unknown, path: unknown) => {
-    const a = nameOf(artist)
-    if (!a) return { ok: false, error: 'No artist to set a photo for.' }
-    let src = typeof path === 'string' && path ? path : ''
-    if (!src) {
-      const win = BrowserWindow.fromWebContents(event.sender)
-      const options = {
-        title: `Choose a photo of ${a}`,
-        properties: ['openFile' as const],
-        filters: [{ name: 'Images', extensions: IMAGE_EXTS }],
-      }
-      const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
-      if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true }
-      src = res.filePaths[0]
-    }
-    const jpeg = await normalizeToJpeg(src)
-    if (!jpeg.ok) return { ok: false, error: jpeg.error }
-    return client.setArtistPhoto(a, jpeg.bytes)
-  }, { refuse: REFUSED_SENDER })
+  // Brief 275: the artist page's ••• menu. The page says which artist; the file is the one Jake
+  // picks in the dialog opened here, and no other (artist-photo-pick.ts).
+  ipc.handle('artist-profile:set-artist-photo', async (event, artist: unknown) =>
+    pickAndSetArtistPhoto(nameOf(artist), {
+      choose: async (title) => {
+        const win = BrowserWindow.fromWebContents(event.sender)
+        const options = { title, properties: ['openFile' as const], filters: [{ name: 'Images', extensions: IMAGE_EXTS }] }
+        const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+        return res.canceled ? null : (res.filePaths[0] ?? null)
+      },
+      toJpeg: normalizeToJpeg,
+      put: (name, bytes) => client.setArtistPhoto(name, bytes),
+    }), { refuse: REFUSED_SENDER })
   ipc.handle('artist-profile:clear-artist-photo', async (_e, artist: unknown) => {
     const a = nameOf(artist)
     if (!a) return { ok: false, error: 'No artist to set a photo for.' }
