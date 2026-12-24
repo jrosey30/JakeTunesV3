@@ -51,7 +51,7 @@ import { useColumnLayout } from '../hooks/useColumnLayout'
 import { useRowWindow } from '../hooks/useRowWindow'
 import { useFindState } from '../hooks/useFindState'
 import { useGetInfoHandlers } from '../hooks/useGetInfoHandlers'
-import { usePlaysElsewhere } from '../playsElsewhere'
+import { usePlaysElsewhere, usePlaysElsewhereWhen } from '../playsElsewhere'
 import { lastPlayedEverywhere, playsEverywhere } from '../../common/plays-elsewhere'
 import { mostPlays, playShare } from '../../common/album-page-plan'
 import { getInfoTarget, type GetInfoTarget } from '../../common/get-info-target'
@@ -338,7 +338,10 @@ export default function SongTable(props: SongTableProps): JSX.Element {
     scroll = 'own', scrollKey, className, above, pinned, empty, follow = 'nearest', answersShowNowPlaying, coverFlow,
     rowHeight = ROW_HEIGHT, columnWidths, playLine,
   } = props
-  const elsewhere = usePlaysElsewhere()
+  // Only a table that draws play lines needs the other devices' plays here (for the longest
+  // line). Every other table, the 15,000-song list included, does not listen: its rows do, each
+  // for its own cells.
+  const elsewhere = usePlaysElsewhereWhen(!!playLine)
   const playMost = useMemo(
     () => (playLine ? mostPlays(tracks.map((t) => ({ plays: playsEverywhere(t, elsewhere) }))) : undefined),
     [playLine, tracks, elsewhere],

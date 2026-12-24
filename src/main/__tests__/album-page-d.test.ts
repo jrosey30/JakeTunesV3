@@ -90,9 +90,11 @@ describe('album page — Brief 275', () => {
     assert.doesNotMatch(pageCss, /@font-face|@property/, 'the font and the page colour are stage.css\'s')
   })
   it('what it says is the plan\'s (the phone\'s rules)', () => {
-    for (const fn of ['albumEyebrow', 'albumTitle', 'albumNumbers', 'albumStory', 'albumBand', 'albumCredits', 'allCreditsCount', 'allCredits', 'moreByRecords', 'kindUnderTitle', 'mayShowInfo']) {
+    for (const fn of ['albumEyebrow', 'albumTitle', 'albumNumbers', 'albumStory', 'albumBand', 'albumCredits', 'allCreditsCount', 'allCredits', 'moreByRecords', 'kindUnderTitle']) {
       assert.match(view, new RegExp(`\\b${fn}\\(`), fn)
     }
+    // mayShowInfo is asked where an answer lands (albumPageInfo.ts albumAnswers)
+    assert.match(readFileSync(join(root, 'albumPageInfo.ts'), 'utf-8'), /\bmayShowInfo\(/)
   })
   it('the left column holds still: case, small line, title, Play / Shuffle / •••', () => {
     assert.match(block(pageCss, '.apg-left {'), /position: sticky/)
@@ -151,8 +153,9 @@ describe('album page — Brief 275', () => {
   })
   it('the lower sections are whole at once from the kept copy, and a late answer never moves the page', () => {
     assert.match(view, /useState<AlbumPageInfo \| null>\(\(\) => keptAlbumInfo\(albumKey\)\)/)
-    assert.match(view, /keepAlbumInfo\(albumKey, latest\)\s+const start = infoStartRef\.current/)
-    assert.match(view, /if \(mayShowInfo\(\{ changed: !sameAlbumInfo\(latest, shownRef\.current\), settled: settledRef\.current, belowScreen \}\)\) setInfo\(latest\)/)
+    // what an answer does when it lands is albumAnswers (albumPageInfo.ts), driven by
+    // album-page-info.test.ts: kept always, shown only where nothing moves
+    assert.match(view, /const offer = albumAnswers\(albumKey, \{/)
     assert.doesNotMatch(view, /setTimeout\([^)]*280\)/, 'the asks no longer wait behind the first paint')
   })
   it('the same three asks as before; the album page never asks homemini for an artist page', () => {
@@ -178,7 +181,22 @@ describe('album page — standing rules', () => {
     assert.match(stageCss, /--ad-link: #FF8B4A;/)
     assert.match(block(stageCss, '.ad-link {'), /color: var\(--ad-link\)/)
     assert.match(block(stageCss, '.ad-eyebrow {'), /color: var\(--ad-peach\)/)
-    assert.doesNotMatch(pageCss, /color: var\(--ad-orange\)[^}]*font-size: 1[0-4]/)
+  })
+  it('the logo orange is never the colour of words on the album page: only of the two glyphs named here', () => {
+    // Every rule of the page's sheet, whatever order its declarations are in. The logo orange on
+    // this dark page is for fills and glyphs; words take the light orange (--ad-link, --ad-peach).
+    const GLYPHS = ['.apg-songs .songs-row--playing .songs-cell--lead', '.apg-songs .title-row-star--filled']
+    const orange = /^(var\(--ad-orange\)|var\(--accent\)|#fd5601)$/i
+    const textOrange: string[] = []
+    for (const m of pageCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const selector = m[1].trim().replace(/\s+/g, ' ')
+      for (const decl of m[2].split(';')) {
+        const at = decl.indexOf(':')
+        if (at < 0) continue
+        if (decl.slice(0, at).trim() === 'color' && orange.test(decl.slice(at + 1).trim())) textOrange.push(selector)
+      }
+    }
+    assert.deepEqual(textOrange.sort(), [...GLYPHS].sort())
   })
   it('no emoji glyphs in the view', () => {
     assert.doesNotMatch(view, /[\u{1F300}-\u{1FAFF}]/u)

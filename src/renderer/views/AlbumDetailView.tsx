@@ -4,7 +4,7 @@ import { arrangePersonnel, isProductionCredit } from '../../common/personnel-rol
 import { isBandMember } from '../../common/band-member'
 import { nameKey } from '../../common/fold-text'
 import {
-  albumEyebrow, albumTitle, albumNumbers, albumStory, albumBand, albumCredits, allCreditsCount, allCredits, mayShowInfo,
+  albumEyebrow, albumTitle, albumNumbers, albumStory, albumBand, albumCredits, allCreditsCount, allCredits,
   moreByRecords, kindUnderTitle, type AlbumSong,
 } from '../../common/album-page-plan'
 import { pixFit, ALBUM_TITLE_STEPS } from '../../common/pix-chicago'
@@ -30,7 +30,7 @@ import { subscribeReleaseKinds, getReleaseKindsSnapshot, foldName } from '../rel
 import { artistProfileStore } from '../artistProfile'
 import { knownCoverColour, learnCoverColour } from '../coverColours'
 import { peekTop1000Ranks } from '../top1000List'
-import { keptAlbumInfo, keepAlbumInfo, sameAlbumInfo, EMPTY_ALBUM_INFO, type AlbumPageInfo } from '../albumPageInfo'
+import { keptAlbumInfo, albumAnswers, type AlbumPageInfo } from '../albumPageInfo'
 import AlbumArtImage from '../components/AlbumArtImage'
 import Card from '../components/Card'
 import PlayButton from '../components/PlayButton'
@@ -72,7 +72,7 @@ import { jewelCasePhotoVars } from '../../common/jewel-case-photo'
 // THE LOADING RULE: the case, the title, the songs and the numbers come from the library and
 // are whole on the first frame. The story, the band and the credits are painted from the copy
 // this session kept (albumPageInfo.ts), also at once. An answer that arrives later goes on the
-// page only where nothing on screen moves (mayShowInfo); otherwise it is kept for next time.
+// page only where nothing on screen moves; it is always kept for next time (albumAnswers).
 
 /** The album page's own columns, after its '#' (V7: the shared table, the album's set). */
 const ALBUM_COLUMNS = ['title', 'playCount', 'time'] as const
@@ -380,16 +380,18 @@ export default function AlbumDetailView() {
   useEffect(() => {
     if (tracks.length === 0) return
     let live = true
-    let latest: AlbumPageInfo = keptAlbumInfo(albumKey) ?? EMPTY_ALBUM_INFO
-    const offer = (part: Partial<AlbumPageInfo>): void => {
-      if (!live) return
-      latest = { ...latest, ...part }
-      keepAlbumInfo(albumKey, latest)
-      const start = infoStartRef.current
-      const sc = tracklistRef.current
-      const belowScreen = !!start && !!sc && start.getBoundingClientRect().top >= sc.getBoundingClientRect().bottom
-      if (mayShowInfo({ changed: !sameAlbumInfo(latest, shownRef.current), settled: settledRef.current, belowScreen })) setInfo(latest)
-    }
+    // Kept the moment it lands, shown only where nothing on screen moves (albumPageInfo.ts).
+    const offer = albumAnswers(albumKey, {
+      open: () => live,
+      shown: () => shownRef.current,
+      settled: () => settledRef.current,
+      belowScreen: () => {
+        const start = infoStartRef.current
+        const sc = tracklistRef.current
+        return !!start && !!sc && start.getBoundingClientRect().top >= sc.getBoundingClientRect().bottom
+      },
+      show: setInfo,
+    })
     const api = window.electronAPI
     const yr = String(year || '')
     const asks = [

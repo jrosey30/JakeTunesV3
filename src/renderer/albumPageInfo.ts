@@ -8,6 +8,7 @@
 // (common/album-page-plan.ts mayShowInfo).
 //
 // Where the words come from is unchanged: get-album-blurb, get-album-info, get-album-personnel.
+import { mayShowInfo } from '../common/album-page-plan.ts'
 import type { AlbumPerson } from './types'
 
 export interface AlbumPageInfo {
@@ -34,3 +35,32 @@ export function keepAlbumInfo(albumKey: string, info: AlbumPageInfo): void {
 }
 
 export const sameAlbumInfo = (a: AlbumPageInfo | null, b: AlbumPageInfo | null): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** What an answer needs to know of the page that asked, read at the moment the answer lands. */
+export interface AskingPage {
+  /** Still the page on screen for this album (false once it is closed or shows another). */
+  open(): boolean
+  /** What it shows now. */
+  shown(): AlbumPageInfo | null
+  /** The lower sections are built. */
+  settled(): boolean
+  /** The place the story and credits start is still under the window. */
+  belowScreen(): boolean
+  show(info: AlbumPageInfo): void
+}
+
+/**
+ * One visit's answers. Each is kept the moment it lands, laid over what is kept already:
+ * whichever visit asked, whether or not the page is still open, and whether or not it may show.
+ * So a short album whose story landed with its place already on screen (nothing may move) has
+ * it at the next open, and so does a page closed before its answer came. It goes on the page
+ * only where nothing on screen moves (mayShowInfo).
+ */
+export function albumAnswers(albumKey: string, page: AskingPage): (part: Partial<AlbumPageInfo>) => void {
+  return (part) => {
+    const latest: AlbumPageInfo = { ...(keptAlbumInfo(albumKey) ?? EMPTY_ALBUM_INFO), ...part }
+    keepAlbumInfo(albumKey, latest)
+    if (!page.open()) return
+    if (mayShowInfo({ changed: !sameAlbumInfo(latest, page.shown()), settled: page.settled(), belowScreen: page.belowScreen() })) page.show(latest)
+  }
+}
