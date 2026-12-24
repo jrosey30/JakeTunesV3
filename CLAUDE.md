@@ -565,6 +565,11 @@ rules (JakeTunesMobile `ArtistPagePlan.swift`, `ArtistPageTint`).
   fill space: there is no "No biography yet.", no "Looking up…", and no Wikipedia stand-in.
   Nothing under the name. Nothing said twice. Albums, EPs, Singles and Compilations each get
   their own group.
+  After a one-sentence opening the story's first two sentences go under it (`artistStory`), and
+  the link opens the rest. A play or a star must not run the page again: the nearest artists are
+  kept while they say the same thing (`keepIfSame`), and their pictures are fetched once per set
+  of names. "All N songs" draws 40 rows, then 80 more each idle turn, a stand-in a row tall
+  until then (`nextFillCount`); a row's chapter is a map built once (`personaByTrack`).
 - **The page is decided when it opens**, from what this Mac holds. Nothing that arrives during
   the visit moves what is on screen: a picture lands in its own box, the page colour fades in
   once if it was not known, and the rest is for the next visit.
@@ -574,7 +579,9 @@ rules (JakeTunesMobile `ArtistPagePlan.swift`, `ArtistPageTint`).
   **Never loop over artists calling `GET /api/artist/:name/profile`**: a 404 there queues a paid
   bio build on homemini. Batch routes only.
 - **"Use a Photo…" / "Use the Usual Picture"** (the ••• menu) are homemini's `PUT` / `DELETE
-  /api/artist/:name/photo`. Nothing is saved on this Mac unless homemini said yes.
+  /api/artist/:name/photo`. Nothing is saved on this Mac unless homemini said yes. The page
+  sends the artist and nothing else: main opens the picker and reads only the file picked there
+  (`src/main/artist-photo-pick.ts`, which has no argument for a path).
 - **The shared dark kit is `src/renderer/styles/stage.css`** (class `.jt-stage`, the `--ad-*`
   colours, pix Chicago, the buttons, numbers, section titles, tiles, member tiles, facts). A dark
   page takes the class and sets `--ad-page`; its own stylesheet holds layout only. No second copy
@@ -591,8 +598,12 @@ rules (JakeTunesMobile `ArtistPagePlan.swift`, `ArtistPageTint`).
   `rowHeight`, `columnWidths` and `playLine` (the orange line and "N plays"). The story, band and
   credits come from the same three asks as before (`get-album-blurb`, `get-album-info`,
   `get-album-personnel`), painted on the first frame from the session's copy
-  (`src/renderer/albumPageInfo.ts`); an answer that lands late is shown only where nothing on
-  screen moves (`mayShowInfo`), else kept for the next visit. The Top 1000 count is read once at
+  (`src/renderer/albumPageInfo.ts`); an answer that lands late is always kept, page open or
+  not, laid over what is kept already (`albumAnswers`), and shown only where nothing on screen
+  moves (`mayShowInfo`). A declared concert's one long file ("… (Live Set)") is not a record: it
+  has no tile in "More by" and no place in the pager. The song table listens for other devices'
+  plays at table level only when it draws play lines (`usePlaysElsewhereWhen`); the Songs list
+  must not be redrawn by them. The Top 1000 count is read once at
   open. The band's pictures are peeked from the artist page's kept copy: the album page never
   asks homemini for an artist page. Declare Full Set is in the •••; Play Full Set and Remove
   Concert sit under the buttons on a declared record. Gone: the brushed-metal header, the facts
@@ -611,7 +622,13 @@ rules (JakeTunesMobile `ArtistPagePlan.swift`, `ArtistPageTint`).
   **asks for no picture**. Most played is a chart: three up front, then ranked rows. A section's
   artists stay ONE ordered list (tiles first, then rows), so the lazy fill, the scroll memory
   and End / Home (`artistsLazy.ts`) work as before; the DOM helpers treat a block of rows as a
-  unit. Heavy rotation shows six and never one artist twice, so main sends twelve
+  unit and live in `src/renderer/artistsGridDom.ts`, tested on a page of plain objects. **The
+  number of columns is one CSS variable on the page (`--ax-cols`), never a prop of every
+  section:** tiles are their own memo and never hear it, the chart's rows are cut nine to a
+  column at every width (`chartBlocks`) and set side by side by the sheet (subgrid keeps the
+  rows level), and a block of names whose artists did not change is not visited. A kept page
+  under an artist page is only `visibility: hidden`, so "is it on screen?" is `isPutAway`,
+  never `offsetParent` alone. Heavy rotation shows six and never one artist twice, so main sends twelve
   (`listening-memory.ts`). Orange is the only accent: no teal on the page or in Group Artists.
   Under 1000 px of page (`ag--tight`) the margins are 32 px, the slim bar is two lines, and the
   letter rail gets its own room (`ag--rail`): no name runs under it, it starts under the bar,
