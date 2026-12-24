@@ -7,8 +7,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  topSongs, mostPlayedRecord, earliestAdded, dayMonthYear, clock, lengthLabel, heroEyebrow,
-  heroNameSize, posterDate, posterYear, liveCaption, posterShowLine, posterVenue, albumTileMeta, headerPhotoChoice, heroPhotoFit,
+  topSongs, allSongs, clock, lengthLabel,
+  posterDate, posterYear, liveCaption, posterShowLine, posterVenue, headerPhotoChoice, heroPhotoFit,
 } from '../../common/artist-page.ts'
 
 const t = (id: number, plays: number, extra: Record<string, unknown> = {}) => ({ id, title: `Song ${id}`, duration: 200_000, playCount: plays, dateAdded: '2026-08-09T17:00:00.000Z', ...extra })
@@ -31,21 +31,25 @@ describe('Your <Artist>: top songs', () => {
   })
 })
 
-describe('most played record', () => {
-  const g = (name: string, year: number, plays: number[]) => ({ name, year, tracks: plays.map((p, i) => t(year * 100 + i, p)) })
-  it('the release with the most plays; a tie goes to the newer one', () => {
-    assert.equal(mostPlayedRecord([g('3D Country', 2023, [10, 20]), g('Getting Killed', 2025, [59])], playsOf)?.group.name, 'Getting Killed')
-    assert.equal(mostPlayedRecord([g('Old', 2018, [5]), g('New', 2021, [5])], playsOf)?.group.name, 'New')
-    assert.equal(mostPlayedRecord([g('Old', 2018, [0])], playsOf), null)
+// Brief 275: "All N" opens every song of the artist under the top five.
+describe('every song', () => {
+  it('most played first with the same bars; the unplayed after them, in the order given', () => {
+    const r = allSongs([t(1, 0, { title: 'Z' }), t(2, 4), t(3, 0, { title: 'A' }), t(4, 8)], playsOf)
+    assert.deepEqual(r.map((x) => x.track.id), [4, 2, 1, 3])
+    assert.deepEqual(r.map((x) => x.bar), [1, 0.5, 0, 0])
+  })
+  it('a song under a minute is a song: it is here, it only never takes a top place', () => {
+    const tracks = [t(1, 40, { duration: 37_000 }), t(2, 4)]
+    assert.deepEqual(allSongs(tracks, playsOf).map((x) => x.track.id), [1, 2])
+    assert.deepEqual(topSongs(tracks, playsOf).map((x) => x.track.id), [2])
+  })
+  it('nothing played: every bar is 0, never a division by nothing', () => {
+    assert.deepEqual(allSongs([t(1, 0), t(2, 0)], playsOf).map((x) => x.bar), [0, 0])
+    assert.deepEqual(allSongs([], playsOf), [])
   })
 })
 
 describe('dates and lengths', () => {
-  it('the record line\'s earliest add, as a day that never splits', () => {
-    const ms = earliestAdded([t(1, 0, { dateAdded: '2026-09-27T10:00:00Z' }), t(2, 0, { dateAdded: '2026-08-09T17:03:47.923Z' }), t(3, 0, { dateAdded: '' })])
-    assert.equal(dayMonthYear(ms), 'Aug 9, 2026')
-    assert.equal(earliestAdded([]), null)
-  })
   it('song time floors seconds like SongsView; record length uses the album page formula', () => {
     assert.equal(clock(210_946), '3:30')
     assert.equal(clock(3_725_000), '1:02:05')
@@ -55,17 +59,11 @@ describe('dates and lengths', () => {
 })
 
 describe('album tiles', () => {
-  it('kind · year only — never a play count (Jake 10/20)', () => {
-    assert.equal(albumTileMeta('', 2025), '2025')
-    assert.equal(albumTileMeta('EP', '2023'), 'EP · 2023')
-    assert.equal(albumTileMeta('Single', ''), 'Single')
-    assert.equal(albumTileMeta('', 0), '')
-  })
-  it('the artist page builds tile lines with it and puts no plays next to an album', () => {
+  it('a tile says its year and its name, never a play count (Jake 10/20) and never its kind (the group\'s heading says it)', () => {
     const view = readFileSync(join(import.meta.dirname, '../../renderer/views/ArtistDetailView.tsx'), 'utf-8')
-    const cover = view.slice(view.indexOf('const cover = ('), view.indexOf('return (', view.indexOf('const cover = (')))
-    assert.match(cover, /albumTileMeta\(/)
-    assert.doesNotMatch(cover, /playsOf\(|plural\([^)]*'play'/, 'an album tile line counts plays again')
+    const tile = view.slice(view.indexOf('const tile = ('), view.indexOf('const liveGroup ='))
+    assert.match(tile, /<span className="ad-year">\{year\}<\/span>\s+<span className="ad-cover-title">\{g\.name\}<\/span>/)
+    assert.doesNotMatch(tile, /playsOf\(|plural\(|RELEASE_KIND/, 'an album tile line counts plays or names its kind again')
   })
 })
 
@@ -150,18 +148,12 @@ describe('the header photo window (twin of the phone, Mobile ArtistHeroFraming)'
 })
 
 describe('the header', () => {
-  it('eyebrow says only what the profile grounds', () => {
-    assert.equal(heroEyebrow({ place: 'Brooklyn, New York', since: '2016' }), 'Artist · Brooklyn, New York · Since 2016')
-    assert.equal(heroEyebrow(null), 'Artist')
-    assert.equal(heroEyebrow({ place: 'Aberdeen, Washington', since: '1987', until: '1994' }), 'Artist · Aberdeen, Washington · 1987–1994')
-    assert.equal(heroEyebrow({ place: 'Somewhere', until: '1994' }), 'Artist · Somewhere · Until 1994')
-  })
-  it('a long name steps down a size instead of clipping', () => {
-    assert.equal(heroNameSize('Geese'), 'xl')
-    assert.equal(heroNameSize('Talking Heads'), 'xl')
-    assert.equal(heroNameSize('Red Hot Chili Peppers'), 'l')
-    assert.equal(heroNameSize('Godspeed You! Black Emperor'), 'm')
-    assert.equal(heroNameSize('King Gizzard & the Lizard Wizard and Friends of the Lizard'), 's')
+  it('the line above the name and the name\'s size come from the plan and the font\'s own widths (Brief 275)', () => {
+    const view = readFileSync(join(import.meta.dirname, '../../renderer/views/ArtistDetailView.tsx'), 'utf-8')
+    assert.match(view, /const eyebrow = artistEyebrow\(profile\?\.origin, artistAllTracks\)/)
+    assert.match(view, /\{eyebrow && <div className="ad-eyebrow">\{eyebrow\}<\/div>\}/, 'no line at all when nothing is known')
+    assert.match(view, /const nameFit = pixFit\(artist, nameRoom, ARTIST_NAME_STEPS\)/)
+    assert.match(view, /<h1 className="ad-name" style=\{\{ fontSize: nameFit\.size, maxWidth: nameRoom \}\}>\{artist\}<\/h1>\s+<div className="ad-hero-row">/, 'nothing between the name and the buttons')
   })
 })
 

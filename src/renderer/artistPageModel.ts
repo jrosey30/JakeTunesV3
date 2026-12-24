@@ -17,20 +17,17 @@
  *   heroLayers      — a later, better picture cross-fades in over the one
  *                     showing, in the same box. Never a hard swap, never a
  *                     moment with no picture between two pictures.
- *   bioPlan         — the Wikipedia summary is fetched alongside homemini's
- *                     profile but only SHOWN once homemini has said there is
- *                     no profile (or has not answered within a short grace),
- *                     so one bio is never painted and then replaced.
- *   shownProfileState — real text that was painted stays painted for this
- *                     visit. A profile whose text changed while the page is
- *                     open waits for the next visit (the calmer of the two
- *                     behaviours: nothing moves under the reader); photos of
+ *   shownProfileState — what was painted stays painted for this visit. A
+ *                     profile whose text changed while the page is open, or
+ *                     one arriving on a page that opened without any, waits
+ *                     for the next visit (Brief 275: the page is decided when
+ *                     it opens; nothing moves under the reader); photos of
  *                     the SAME profile fill their reserved tiles as they
- *                     land. An empty About ("No biography found") is not
- *                     text anyone is reading: a profile is let in over it.
+ *                     land. There is no stand-in bio any more: a page with
+ *                     no profile leaves the story out, heading and all.
  */
 import { headerPhotoChoice } from '../common/artist-page.ts'
-import type { ArtistProfile, ArtistProfileSource, ArtistProfileState } from '../common/artist-profile.ts'
+import type { ArtistProfile, ArtistProfileState } from '../common/artist-profile.ts'
 
 // ── the header's picture ──────────────────────────────────────────────────
 
@@ -201,43 +198,13 @@ export function heroLayers(layers: readonly HeroLayer[], ev: HeroEvent): readonl
   }
 }
 
-// ── the bio ───────────────────────────────────────────────────────────────
-
-/** How long the Wikipedia summary waits for homemini's first answer before it is shown anyway. */
-export const WIKI_GRACE_MS = 700
-
-export interface BioPlanInput {
-  hasProfile: boolean
-  /** The cached copy has been read (or there is none). */
-  cacheRead: boolean
-  source: ArtistProfileSource
-  /** homemini has answered (or failed to) at least once this session. */
-  settled: boolean
-  /** WIKI_GRACE_MS have passed since the page opened. */
-  graceOver: boolean
-  /** The Wikipedia summary was already shown for this artist this session (Back paints it at once). */
-  wikiShownBefore: boolean
-}
-
-/**
- * The fallback bio. Fetch it as soon as the cache says there is no profile, so
- * it is ready; show it only when a profile is not about to replace it:
- * homemini said 404 before ('missing'), has answered this session, the grace
- * ran out (away from home its 6 s timeout must not hold the bio), or this
- * same text was on the page before.
- */
-export function bioPlan(i: BioPlanInput): { fetchWiki: boolean; showWiki: boolean } {
-  if (i.hasProfile || !i.cacheRead) return { fetchWiki: false, showWiki: false }
-  return { fetchWiki: true, showWiki: i.wikiShownBefore || i.source === 'missing' || i.settled || i.graceOver }
-}
-
 // ── what was painted stays painted ────────────────────────────────────────
 
 const sameDoc = (a: ArtistProfile | null, b: ArtistProfile | null): boolean =>
   a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b))
 
 export interface ShownContext {
-  /** Real bio text (homemini's or Wikipedia's) is on the page. The "No biography found" line is not: nobody is reading it. */
+  /** The page has been decided and drawn from this Mac's own copy (Brief 275): from here nothing new is let in. */
   textPainted: boolean
   /** The reader has scrolled away from the top. */
   scrolled: boolean
@@ -284,27 +251,4 @@ export function shownProfileState(shown: ArtistProfileState | null, latest: Arti
  */
 export function initialScroll(arrival: 'arrive' | 'return' | 'restore', saved: { top: number; left: number } | undefined): { top: number; left: number } | null {
   return arrival !== 'arrive' && saved ? saved : null
-}
-
-// ── what the page remembers for the session ───────────────────────────────
-
-/** How long the page keeps an answer before it asks main again — main's own holds. */
-export const KEEP_WIKI_MS = 24 * 3600 * 1000          // main's Wikipedia cache
-export const KEEP_WIKI_NONE_MS = 3600 * 1000           // "no page found": asked again within the hour
-export const KEEP_DISCO_MS = 7 * 24 * 3600 * 1000     // a finished MusicBrainz discography
-export const KEEP_DISCO_INCOMPLETE_MS = 6 * 3600 * 1000 // an unfinished one (a source was down)
-
-export interface Kept<T> { value: T; until: number }
-
-/** Remember `value` under `key` until `ttlMs` from now. */
-export function keep<T>(memo: Map<string, Kept<T>>, key: string, value: T, ttlMs: number, now: number): void {
-  memo.set(key, { value, until: now + ttlMs })
-}
-
-/** What is remembered under `key`, unless its time is up (then it is forgotten, and main is asked again). */
-export function kept<T>(memo: Map<string, Kept<T>>, key: string, now: number): T | undefined {
-  const hit = memo.get(key)
-  if (!hit) return undefined
-  if (now >= hit.until) { memo.delete(key); return undefined }
-  return hit.value
 }

@@ -24,6 +24,15 @@
  *       which face-crops it and keeps it as that member's override. A failure comes back as a readable error the page shows
  *       inline — nothing is saved locally on a failure, so the phone and the
  *       Macs never disagree about whose face is on the tile.
+ *   'artist-profile:set-artist-photo' (artist, path | null) / 'artist-profile:clear-artist-photo' (artist)
+ *                                     → { ok, state } | { ok: false, canceled?, error? }
+ *       Jake's own photo of the ARTIST, and the usual picture back (Brief 275): PUT / DELETE
+ *       /api/artist/:name/photo. homemini keeps the pick; the page's header takes it from
+ *       the re-read profile at once, and this Mac's other pictures of the artist (the Artists
+ *       grid) follow at the next picks pull (artist-photo-picks.ts: launch, then every 3 h).
+ *   'artist-extras:all' → { ok, extras }      homemini's extras for every artist, from this Mac's
+ *                                             copy (artist-extras-client.ts); push 'artist-extras:synced'
+ *   'cover-colours:all' / 'cover-colours:learn'   each cover's colour, measured once (cover-colours.ts)
  *
  * Registered by registerReleaseKindsIpc (its sibling on the artist page), so
  * main/index.ts does not grow. Member photos are saved into the artist-image
@@ -41,6 +50,9 @@ import { quietWarn } from '../flight-recorder'
 import { MOBILE_BACKEND_URL } from './recommendations-ipc.ts'
 import { createArtistProfileClient } from '../artist-profile-client.ts'
 import { createProfileSync } from '../artist-profile-sync.ts'
+import { createArtistExtrasClient } from '../artist-extras-client.ts'
+import { createCoverColourStore } from '../cover-colours.ts'
+import type { ArtistExtras } from '../../common/artist-extras.ts'
 
 const execP = promisify(execFile)
 
@@ -108,15 +120,47 @@ export function registerArtistProfileIpc(ipc: IpcRegistrar): void {
     },
   })
 
+  // homemini's extras for every artist (Top 1000 count, iPods, records not owned, nearest
+  // artists: Brief 275), kept on this Mac the same way and on the same turn as the profiles.
+  const extras = createArtistExtrasClient({
+    baseUrl: MOBILE_BACKEND_URL.replace(/\/audio$/, ''),
+    file: join(app.getPath('userData'), 'artist-extras.json'),
+    warn: (key: string, m: string) => quietWarn(`artist-extras:${key}`, m),
+  })
+  const EXTRAS_PUSH = 500
+  const syncExtras = async (names: readonly string[]): Promise<void> => {
+    const began = Date.now()
+    const r = await extras.syncAll(names)
+    const changed = Object.entries(r.changed)
+    for (let i = 0; i < changed.length; i += EXTRAS_PUSH) {
+      const slice: Record<string, ArtistExtras> = Object.fromEntries(changed.slice(i, i + EXTRAS_PUSH))
+      for (const w of BrowserWindow.getAllWindows()) {
+        if (!w.isDestroyed()) w.webContents.send('artist-extras:synced', slice)
+      }
+    }
+    console.log(r.unsupported
+      ? '[artist-extras] sync: homemini has no batch route yet'
+      : `[artist-extras] sync ${r.ok ? 'done' : 'stopped (homemini unreachable)'}: ${names.length} artists, ${changed.length} changed, ${r.same} same, ${r.unavailable} not readable on homemini (kept), ${r.requests} requests, ${Date.now() - began} ms`)
+  }
+
   const sync = createProfileSync({
-    sync: (names) => client.syncAll(names),
+    sync: async (names) => {
+      const r = await client.syncAll(names)
+      await syncExtras(names).catch((err: unknown) => quietWarn('artist-extras:sync', `[artist-extras] sync failed: ${err instanceof Error ? err.message : String(err)}`))
+      return r
+    },
     onChanged: (states) => {
       for (const w of BrowserWindow.getAllWindows()) {
         if (!w.isDestroyed()) w.webContents.send('artist-profile:synced', states)
       }
     },
   })
-  app.on('before-quit', () => sync.stop())
+  // Each cover's colour, measured by the renderer once and kept (cover-colours.ts).
+  const colours = createCoverColourStore({
+    file: join(app.getPath('userData'), 'cover-colours.json'),
+    warn: (m: string) => quietWarn('cover-colours:save', m),
+  })
+  app.on('before-quit', () => { sync.stop(); void colours.flush() })
 
   const nameOf = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, 300) : '')
   const namesOf = (v: unknown, max: number): string[] =>
@@ -130,6 +174,10 @@ export function registerArtistProfileIpc(ipc: IpcRegistrar): void {
   ipc.handle('artist-profile:all', async () => ({ ok: true, ...(await client.readAll()) }), { refuse: REFUSED_SENDER })
   ipc.handle('artist-profile:sync', async (_e, names: unknown) => { sync.want(namesOf(names, 20_000)); return { ok: true } }, { refuse: REFUSED_SENDER })
   ipc.handle('artist-profile:prefetch', async (_e, names: unknown) => ({ ok: true, ...(await client.prefetchHeroes(namesOf(names, 20))) }), { refuse: REFUSED_SENDER })
+
+  ipc.handle('artist-extras:all', async () => ({ ok: true, extras: await extras.all() }), { refuse: REFUSED_SENDER })
+  ipc.handle('cover-colours:all', async () => ({ ok: true, colours: await colours.all() }), { refuse: REFUSED_SENDER })
+  ipc.handle('cover-colours:learn', async (_e, entries: unknown) => ({ ok: true, changed: await colours.learn(entries) }), { refuse: REFUSED_SENDER })
 
   ipc.handle('artist-profile:set-member-photo', async (event, artist: unknown, member: unknown, path: unknown) => {
     const a = nameOf(artist)
@@ -150,5 +198,31 @@ export function registerArtistProfileIpc(ipc: IpcRegistrar): void {
     const jpeg = await normalizeToJpeg(src)
     if (!jpeg.ok) return { ok: false, error: jpeg.error }
     return client.putMemberPhoto(a, m, jpeg.bytes)
+  }, { refuse: REFUSED_SENDER })
+
+  // Brief 275: the artist page's ••• menu. path = a file; null = open a picker.
+  ipc.handle('artist-profile:set-artist-photo', async (event, artist: unknown, path: unknown) => {
+    const a = nameOf(artist)
+    if (!a) return { ok: false, error: 'No artist to set a photo for.' }
+    let src = typeof path === 'string' && path ? path : ''
+    if (!src) {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const options = {
+        title: `Choose a photo of ${a}`,
+        properties: ['openFile' as const],
+        filters: [{ name: 'Images', extensions: IMAGE_EXTS }],
+      }
+      const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+      if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true }
+      src = res.filePaths[0]
+    }
+    const jpeg = await normalizeToJpeg(src)
+    if (!jpeg.ok) return { ok: false, error: jpeg.error }
+    return client.setArtistPhoto(a, jpeg.bytes)
+  }, { refuse: REFUSED_SENDER })
+  ipc.handle('artist-profile:clear-artist-photo', async (_e, artist: unknown) => {
+    const a = nameOf(artist)
+    if (!a) return { ok: false, error: 'No artist to set a photo for.' }
+    return client.setArtistPhoto(a, null)
   }, { refuse: REFUSED_SENDER })
 }

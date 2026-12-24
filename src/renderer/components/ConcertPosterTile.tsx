@@ -46,6 +46,11 @@ export interface ConcertPosterTileProps {
   onDragStart?: (e: React.DragEvent) => void
   /** data-album-key, for probes. */
   albumKey?: string
+  /**
+   * The artist page's small tile (Brief 275): the year sits above it and the band is the page,
+   * so the caption is the venue (or the record's name) and the city, nothing else.
+   */
+  small?: boolean
 }
 
 function bandSize(band: string): string {
@@ -58,16 +63,16 @@ function bandSize(band: string): string {
 }
 
 export default function ConcertPosterTile({
-  artHash, matte, band, title, venue, city, date, year, songs, fullSet, studio, tooltip, onOpen, onContextMenu, onDragStart, albumKey,
+  artHash, matte, band, title, venue, city, date, year, songs, fullSet, studio, tooltip, onOpen, onContextMenu, onDragStart, albumKey, small,
 }: ConcertPosterTileProps) {
-  const caption = liveCaption({ title, venue, city, date, songs, fullSet, studio })
+  const caption = small ? { head: posterVenue(venue) || title, meta: city || '' } : liveCaption({ title, venue, city, date, songs, fullSet, studio })
   const shownVenue = posterVenue(venue)
   const showLine = posterShowLine({ venue: shownVenue, city, date, year })
 
   return (
     <button
       type="button"
-      className="concert-tile"
+      className={small ? 'concert-tile concert-tile--small' : 'concert-tile'}
       data-album-key={albumKey}
       onClick={onOpen}
       onContextMenu={onContextMenu}

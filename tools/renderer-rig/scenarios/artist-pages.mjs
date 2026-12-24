@@ -219,6 +219,22 @@ export function setup(backend) {
     for (let i = 0; out.length < 4 && i < 40; i++) { const n = names[fnv(`rel${i}:${k}`) % names.length]; if (key(n) !== k && !out.some((r) => r.name === n)) out.push({ name: n, relation: 'similar' }) }
     return [...out, { name: 'Somebody Not Owned', relation: 'collaborator' }]
   }
+  // Brief 275: the page's "Next to … in your library" row is homemini's nearest artists, from this
+  // Mac's copy of the extras (read once at boot). One record the library does not hold, so the
+  // dashed line shows too.
+  backend.override('artistExtrasAll', async () => {
+    await delay(20)
+    const extras = {}
+    for (const n of names) {
+      extras[n] = {
+        recordsKnown: true,
+        notOwned: [{ title: `${n} Live at the Rig`, year: 2019, type: 'album' }],
+        near: relatedOf(n).map((r) => r.name),
+        top1000: bucket(n, 'top', 6), ipods: bucket(n, 'ipods', 3),
+      }
+    }
+    return { ok: true, extras }
+  })
   backend.override('getRelatedArtists', async (name) => {
     const k = key(name)
     const kept = mac.related.get(k)
@@ -275,16 +291,15 @@ const OBSERVER = `(() => {
     }
   }
   const checkParts = (root, name) => {
+    // Brief 275 (2026-12-24): the rebuilt page. It has no stand-in lines ("Looking up…",
+    // "Finding connections…") and no one-liner; "related" is homemini's nearest artists and
+    // "moreFrom" the dashed "N albums you don't have" line, both from this Mac's copy of the extras.
     const parts = {
-      bio: '.ad-about .ad-lede, .ad-about .ad-body:not(.ad-body--quiet)',
-      lookingUp: '.ad-about .ad-body--quiet',
-      oneliner: '.ad-oneliner',
-      eyebrow: '.ad-eyebrow--hero',
-      members: '.ad-members',
-      related: '.ad-related-row',
-      findingConnections: '.ad-related .ad-body--quiet',
-      moreFrom: '.ad-more',
-      disco: '.ad-disco',
+      bio: '.ad-story-first',
+      eyebrow: '.ad-eyebrow',
+      members: '.ad-band',
+      related: '.ad-near-row',
+      moreFrom: '.ad-dash',
     }
     for (const [k, sel] of Object.entries(parts)) {
       const el = root.querySelector(sel)
@@ -331,7 +346,7 @@ export default async function artistPages(h) {
   const side = (text) => () => h.clickText(text, { within: '.sidebar', exact: true })
   const back = () => h.key('[', ['meta'])
   const fwd = () => h.key(']', ['meta'])
-  const chip = (name) => () => h.click({ selector: '.ad-related-chip.is-owned .ad-related-name', text: name })
+  const chip = (name) => () => h.click({ selector: '.ad-near-artist .ad-near-name', text: name })
   const fromGrid = (name) => () => h.click({ selector: '.ag-name', text: name })
 
   /** One visit: the step, a wait for late arrivals, then what the page showed. */
@@ -395,9 +410,9 @@ export default async function artistPages(h) {
   const onPage = () => h.page('__ap.page()')
   await chip(R[1])(); await sleep(150)
   rapid.push(await onPage())
-  await h.click({ selector: '.ad-related-chip.is-owned .ad-related-name', text: R[2] }).catch((e) => rapid.push(`click failed: ${e.message}`)); await sleep(150)
+  await h.click({ selector: '.ad-near-artist .ad-near-name', text: R[2] }).catch((e) => rapid.push(`click failed: ${e.message}`)); await sleep(150)
   rapid.push(await onPage())
-  await h.click({ selector: '.ad-related-chip.is-owned .ad-related-name', text: R[5] }).catch((e) => rapid.push(`click failed: ${e.message}`)); await sleep(150)
+  await h.click({ selector: '.ad-near-artist .ad-near-name', text: R[5] }).catch((e) => rapid.push(`click failed: ${e.message}`)); await sleep(150)
   rapid.push(await onPage())
   await h.settle(400, 6000)
   const afterHops = await onPage()

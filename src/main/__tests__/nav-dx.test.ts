@@ -142,7 +142,8 @@ describe('dx.nav is off unless asked for', () => {
     assert.match(r('components', 'artist', 'HeroPhoto.tsx'), /navDxHero\(src\)/)
     assert.match(r('hooks', 'useScrollPersistence.ts'), /navDxScroll\(\{ saved: remembered\?\.top \?\? null \}\)/)
     const view = r('views', 'ArtistDetailView.tsx')
-    for (const ask of ["'wiki'", "'photo-ask'", "'related'", "'discography'"]) assert.ok(view.includes(`navDxTimed(${ask}`) || view.includes(`navDxSource(${ask}`), ask)
+    // Brief 275: the page no longer asks Wikipedia, the related list or MusicBrainz while open.
+    for (const ask of ["'photo-ask'", "'photo'"]) assert.ok(view.includes(`navDxTimed(${ask}`) || view.includes(`navDxSource(${ask}`), ask)
     assert.match(r('artistProfile.ts'), /createArtistProfileStore\(\(\) => window\.electronAPI, undefined, navDxSource\)/)
     assert.match(r('context', 'NavigationContext.tsx'), /noteNavHow\('back'\)/)
     assert.match(r('context', 'NavigationContext.tsx'), /noteNavHow\('swipe'\)/)

@@ -30,6 +30,8 @@ one of three kinds:
 | `library.json` (+ dated `.bak` copies) | 15 MB (+ ~60 MB) | AUTHORITATIVE | `library-save.ts` | — | untouched |
 | `audio-analysis-queue.json` | small | AUTHORITATIVE (work to do) | `index.ts` | — | written atomically, coalesced (P4-2) |
 | `artwork-misses.json` | new, ≤ 5,000 entries | DISPOSABLE | `artwork-misses.ts` | 5,000, oldest first; 30 days each | new (below) |
+| `artist-extras.json` | new, one row per artist (~1 MB at 2,400 artists) | COSTLY-DERIVED (homemini's answer; this Mac adopts) | `artist-extras-client.ts` | the library's artists: one not asked for is dropped after a whole good sync | new (Brief 275): written atomically, only when an answer changed |
+| `cover-colours.json` | new, ≤ 30,000 entries (~0.6 MB) | DISPOSABLE (measured again from the cover) | `cover-colours.ts` | 30,000, oldest learned first | new (Brief 275): written atomically, coalesced |
 | `Cache/`, `Partitions/`, `Code` | 202 + 609 + 61 MB | DISPOSABLE (Chromium's own) | Electron | Chromium's own limits | untouched |
 | staging files `*.<pid>.<time>.tmp`, `*.json.tmp` (not backups) | 28 KB on this Mac | DISPOSABLE when superseded, empty or cut off | the atomic writers | — | cleared a day later, by rule (P4-2), in the app folder and `artwork/` only |
 

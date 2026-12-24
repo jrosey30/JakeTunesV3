@@ -13,6 +13,8 @@ import type { ArtistLibraryIndex } from './artistLibraryIndex'
 import { canonicalArtist } from './utils/artistAlias'
 import { diskArtistPhotos, diskArtistNoPhoto, artistPhotoVersions } from './utils/artistPortrait'
 import { artistProfileStore } from './artistProfile'
+import { artistExtrasStore } from './artistExtras'
+import { seedCoverColours } from './coverColours'
 
 let started = false
 
@@ -20,6 +22,26 @@ export function primeArtistPage(index: ArtistLibraryIndex): void {
   if (started) return
   started = true
   const api = window.electronAPI
+  // homemini's extras (Top 1000 count, iPods, records not owned, nearest artists) and each
+  // cover's colour, both from this Mac's disk (Brief 275): on the page's first frame.
+  void (async () => {
+    try {
+      api.onArtistExtrasSynced?.((extras) => artistExtrasStore.merge(extras))
+      const r = await api.artistExtrasAll?.()
+      if (r?.ok) artistExtrasStore.merge(r.extras)
+    } catch (err) {
+      console.warn('[artist-page] extras seed failed:', err instanceof Error ? err.message : err)
+    }
+    artistExtrasStore.markSeeded()
+  })()
+  void (async () => {
+    try {
+      const r = await api.coverColoursAll?.()
+      if (r?.ok) seedCoverColours(r.colours)
+    } catch (err) {
+      console.warn('[artist-page] cover colour seed failed:', err instanceof Error ? err.message : err)
+    }
+  })()
   void (async () => {
     try {
       const r = await api.artistProfileAll?.()

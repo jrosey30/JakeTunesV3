@@ -1,8 +1,9 @@
 /**
  * The artist page's arithmetic and wording (2026-10-20 rebuild) — the parts
  * that are easy to get subtly wrong and worth a test: the top-songs ranking,
- * the most-played record, the header stats, and how dates and show details
- * read on a poster. Pure; the view (renderer/views/ArtistDetailView.tsx) only
+ * which picture the header shows, and how dates and show details read on a
+ * poster. What the page SAYS (the line above the name, the numbers, the story,
+ * the groups) is common/artist-page-plan.ts (Brief 275). Pure; the view (renderer/views/ArtistDetailView.tsx) only
  * lays these out.
  *
  * Plays are passed in as a function so the page counts the way the rest of
@@ -10,7 +11,6 @@
  * (common/plays-elsewhere.ts playsEverywhere).
  */
 import { isTop25Rankable } from './top25-rankable.ts'
-import type { ReleaseKind } from './release-kind.ts'
 
 export interface PageTrackLike {
   id: number
@@ -44,36 +44,19 @@ export function topSongs<T extends PageTrackLike>(tracks: readonly T[], playsOf:
   return ranked.map((r) => ({ ...r, bar: r.plays / top }))
 }
 
-export interface RecordGroupLike<T> { name: string; year: number | string; tracks: readonly T[] }
-
-/** The release with the most plays everywhere; ties go to the newer one. Null when nothing has been played. */
-export function mostPlayedRecord<T extends PageTrackLike, G extends RecordGroupLike<T>>(groups: readonly G[], playsOf: (t: T) => number): { group: G; plays: number } | null {
-  let best: { group: G; plays: number } | null = null
-  for (const g of groups) {
-    const plays = g.tracks.reduce((s, t) => s + playsOf(t), 0)
-    if (plays <= 0) continue
-    if (!best || plays > best.plays || (plays === best.plays && (Number(g.year) || 0) > (Number(best.group.year) || 0))) best = { group: g, plays }
-  }
-  return best
-}
-
-/** Earliest dateAdded among the tracks (epoch ms), or null. */
-export function earliestAdded(tracks: Iterable<PageTrackLike>): number | null {
-  let min = Infinity
-  for (const t of tracks) {
-    const ms = Date.parse(t.dateAdded || '')
-    if (Number.isFinite(ms) && ms > 0 && ms < min) min = ms
-  }
-  return min === Infinity ? null : min
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-/** "Aug 9, 2026". */
-export function dayMonthYear(ms: number | null): string {
-  if (ms == null || !Number.isFinite(ms)) return ''
-  const d = new Date(ms)
-  return `${MONTHS[d.getMonth()]}\u00a0${d.getDate()},\u00a0${d.getFullYear()}`
+/**
+ * "All N": every song of the artist, most played first (the same tie rule), the unplayed after
+ * them in the order given (the page's own: record by record). A song under a minute is a song,
+ * so it is here; it only never takes one of the top five places.
+ */
+export function allSongs<T extends PageTrackLike>(tracks: readonly T[], playsOf: (t: T) => number): RankedSong<T>[] {
+  const rows = tracks.map((t, i) => ({ track: t, plays: Math.max(0, playsOf(t)), i }))
+  rows.sort((a, b) => b.plays - a.plays
+    || (a.plays === 0 ? a.i - b.i : 0)
+    || (Date.parse(a.track.dateAdded || '') || 0) - (Date.parse(b.track.dateAdded || '') || 0)
+    || String(a.track.title || '').localeCompare(String(b.track.title || '')))
+  const top = rows[0]?.plays || 1
+  return rows.map((r) => ({ track: r.track, plays: r.plays, bar: r.plays / top }))
 }
 
 /** "3:30" from milliseconds — seconds floored, like every song time in the app (SongsView / AlbumDetailView). */
@@ -95,34 +78,6 @@ export function lengthLabel(ms: number): string {
 }
 
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
-
-/** One release's kind as a label on its card ("Album · 2025", "EP · 2023 · 2 plays"). */
-export const RELEASE_KIND_SINGULAR: Readonly<Record<ReleaseKind, string>> = {
-  album: 'Album', ep: 'EP', single: 'Single', live: 'Live', compilation: 'Compilation',
-}
-
-/**
- * The line under an album tile: kind · year, nothing else — "2025",
- * "EP · 2023", "Single · 2024". No play counts (Jake, 10/20: "i also dont
- * need to see the amount of plays next to each album"). Empty when neither is known.
- */
-export function albumTileMeta(kindLabel: string, year: number | string | null | undefined): string {
-  const y = Number(year) > 0 ? String(year) : ''
-  return [kindLabel, y].filter(Boolean).join(' · ')
-}
-
-/**
- * "Artist · Brooklyn, New York · Since 2016" — only what the profile grounds.
- * An act that ended shows its span: "Artist · Aberdeen, Washington · 1987–1994".
- */
-export function heroEyebrow(origin?: { place?: string; since?: string; until?: string } | null): string {
-  const parts = ['Artist']
-  if (origin?.place) parts.push(origin.place)
-  if (origin?.since && origin?.until) parts.push(origin.since === origin.until ? origin.since : `${origin.since}–${origin.until}`)
-  else if (origin?.since) parts.push(`Since ${origin.since}`)
-  else if (origin?.until) parts.push(`Until ${origin.until}`)
-  return parts.join(' · ')
-}
 
 /**
  * Which picture the header shows (⚠️ TWIN: JakeTunesMobile ios ArtistPage
@@ -201,20 +156,6 @@ export function heroPhotoFit(
   // Cover would keep less than 70% of the picture's height.
   if (framed && imageAspect < boxAspect * 0.7) return 'height'
   return 'cover'
-}
-
-/**
- * The name's type size step. Names never truncate (Jake's rule), so a long
- * one steps down instead of running off the band: 84 px for "Geese", smaller
- * for "Godspeed You! Black Emperor".
- */
-export function heroNameSize(name: string): 'xl' | 'l' | 'm' | 's' {
-  const n = [...String(name || '')].length
-  const longestWord = Math.max(0, ...String(name || '').split(/\s+/).map((w) => [...w].length))
-  if (n <= 14 && longestWord <= 11) return 'xl'
-  if (n <= 24 && longestWord <= 14) return 'l'
-  if (n <= 40 && longestWord <= 18) return 'm'
-  return 's'
 }
 
 const LONG_MONTHS: Record<string, string> = {
