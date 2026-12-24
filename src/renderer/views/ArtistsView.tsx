@@ -46,17 +46,18 @@ import { artistIdentityKey, canonicalArtist, subscribeAliases, getAliasVersion }
 import { GENRES } from '../../common/genre-vocab'
 import { playsEverywhere } from '../../common/plays-elsewhere'
 import {
-  ownsARecord, letterParts, chartParts, rowBlocks, indexColumns, chartColumns, heavyRotation, newArrivals, arrivedWhen,
-  INDEX_MAX_ROWS, CHART_MAX_ROWS,
+  ownsARecord, letterParts, chartParts, rowBlocks, chartBlocks, indexColumns, chartColumns, heavyRotation, newArrivals, arrivedWhen,
+  INDEX_MAX_ROWS,
 } from '../../common/artists-list-plan'
 import { playShare } from '../../common/album-page-plan'
 import { usePlaysElsewhere } from '../playsElsewhere'
 import { getPageFilter, setPageFilter, subscribePageFilter } from '../utils/pageFilter'
 import { addKeyLayer } from '../keyboard'
 import {
-  allLive, anchorId, isAllLive, nextFill, noneLive, parseAnchorId, rangesLive, totalCards, windowAround, withLive,
-  FILL_BATCH, SMALL_PAGE, type CardPlace, type CardRange, type Liveness, type SectionShape,
+  allLive, isAllLive, nextFill, noneLive, parseAnchorId, rangesLive, remapLiveness, totalCards, windowAround, withLive,
+  FILL_BATCH, SMALL_PAGE, type CardPlace, type CardRange, type GridLiveness, type SectionShape,
 } from '../artistsLazy'
+import { sectionEls, gridPlaceAt, gridRangesNear, placeOfArtist, readGridAnchor, resolveGridAnchor, isPutAway } from '../artistsGridDom'
 import '../styles/artists.css'
 import '../styles/stage.css'
 import '../styles/artists-grid.css'
@@ -117,34 +118,6 @@ const todayYmd = (): string => { const d = new Date(); return `${d.getFullYear()
  */
 const SCROLL_REST_MS = 50
 
-/** Liveness of the grid's cards (artistsLazy.ts), for the sections it was worked out for. */
-interface GridLiveness { shapes: SectionShape[]; flags: Liveness; all: boolean }
-
-/** A section's cells in item order: its tiles (one grid), then its rows in blocks that read down. */
-function sectionCells(sec: Element): { grid: Element | null; blocks: HTMLElement[] } {
-  let grid: Element | null = null
-  const blocks: HTMLElement[] = []
-  for (const el of sec.children) {
-    if (el.classList.contains('ag-grid')) grid = el
-    else if (el.classList.contains('ax-index')) for (const b of el.children) blocks.push(b as HTMLElement)
-  }
-  return { grid, blocks }
-}
-
-/** The cell (tile, row or stand-in) for item `index` of section `sec`. */
-function gridCell(root: HTMLElement, sec: number, index: number): HTMLElement | null {
-  const el = sectionEls(root).find((x) => x.dataset.secI === String(sec))
-  if (!el) return null
-  const { grid, blocks } = sectionCells(el)
-  const tiles = grid?.children.length ?? 0
-  if (index < tiles) return (grid!.children[index] as HTMLElement | undefined) ?? null
-  for (const b of blocks) {
-    const from = Number(b.dataset.from)
-    if (index >= from && index < from + b.children.length) return b.children[index - from] as HTMLElement
-  }
-  return null
-}
-
 /**
  * Bring `el` into view and keep it there for the next frames (Fluidity 4b). A jump draws the cards
  * around it and lets the sections near it lay out for real; any of those above `el` that were
@@ -167,85 +140,6 @@ function pinIntoView(el: Element, block: ScrollLogicalPosition): void {
     else { for (const t of events) window.removeEventListener(t, hand, true); releaseKeys() }
   }
   requestAnimationFrame(again)
-}
-
-/** The grid's sections, in page order (the page's own children: no search through every card). */
-function sectionEls(root: HTMLElement): HTMLElement[] {
-  const out: HTMLElement[] = []
-  for (const el of root.children) if (el instanceof HTMLElement && el.dataset.secI !== undefined) out.push(el)
-  return out
-}
-
-/** The first child of `parent` whose bottom is below `y` (children in page order). */
-function firstBelow(children: HTMLCollection | Element[], y: number): number {
-  let lo = 0
-  let hi = children.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if ((children[mid] as Element).getBoundingClientRect().bottom > y) hi = mid; else lo = mid + 1
-  }
-  return lo
-}
-
-/**
- * The item at `dy` px below the top of the view: its section, its index, and how far the view's
- * top is past the top of its cell (null above the first section: the wall, the shelves). Among the
- * rows it is the first item of the block there: a block reads down its columns, so its rows are
- * not in page order, and a block's first row sits at the block's top.
- */
-function gridPlaceAt(root: HTMLElement, dy: number): (CardPlace & { offset: number }) | null {
-  const y = root.getBoundingClientRect().top + dy
-  const secs = sectionEls(root)
-  if (!secs.length || secs[0].getBoundingClientRect().top > y) return null
-  const si = Math.min(firstBelow(secs, y), secs.length - 1)
-  const { grid, blocks } = sectionCells(secs[si])
-  const sec = Number(secs[si].dataset.secI)
-  const tiles = grid?.children.length ?? 0
-  const inRows = blocks.length > 0 && (tiles === 0 || blocks[0].getBoundingClientRect().top <= y)
-  if (inRows) {
-    const b = blocks[Math.min(firstBelow(blocks, y), blocks.length - 1)]
-    return { sec, index: Number(b.dataset.from), offset: y - b.getBoundingClientRect().top }
-  }
-  if (!grid || !tiles) return null
-  const index = Math.min(firstBelow(grid.children, y), tiles - 1)
-  return { sec, index, offset: y - (grid.children[index] as Element).getBoundingClientRect().top }
-}
-
-/** The items whose cells lie from `above` px over the view's top to `below` px under its bottom. */
-function gridRangesNear(root: HTMLElement, above: number, below: number): CardRange[] {
-  const r = root.getBoundingClientRect()
-  const y0 = r.top - above
-  const y1 = r.bottom + below
-  const out: CardRange[] = []
-  for (const secEl of sectionEls(root)) {
-    const sr = secEl.getBoundingClientRect()
-    if (sr.bottom < y0 || sr.top > y1) continue
-    const sec = Number(secEl.dataset.secI)
-    const { grid, blocks } = sectionCells(secEl)
-    if (grid && grid.children.length) {
-      const from = firstBelow(grid.children, y0)
-      let to = firstBelow(grid.children, y1)
-      // include the whole last row that starts above y1
-      while (to < grid.children.length && (grid.children[to] as Element).getBoundingClientRect().top <= y1) to++
-      if (to > from) out.push({ sec, from, to })
-    }
-    // a block of rows near the view is drawn whole (at most a screen of names)
-    for (const b of blocks) {
-      const br = b.getBoundingClientRect()
-      if (br.bottom < y0 || br.top > y1) continue
-      const from = Number(b.dataset.from)
-      out.push({ sec, from, to: from + b.children.length })
-    }
-  }
-  return out
-}
-
-/** Map a liveness onto a new set of sections: a section with the same name and size keeps its flags. */
-function remapLiveness(prev: GridLiveness, shapes: SectionShape[]): GridLiveness {
-  if (totalCards(shapes) <= SMALL_PAGE) return { shapes, flags: allLive(shapes), all: true }
-  const byKey = new Map(prev.shapes.map((sh, i) => [sh.key, { sh, flags: prev.flags[i] }]))
-  const flags = shapes.map((sh) => { const old = byKey.get(sh.key); return old && old.sh.count === sh.count ? old.flags : new Uint8Array(sh.count) })
-  return { shapes, flags, all: isAllLive(flags) }
 }
 
 interface CellProps {
@@ -381,48 +275,73 @@ interface ArtistSectionProps extends Omit<PictureProps, 'a' | 'slug'> {
   /** One flag per item: drawn or a stand-in; null = all drawn. */
   flags: Uint8Array | null
   photos: Map<string, string | null>
-  /** Columns of rows at this width. */
+  /** Columns of names at this width; 0 for a section with no rows of names, and for the chart. */
   cols: number
 }
+type SectionPartProps = Omit<ArtistSectionProps, 'si' | 'cols'> & { most: number }
+
+/** A section's tiles. Its own memo, and never told the columns: a window crossing a breakpoint
+ *  visits no tile (Brief 275 review: `cols` on every section re-rendered ~2,900 cells). */
+const SectionTiles = memo(function SectionTiles({ s, flags, photos, most, observe, onOpen, onPlay, onMenu }: SectionPartProps) {
+  const hands = { observe, onOpen, onPlay, onMenu }
+  return (
+    <div className={`ag-grid${s.chart ? ' ag-grid--podium' : ''}`}>{s.items.slice(0, s.tiles).map((a, i) => {
+      // an item not drawn yet: its cell, at its usual size (artists-grid.css)
+      if (flags && !flags[i]) return <div key={a.name} className={s.chart ? 'pd-stand' : 'ag-card-ph'} aria-hidden="true">{!s.chart && <div className="ag-card-ph-art" />}</div>
+      return s.chart
+        ? <PodiumCard key={a.name} a={a} slug={photos.get(a.name)} rank={i + 1} share={playShare(a.plays, most) ?? 0} {...hands} />
+        : <ArtistTile key={a.name} a={a} slug={photos.get(a.name)} chip={s.chip?.(a)} {...hands} />
+    })}</div>
+  )
+})
+
+/** The rows of one block, items [from, to). Its own memo: a block whose artists did not change
+ *  is not visited when the blocks around it are cut again. */
+const BlockCells = memo(function BlockCells({ s, from, to, flags, photos, most, observe, onOpen, onPlay, onMenu }: SectionPartProps & { from: number; to: number }) {
+  const hands = { observe, onOpen, onPlay, onMenu }
+  return (
+    <>
+      {s.items.slice(from, to).map((a, k) => {
+        const i = from + k
+        if (flags && !flags[i]) return <div key={a.name} className={s.chart ? 'rk-row-ph' : 'ax-row-ph'} aria-hidden="true" />
+        return s.chart
+          ? <RankRow key={a.name} a={a} slug={photos.get(a.name)} rank={i + 1} note={plural(a.plays, 'play')} share={playShare(a.plays, most) ?? 0} {...hands} />
+          : <ArtistRow key={a.name} a={a} onOpen={onOpen} onPlay={onPlay} onMenu={onMenu} />
+      })}
+    </>
+  )
+})
+
+/** A section's rows, in blocks that read down. The names are cut by the columns there are; the
+ *  chart is cut nine to a column at every width and the sheet sets its columns side by side. */
+const SectionRows = memo(function SectionRows({ s, cols, ...part }: SectionPartProps & { cols: number }) {
+  const rows = s.items.length - s.tiles
+  const blocks = s.chart ? chartBlocks(rows) : rowBlocks(rows, cols, INDEX_MAX_ROWS)
+  return (
+    <div className={`ax-index${s.chart ? ' ax-index--chart' : ''}`}>
+      {blocks.map((b) => (
+        <div key={b.from} className="ax-block" data-from={s.tiles + b.from} style={s.chart ? undefined : { gridTemplateRows: `repeat(${b.rows}, auto)` }}>
+          <BlockCells s={s} from={s.tiles + b.from} to={s.tiles + b.to} {...part} />
+        </div>
+      ))}
+    </div>
+  )
+})
 
 /** One letter (or sort group). Memoized (Fluidity 4b): a batch of items being drawn re-renders
  *  only the sections it touched. */
 const ArtistSection = memo(function ArtistSection({ s, si, flags, photos, cols, observe, onOpen, onPlay, onMenu }: ArtistSectionProps) {
-  const drawn = (i: number): boolean => !flags || !!flags[i]
   const rows = s.items.length - s.tiles
-  const blocks = rowBlocks(rows, cols, s.chart ? CHART_MAX_ROWS : INDEX_MAX_ROWS)
   const most = s.chart ? (s.items[0]?.plays ?? 0) : 0
-  const hands = { observe, onOpen, onPlay, onMenu }
+  const part = { s, flags, photos, most, observe, onOpen, onPlay, onMenu }
   return (
     <section className={`ag-sec${s.chart ? ' ag-sec--chart' : ''}`} data-letter={s.id} data-sec-i={si}>
       {s.chart
         ? <h2 className="ag-lab">Most played <small>every play, on every device</small></h2>
         : <h2 className="ag-h2"><span>{s.title}</span> <small>{s.sub ? `${s.sub} · ` : ''}{plural(s.items.length, 'artist')}</small></h2>}
-      {s.tiles > 0 && (
-        <div className={`ag-grid${s.chart ? ' ag-grid--podium' : ''}`}>{s.items.slice(0, s.tiles).map((a, i) => {
-          // an item not drawn yet: its cell, at its usual size (artists-grid.css)
-          if (!drawn(i)) return <div key={a.name} className={s.chart ? 'pd-stand' : 'ag-card-ph'} aria-hidden="true">{!s.chart && <div className="ag-card-ph-art" />}</div>
-          return s.chart
-            ? <PodiumCard key={a.name} a={a} slug={photos.get(a.name)} rank={i + 1} share={playShare(a.plays, most) ?? 0} {...hands} />
-            : <ArtistTile key={a.name} a={a} slug={photos.get(a.name)} chip={s.chip?.(a)} {...hands} />
-        })}</div>
-      )}
+      {s.tiles > 0 && <SectionTiles {...part} />}
       {rows > 0 && !s.chart && <h3 className="ax-sub">A song or two{s.tiles > 0 && <small>{plural(rows, 'artist')}</small>}</h3>}
-      {rows > 0 && (
-        <div className={`ax-index${s.chart ? ' ax-index--chart' : ''}`} style={{ '--ax-cols': cols } as React.CSSProperties}>
-          {blocks.map((b) => (
-            <div key={b.from} className="ax-block" data-from={s.tiles + b.from} style={{ gridTemplateRows: `repeat(${b.rows}, auto)` }}>
-              {s.items.slice(s.tiles + b.from, s.tiles + b.to).map((a, k) => {
-                const i = s.tiles + b.from + k
-                if (!drawn(i)) return <div key={a.name} className={s.chart ? 'rk-row-ph' : 'ax-row-ph'} aria-hidden="true" />
-                return s.chart
-                  ? <RankRow key={a.name} a={a} slug={photos.get(a.name)} rank={i + 1} note={plural(a.plays, 'play')} share={playShare(a.plays, most) ?? 0} {...hands} />
-                  : <ArtistRow key={a.name} a={a} onOpen={onOpen} onPlay={onPlay} onMenu={onMenu} />
-              })}
-            </div>
-          ))}
-        </div>
-      )}
+      {rows > 0 && <SectionRows {...part} cols={cols} />}
     </section>
   )
 })
@@ -463,22 +382,8 @@ export default function ArtistsView(): JSX.Element {
   const sortRef = useRef<SortId>(sort)
   sortRef.current = sort
   const scrollAnchor = useMemo((): ScrollAnchor => ({
-    read: (el) => {
-      const at = gridPlaceAt(el, 0)
-      if (!at) return null
-      const s = sectionsRef.current[at.sec]
-      const a = s?.items[at.index]
-      return s && a ? { id: anchorId(sortRef.current, s.title, a.name), offset: at.offset } : null
-    },
-    resolve: (el, mark) => {
-      const m = parseAnchorId(mark.id)
-      if (!m || m.sort !== sortRef.current) return null
-      const sec = sectionsRef.current.findIndex((s) => s.title === m.section)
-      const index = sec >= 0 ? sectionsRef.current[sec].items.findIndex((a) => a.name === m.artist) : -1
-      const cell = index >= 0 ? gridCell(el, sec, index) : null
-      if (!cell) return null
-      return cell.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop + mark.offset
-    },
+    read: (el) => readGridAnchor(el, sectionsRef.current, sortRef.current),
+    resolve: (el, mark) => resolveGridAnchor(el, sectionsRef.current, sortRef.current, mark),
   }), [])
   useScrollPersistence('artists', viewRootRef, undefined, scrollAnchor)
   // Scroll cost (2026-10-21, measured off-screen at 120 Hz on the Artists
@@ -712,7 +617,7 @@ export default function ArtistsView(): JSX.Element {
     const step = (): void => {
       if (stopped) return
       // the hand first: not while the page moves, nor while it is put away (kept under an artist page)
-      if (root.classList.contains('is-scrolling') || root.offsetParent === null) { handle = idle(step); return }
+      if (root.classList.contains('is-scrolling') || isPutAway(root)) { handle = idle(step); return }
       const next = sectionEls(root).find((el) => !measuredRef.current.has(keyOf(el)))
       if (!next) return
       current = next
@@ -753,7 +658,7 @@ export default function ArtistsView(): JSX.Element {
       const toEnd = e.key === 'End' && plain
       const toTop = e.key === 'Home' && plain
       const t = e.target as HTMLElement | null
-      if ((!toEnd && !toTop) || root.offsetParent === null || (t && t.closest('input, textarea, select, [contenteditable="true"]'))) { stop(); return }
+      if ((!toEnd && !toTop) || isPutAway(root) || (t && t.closest('input, textarea, select, [contenteditable="true"]'))) { stop(); return }
       until = performance.now() + 2500
       let last = -1
       let still = 0
@@ -902,11 +807,8 @@ export default function ArtistsView(): JSX.Element {
   const flashTimers = useRef(new WeakMap<HTMLElement, number>())
   const flashCard = useCallback((name: string, block: ScrollLogicalPosition = 'center') => {
     // Its card may still be a stand-in (Fluidity 4b): draw it and its neighbours first.
-    const secs = sectionsRef.current
-    for (let sec = 0; sec < secs.length; sec++) {
-      const index = secs[sec].items.findIndex((a) => a.name === name)
-      if (index >= 0) { makeLive(windowAround(liveRef.current.shapes, { sec, index }), true); break }
-    }
+    const at = placeOfArtist(sectionsRef.current, name)
+    if (at) makeLive(windowAround(liveRef.current.shapes, at), true)
     // The artist's place in the list (a tile or a row of the index), not its copy in a shelf at
     // the top (Heavy rotation / New in your library) — a follow used to yank the page up to the
     // shelf (2026-10-21, measured: back landed at 694 px from 48,694).
@@ -988,7 +890,7 @@ export default function ArtistsView(): JSX.Element {
   const list = useMemo(() => (
     <>
       {sections.map((s, si) => (
-        <ArtistSection key={s.title} s={s} si={si} flags={live.all ? null : live.flags[si]} photos={photos} cols={cols} {...hands} />
+        <ArtistSection key={s.title} s={s} si={si} flags={live.all ? null : live.flags[si]} photos={photos} cols={s.chart || s.items.length === s.tiles ? 0 : cols} {...hands} />
       ))}
     </>
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1015,7 +917,7 @@ export default function ArtistsView(): JSX.Element {
   barShownRef.current = showBar
 
   return (
-    <div className={`artists-view ag jt-stage${pageWidth < TIGHT_PX ? ' ag--tight' : ''}${sort === 'az' && visible.length > 0 ? ' ag--rail' : ''}${skipOffscreen ? ' ag--skip-offscreen' : ''}`} ref={viewRootRef} onClickCapture={noteActivity} onWheelCapture={noteActivity} onKeyDownCapture={noteActivity}>
+    <div className={`artists-view ag jt-stage${pageWidth < TIGHT_PX ? ' ag--tight' : ''}${sort === 'az' && visible.length > 0 ? ' ag--rail' : ''}${skipOffscreen ? ' ag--skip-offscreen' : ''}`} ref={viewRootRef} style={{ '--ax-cols': cols } as React.CSSProperties} onClickCapture={noteActivity} onWheelCapture={noteActivity} onKeyDownCapture={noteActivity}>
       {/* Scrolled past the pills: the name, the orders and the filter ride along. It lies over the
           top of the page and takes no room, so nothing moves when it comes. */}
       <div className="ag-bar-anchor">

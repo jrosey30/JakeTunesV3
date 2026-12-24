@@ -179,7 +179,12 @@
 .pd-text .rk-bar { height: 3px; }
 .pd.find-hit { background: rgba(253, 86, 1, 0.22); }
 .pd-stand { min-height: 150px; pointer-events: none; }
-.ax-index--chart { margin-top: 22px; }
+/* The chart's rows are cut nine to a column at every width (artists-list-plan.ts chartBlocks) and
+   the columns are set side by side here, so a window crossing a breakpoint moves columns and
+   redraws no row. A column takes its nine row heights from the band it stands in (subgrid), so a
+   name on two lines keeps the rows beside it level. */
+.ax-index--chart { margin-top: 22px; display: grid; grid-template-columns: repeat(var(--ax-cols, 3), minmax(0, 1fr)); column-gap: 34px; align-items: start; }
+.ax-index--chart .ax-block { grid-row: span 9; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; }
 .ax-index--chart .ax-block + .ax-block { margin-top: 0; }
 .rk-row-ph { height: 48px; pointer-events: none; }
 .ag--tight .ag-grid--podium { grid-template-columns: 1fr; gap: 10px; }

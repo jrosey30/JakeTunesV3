@@ -113,6 +113,25 @@ describe('the Artists list: one kit, one accent', () => {
   })
   it('the names in the index read down their columns', () => {
     assert.match(css, /\.ax-block \{[^}]*grid-auto-flow: column;/)
-    assert.match(view, /style=\{\{ gridTemplateRows: `repeat\(\$\{b\.rows\}, auto\)` \}\}/)
+    assert.match(view, /gridTemplateRows: `repeat\(\$\{b\.rows\}, auto\)`/)
+  })
+  it('a window crossing a column breakpoint re-renders no tile and no chart row: the number of columns is one variable on the page', () => {
+    // the page says how many columns; the sheet lays them out
+    assert.match(view, /'--ax-cols': cols/)
+    assert.equal((view.match(/--ax-cols/g) ?? []).length, 1, 'set once, on the page, not on every section')
+    // the tiles are their own memo and are never told the columns
+    const tiles = view.slice(view.indexOf('const SectionTiles = memo('), view.indexOf('const BlockCells = memo('))
+    assert.ok(tiles.length > 0)
+    assert.doesNotMatch(tiles, /\bcols\b/)
+    // a block's cells are their own memo: a block whose artists did not change is not visited
+    const cells = view.slice(view.indexOf('const BlockCells = memo('), view.indexOf('const SectionRows = memo('))
+    assert.ok(cells.length > 0)
+    assert.doesNotMatch(cells, /\bcols\b/)
+    // the chart is cut nine to a column at every width, and the sheet sets its columns
+    assert.match(view, /s\.chart \? chartBlocks\(rows\) : rowBlocks\(rows, cols, INDEX_MAX_ROWS\)/)
+    assert.match(css, /\.ax-index--chart \{[^}]*grid-template-columns: repeat\(var\(--ax-cols, 3\), minmax\(0, 1fr\)\)/)
+    assert.match(css, /\.ax-index--chart \.ax-block \{[^}]*grid-row: span 9;[^}]*grid-template-rows: subgrid/)
+    // a section with no rows of names, and the chart, are not handed the columns at all
+    assert.match(view, /cols=\{s\.chart \|\| s\.items\.length === s\.tiles \? 0 : cols\}/)
   })
 })

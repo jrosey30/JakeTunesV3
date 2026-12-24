@@ -140,6 +140,17 @@ export function nextFill(shapes: SectionShape[], live: Liveness, near: CardPlace
   return out
 }
 
+/** Which cards are drawn, for the sections it was worked out for. */
+export interface GridLiveness { shapes: SectionShape[]; flags: Liveness; all: boolean }
+
+/** Map a liveness onto a new set of sections: a section with the same name and size keeps its flags. */
+export function remapLiveness(prev: GridLiveness, shapes: SectionShape[]): GridLiveness {
+  if (totalCards(shapes) <= SMALL_PAGE) return { shapes, flags: allLive(shapes), all: true }
+  const byKey = new Map(prev.shapes.map((sh, i) => [sh.key, { sh, flags: prev.flags[i] }]))
+  const flags = shapes.map((sh) => { const old = byKey.get(sh.key); return old && old.sh.count === sh.count ? old.flags : new Uint8Array(sh.count) })
+  return { shapes, flags, all: isAllLive(flags) }
+}
+
 /** The id of a remembered place in the grid: the sort, the section and the artist. */
 export function anchorId(sort: string, section: string, artist: string): string {
   return JSON.stringify([sort, section, artist])

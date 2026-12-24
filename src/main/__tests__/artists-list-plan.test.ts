@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ownsARecord, letterParts, chartParts, rowBlocks, indexColumns, chartColumns, heavyRotation, newArrivals, arrivedWhen,
+  ownsARecord, letterParts, chartParts, rowBlocks, chartBlocks, indexColumns, chartColumns, heavyRotation, newArrivals, arrivedWhen,
   RECORD_MIN_SONGS, HEAVY_MAX, ARRIVALS_MAX,
 } from '../../common/artists-list-plan.ts'
 
@@ -75,6 +75,14 @@ describe('names in columns that read down', () => {
       }
       assert.equal(at, n)
     }
+  })
+  it('the chart\'s rows are cut nine to a column whatever the width: a wider or narrower window only moves the columns', () => {
+    assert.deepEqual(chartBlocks(20), [{ from: 0, to: 9, rows: 9 }, { from: 9, to: 18, rows: 9 }, { from: 18, to: 20, rows: 2 }])
+    assert.deepEqual(chartBlocks(9), [{ from: 0, to: 9, rows: 9 }])
+    assert.deepEqual(chartBlocks(0), [])
+    // read across three columns it is the same order the page had: 4-12, 13-21, 22-30, then the next band
+    const bands = chartBlocks(60)
+    assert.deepEqual(bands.slice(0, 4).map((b) => b.from), [0, 9, 18, 27])
   })
   it('columns by the room there is', () => {
     assert.deepEqual([1200, 960, 959, 640, 639, 420, 419].map(indexColumns), [4, 4, 3, 3, 2, 2, 1])

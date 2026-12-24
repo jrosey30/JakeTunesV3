@@ -65,6 +65,15 @@ export const INDEX_MAX_ROWS = 24
 /** The chart's ranked rows: this many a block, as drawn. */
 export const CHART_MAX_ROWS = 9
 
+/**
+ * The chart's ranked rows, nine to a column at every width. The page sets the columns side by
+ * side (artists-grid.css .ax-index--chart), so a window crossing a breakpoint moves columns and
+ * redraws no row; `rowBlocks` would cut them differently at each width.
+ */
+export function chartBlocks(count: number): RowBlock[] {
+  return rowBlocks(count, 1, CHART_MAX_ROWS)
+}
+
 /** Columns of names for a list this wide (px). */
 export function indexColumns(width: number): number {
   return width >= 960 ? 4 : width >= 640 ? 3 : width >= 420 ? 2 : 1
