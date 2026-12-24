@@ -78,7 +78,7 @@ export function createArtistImageServer(deps: ArtistImageServerDeps): (request: 
       void (async () => {
         try {
           await mkdir(deps.thumbDir(), { recursive: true })
-          await writeThumbAtomic(thumbPath, thumb, landedAt)
+          await writeThumbAtomic(thumbPath, thumb, landedAt, full)
         } catch (err) {
           log(`[artist-image] thumb write failed ${req.slug}_${req.size}: ${(err as Error)?.message ?? err}`)
         }

@@ -2,8 +2,17 @@
  * Thumbnail freshness. Electron-free so node --test loads it; used by the
  * artwork:// protocol (index.ts) and the 320px pregeneration pass.
  */
+import { createHash } from 'crypto'
 import { readFile, rename, stat, unlink, utimes, writeFile } from 'fs/promises'
 import { join } from 'path'
+
+function artHash(bytes: Buffer): string {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+function sidecarPath(thumbPath: string): string {
+  return `${thumbPath}.src`
+}
 
 // ── Thumbnail freshness (2026-10-19) ──────────────────────────────────────
 // Jake on workmini: Nirvana / Paul McCartney / Rush posters "has to be the
@@ -16,10 +25,18 @@ import { join } from 'path'
 // Oct 8, poster Oct 12). Rule: a thumb is good only if it was written after
 // its source art LANDED on this disk. ctime, not just mtime, because a copy
 // that preserves the poster's original mtime can't fake its own ctime.
+//
+// 2026-12-24: timestamps alone are not enough. Some filesystems leave mtime
+// and ctime unchanged across an overwrite, so a thumb stamped with the old
+// art's landed time still looks fresh. A thumb also records the hash of the
+// bytes it was built from; a mismatch is stale even when the clock did not
+// move. A thumb with no recorded hash is stale and rebuilt once.
 export async function thumbIsFresh(thumbPath: string, fullPath: string): Promise<boolean> {
   try {
     const [t, f] = await Promise.all([stat(thumbPath), stat(fullPath)])
-    return t.mtimeMs >= Math.max(f.mtimeMs, f.ctimeMs)
+    if (t.mtimeMs < Math.max(f.mtimeMs, f.ctimeMs)) return false
+    const recorded = (await readFile(sidecarPath(thumbPath), 'utf8')).trim()
+    return recorded === artHash(await readFile(fullPath))
   } catch {
     return false
   }
@@ -36,6 +53,7 @@ export async function thumbIsFresh(thumbPath: string, fullPath: string): Promise
 // Art unchanged: equal, fresh. Art replaced at any point after that ask: its
 // ctime is later, stale, rebuilt. Read after a replacement that came before
 // the ask: built from the new bytes. No timing is involved either way.
+// The hash sidecar covers the case where that replacement leaves ctime unmoved.
 
 /** When the art landed on this disk: the time freshness compares a thumb to.
  *  Ask BEFORE reading the art's bytes, never after. */
@@ -46,15 +64,21 @@ export async function artLandedAt(fullPath: string): Promise<number> {
 
 /** tmp + rename (a reader racing the write never gets half a JPEG, which a byte
  *  cache would keep serving), with the thumb's mtime set to `landedAt`, the
- *  `artLandedAt` asked before its art was read. */
-export async function writeThumbAtomic(thumbPath: string, data: Buffer, landedAt: number): Promise<void> {
+ *  `artLandedAt` asked before its art was read. `source` is those art bytes:
+ *  the sidecar records their hash so a later replace is visible even when the
+ *  filesystem does not move mtime or ctime. */
+export async function writeThumbAtomic(thumbPath: string, data: Buffer, landedAt: number, source: Buffer): Promise<void> {
   const tmp = `${thumbPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
+  const srcTmp = `${sidecarPath(thumbPath)}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
   try {
     await writeFile(tmp, data)
     await stampAtLeast(tmp, landedAt)
     await rename(tmp, thumbPath)
+    await writeFile(srcTmp, artHash(source))
+    await rename(srcTmp, sidecarPath(thumbPath))
   } catch (err) {
     await unlink(tmp).catch(() => {})
+    await unlink(srcTmp).catch(() => {})
     throw err
   }
 }

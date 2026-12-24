@@ -104,7 +104,7 @@ export function createAlbumArtServer(deps: AlbumArtServerDeps): (request: Reques
             data = thumb
             source = 'thumb-built'
             await mkdir(thumbDir, { recursive: true }).catch(() => {})
-            void writeThumbAtomic(thumbPath, thumb, landedAt).catch((err: unknown) => log(`[album-art] thumb write failed ${hash}_${size}: ${(err as Error)?.message ?? err}`))
+            void writeThumbAtomic(thumbPath, thumb, landedAt, full).catch((err: unknown) => log(`[album-art] thumb write failed ${hash}_${size}: ${(err as Error)?.message ?? err}`))
           } else {
             data = full
             source = 'full-fallback'
@@ -160,9 +160,10 @@ export async function pregenerateThumbs(deps: PregenerateDeps): Promise<Pregener
     for (const f of todo) {
       try {
         const landedAt = await artLandedAt(join(artDir, f))
-        const thumb = deps.makeThumb(await readFile(join(artDir, f)), 320)
+        const full = await readFile(join(artDir, f))
+        const thumb = deps.makeThumb(full, 320)
         if (thumb) {
-          await writeThumbAtomic(join(thumbDir, f.replace(/\.jpg$/, '_320.jpg')), thumb, landedAt)
+          await writeThumbAtomic(join(thumbDir, f.replace(/\.jpg$/, '_320.jpg')), thumb, landedAt, full)
           result.made++
         } else {
           result.undecodable.push(f.replace(/\.jpg$/, ''))

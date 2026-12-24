@@ -15,6 +15,7 @@ import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createAlbumArtServer, parseAlbumArtUrl, pregenerateThumbs, type MakeThumb } from '../album-art-serve.ts'
+import { artLandedAt, writeThumbAtomic } from '../thumb-freshness.ts'
 import { albumArtUrl, artRevision, bumpArtRevisions } from '../../renderer/artRevision.ts'
 import { waitFor } from './wait-for.ts'
 
@@ -147,7 +148,7 @@ describe('320px pregeneration', () => {
     await writeFile(join(dir, `${'a'.repeat(32)}.jpg`), 'cover')               // missing thumb
     await writeFile(join(dir, `${'c'.repeat(32)}.jpg`), 'CMYK')                // undecodable
     await writeFile(join(dir, `${'f'.repeat(32)}.jpg`), 'fresh')
-    await writeFile(join(thumbs, `${'f'.repeat(32)}_320.jpg`), 'thumb320<fresh>')  // fresh: skipped
+    await writeThumbAtomic(join(thumbs, `${'f'.repeat(32)}_320.jpg`), Buffer.from('thumb320<fresh>'), await artLandedAt(join(dir, `${'f'.repeat(32)}.jpg`)), Buffer.from('fresh'))  // fresh: skipped
     const lines: string[] = []
     const r = await pregenerateThumbs({ artworkDir: () => dir, makeThumb, sleep: async () => {}, log: (m) => lines.push(m) })
     assert.deepEqual({ todo: r.todo, made: r.made, undecodable: r.undecodable }, { todo: 3, made: 2, undecodable: ['c'.repeat(32)] })
