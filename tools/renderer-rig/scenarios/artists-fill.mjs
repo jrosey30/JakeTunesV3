@@ -21,16 +21,16 @@ const WATCH = `(() => {
   const tick = () => {
     const w = window.__rigFill; if (w.stop) return
     const r = root.getBoundingClientRect(); let n = 0
-    for (const c of root.querySelectorAll('.ag-card-ph')) { const cr = c.getBoundingClientRect(); if (cr.bottom > r.top && cr.top < r.bottom) n++ }
+    for (const c of root.querySelectorAll('.ag-card-ph, .ax-row-ph, .rk-row-ph, .pd-stand')) { const cr = c.getBoundingClientRect(); if (cr.bottom > r.top && cr.top < r.bottom) n++ }
     w.frames++; if (n) { w.framesWithStandIns++; w.worst = Math.max(w.worst, n) }
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
 })()`
-const STOP = `(() => { const w = window.__rigFill; w.stop = true; return { frames: w.frames, framesWithStandIns: w.framesWithStandIns, worst: w.worst, standInsLeft: document.querySelectorAll('.ag-card-ph').length } })()`
-const IN_VIEW = `(() => { const root = document.querySelector(${J(ROOT)}); const r = root.getBoundingClientRect(); let s = 0, c = 0; for (const e of root.querySelectorAll('.ag-grid > *')) { const er = e.getBoundingClientRect(); if (er.bottom < r.top || er.top > r.bottom) continue; if (e.classList.contains('ag-card-ph')) s++; else c++ } return { standIns: s, cards: c } })()`
+const STOP = `(() => { const w = window.__rigFill; w.stop = true; return { frames: w.frames, framesWithStandIns: w.framesWithStandIns, worst: w.worst, standInsLeft: document.querySelectorAll('.ag-card-ph, .ax-row-ph, .rk-row-ph, .pd-stand').length } })()`
+const IN_VIEW = `(() => { const root = document.querySelector(${J(ROOT)}); const r = root.getBoundingClientRect(); let s = 0, c = 0; for (const e of root.querySelectorAll('.ag-grid > *, .ax-block > *')) { const er = e.getBoundingClientRect(); if (er.bottom < r.top || er.top > r.bottom) continue; if (e.matches('.ag-card-ph, .ax-row-ph, .rk-row-ph, .pd-stand')) s++; else c++ } return { standIns: s, cards: c } })()`
 // the letter of the first card in view (a section's top sits on the previous section's bottom)
-const TOP_SECTION = `(() => { const root = document.querySelector(${J(ROOT)}); const y = root.getBoundingClientRect().top; for (const s of root.querySelectorAll(':scope > .ag-sec')) { const r = s.getBoundingClientRect(); if (r.bottom <= y || r.top > y + root.clientHeight) continue; for (const c of s.querySelectorAll(':scope > .ag-grid > *')) { if (c.getBoundingClientRect().bottom > y) return s.getAttribute('data-letter') } } return null })()`
+const TOP_SECTION = `(() => { const root = document.querySelector(${J(ROOT)}); const y = root.getBoundingClientRect().top; for (const s of root.querySelectorAll(':scope > .ag-sec')) { const r = s.getBoundingClientRect(); if (r.bottom <= y || r.top > y + root.clientHeight) continue; for (const c of s.querySelectorAll(':scope > .ag-grid > *, :scope > .ax-index > .ax-block > *')) { if (c.getBoundingClientRect().bottom > y) return s.getAttribute('data-letter') } } return null })()`
 
 export default async function artistsFill(h) {
   await h.move(720, 450)
@@ -43,7 +43,7 @@ export default async function artistsFill(h) {
     await h.clickText('Artists', { within: '.sidebar', exact: true })
     await h.waitFor(`!!document.querySelector(${J(ROOT)} + ' .ag-sec')`, { timeout: 8000, what: 'Artists' })
     await h.page(`(${J(ROOT)}, document.querySelector(${J(ROOT)}).scrollTop = 0)`)
-    return h.page(`document.querySelectorAll('.ag-card-ph').length`)
+    return h.page(`document.querySelectorAll('.ag-card-ph, .ax-row-ph, .rk-row-ph, .pd-stand').length`)
   }
   const box = async () => h.page(`(() => { const r = document.querySelector(${J(ROOT)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })()`)
 
@@ -89,7 +89,7 @@ export default async function artistsFill(h) {
   // ── End once the page has finished drawing and laying out (a few seconds after opening) ──
   {
     await reopen()
-    await h.waitFor(`document.querySelectorAll('.ag-card-ph').length === 0`, { timeout: 15000, what: 'every card drawn' })
+    await h.waitFor(`document.querySelectorAll('.ag-card-ph, .ax-row-ph, .rk-row-ph, .pd-stand').length === 0`, { timeout: 15000, what: 'every card drawn' })
     await sleep(4000)
     const STILL = `new Promise((res) => { const el = document.querySelector(${J(ROOT)}); let last = -1, same = 0; const f = () => { if (el.scrollTop === last) same++; else { same = 0; last = el.scrollTop } if (same >= 6) res(Math.round(el.scrollTop)); else requestAnimationFrame(f) }; requestAnimationFrame(f) })`
     await h.page(`(() => { const el = document.querySelector(${J(ROOT)}); el.tabIndex = -1; el.focus({ preventScroll: true }) })()`)
@@ -105,15 +105,15 @@ export default async function artistsFill(h) {
   // ── Tab through the cards ──
   {
     const standInsAtStart = await reopen()
-    await h.page(`document.querySelector(${J(ROOT)} + ' > .ag-sec .ag-card').focus()`)
+    await h.page(`document.querySelector(${J(ROOT)} + ' > .ag-sec [data-artist-name]').focus()`)
     const seen = []
     for (let i = 0; i < 40; i++) {
       await h.key('Tab')
       await sleep(15)
-      seen.push(await h.page(`(() => { const a = document.activeElement; const card = a && a.closest && a.closest('.ag-card'); return a === document.body ? '<body>' : card ? (card.closest('.ag-sec') ? card.getAttribute('data-artist-name') : 'shelf:' + card.getAttribute('data-artist-name')) : (a.className || a.tagName) })()`))
+      seen.push(await h.page(`(() => { const a = document.activeElement; const card = a && a.closest && a.closest('[data-artist-name]'); return a === document.body ? '<body>' : card ? (card.closest('.ag-sec') ? card.getAttribute('data-artist-name') : 'shelf:' + card.getAttribute('data-artist-name')) : (a.className || a.tagName) })()`))
     }
     // the page's own order: every card in the A–Z sections, after the first
-    const order = await h.page(`[...document.querySelectorAll(${J(ROOT)} + ' > .ag-sec .ag-card')].map((c) => c.getAttribute('data-artist-name'))`)
+    const order = await h.page(`[...document.querySelectorAll(${J(ROOT)} + ' > .ag-sec [data-artist-name]')].map((c) => c.getAttribute('data-artist-name'))`)
     const cardsSeen = seen.filter((s) => s && !s.startsWith('shelf:') && order.includes(s))
     // each Tab lands on a card (cards hold a play button, which takes a Tab too), in page order
     let inOrder = true

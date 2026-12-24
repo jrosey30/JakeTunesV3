@@ -1,60 +1,215 @@
-/* Artists grid (2026-10-11 redesign). Photo circles on the content pane's
-   white; orange (#FC5501, the brand) only for what acts — the play disc, the
-   A–Z rail, the chips. Names wrap, never clip. */
-.ag { background: #fff; }
-.ag-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 44px 6px 22px; }
-.ag-title { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.4px; color: #1c1c1e; }
-.ag-title span { margin-left: 8px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: #8a857c; font-variant-numeric: tabular-nums; }
-.ag-tools { padding: 0; border: 0; background: none; }
-.ag-sorts { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 44px 14px 22px; border-bottom: 1px solid #ebe8e2; }
-.ag-sort { appearance: none; border: 1px solid #d8d4cc; background: #fff; color: #2a2a2a; font: inherit; font-size: 12px; font-weight: 600; padding: 3px 11px; border-radius: 13px; cursor: pointer; }
-.ag-sort:hover { border-color: #b9b4aa; }
-.ag-sort--on { background: #1c1c1e; border-color: #1c1c1e; color: #fff; }
-.ag-sort:focus-visible { outline: 2px solid var(--brand-orange, #FC5501); outline-offset: 2px; }
+/* The Artists list (Brief 275, built 2026-12-24 to Jake's approved drawing).
+   A dark page on plain ink (a list has no cover colour), in the kit the artist and album pages
+   share (stage.css: the pixel face, the inks). Orange is the only accent. Names wrap, never clip.
+   An artist he owns a record by is a picture tile; an artist he has a song or two by is a row in
+   the index of names under the tiles (common/artists-list-plan.ts). */
+.ag.jt-stage { --ad-page: #111113; --ag-gutter: 48px; }
+.ag.ag--tight { --ag-gutter: 32px; }
 
-.ag-shelf { padding: 16px 44px 4px 22px; }
-.ag-sec { padding: 14px 44px 6px 22px; scroll-margin-top: 4px; }
+/* ── The top: "Artists", the count, the filter, ••• ── */
+.ag-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 20px var(--ag-gutter) 0; }
+.ag-title { margin: 0; font-family: var(--ad-pix); font-size: 34px; font-weight: 400; line-height: 1.2; color: var(--ad-text); }
+.ag-count { font-size: 13px; color: var(--ad-dim); font-variant-numeric: tabular-nums; }
+.ag-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.ag-more {
+  appearance: none; flex: none; width: 32px; height: 32px; border-radius: 50%; padding: 0;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--ad-text); font-family: var(--ad-pix); font-size: 9px; line-height: 1; letter-spacing: 1px; cursor: pointer;
+}
+.ag-more:hover { background: rgba(255, 255, 255, 0.14); }
+.ag-more:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* The filter, on ink (artists.css draws the light one the Albums page still uses). */
+.ag .list-filter {
+  flex: none; box-sizing: border-box; width: 290px; max-width: 46vw; height: 32px; padding: 0 12px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 16px;
+}
+.ag .list-filter:focus-within { border-color: var(--ad-orange); box-shadow: 0 0 0 2px rgba(253, 86, 1, 0.28); }
+.ag .list-filter-input { color: var(--ad-text); font-size: 13px; }
+.ag .list-filter-input::placeholder { color: var(--ad-dim); }
+.ag .list-filter-clear { color: var(--ad-dim); }
+.ag .list-filter-clear:hover { color: var(--ad-text); }
+
+/* A small heading: pixel face, with a quiet note beside it. */
+.ag-lab { margin: 0 0 10px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; font-family: var(--ad-pix); font-size: 14px; font-weight: 400; line-height: 1.5; color: var(--ad-text); }
+.ag-lab small { font-family: -apple-system, "Lucida Grande", sans-serif; font-size: 12.5px; color: var(--ad-dim); }
+
+/* ── Heavy rotation beside New in your library ── */
+.ag-shelves { container-type: inline-size; display: grid; grid-template-columns: 1fr 1fr; column-gap: 52px; padding: 22px var(--ag-gutter) 0; }
+.ag-shelf { min-width: 0; }
+.ag-shelf:only-child { grid-column: 1 / -1; }
+/* Two across, reading across: 1 2 / 3 4 / 5 6, as drawn. */
+.rk-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 26px; align-items: start; }
+@container (max-width: 859px) {
+  .ag-shelf { grid-column: 1 / -1; }
+  .ag-shelf + .ag-shelf { margin-top: 22px; }
+}
+
+/* ── A ranked row: number, small round picture, name, a note, the bar ── */
+.rk-row {
+  position: relative; box-sizing: border-box; min-height: 48px; padding: 6px 0;
+  display: grid; grid-template-columns: 30px 36px minmax(0, 1fr) auto; align-items: center;
+  user-select: none;
+}
+.rk-row--plain { grid-template-columns: 0 36px minmax(0, 1fr) auto; }
+.rk-row > * { grid-row: 1; }
+.rk-rank { grid-column: 1; font-family: var(--ad-pix); font-size: 11px; color: var(--ad-peach); font-variant-numeric: tabular-nums; }
+.rk-ph { grid-column: 2; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; background: #26262a; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.rk-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rk-ph .ag-ini { font-family: var(--ad-pix); font-size: 10px; font-weight: 400; letter-spacing: 0; }
+.rk-name { grid-column: 3; padding: 0 10px 0 11px; font-size: 13.5px; font-weight: 600; line-height: 1.25; color: var(--ad-text); overflow-wrap: anywhere; }
+.rk-note { grid-column: 4; font-size: 12.5px; color: var(--ad-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rk-track { position: absolute; left: 77px; right: 0; bottom: 0; height: 1px; background: rgba(255, 255, 255, 0.1); }
+.rk-row--plain .rk-track { left: 47px; }
+.rk-bar { position: absolute; left: 0; bottom: 0; height: 2px; max-width: 100%; border-radius: 1px; background: var(--ad-orange); }
+.rk-row:hover .rk-name { color: var(--ad-peach); }
+.rk-row.find-hit { background: rgba(253, 86, 1, 0.22); }
+.rk-ph .jt-play--overlay { width: 28px; }
+.rk-ph .jt-play-icon, .rk-ph .jt-pause-icon { width: 11px; height: 11px; }
+
+/* ── The orders ── */
+.ag-sorts { margin: 26px var(--ag-gutter) 0; }
+.ag-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.ag-sort {
+  appearance: none; box-sizing: border-box; height: 28px; padding: 0 13px; border-radius: 14px;
+  background: none; border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #E8EAEE; font-family: var(--ad-pix); font-size: 10px; font-weight: 400; line-height: 1; cursor: pointer;
+}
+.ag-sort:hover { border-color: rgba(255, 255, 255, 0.45); }
+.ag-sort--on, .ag-sort--on:hover { background: linear-gradient(#ff7a2e, #e24c00); border-color: #b23c00; color: #fff; }
+.ag-sort:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Scrolled past the orders: a slim bar with the name, the orders and the filter. It lies over
+   the page's top edge and takes no room, so nothing moves when it comes. */
+.ag-bar-anchor { position: sticky; top: 0; height: 0; z-index: 7; }
+.ag-bar {
+  box-sizing: border-box; min-height: 52px; padding: 8px var(--ag-gutter);
+  display: flex; align-items: center; gap: 18px;
+  background: var(--ad-page); border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.ag-bar-name { font-family: var(--ad-pix); font-size: 16px; line-height: 1.2; color: var(--ad-text); }
+.ag-bar-gap { flex: 1; }
+.ag-bar .list-filter { width: 250px; max-width: 30vw; }
+.ag--tight .ag-bar { gap: 12px; }
+.ag--tight .ag-bar .ag-pills { gap: 5px; }
+.ag--tight .ag-bar .ag-sort { padding: 0 9px; }
+.ag--tight .ag-bar .list-filter { width: 150px; }
+
+/* ── A section: a letter, a month, a shelf of genres ── */
+.ag-sec { padding: 30px var(--ag-gutter) 0; scroll-margin-top: 58px; }
+.ag-sec:last-of-type { padding-bottom: 72px; }
 /* Scroll cost (2026-10-21, measured: Artists flick 92 → 117 fps at 120 Hz).
-   A letter section out of view skips style/layout/paint — but only after the
+   A section out of view skips style/layout/paint — but only after the
    page's first layout (ArtistsView adds .ag--skip-offscreen two frames after
    mount), so the scroll restore lands exactly and every section's real height
    is remembered (auto) before any section is skipped. 600px is only the
    fallback for a section never laid out at this width. */
 .ag-sec { contain-intrinsic-size: auto 600px; }
-/* content-visibility implies paint containment: let a hovered card's shadow
-   (0 6px 16px) still paint past the section's 6px bottom padding. */
 /* .ag-sec--measure (Project Fluidity Step 5): a section ArtistsView lays out once while the page is
-   idle, so a section whose cards were drawn while it was off screen remembers its real height. */
+   idle, so a section whose cells were drawn while it was off screen remembers its real height. */
 .ag--skip-offscreen .ag-sec:not(.ag-sec--near):not(.ag-sec--measure) { content-visibility: auto; overflow-clip-margin: 28px; }
-/* No hover while scrolling: cards sliding under a parked pointer restarted
+/* No hover while scrolling: tiles and rows sliding under a parked pointer restarted
    their hover transitions every few frames (useScrollingClass). */
-.ag.is-scrolling .ag-card { pointer-events: none; }
-.ag-h2 { margin: 0 0 12px; display: flex; align-items: baseline; gap: 8px; font-size: 17px; font-weight: 800; letter-spacing: -0.2px; color: #1c1c1e; }
-.ag-h2 small { font-size: 11.5px; font-weight: 500; letter-spacing: 0; color: #8a857c; }
-.ag-row { display: grid; grid-auto-flow: column; grid-auto-columns: 150px; gap: 18px; overflow-x: auto; padding-bottom: 12px; }
-.ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 20px 16px; }
+.ag.is-scrolling .ag-card, .ag.is-scrolling .ax-row, .ag.is-scrolling .rk-row, .ag.is-scrolling .pd { pointer-events: none; }
+.ag-h2 { margin: 0 0 16px; padding-bottom: 8px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.14); font-weight: 400; }
+.ag-h2 span { font-family: var(--ad-pix); font-size: 26px; line-height: 1.25; color: var(--ad-peach); overflow-wrap: anywhere; }
+.ag-h2 small { font-size: 12.5px; color: var(--ad-dim); font-variant-numeric: tabular-nums; }
 
-.ag-card { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; cursor: pointer; user-select: none; border-radius: 10px; padding: 4px 2px 6px; }
-.ag-card:focus-visible { outline: 2px solid var(--brand-orange, #FC5501); outline-offset: 2px; }
-.ag-card.find-hit { background: rgba(252, 85, 1, 0.1); }
-.ag-ph { position: relative; width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #f2f1ee; margin-bottom: 6px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 0 0 1px rgba(0, 0, 0, 0.05); transition: box-shadow var(--motion-instant) var(--motion-ease); }
+/* ── Picture tiles: an artist he owns a record by ── */
+.ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 20px 18px; }
+.ag-card { display: flex; flex-direction: column; align-items: center; text-align: center; user-select: none; border-radius: 10px; }
+.ag-card:focus-visible, .ax-row:focus-visible, .rk-row:focus-visible, .pd:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.ag-card.find-hit { background: rgba(253, 86, 1, 0.22); }
+.ag-ph { position: relative; width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #26262a; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 .ag-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.ag-card:hover .ag-ph { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16); }
-.ag-ini { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 26px; font-weight: 700; letter-spacing: 0.04em; }
-/* Hover play (option A, Jake 2026-10-21): a light scrim over the photo; the
-   white disc with the orange play is the shared PlayButton (card.css). */
-.ag-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.22); opacity: 0; transition: opacity var(--motion-instant) var(--motion-ease); pointer-events: none; }
+.ag-ph::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); pointer-events: none; }
+.ag-ini { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff; font-family: var(--ad-pix); font-size: 26px; font-weight: 400; }
+/* Hover play: a scrim over the picture and the orange disc. */
+.ag-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.34); opacity: 0; transition: opacity var(--motion-instant) var(--motion-ease); pointer-events: none; }
 .ag-card:hover .ag-scrim, .ag-card:focus-within .ag-scrim { opacity: 1; }
-.ag-name { font-size: 13px; font-weight: 650; line-height: 1.25; color: #1c1c1e; text-wrap: balance; overflow-wrap: anywhere; }
-.ag-meta { font-size: 11px; line-height: 1.3; color: #8a857c; }
-.ag-chip { margin-top: 1px; font-size: 10.5px; font-weight: 700; color: var(--brand-orange, #FC5501); font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { .ag-scrim, .ag-ph { transition: none; } }
-/* The hint names all three things the filter matches — give it room so it
-   never clips ("Filter by artist, genre or cc", 10/11). */
-.ag-tools .list-filter { width: 300px; max-width: 46vw; }
-/* A card not drawn yet (Project Fluidity 4b, ArtistsView + artistsLazy.ts): its grid cell, at a
-   card's usual size: the photo circle's square, then a name line and two small lines (16.25 +
-   14.3 + 14.3 + the card's 2 px gaps). Empty, never seen: everything near the view is drawn. */
-.ag-card-ph { padding: 4px 2px 6px; pointer-events: none; }
-.ag-card-ph-art { aspect-ratio: 1; margin-bottom: 6px; }
-.ag-card-ph::after { content: ''; display: block; height: 51px; }
+.ag .jt-play--overlay { background: linear-gradient(#ff7a2e, #e24c00); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.4); }
+.ag-ph .jt-play--overlay { width: 44px; }
+.ag-name { margin-top: 8px; font-size: 13px; font-weight: 600; line-height: 1.25; color: var(--ad-text); text-wrap: balance; overflow-wrap: anywhere; }
+.ag-meta { margin-top: 2px; font-size: 11.5px; line-height: 1.3; color: var(--ad-dim); }
+.ag-chip { margin-top: 2px; font-size: 11px; color: var(--ad-peach); font-variant-numeric: tabular-nums; }
+/* A tile not drawn yet (Project Fluidity 4b, ArtistsView + artistsLazy.ts): its grid cell, at a
+   tile's usual size: the picture's square, then a name line and a small line (8 + 16.25 + 2 +
+   15). Empty, never seen: everything near the view is drawn. */
+.ag-card-ph { pointer-events: none; }
+.ag-card-ph-art { aspect-ratio: 1; }
+.ag-card-ph::after { content: ''; display: block; height: 41px; }
+
+/* ── The index: an artist he has a song or two by. Columns that read down. ── */
+.ax-sub { margin: 22px 0 8px; display: flex; align-items: baseline; gap: 10px; font-family: var(--ad-pix); font-size: 11px; font-weight: 400; line-height: 1.5; color: var(--ad-text); }
+.ag-h2 + .ax-sub { margin-top: 0; }
+.ax-sub small { font-family: -apple-system, "Lucida Grande", sans-serif; font-size: 12.5px; color: var(--ad-dim); }
+.ax-block { display: grid; grid-auto-flow: column; grid-template-columns: repeat(var(--ax-cols, 4), minmax(0, 1fr)); column-gap: 34px; }
+.ax-block + .ax-block { margin-top: 18px; }
+.ax-row {
+  box-sizing: border-box; min-height: 27px; margin: 0 -8px; padding: 4px 8px; border-radius: 5px;
+  display: flex; align-items: baseline; gap: 8px;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
+  background-size: calc(100% - 16px) 1px; background-position: 8px 100%; background-repeat: no-repeat;
+  font-size: 13.5px; line-height: 1.35; color: var(--ad-soft); user-select: none;
+}
+.ax-row:hover, .ax-row:focus-within { background-color: rgba(255, 255, 255, 0.07); background-image: none; }
+.ax-row.find-hit { background-color: rgba(253, 86, 1, 0.26); background-image: none; }
+.ax-name { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.ax-count { flex: none; font-size: 12px; color: var(--ad-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The small ▶: before the count, in room that is always there, so pointing moves no word. */
+.ax-play { order: 1; flex: none; align-self: center; width: 18px; height: 18px; }
+.ax-count { order: 2; }
+.ax-play .jt-play--overlay { width: 18px; box-shadow: none; }
+.ax-play .jt-play-icon, .ax-play .jt-pause-icon { width: 8px; height: 8px; }
+/* A row not drawn yet: one line of the index. */
+.ax-row-ph { height: 27px; pointer-events: none; }
+
+/* ── Most played: a chart ── */
+.ag-grid--podium { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.pd { position: relative; display: flex; min-height: 150px; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); user-select: none; }
+.pd-ph { flex: none; width: 150px; align-self: stretch; min-height: 150px; background: #26262a; overflow: hidden; }
+.pd-ph img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; display: block; }
+.pd-ph .ag-ini { font-size: 34px; }
+.pd-ph .jt-play--overlay { width: 44px; }
+.pd-text { position: relative; flex: 1; min-width: 0; padding: 12px 16px 22px; display: flex; flex-direction: column; align-items: flex-start; }
+.pd-rank { font-family: var(--ad-pix); font-size: 34px; line-height: 1.15; color: var(--ad-orange); }
+.pd-name { margin-top: 2px; font-family: var(--ad-pix); font-size: 16px; line-height: 1.35; color: var(--ad-text); overflow-wrap: anywhere; }
+.pd-plays { margin-top: 4px; font-size: 12.5px; color: var(--ad-dim); font-variant-numeric: tabular-nums; }
+.pd-text .rk-track { left: 16px; right: 16px; bottom: 14px; }
+.pd-text .rk-bar { height: 3px; }
+.pd.find-hit { background: rgba(253, 86, 1, 0.22); }
+.pd-stand { min-height: 150px; pointer-events: none; }
+.ax-index--chart { margin-top: 22px; }
+.ax-index--chart .ax-block + .ax-block { margin-top: 0; }
+.rk-row-ph { height: 48px; pointer-events: none; }
+.ag--tight .ag-grid--podium { grid-template-columns: 1fr; gap: 10px; }
+.ag--tight .pd, .ag--tight .pd-ph { min-height: 104px; }
+.ag--tight .pd-ph { width: 104px; }
+
+/* ── The A–Z rail, on ink ── */
+.ag .artists-az-anchor { top: 64px; }
+.ag .artists-az-rail {
+  right: 10px; width: 22px; padding: 5px 0; border-radius: 11px;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: none; backdrop-filter: none;
+}
+.ag .artists-az-letter { width: 22px; height: 19px; line-height: 19px; font-family: var(--ad-pix); font-size: 8.5px; font-weight: 400; color: var(--ad-peach); border-radius: 4px; }
+.ag .artists-az-letter:hover:not(:disabled) { background: none; color: #fff; }
+.ag .artists-az-letter:disabled { color: #5a5f66; }
+@media (max-height: 760px) { .ag .artists-az-letter { height: 15px; line-height: 15px; } }
+@media (max-height: 660px) { .ag .artists-az-letter { height: 13px; line-height: 13px; } }
+/* A narrow window: the margin is too slim to hold the rail, so the letters get their own room
+   (no name or count runs under them), and the rail starts under the bar, which is two lines there. */
+.ag--tight.ag--rail .ag-sec { padding-right: 46px; }
+.ag--tight .artists-az-anchor { top: 90px; }
+/* ...and the back-to-top button stands beside the rail there, never on its last letters. */
+.ag--tight.ag--rail .scroll-top-btn { right: 46px; }
+/* An artist brought into view (Find, a follow from another page) clears the slim bar. */
+.ag-sec [data-artist-name] { scroll-margin-top: 64px; scroll-margin-bottom: 12px; }
+.ag--tight .ag-sec [data-artist-name] { scroll-margin-top: 90px; }
+
+/* Nothing matches the filter. */
+.ag .empty-state-title { color: var(--ad-text); }
+.ag .empty-state-title strong { color: var(--ad-peach); }
+.ag .empty-state { color: var(--ad-dim); }
+
+@media (prefers-reduced-motion: reduce) { .ag-scrim { transition: none; } }

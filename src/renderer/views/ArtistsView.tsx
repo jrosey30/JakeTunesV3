@@ -1,18 +1,22 @@
 /**
- * Artists (2026-10-11 redesign — Jake: "we gotta make the artist page way way
- * way way better… this is shit"). A photo grid instead of a list of initials:
- * every card carries the artist's genre shelf, country and how much of them
- * is here; six sorts; Heavy rotation + New in your library on top of A–Z.
+ * Artists (Brief 275, built 2026-12-24 to Jake's approved drawing: "yes build it").
+ * A dark page on plain ink (a list has no cover colour), in the kit the artist and album pages
+ * share (styles/stage.css). Top to bottom:
+ *   - "Artists", the count, the filter, and one "•••" that holds Group Artists
+ *   - Your ten: the favourites as a wall of pictures (components/FavoriteArtistsRow.tsx)
+ *   - Heavy rotation (last 30 days) beside New in your library, as rows (A–Z, no filter)
+ *   - the orders as pills; scrolled, a slim bar rides along with the name, the pills, the filter
+ *   - the sections. THE IDEA (common/artists-list-plan.ts): an artist Jake owns a record by is a
+ *     picture tile; an artist he has a song or two by is a row in an index of names under the
+ *     tiles, in columns that read down. Most played is a chart: three up front, the rest ranked.
  *
- * Kept from the list: click → the artist page, drag → the whole discography,
- * the filter, ✦ Group artists, the A–Z rail, ⌘F find, scroll memory, drill-in
- * from Home, auto-follow of the playing artist. The inline album expander and
- * its right-click menu had been unreachable since the artist page shipped (4.5).
+ * Kept: click opens the artist page, the ▶ plays in album order, right-click is the artist menu,
+ * drag carries the songs (tiles and rows alike: both are the shared Card); every sort and its
+ * sections; what the filter matches; ⌘F; End / Home; scroll memory by artist; staying mounted
+ * under a detail page; the lazy fill (artistsLazy.ts); the A–Z rail.
  *
- * Photos come from main (artist-photo.ts: Deezer, confirmed against Jake's own
- * albums/songs), requested as cards scroll near the viewport. No photo = an
- * initials disc — never album art in a circle (Jake, twice: "that's an album
- * picture not an artist").
+ * Photos come from main (artist-photo.ts), asked for as tiles come near the view. A row in the
+ * index asks for no picture. No photo = an initials disc, never album art in a circle.
  */
 import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect, useSyncExternalStore, memo, startTransition } from 'react'
 import { flushSync } from 'react-dom'
@@ -23,13 +27,14 @@ import { useRegularLibraryTracks } from '../hooks/useRegularLibraryTracks'
 import { useScrollPersistence, getSavedScrollAnchor, getSavedScrollTop, type ScrollAnchor } from '../hooks/useScrollPersistence'
 import { useScrollingClass } from '../hooks/useScrollingClass'
 import { sessionArtistImages, hashColor, initials } from '../utils/artistPortrait'
+import { artistImageUrl } from '../artistPageModel'
 import { compareNames, artistSectionLetter } from '../utils/artistSort'
 import ScrollTopButton from '../components/ScrollTopButton'
 import FindBar from '../components/FindBar'
 import { useFindState } from '../hooks/useFindState'
 import { consumeDrillIn } from '../utils/drillIn'
 import Card from '../components/Card'
-import ContextMenu from '../components/ContextMenu'
+import ContextMenu, { type MenuEntry } from '../components/ContextMenu'
 import { artistMenuEntries, artistRunningOrder } from '../utils/libraryMenus'
 import { groupTracksByArtist } from '../utils/artistTracks'
 import EmptyState from '../components/EmptyState'
@@ -40,6 +45,11 @@ import { Track } from '../types'
 import { artistIdentityKey, canonicalArtist, subscribeAliases, getAliasVersion } from '../utils/artistAlias'
 import { GENRES } from '../../common/genre-vocab'
 import { playsEverywhere } from '../../common/plays-elsewhere'
+import {
+  ownsARecord, letterParts, chartParts, rowBlocks, indexColumns, chartColumns, heavyRotation, newArrivals, arrivedWhen,
+  INDEX_MAX_ROWS, CHART_MAX_ROWS,
+} from '../../common/artists-list-plan'
+import { playShare } from '../../common/album-page-plan'
 import { usePlaysElsewhere } from '../playsElsewhere'
 import { getPageFilter, setPageFilter, subscribePageFilter } from '../utils/pageFilter'
 import { addKeyLayer } from '../keyboard'
@@ -48,6 +58,7 @@ import {
   FILL_BATCH, SMALL_PAGE, type CardPlace, type CardRange, type Liveness, type SectionShape,
 } from '../artistsLazy'
 import '../styles/artists.css'
+import '../styles/stage.css'
 import '../styles/artists-grid.css'
 
 const AZ_LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
@@ -74,12 +85,28 @@ interface ArtistCard {
   genre: string          // the shelf most of their songs are on
   family: string
   origin: string
+  /** Jake owns a record by them (common/artists-list-plan.ts): a picture tile; else a row of the index. */
+  record: boolean
 }
 
 const plural = (n: number, w: string): string => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`
 const top = (m: Map<string, number>): string => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
 const monthOf = (d: string): string => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Date unknown')
 const PHOTO_CONCURRENCY = 4
+/** The widths asked of artist-image:// (2x of what is drawn): a tile, a small round picture, the chart's top three. */
+const TILE_PHOTO = 320
+const ROW_PHOTO = 96
+const PODIUM_PHOTO = 320
+/** A page narrower than this (px) has the narrow margins, and the chart's top three stack. */
+const TIGHT_PX = 1000
+/** The page's side margins (artists-grid.css --ag-gutter): the room the sections have is the page less two of them. */
+const gutterFor = (pageWidth: number): number => (pageWidth < TIGHT_PX ? 32 : 48)
+/** The page's width, known before its first frame: the columns of names are part of the layout the
+ *  scroll memory lands in, so they must be right on the frame it lands. Kept across leaving the
+ *  view; the first time, it is the pane the page is about to fill. */
+let lastPageWidth = 0
+const pageWidthNow = (): number => lastPageWidth || document.querySelector('.main-content-shell-view')?.clientWidth || 1214
+const todayYmd = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 /**
  * The grid is "scrolling" (cards take no pointer: no hover restarting under a parked pointer, and a
  * press that stops a glide opens nothing) until the page has been still this long (Project
@@ -93,10 +120,29 @@ const SCROLL_REST_MS = 50
 /** Liveness of the grid's cards (artistsLazy.ts), for the sections it was worked out for. */
 interface GridLiveness { shapes: SectionShape[]; flags: Liveness; all: boolean }
 
-/** The grid cell (card or stand-in) for card `index` of section `sec`. */
+/** A section's cells in item order: its tiles (one grid), then its rows in blocks that read down. */
+function sectionCells(sec: Element): { grid: Element | null; blocks: HTMLElement[] } {
+  let grid: Element | null = null
+  const blocks: HTMLElement[] = []
+  for (const el of sec.children) {
+    if (el.classList.contains('ag-grid')) grid = el
+    else if (el.classList.contains('ax-index')) for (const b of el.children) blocks.push(b as HTMLElement)
+  }
+  return { grid, blocks }
+}
+
+/** The cell (tile, row or stand-in) for item `index` of section `sec`. */
 function gridCell(root: HTMLElement, sec: number, index: number): HTMLElement | null {
-  const grid = sectionEls(root).find((el) => el.dataset.secI === String(sec))?.querySelector(':scope > .ag-grid')
-  return (grid?.children[index] as HTMLElement | undefined) ?? null
+  const el = sectionEls(root).find((x) => x.dataset.secI === String(sec))
+  if (!el) return null
+  const { grid, blocks } = sectionCells(el)
+  const tiles = grid?.children.length ?? 0
+  if (index < tiles) return (grid!.children[index] as HTMLElement | undefined) ?? null
+  for (const b of blocks) {
+    const from = Number(b.dataset.from)
+    if (index >= from && index < from + b.children.length) return b.children[index - from] as HTMLElement
+  }
+  return null
 }
 
 /**
@@ -142,37 +188,54 @@ function firstBelow(children: HTMLCollection | Element[], y: number): number {
 }
 
 /**
- * The card at `dy` px below the top of the view: its section, its index, and how far the view's
- * top is past the top of its cell (null above the first section: the shelves, the favourites).
+ * The item at `dy` px below the top of the view: its section, its index, and how far the view's
+ * top is past the top of its cell (null above the first section: the wall, the shelves). Among the
+ * rows it is the first item of the block there: a block reads down its columns, so its rows are
+ * not in page order, and a block's first row sits at the block's top.
  */
 function gridPlaceAt(root: HTMLElement, dy: number): (CardPlace & { offset: number }) | null {
   const y = root.getBoundingClientRect().top + dy
   const secs = sectionEls(root)
   if (!secs.length || secs[0].getBoundingClientRect().top > y) return null
   const si = Math.min(firstBelow(secs, y), secs.length - 1)
-  const grid = secs[si].querySelector('.ag-grid')
-  if (!grid || !grid.children.length) return null
-  const index = Math.min(firstBelow(grid.children, y), grid.children.length - 1)
+  const { grid, blocks } = sectionCells(secs[si])
   const sec = Number(secs[si].dataset.secI)
+  const tiles = grid?.children.length ?? 0
+  const inRows = blocks.length > 0 && (tiles === 0 || blocks[0].getBoundingClientRect().top <= y)
+  if (inRows) {
+    const b = blocks[Math.min(firstBelow(blocks, y), blocks.length - 1)]
+    return { sec, index: Number(b.dataset.from), offset: y - b.getBoundingClientRect().top }
+  }
+  if (!grid || !tiles) return null
+  const index = Math.min(firstBelow(grid.children, y), tiles - 1)
   return { sec, index, offset: y - (grid.children[index] as Element).getBoundingClientRect().top }
 }
 
-/** The cards whose cells lie from `above` px over the view's top to `below` px under its bottom. */
+/** The items whose cells lie from `above` px over the view's top to `below` px under its bottom. */
 function gridRangesNear(root: HTMLElement, above: number, below: number): CardRange[] {
   const r = root.getBoundingClientRect()
   const y0 = r.top - above
   const y1 = r.bottom + below
   const out: CardRange[] = []
-  for (const sec of sectionEls(root)) {
-    const sr = sec.getBoundingClientRect()
+  for (const secEl of sectionEls(root)) {
+    const sr = secEl.getBoundingClientRect()
     if (sr.bottom < y0 || sr.top > y1) continue
-    const grid = sec.querySelector('.ag-grid')
-    if (!grid || !grid.children.length) continue
-    const from = firstBelow(grid.children, y0)
-    let to = firstBelow(grid.children, y1)
-    // include the whole last row that starts above y1
-    while (to < grid.children.length && (grid.children[to] as Element).getBoundingClientRect().top <= y1) to++
-    if (to > from) out.push({ sec: Number(sec.dataset.secI), from, to })
+    const sec = Number(secEl.dataset.secI)
+    const { grid, blocks } = sectionCells(secEl)
+    if (grid && grid.children.length) {
+      const from = firstBelow(grid.children, y0)
+      let to = firstBelow(grid.children, y1)
+      // include the whole last row that starts above y1
+      while (to < grid.children.length && (grid.children[to] as Element).getBoundingClientRect().top <= y1) to++
+      if (to > from) out.push({ sec, from, to })
+    }
+    // a block of rows near the view is drawn whole (at most a screen of names)
+    for (const b of blocks) {
+      const br = b.getBoundingClientRect()
+      if (br.bottom < y0 || br.top > y1) continue
+      const from = Number(b.dataset.from)
+      out.push({ sec, from, to: from + b.children.length })
+    }
   }
   return out
 }
@@ -185,34 +248,35 @@ function remapLiveness(prev: GridLiveness, shapes: SectionShape[]): GridLiveness
   return { shapes, flags, all: isAllLive(flags) }
 }
 
-interface ArtistCardProps {
+interface CellProps {
   a: ArtistCard
-  slug: string | null | undefined
-  chip?: string
-  wide?: boolean
-  hideOrigin: boolean
-  observe: (el: HTMLElement | null) => void
   onOpen: (name: string) => void
   onPlay: (a: ArtistCard) => void
   onMenu: (e: React.MouseEvent, a: ArtistCard) => void
 }
+interface PictureProps extends CellProps {
+  slug: string | null | undefined
+  observe: (el: HTMLElement | null) => void
+}
 
-/** One artist card. Memoized (2026-10-21): a playback tick or one arriving
- *  photo used to re-render all ~1,940 cards (26 ms per tick; 30–120 ms per
- *  photo burst while scrolling into unseen letters) — now only the card whose
- *  photo arrived re-renders. */
-const ArtistCardView = memo(function ArtistCardView({ a, slug, chip, wide, hideOrigin, observe, onOpen, onPlay, onMenu }: ArtistCardProps) {
-  const meta = [a.genre, hideOrigin ? '' : a.origin].filter(Boolean).join(' · ')
-  // V7 (components/Card.tsx): click opens, the hover ▶ plays (the white disc
-  // with the orange play, Jake's pick 2026-10-21), right-click is the artist
-  // menu, drag carries the artist's songs.
+/** The artist's photo, or the initials disc: never album art. */
+function Portrait({ name, slug, size }: { name: string; slug: string | null | undefined; size: number }): JSX.Element {
+  return slug
+    ? <img src={artistImageUrl(slug, size)} alt="" draggable={false} loading="lazy" decoding="async" />
+    : <div className="ag-ini" style={{ background: hashColor(name) }}>{initials(name.replace(/^the\s+/i, ''))}</div>
+}
+
+/** A picture tile: an artist Jake owns a record by. Memoized (2026-10-21): a playback tick or
+ *  one arriving photo re-renders only the tile whose photo arrived, not every tile.
+ *  V7 (components/Card.tsx): click opens, the hover ▶ plays, right-click is the artist menu,
+ *  drag carries the artist's songs. */
+const ArtistTile = memo(function ArtistTile({ a, slug, chip, observe, onOpen, onPlay, onMenu }: PictureProps & { chip?: string }) {
   return (
     <Card
       kind="artist"
       innerRef={observe}
       name={a.name}
       className="ag-card"
-      extraClassName={wide ? 'ag-card--shelf' : undefined}
       artClassName="ag-ph"
       data={{ 'artist-name': a.name }}
       title={a.name}
@@ -221,46 +285,144 @@ const ArtistCardView = memo(function ArtistCardView({ a, slug, chip, wide, hideO
       onMenu={(e) => onMenu(e, a)}
       dragIds={() => a.tracks.map((t) => t.id)}
       art={<>
-        {slug
-          ? <img src={`artist-image://${slug}.jpg`} alt="" draggable={false} loading="lazy" decoding="async" />
-          : <div className="ag-ini" style={{ background: hashColor(a.name) }}>{initials(a.name.replace(/^the\s+/i, ''))}</div>}
+        <Portrait name={a.name} slug={slug} size={TILE_PHOTO} />
         <span className="ag-scrim" aria-hidden="true" />
       </>}
     >
       <div className="ag-name">{a.name}</div>
-      {meta && <div className="ag-meta">{meta}</div>}
       <div className="ag-meta">{a.albums ? `${plural(a.albums, 'album')} · ` : ''}{plural(a.tracks.length, 'song')}</div>
       {chip && <div className="ag-chip">{chip}</div>}
     </Card>
   )
 })
 
-interface GridSection { id?: string; title: string; sub?: string; items: ArtistCard[]; chip?: (a: ArtistCard) => string }
+/** A row of the index: an artist Jake has a song or two by. Everything a tile does (it is the
+ *  same Card), and no picture is asked for. Pointed at, it lights and a small ▶ appears. */
+const ArtistRow = memo(function ArtistRow({ a, onOpen, onPlay, onMenu }: CellProps) {
+  return (
+    <Card
+      kind="artist"
+      name={a.name}
+      className="ax-row"
+      artClassName="ax-play"
+      data={{ 'artist-name': a.name }}
+      onOpen={() => onOpen(a.name)}
+      onPlay={() => onPlay(a)}
+      onMenu={(e) => onMenu(e, a)}
+      dragIds={() => a.tracks.map((t) => t.id)}
+      art={null}
+    >
+      <span className="ax-name">{a.name}</span>
+      <span className="ax-count">{plural(a.tracks.length, 'song')}</span>
+    </Card>
+  )
+})
 
-interface ArtistSectionProps {
+/** A ranked row: a number (when it has one), a small round picture, the name, a note ("12
+ *  plays", "3 songs · today") and, with a share, the orange bar. The chart, Heavy rotation and
+ *  New in your library are all this row. */
+const RankRow = memo(function RankRow({ a, slug, rank, note, share, observe, onOpen, onPlay, onMenu }: PictureProps & { rank?: number; note: string; share?: number }) {
+  return (
+    <Card
+      kind="artist"
+      innerRef={observe}
+      name={a.name}
+      className="rk-row"
+      extraClassName={rank === undefined ? 'rk-row--plain' : undefined}
+      artClassName="rk-ph"
+      data={{ 'artist-name': a.name }}
+      onOpen={() => onOpen(a.name)}
+      onPlay={() => onPlay(a)}
+      onMenu={(e) => onMenu(e, a)}
+      dragIds={() => a.tracks.map((t) => t.id)}
+      art={<Portrait name={a.name} slug={slug} size={ROW_PHOTO} />}
+    >
+      {rank !== undefined && <span className="rk-rank">{rank}</span>}
+      <span className="rk-name">{a.name}</span>
+      <span className="rk-note">{note}</span>
+      <span className="rk-track" aria-hidden="true">{share !== undefined && <span className="rk-bar" style={{ width: `${Math.round(share * 1000) / 10}%` }} />}</span>
+    </Card>
+  )
+})
+
+/** One of the chart's top three: the picture, a big number, the name, the plays and the bar. */
+const PodiumCard = memo(function PodiumCard({ a, slug, rank, share, observe, onOpen, onPlay, onMenu }: PictureProps & { rank: number; share: number }) {
+  return (
+    <Card
+      kind="artist"
+      innerRef={observe}
+      name={a.name}
+      className="pd"
+      artClassName="pd-ph"
+      data={{ 'artist-name': a.name }}
+      onOpen={() => onOpen(a.name)}
+      onPlay={() => onPlay(a)}
+      onMenu={(e) => onMenu(e, a)}
+      dragIds={() => a.tracks.map((t) => t.id)}
+      art={<Portrait name={a.name} slug={slug} size={PODIUM_PHOTO} />}
+    >
+      <div className="pd-text">
+        <span className="pd-rank">{rank}</span>
+        <span className="pd-name">{a.name}</span>
+        <span className="pd-plays">{plural(a.plays, 'play')}</span>
+        <span className="rk-track" aria-hidden="true"><span className="rk-bar" style={{ width: `${Math.round(share * 1000) / 10}%` }} /></span>
+      </div>
+    </Card>
+  )
+})
+
+/** One section of the page. `items` is its artists in the order they are drawn: the first
+ *  `tiles` of them as pictures, the rest as rows under the pictures. */
+interface GridSection { id?: string; title: string; sub?: string; items: ArtistCard[]; tiles: number; chart?: boolean; chip?: (a: ArtistCard) => string }
+
+interface ArtistSectionProps extends Omit<PictureProps, 'a' | 'slug'> {
   s: GridSection
   si: number
-  /** One flag per card: drawn or a stand-in; null = all drawn. */
+  /** One flag per item: drawn or a stand-in; null = all drawn. */
   flags: Uint8Array | null
   photos: Map<string, string | null>
-  hideOrigin: boolean
-  observe: (el: HTMLElement | null) => void
-  onOpen: (name: string) => void
-  onPlay: (a: ArtistCard) => void
-  onMenu: (e: React.MouseEvent, a: ArtistCard) => void
+  /** Columns of rows at this width. */
+  cols: number
 }
 
-/** One letter (or sort group) of the grid. Memoized (Fluidity 4b): a batch of cards being drawn
- *  re-renders only the sections it touched, not all ~6,400 cards' slots. */
-const ArtistSection = memo(function ArtistSection({ s, si, flags, photos, hideOrigin, observe, onOpen, onPlay, onMenu }: ArtistSectionProps) {
+/** One letter (or sort group). Memoized (Fluidity 4b): a batch of items being drawn re-renders
+ *  only the sections it touched. */
+const ArtistSection = memo(function ArtistSection({ s, si, flags, photos, cols, observe, onOpen, onPlay, onMenu }: ArtistSectionProps) {
+  const drawn = (i: number): boolean => !flags || !!flags[i]
+  const rows = s.items.length - s.tiles
+  const blocks = rowBlocks(rows, cols, s.chart ? CHART_MAX_ROWS : INDEX_MAX_ROWS)
+  const most = s.chart ? (s.items[0]?.plays ?? 0) : 0
+  const hands = { observe, onOpen, onPlay, onMenu }
   return (
-    <section className="ag-sec" data-letter={s.id} data-sec-i={si}>
-      <h2 className="ag-h2">{s.title} <small>{s.sub ? `${s.sub} · ` : ''}{plural(s.items.length, 'artist')}</small></h2>
-      <div className="ag-grid">{s.items.map((a, i) => (!flags || flags[i]
-        ? <ArtistCardView key={a.name} a={a} slug={photos.get(a.name)} chip={s.chip?.(a)} hideOrigin={hideOrigin}
-            observe={observe} onOpen={onOpen} onPlay={onPlay} onMenu={onMenu} />
-        // a card not drawn yet: its cell, at a card's usual size (artists-grid.css)
-        : <div key={a.name} className="ag-card-ph" aria-hidden="true"><div className="ag-card-ph-art" /></div>))}</div>
+    <section className={`ag-sec${s.chart ? ' ag-sec--chart' : ''}`} data-letter={s.id} data-sec-i={si}>
+      {s.chart
+        ? <h2 className="ag-lab">Most played <small>every play, on every device</small></h2>
+        : <h2 className="ag-h2"><span>{s.title}</span> <small>{s.sub ? `${s.sub} · ` : ''}{plural(s.items.length, 'artist')}</small></h2>}
+      {s.tiles > 0 && (
+        <div className={`ag-grid${s.chart ? ' ag-grid--podium' : ''}`}>{s.items.slice(0, s.tiles).map((a, i) => {
+          // an item not drawn yet: its cell, at its usual size (artists-grid.css)
+          if (!drawn(i)) return <div key={a.name} className={s.chart ? 'pd-stand' : 'ag-card-ph'} aria-hidden="true">{!s.chart && <div className="ag-card-ph-art" />}</div>
+          return s.chart
+            ? <PodiumCard key={a.name} a={a} slug={photos.get(a.name)} rank={i + 1} share={playShare(a.plays, most) ?? 0} {...hands} />
+            : <ArtistTile key={a.name} a={a} slug={photos.get(a.name)} chip={s.chip?.(a)} {...hands} />
+        })}</div>
+      )}
+      {rows > 0 && !s.chart && <h3 className="ax-sub">A song or two{s.tiles > 0 && <small>{plural(rows, 'artist')}</small>}</h3>}
+      {rows > 0 && (
+        <div className={`ax-index${s.chart ? ' ax-index--chart' : ''}`} style={{ '--ax-cols': cols } as React.CSSProperties}>
+          {blocks.map((b) => (
+            <div key={b.from} className="ax-block" data-from={s.tiles + b.from} style={{ gridTemplateRows: `repeat(${b.rows}, auto)` }}>
+              {s.items.slice(s.tiles + b.from, s.tiles + b.to).map((a, k) => {
+                const i = s.tiles + b.from + k
+                if (!drawn(i)) return <div key={a.name} className={s.chart ? 'rk-row-ph' : 'ax-row-ph'} aria-hidden="true" />
+                return s.chart
+                  ? <RankRow key={a.name} a={a} slug={photos.get(a.name)} rank={i + 1} note={plural(a.plays, 'play')} share={playShare(a.plays, most) ?? 0} {...hands} />
+                  : <ArtistRow key={a.name} a={a} onOpen={onOpen} onPlay={onPlay} onMenu={onMenu} />
+              })}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   )
 })
@@ -275,6 +437,14 @@ export default function ArtistsView(): JSX.Element {
   const [fans, setFans] = useState<Record<string, number>>({})   // ListenBrainz listeners, for Depth
   const [heavy, setHeavy] = useState<Array<{ artist: string; plays: number }>>(lastHeavy)
   const [groupingOpen, setGroupingOpen] = useState(false)
+  const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null)
+  // The room the sections have (px): how many columns the names are set in.
+  const [pageWidth, setPageWidth] = useState(pageWidthNow)
+  const listWidth = pageWidth - 2 * gutterFor(pageWidth)
+  // Scrolled past the pills, a slim bar rides along with the name, the pills and the filter.
+  const [barOn, setBarOn] = useState(false)
+  const [barHeld, setBarHeld] = useState(false)   // its filter is being typed in: it stays
+  const sortsRef = useRef<HTMLDivElement>(null)
   // One filter (Brief 254): this box and the toolbar search in "This page"
   // mode write the same value (utils/pageFilter.ts); cleared when the page
   // unmounts (not under an artist or album page, which keep it mounted).
@@ -289,7 +459,7 @@ export default function ArtistsView(): JSX.Element {
   // The grid's place is remembered by artist (Fluidity 4b): cards above the fold may still be
   // stand-ins of an estimated height when the page comes back, so pixels alone would land on
   // another artist. The anchor names the card at the top of the page and how far past its top.
-  const sectionsRef = useRef<Array<{ title: string; items: ArtistCard[] }>>([])
+  const sectionsRef = useRef<GridSection[]>([])
   const sortRef = useRef<SortId>(sort)
   sortRef.current = sort
   const scrollAnchor = useMemo((): ScrollAnchor => ({
@@ -341,7 +511,7 @@ export default function ArtistsView(): JSX.Element {
         if (d && (!added || d < added)) added = d
       }
       const genre = top(genres)
-      return { name, tracks, albums: albums.size, plays, added, genre, family: FAMILY.get(genre) ?? '', origin: top(origins) }
+      return { name, tracks, albums: albums.size, plays, added, genre, family: FAMILY.get(genre) ?? '', origin: top(origins), record: ownsARecord(tracks) }
     }).sort((a, b) => compareNames(a.name, b.name))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [regularTracks, aliasVersion, elsewhere])
@@ -372,40 +542,48 @@ export default function ArtistsView(): JSX.Element {
   const favCandidates = useMemo((): FavoriteCandidate[] => artists.map((a) => ({ name: a.name, albums: a.albums, songs: a.tracks.length })), [artists])
   const shelves = useMemo(() => {
     if (sort !== 'az' || q) return null
-    const rotation = heavy.map((h) => ({ card: byKey.get(artistIdentityKey(canonicalArtist(h.artist))), plays: h.plays }))
-      .filter((x): x is { card: ArtistCard; plays: number } => !!x.card).slice(0, 12)
-    const fresh = artists.filter((a) => a.added).sort((a, b) => b.added.localeCompare(a.added)).slice(0, 12)
-    return { rotation, fresh }
+    // up to six, never the same artist twice (two spellings are one row), newest six arrivals
+    const rotation = heavyRotation(heavy, (artist) => byKey.get(artistIdentityKey(canonicalArtist(artist))))
+    const fresh = newArrivals(artists)
+    return { rotation, fresh, today: todayYmd() }
   }, [sort, q, heavy, byKey, artists])
 
   const sections = useMemo((): GridSection[] => {
+    type Raw = Omit<GridSection, 'tiles'>
+    // A section as it is drawn: pictures for the artists he owns a record by, then the index of
+    // names; the chart's first three up front, then the ranked rows (common/artists-list-plan.ts).
+    const lay = (raw: Raw[]): GridSection[] => raw.map((r) => {
+      const parts = r.chart ? chartParts(r.items) : letterParts(r.items, (a) => a.record)
+      return { ...r, items: [...parts.tiles, ...parts.rows], tiles: parts.tiles.length }
+    })
     const group = (key: (a: ArtistCard) => string): Map<string, ArtistCard[]> => {
       const m = new Map<string, ArtistCard[]>()
       for (const a of visible) { const k = key(a); m.set(k, [...(m.get(k) ?? []), a]) }
       return m
     }
-    if (sort === 'played') return [{ title: 'Most Played', sub: 'all-time plays', items: [...visible].sort((a, b) => b.plays - a.plays || b.tracks.length - a.tracks.length), chip: (a) => (a.plays ? plural(a.plays, 'play') : '') }]
+    if (sort === 'played') return lay([{ title: 'Most Played', chart: true, items: [...visible].sort((a, b) => b.plays - a.plays || b.tracks.length - a.tracks.length) }])
     if (sort === 'added') {
-      return [...group((a) => monthOf(a.added)).entries()].sort((x, y) => (y[1][0].added || '').localeCompare(x[1][0].added || ''))
-        .map(([k, v]) => ({ title: k, items: v.sort((a, b) => b.added.localeCompare(a.added)) }))
+      return lay([...group((a) => monthOf(a.added)).entries()].sort((x, y) => (y[1][0].added || '').localeCompare(x[1][0].added || ''))
+        .map(([k, v]) => ({ title: k, items: v.sort((a, b) => b.added.localeCompare(a.added)) })))
     }
     if (sort === 'genre') {
-      return [...group((a) => a.family || 'Unfiled').entries()].sort((x, y) => y[1].length - x[1].length)
-        .map(([k, v]) => ({ title: k, items: v.sort((a, b) => a.genre.localeCompare(b.genre) || compareNames(a.name, b.name)) }))
+      return lay([...group((a) => a.family || 'Unfiled').entries()].sort((x, y) => y[1].length - x[1].length)
+        .map(([k, v]) => ({ title: k, items: v.sort((a, b) => a.genre.localeCompare(b.genre) || compareNames(a.name, b.name)) })))
     }
     if (sort === 'country') {
-      return [...group((a) => a.origin || 'Origin unknown').entries()].sort((x, y) => Number(x[0] === 'Origin unknown') - Number(y[0] === 'Origin unknown') || y[1].length - x[1].length)
-        .map(([k, v]) => ({ title: k, items: v }))
+      return lay([...group((a) => a.origin || 'Origin unknown').entries()].sort((x, y) => Number(x[0] === 'Origin unknown') - Number(y[0] === 'Origin unknown') || y[1].length - x[1].length)
+        .map(([k, v]) => ({ title: k, items: v })))
     }
     if (sort === 'depth') {
       const layer = (a: ArtistCard): string => { const f = fans[a.name]; return f === undefined ? 'Not placed yet' : LAYERS.find(([, min]) => f >= min)![0] }
       const order = (k: string): number => (k === 'Not placed yet' ? 99 : LAYERS.findIndex(([n]) => n === k))
-      return [...group(layer).entries()].sort((x, y) => order(x[0]) - order(y[0]))
-        .map(([k, v]) => ({ title: k, sub: k === 'Not placed yet' ? 'no listener count yet' : 'by ListenBrainz listeners', items: v.sort((a, b) => (fans[b.name] ?? 0) - (fans[a.name] ?? 0)), chip: (a) => (fans[a.name] !== undefined ? `${fans[a.name].toLocaleString()} listeners` : '') }))
+      return lay([...group(layer).entries()].sort((x, y) => order(x[0]) - order(y[0]))
+        .map(([k, v]) => ({ title: k, sub: k === 'Not placed yet' ? 'no listener count yet' : 'by ListenBrainz listeners', items: v.sort((a, b) => (fans[b.name] ?? 0) - (fans[a.name] ?? 0)), chip: (a: ArtistCard) => (fans[a.name] !== undefined ? `${fans[a.name].toLocaleString()} listeners` : '') })))
     }
     const m = group((a) => artistSectionLetter(a.name))
-    return AZ_LETTERS.filter((L) => m.has(L)).map((L) => ({ id: L, title: L, items: m.get(L)! }))
+    return lay(AZ_LETTERS.filter((L) => m.has(L)).map((L) => ({ id: L, title: L, items: m.get(L)! })))
   }, [sort, visible, fans])
+  const cols = sort === 'played' ? chartColumns(listWidth) : indexColumns(listWidth)
   sectionsRef.current = sections
 
   // ── Which cards are drawn (Fluidity 4b, artistsLazy.ts) ──
@@ -452,6 +630,57 @@ export default function ArtistsView(): JSX.Element {
     if (!root || liveRef.current.all) return []
     return gridRangesNear(root, root.clientHeight, 2 * root.clientHeight)
   }, [])
+  // The page's width, for the columns of names (a parked page under a detail page has none: kept).
+  useLayoutEffect(() => {
+    const root = viewRootRef.current
+    if (!root) return
+    const measure = (): void => { const w = root.clientWidth; if (w > 0) { lastPageWidth = w; setPageWidth(w) } }
+    const ro = new ResizeObserver(measure)
+    ro.observe(root)
+    measure()
+    return () => ro.disconnect()
+  }, [])
+  // A new order starts where the hand is: the pills stay under the pointer (the shelves above
+  // them come and go with A–Z), and from the slim bar the list starts just under the bar.
+  const sortJumpRef = useRef<{ y: number; fromBar: boolean } | null>(null)
+  const pickSort = (id: SortId, fromBar: boolean): void => {
+    const root = viewRootRef.current
+    const row = sortsRef.current
+    if (root && row) sortJumpRef.current = { y: row.getBoundingClientRect().top - root.getBoundingClientRect().top, fromBar }
+    setSort(id)
+  }
+  useLayoutEffect(() => {
+    const jump = sortJumpRef.current
+    const root = viewRootRef.current
+    const row = sortsRef.current
+    sortJumpRef.current = null
+    if (!jump || !root || !row) return
+    const top = row.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop
+    root.scrollTop = jump.fromBar ? top - 12 : Math.max(0, top - jump.y)
+  }, [sort])
+  // A filter typed into the slim bar: the wall and the shelves above the list go (and come back
+  // when it is cleared), so the list is put just under the bar instead of wherever that left it.
+  const barShownRef = useRef(false)
+  const filteringRef = useRef(!!q)
+  useLayoutEffect(() => {
+    const was = filteringRef.current
+    filteringRef.current = !!q
+    const root = viewRootRef.current
+    const row = sortsRef.current
+    if (was === !!q || !barShownRef.current || !root || !row) return
+    root.scrollTop = row.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 12
+  }, [q])
+  useLayoutEffect(() => {
+    const root = viewRootRef.current
+    if (!root) return
+    const look = (): void => {
+      const row = sortsRef.current
+      setBarOn(!!row && row.getBoundingClientRect().bottom < root.getBoundingClientRect().top + 8)
+    }
+    look()
+    root.addEventListener('scroll', look, { passive: true })
+    return () => root.removeEventListener('scroll', look)
+  }, [sort, q])
   useLayoutEffect(() => {
     if (live.all) return
     makeLive(nearRanges(), false)   // a setState in a layout effect is rendered before the paint
@@ -475,7 +704,7 @@ export default function ArtistsView(): JSX.Element {
     if (!root || !live.all || !skipOffscreen) return
     const idle = (cb: () => void): number => (typeof requestIdleCallback === 'function' ? requestIdleCallback(cb, { timeout: 500 }) : window.setTimeout(cb, 50))
     const cancelIdle = (h: number): void => { if (typeof cancelIdleCallback === 'function') cancelIdleCallback(h); else clearTimeout(h) }
-    const keyOf = (el: HTMLElement): string => `${sortRef.current}|${sectionsRef.current[Number(el.dataset.secI)]?.title ?? ''}|${el.querySelector(':scope > .ag-grid')?.children.length ?? 0}`
+    const keyOf = (el: HTMLElement): string => { const sec = sectionsRef.current[Number(el.dataset.secI)]; return `${sortRef.current}|${sec?.title ?? ''}|${sec?.items.length ?? 0}|${el.querySelectorAll(':scope > .ax-index > .ax-block').length}` }
     let stopped = false
     let handle = 0
     let raf = 0
@@ -668,6 +897,9 @@ export default function ArtistsView(): JSX.Element {
   const lastActivityRef = useRef(0)
   const autoScrollAtRef = useRef(0)
   const noteActivity = useCallback(() => { if (Date.now() - autoScrollAtRef.current > 200) lastActivityRef.current = Date.now() }, [])
+  // One timer per flashed element: a second flash of the same artist (each key typed in Find
+  // flashes the first match) restarts its 1.4 s instead of being ended by the first one's timer.
+  const flashTimers = useRef(new WeakMap<HTMLElement, number>())
   const flashCard = useCallback((name: string, block: ScrollLogicalPosition = 'center') => {
     // Its card may still be a stand-in (Fluidity 4b): draw it and its neighbours first.
     const secs = sectionsRef.current
@@ -675,16 +907,17 @@ export default function ArtistsView(): JSX.Element {
       const index = secs[sec].items.findIndex((a) => a.name === name)
       if (index >= 0) { makeLive(windowAround(liveRef.current.shapes, { sec, index }), true); break }
     }
-    // The artist's place in the list, not its copy in a shelf at the top
-    // (Heavy rotation / New in your library) — a follow used to yank the page
-    // up to the shelf (2026-10-21, measured: back landed at 694 px from 48,694).
-    const sel = `.ag-card[data-artist-name="${CSS.escape(name)}"]`
+    // The artist's place in the list (a tile or a row of the index), not its copy in a shelf at
+    // the top (Heavy rotation / New in your library) — a follow used to yank the page up to the
+    // shelf (2026-10-21, measured: back landed at 694 px from 48,694).
+    const sel = `[data-artist-name="${CSS.escape(name)}"]`
     const el = (viewRootRef.current?.querySelector(`.ag-sec ${sel}`) ?? viewRootRef.current?.querySelector(sel)) as HTMLElement | null
     if (!el) return
     autoScrollAtRef.current = Date.now()
     pinIntoView(el, block)
+    window.clearTimeout(flashTimers.current.get(el))
     el.classList.add('find-hit')
-    window.setTimeout(() => el.classList.remove('find-hit'), 1400)
+    flashTimers.current.set(el, window.setTimeout(() => el.classList.remove('find-hit'), 1400))
   }, [makeLive])
   const find = useFindState(lib.currentView === 'artists')   // a kept-alive (hidden) grid never answers ⌘F
   const findMatches = useMemo(() => {
@@ -723,62 +956,103 @@ export default function ArtistsView(): JSX.Element {
   }, [pb.nowPlaying?.id, lib.currentView])
 
   const openArtist = useCallback((name: string) => libDispatch({ type: 'VIEW_ARTIST_DETAIL', artistName: name }), [libDispatch])
-  const hideOrigin = sort === 'country'
-  const card = (a: ArtistCard, chip?: string, wide?: boolean): JSX.Element => (
-    <ArtistCardView key={a.name} a={a} slug={photos.get(a.name)} chip={chip} wide={wide} hideOrigin={hideOrigin}
-      observe={observe} onOpen={openArtist} onPlay={playArtist} onMenu={openArtistMenu} />
-  )
-  // The shelves + A–Z sections as ONE memoized element tree (2026-10-21): a
-  // render for any other reason (a playback tick, the find bar) reuses it, so
-  // React skips all ~1,940 cards instead of diffing them.
+  const hands = { observe, onOpen: openArtist, onPlay: playArtist, onMenu: openArtistMenu }
+  // The shelves + the sections as ONE memoized element tree (2026-10-21): a render for any other
+  // reason (a playback tick, the find bar) reuses it, so React skips every tile and row instead
+  // of diffing them.
   const body = useMemo(() => (
     <>
-      {shelves && shelves.rotation.length > 0 && (
-        <section className="ag-shelf">
-          <h2 className="ag-h2">Heavy rotation <small>last 30 days</small></h2>
-          <div className="ag-row">{shelves.rotation.map(({ card: a, plays }) => card(a, plural(plays, 'play'), true))}</div>
-        </section>
+      {shelves && (shelves.rotation.length > 0 || shelves.fresh.length > 0) && (
+        <div className="ag-shelves">
+          {shelves.rotation.length > 0 && (
+            <section className="ag-shelf">
+              <h2 className="ag-lab">Heavy rotation <small>last 30 days</small></h2>
+              <div className="rk-rows">{shelves.rotation.map(({ card: a, plays }, i) => (
+                <RankRow key={a.name} a={a} slug={photos.get(a.name)} rank={i + 1} note={plural(plays, 'play')} share={playShare(plays, shelves.rotation[0].plays) ?? 0} {...hands} />
+              ))}</div>
+            </section>
+          )}
+          {shelves.fresh.length > 0 && (
+            <section className="ag-shelf">
+              <h2 className="ag-lab">New in your library</h2>
+              <div className="rk-rows">{shelves.fresh.map((a) => (
+                <RankRow key={a.name} a={a} slug={photos.get(a.name)} note={[plural(a.tracks.length, 'song'), arrivedWhen(a.added, shelves.today)].filter(Boolean).join(' · ')} {...hands} />
+              ))}</div>
+            </section>
+          )}
+        </div>
       )}
-      {shelves && shelves.fresh.length > 0 && (
-        <section className="ag-shelf">
-          <h2 className="ag-h2">New in Your Library</h2>
-          <div className="ag-row">{shelves.fresh.map((a) => card(a, new Date(`${a.added}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), true))}</div>
-        </section>
-      )}
+    </>
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [shelves, photos, observe, openArtist, playArtist, openArtistMenu])
+  const list = useMemo(() => (
+    <>
       {sections.map((s, si) => (
-        <ArtistSection key={s.title} s={s} si={si} flags={live.all ? null : live.flags[si]} photos={photos} hideOrigin={hideOrigin}
-          observe={observe} onOpen={openArtist} onPlay={playArtist} onMenu={openArtistMenu} />
+        <ArtistSection key={s.title} s={s} si={si} flags={live.all ? null : live.flags[si]} photos={photos} cols={cols} {...hands} />
       ))}
     </>
-    // card() closes over exactly these:
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [shelves, sections, live, photos, hideOrigin, observe, openArtist, playArtist, openArtistMenu])
+  ), [sections, live, photos, cols, observe, openArtist, playArtist, openArtistMenu])
+
+  const pills = (fromBar: boolean): JSX.Element => (
+    <div className="ag-pills" role="tablist" aria-label="Sort artists">
+      {SORTS.map(([id, label]) => (
+        <button key={id} type="button" role="tab" aria-selected={sort === id} className={`ag-sort${sort === id ? ' ag-sort--on' : ''}`}
+          onClick={() => pickSort(id, fromBar)}>{label}</button>
+      ))}
+    </div>
+  )
+  const filterBox = (placeholder: string, inBar: boolean): JSX.Element => (
+    <div className="list-filter">
+      <input className="list-filter-input" type="text" placeholder={placeholder} value={listFilter}
+        onChange={(e) => setListFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setListFilter('') }} spellCheck={false} aria-label="Filter artists"
+        onFocus={inBar ? () => setBarHeld(true) : undefined} onBlur={inBar ? () => setBarHeld(false) : undefined} />
+      {listFilter && <button className="list-filter-clear" onClick={() => setListFilter('')} aria-label="Clear filter" title="Clear">×</button>}
+    </div>
+  )
+  const moreItems: MenuEntry[] = [{ label: 'Group Artists…', onClick: () => setGroupingOpen(true) }]
+  const showBar = barOn || barHeld
+  barShownRef.current = showBar
 
   return (
-    <div className={`artists-view ag${skipOffscreen ? ' ag--skip-offscreen' : ''}`} ref={viewRootRef} onClickCapture={noteActivity} onWheelCapture={noteActivity} onKeyDownCapture={noteActivity}>
-      <div className="ag-head">
-        <h1 className="ag-title">Artists<span>{plural(visible.length, 'artist')}</span></h1>
-        <div className="artists-toolbar ag-tools">
-          <div className="list-filter">
-            <span className="list-filter-icon" aria-hidden="true">⌕</span>
-            <input className="list-filter-input" type="text" placeholder="Filter by artist, genre or country" value={listFilter}
-              onChange={(e) => setListFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setListFilter('') }} spellCheck={false} aria-label="Filter artists" />
-            {listFilter && <button className="list-filter-clear" onClick={() => setListFilter('')} aria-label="Clear filter" title="Clear">×</button>}
+    <div className={`artists-view ag jt-stage${pageWidth < TIGHT_PX ? ' ag--tight' : ''}${sort === 'az' && visible.length > 0 ? ' ag--rail' : ''}${skipOffscreen ? ' ag--skip-offscreen' : ''}`} ref={viewRootRef} onClickCapture={noteActivity} onWheelCapture={noteActivity} onKeyDownCapture={noteActivity}>
+      {/* Scrolled past the pills: the name, the orders and the filter ride along. It lies over the
+          top of the page and takes no room, so nothing moves when it comes. */}
+      <div className="ag-bar-anchor">
+        {showBar && (
+          <div className="ag-bar">
+            <span className="ag-bar-name">Artists</span>
+            {pills(true)}
+            <span className="ag-bar-gap" />
+            {filterBox('Filter', true)}
           </div>
-          <button className="artists-group-btn" onClick={() => setGroupingOpen(true)}>Group Artists</button>
-        </div>
+        )}
       </div>
-      <div className="ag-sorts" role="tablist" aria-label="Sort artists">
-        {SORTS.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={sort === id} className={`ag-sort${sort === id ? ' ag-sort--on' : ''}`}
-            onClick={() => { setSort(id); viewRootRef.current?.scrollTo({ top: 0 }) }}>{label}</button>
-        ))}
+      <div className="ag-head">
+        <h1 className="ag-title">Artists</h1>
+        <span className="ag-count" aria-label={plural(visible.length, 'artist')}>{visible.length.toLocaleString('en-US')}</span>
+        <div className="ag-tools">
+          {filterBox('Filter by artist, genre or country', false)}
+          <button
+            type="button"
+            className="ag-more"
+            aria-label="More"
+            title="More"
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMoreMenu({ x: r.right - 160, y: r.bottom + 6 }) }}
+          >•••</button>
+        </div>
       </div>
       <ScrollTopButton targetRef={viewRootRef} />
       {find.open && (
         <FindBar query={find.query} onQuery={find.setQuery} current={find.cursor} total={findMatches.length}
           onNext={() => stepFind(1)} onPrev={() => stepFind(-1)} onClose={find.close} placeholder="Find artist…" />
       )}
+      {/* Top of the page in every sort; hidden only while a filter narrows it. */}
+      {!q && (
+        <FavoriteArtistsRow artists={favCandidates} onOpenArtist={(name) => libDispatch({ type: 'VIEW_ARTIST_DETAIL', artistName: name })} />
+      )}
+      {body}
+      <div className="ag-sorts" ref={sortsRef}>{pills(false)}</div>
       {visible.length === 0 && <EmptyState query={listFilter} noun="artists" />}
       {sort === 'az' && visible.length > 0 && (
         <div className="artists-az-anchor">
@@ -790,12 +1064,9 @@ export default function ArtistsView(): JSX.Element {
           </div>
         </div>
       )}
-      {/* Top of the page in every sort; hidden only while a filter narrows it. */}
-      {!q && (
-        <FavoriteArtistsRow artists={favCandidates} onOpenArtist={(name) => libDispatch({ type: 'VIEW_ARTIST_DETAIL', artistName: name })} />
-      )}
-      {body}
+      {list}
       {groupingOpen && <ArtistGroupingModal onClose={() => setGroupingOpen(false)} />}
+      {moreMenu && <ContextMenu x={moreMenu.x} y={moreMenu.y} items={moreItems} onClose={() => setMoreMenu(null)} />}
       {ctxMenu && (
         <ContextMenu x={ctxMenu.x} y={ctxMenu.y} onClose={() => setCtxMenu(null)}
           items={artistMenuEntries({ name: ctxMenu.a.name, tracks: ctxMenu.a.tracks, playlists: lib.playlists, playTrack, libDispatch, pbDispatch })} />

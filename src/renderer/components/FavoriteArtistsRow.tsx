@@ -1,18 +1,20 @@
 /**
- * FAVORITE ARTISTS (2026-10-18) — Jake's ranked artists (ten since
- * 2026-11-26, in rows of five), top of the
- * Artists page, synced both ways with the phone through homemini
- * (renderer/syncedPicks.ts). Same photo circles as the grid below
- * (artist-photo.ts portraits via artist-image://, initials disc when there is
- * no photo — never album art). Click → the artist page; right-click →
- * Replace… / Remove / Move Left / Move Right; an empty slot opens the picker
- * (library artists not already in the row).
+ * YOUR TEN (Brief 275, built 2026-12-24 to Jake's approved drawing; favourites since 2026-10-18,
+ * ten since 2026-11-26): Jake's ranked artists as a wall of pictures across the top of the
+ * Artists page, synced both ways with the phone through homemini (renderer/syncedPicks.ts).
+ * Seven columns by two rows: #1 takes four cells, #2 two, #3 to #10 one each; a narrow page gets
+ * four columns with #1 and #2 four cells each (styles/synced-picks.css). The number and the name
+ * sit over the bottom of each picture on a dark fade; names wrap, never cut. The pictures are
+ * artist-photo.ts portraits via artist-image://, an initials tile when there is none (never album
+ * art). Click → the artist page; right-click → Replace… / Remove / Move Left / Move Right; an
+ * empty slot is a quiet tile that opens the picker (library artists not already on the wall).
  */
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import ContextMenu, { type MenuEntry } from './ContextMenu'
 import PicksPicker, { type PickerItem } from './PicksPicker'
 import { sessionArtistImages, hashColor, initials } from '../utils/artistPortrait'
 import { canonicalArtist } from '../utils/artistAlias'
+import { artistImageUrl } from '../artistPageModel'
 import { setNotice } from '../activity'
 import { useFavoriteArtists, saveFavoriteArtists, picksStatusLine, picksEditable } from '../syncedPicks'
 import {
@@ -42,9 +44,14 @@ async function commit(next: FavoriteSlot[], from: { tailKnown?: boolean }): Prom
   if (!r.ok) setNotice(r.error, { kind: 'error' })
 }
 
-function Portrait({ name, slug }: { name: string; slug: string | null | undefined }): JSX.Element {
+/** The widths asked of artist-image:// (2x of what is drawn): the two big tiles, a single cell, a picker row. */
+const BIG_PHOTO = 640
+const CELL_PHOTO = 360
+const PICKER_PHOTO = 96
+
+function Portrait({ name, slug, size }: { name: string; slug: string | null | undefined; size: number }): JSX.Element {
   return slug
-    ? <img src={`artist-image://${slug}.jpg`} alt="" draggable={false} decoding="async" />
+    ? <img src={artistImageUrl(slug, size)} alt="" draggable={false} decoding="async" />
     : <div className="ag-ini" style={{ background: hashColor(name) }}>{initials(name.replace(/^the\s+/i, ''))}</div>
 }
 
@@ -114,7 +121,7 @@ export default function FavoriteArtistsRow({ artists, onOpenArtist }: Props): JS
     key,
     title: a.name,
     subtitle: [a.albums ? plural(a.albums, 'album') : '', plural(a.songs, 'song')].filter(Boolean).join(' · '),
-    art: <Portrait name={a.name} slug={photos.get(a.name)} />,
+    art: <Portrait name={a.name} slug={photos.get(a.name)} size={PICKER_PHOTO} />,
   })), [candidates, photos])
 
   const open = (slot: number): void => {
@@ -128,56 +135,59 @@ export default function FavoriteArtistsRow({ artists, onOpenArtist }: Props): JS
   const status = picksStatusLine(picks)
 
   return (
-    <section className="ag-shelf fav" aria-label="Favorite artists">
+    <section className="fav" aria-label="Favorite artists">
       <div className="fav-head">
-        <h2 className="ag-h2">Favorite artists <small>top {FAVORITE_ARTIST_SLOT_COUNT} · synced with your phone</small></h2>
+        <h2 className="ag-lab">Your {countWord(FAVORITE_ARTIST_SLOT_COUNT)} <small>the same {countWord(FAVORITE_ARTIST_SLOT_COUNT)} as on your phone</small></h2>
         {status && <span className={`picks-status picks-status--${status.tone}`}>{status.text}</span>}
       </div>
-      <div className="fav-row">
-        {values.map((v, i) => {
-          // Same markup as the grid's cards below (ArtistsView: a div with
-          // role=button), so .ag-ph / .ag-name / .ag-meta draw identically.
-          const act = v ? () => open(i) : () => choose(i)
-          const common = {
-            role: 'button' as const,
-            tabIndex: 0,
-            onClick: act,
-            onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act() } },
-            onContextMenu: (e: ReactMouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, slot: i }) },
-          }
-          if (!v) {
+      <div className="fav-wall-box">
+        <div className="fav-wall">
+          {values.map((v, i) => {
+            const act = v ? () => open(i) : () => choose(i)
+            const common = {
+              role: 'button' as const,
+              tabIndex: 0,
+              onClick: act,
+              onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act() } },
+              onContextMenu: (e: ReactMouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, slot: i }) },
+            }
+            if (!v) {
+              return (
+                <div
+                  key={i}
+                  {...common}
+                  className={`fav-tile fav-tile--n${i + 1} fav-tile--empty`}
+                  title={`Favorite artist ${i + 1} — choose an artist`}
+                  aria-label={`Empty favorite artist slot ${i + 1}. Choose an artist.`}
+                >
+                  <div className="fav-cap">
+                    <span className="fav-num">{i + 1}</span>
+                    <span className="fav-sub">Choose an artist</span>
+                  </div>
+                </div>
+              )
+            }
+            const card = cardFor(v)
+            const name = card?.name ?? v
             return (
               <div
                 key={i}
                 {...common}
-                className="ag-card fav-card fav-card--empty"
-                title={`Favorite artist ${i + 1} — choose an artist`}
-                aria-label={`Empty favorite artist slot ${i + 1}. Choose an artist.`}
+                className={`fav-tile fav-tile--n${i + 1}${card ? '' : ' fav-tile--missing'}`}
+                title={`${i + 1}. ${name}${card ? '' : ' (not in this library)'}`}
+                aria-label={`Favorite artist number ${i + 1}: ${name}`}
               >
-                <div className="fav-ph-wrap"><div className="ag-ph fav-ph--empty"><span className="fav-empty-rank">{i + 1}</span></div></div>
-                <div className="ag-meta">Choose an artist</div>
+                <Portrait name={name} slug={photos.get(name)} size={i < 2 ? BIG_PHOTO : CELL_PHOTO} />
+                <span className="fav-fade" aria-hidden="true" />
+                <div className="fav-cap">
+                  <span className="fav-num">{i + 1}</span>
+                  <span className="fav-name">{name}</span>
+                  {i < 2 && card && <span className="fav-sub">{plural(card.songs, 'song')}</span>}
+                </div>
               </div>
             )
-          }
-          const card = cardFor(v)
-          const name = card?.name ?? v
-          return (
-            <div
-              key={i}
-              {...common}
-              className={`ag-card fav-card${card ? '' : ' fav-card--missing'}`}
-              title={`${i + 1}. ${name}${card ? '' : ' (not in this library)'}`}
-              aria-label={`Favorite artist number ${i + 1}: ${name}`}
-            >
-              <div className="fav-ph-wrap">
-                <div className="ag-ph"><Portrait name={name} slug={photos.get(name)} /></div>
-                <span className="fav-rank">{i + 1}</span>
-              </div>
-              <div className="ag-name">{name}</div>
-              {card && <div className="ag-meta">{card.albums ? `${plural(card.albums, 'album')} · ` : ''}{plural(card.songs, 'song')}</div>}
-            </div>
-          )
-        })}
+          })}
+        </div>
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.slot)} onClose={() => setMenu(null)} />}
       {picking !== null && (

@@ -581,8 +581,11 @@ rules (JakeTunesMobile `ArtistPagePlan.swift`, `ArtistPageTint`).
   of the font or the colours.
 - **The album page** (`AlbumDetailView.tsx`, `styles/album-stage.css`): the photographed jewel
   case (300 px cover), the small line, the title and Play / Shuffle / ••• hold still on the left
-  (452 px, sticky; a narrow window gets a smaller case, then one column); the pager line, the
-  songs, his numbers, the story, the band and credits and "More by" pass on the right. What it
+  (452 px, sticky; a narrow window gets a smaller case, then, under 860 px of page, one column,
+  so the song table never runs off the side); the pager line, the songs, his numbers, the story,
+  the band and credits and "More by" pass on the right. The band's heading sits above the row
+  that holds the tiles and the credits: beside the tiles the credits start level with them, and
+  credits that do not fit go under with no spacer. What it
   says is `src/common/album-page-plan.ts` (⚠️ TWIN of the phone's `AlbumPagePlan.swift`). The
   songs are still the one song table, in the page's skin, with three props added for it:
   `rowHeight`, `columnWidths` and `playLine` (the orange line and "N plays"). The story, band and
@@ -595,4 +598,24 @@ rules (JakeTunesMobile `ArtistPagePlan.swift`, `ArtistPageTint`).
   Concert sit under the buttons on a declared record. Gone: the brushed-metal header, the facts
   line, the status line, "Loading album history…". The concert page still wears the old header
   (`.apd-head` and friends in `album-page.css`).
+- **The Artists list** (`ArtistsView.tsx`, `styles/artists-grid.css`): the same dark kit on plain
+  ink `#111113` (a list has no cover colour). "Artists", the count, the filter and one "•••"
+  (Group Artists); "Your ten", the favourites as a wall of pictures (`FavoriteArtistsRow.tsx`,
+  `styles/synced-picks.css`: 7 columns, #1 four cells, #2 two; under 860 px of room 4 columns
+  with #1 and #2 four cells each); Heavy rotation beside New in your library as rows (A to Z, no
+  filter); the orders as pills, and a slim bar with them once the page is scrolled. **An artist
+  he owns a record by is a picture tile; an artist he has a song or two by is a row in an index
+  of names under the tiles**, in columns that read down, in blocks of at most 24 rows. The rule
+  is `src/common/artists-list-plan.ts` (pure, tested): a record is one album with 4 or more of
+  the artist's songs. A row is the same `Card` as a tile (open, play, the artist menu, drag) and
+  **asks for no picture**. Most played is a chart: three up front, then ranked rows. A section's
+  artists stay ONE ordered list (tiles first, then rows), so the lazy fill, the scroll memory
+  and End / Home (`artistsLazy.ts`) work as before; the DOM helpers treat a block of rows as a
+  unit. Heavy rotation shows six and never one artist twice, so main sends twelve
+  (`listening-memory.ts`). Orange is the only accent: no teal on the page or in Group Artists.
+  Under 1000 px of page (`ag--tight`) the margins are 32 px, the slim bar is two lines, and the
+  letter rail gets its own room (`ag--rail`): no name runs under it, it starts under the bar,
+  and the back-to-top button stands beside it. Sections and artists carry `scroll-margin-top`,
+  so a letter, a Find hit or a follow never lands under the bar. A flash has one timer per
+  element (`flashTimers`): each key typed in Find restarts it instead of ending it early.
 

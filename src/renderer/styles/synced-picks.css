@@ -67,7 +67,7 @@
 
 /* Rank badge: the phone's — white numeral on the brand orange, lower left,
    4px in from the cover's corner. */
-.isl-rank, .fav-rank {
+.isl-rank {
   position: absolute;
   min-width: 17px;
   padding: 0 var(--space-2);
@@ -105,32 +105,53 @@
 .isl-plus { opacity: 0; transition: opacity var(--motion-instant) var(--motion-ease); }
 .isl-slot--empty:hover .isl-plus, .isl-slot--empty:focus-visible .isl-plus { opacity: 1; }
 
-/* ── Favorite artists row (sits in the Artists page's .ag-shelf rhythm and
-   reuses its photo circle / name / meta classes) ─────────────────────── */
+/* ── Your ten: the favourite artists as a wall of pictures, on the Artists page's ink
+   (Brief 275; the inks and the pixel face are stage.css's, the gutter is artists-grid.css's).
+   Seven columns by two rows: #1 four cells, #2 two, #3 to #10 one each: fourteen cells, no hole.
+   Under 860 px of room: four columns, #1 and #2 four cells each, then two rows of four. ── */
+.fav { padding: 18px var(--ag-gutter, 48px) 0; }
 .fav-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--space-5); }
-.fav-row {
-  display: grid;
-  /* Five to a row: ten favourites are two rows, as on the phone. */
-  grid-template-columns: repeat(5, minmax(0, 150px));
-  gap: 18px;   /* = .ag-row */
-  padding-bottom: var(--space-5);
+.fav .picks-status { margin-bottom: 10px; font-size: 12.5px; color: var(--ad-dim); }
+.fav .picks-status--warn { color: var(--ad-peach); }
+.fav-wall-box { container-type: inline-size; }
+.fav-wall { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 138px; gap: 6px; }
+.fav-tile { position: relative; border-radius: 8px; overflow: hidden; background: #26262a; cursor: pointer; user-select: none; }
+.fav-tile--n1 { grid-column: span 2; grid-row: span 2; }
+.fav-tile--n2 { grid-column: span 2; }
+.fav-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; display: block; }
+.fav-tile .ag-ini { position: absolute; inset: 0; width: auto; height: auto; padding-bottom: 18%; box-sizing: border-box; font-size: 30px; }
+.fav-tile--n1 .ag-ini { font-size: 64px; }
+.fav-tile--n2 .ag-ini { font-size: 40px; }
+.fav-fade { position: absolute; inset: 0; background: linear-gradient(transparent 38%, rgba(0, 0, 0, 0.86)); pointer-events: none; }
+.fav-tile::after { content: ''; position: absolute; inset: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); pointer-events: none; }
+.fav-tile:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5); }
+.fav-tile:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* The number stands to the left of the name; the song count sits under the name. */
+.fav-cap { position: absolute; left: 10px; right: 10px; bottom: 7px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 7px; align-items: end; }
+.fav-num { grid-column: 1; grid-row: 1 / span 2; }
+.fav-name, .fav-sub { grid-column: 2; }
+.fav-num { font-family: var(--ad-pix); font-size: 13px; line-height: 1.2; color: var(--ad-orange); }
+.fav-name { font-family: var(--ad-pix); font-size: 11px; line-height: 1.4; color: #fff; overflow-wrap: anywhere; }
+.fav-sub { margin-top: 1px; font-size: 11.5px; line-height: 1.35; color: #D5DAE0; }
+.fav-tile--n1 .fav-cap { left: 16px; right: 16px; bottom: 13px; column-gap: 12px; }
+.fav-tile--n1 .fav-num { font-size: 44px; line-height: 1; }
+.fav-tile--n1 .fav-name { font-size: 21px; line-height: 1.3; }
+.fav-tile--n2 .fav-num { font-size: 24px; line-height: 1; }
+.fav-tile--n2 .fav-name { font-size: 15px; line-height: 1.35; }
+/* An empty slot: a quiet tile that opens the picker. */
+.fav-tile--empty { background: rgba(255, 255, 255, 0.04); }
+.fav-tile--empty::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.fav-tile--empty .fav-num { color: var(--ad-dim); }
+.fav-tile--empty .fav-sub { color: var(--ad-dim); }
+.fav-tile--empty:hover .fav-num { color: var(--ad-orange); }
+/* A pick for an artist this Mac doesn't hold (the phone's library can differ). */
+.fav-tile--missing img, .fav-tile--missing .ag-ini { opacity: 0.45; }
+@container (max-width: 859px) {
+  .fav-wall { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 116px; }
+  .fav-tile--n2 { grid-row: span 2; }
+  .fav-tile--n1 .fav-num { font-size: 34px; }
+  .fav-tile--n1 .fav-name { font-size: 17px; }
 }
-.fav-card { width: 100%; }
-.fav-ph-wrap { position: relative; width: 100%; margin-bottom: 6px; }
-.fav-ph-wrap .ag-ph { margin-bottom: 0; }
-/* 2px white ring so the badge reads on top of any photo edge */
-.fav-rank { left: 7%; bottom: 7%; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, 0.25); }
-.fav-ph--empty {
-  display: flex; align-items: center; justify-content: center;
-  background: var(--row-alt);
-  border: 1.5px dashed var(--border-light);
-  box-shadow: none;
-  color: var(--text-dim);
-  transition: border-color var(--motion-instant) var(--motion-ease), color var(--motion-instant) var(--motion-ease);
-}
-.fav-card--empty:hover .fav-ph--empty { border-color: rgba(var(--brand-orange-rgb), 0.55); color: var(--brand-orange); box-shadow: none; }
-.fav-empty-rank { font-size: var(--font-24); font-weight: var(--fw-semibold); font-variant-numeric: var(--num-tabular); }
-.fav-card--missing .ag-ph { opacity: 0.45; }
 
 /* ── Picker sheet ─────────────────────────────────────────────────────── */
 .picks-overlay {
