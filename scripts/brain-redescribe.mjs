@@ -128,6 +128,28 @@ export function memoryYieldReason({ pressureLevel = null, swapUsedMB = null } = 
   return null
 }
 
+/**
+ * Save when the run is ended from outside. The night script
+ * (scripts/launchd/brain-redescribe-run.sh) ends a night by signal when the
+ * music server stops answering or swap passes its limit; until 2026-12-24 the
+ * trainer simply died there, and whatever it had described since its last
+ * save (every 50 songs) was described again the next night. `save` runs once,
+ * then the process leaves with 143 whether or not the save worked: the script
+ * is waiting to get the memory back. `proc` is `process` (a stand-in in tests).
+ */
+export function saveOnStop(proc, save) {
+  let stopping = false
+  const stop = () => {
+    if (stopping) return
+    stopping = true
+    try { save() } catch { /* leaving matters more; the last save stands */ }
+    proc.exit(143)
+  }
+  proc.on('SIGTERM', stop)
+  proc.on('SIGINT', stop)
+  return stop
+}
+
 /** The default staged file, and the live store a staged file must never be. */
 export const DEFAULT_NEXT_FILE = 'brain-descriptors.next.json'
 const LIVE_STORE = 'brain-descriptors.json'

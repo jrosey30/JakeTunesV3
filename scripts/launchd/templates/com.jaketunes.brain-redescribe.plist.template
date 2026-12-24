@@ -24,6 +24,13 @@
      The run also steps aside when swap in use passes 10 GB (before, only at
      memory pressure "critical", which 19 GB of swap never reached). Model,
      context, prompt and sampling are unchanged.
+     2026-12-24 (the music server comes first): with the model loaded the
+     music server on this machine (localhost:3000) stopped answering for as
+     long as the run lasted, an hour on 12-23, and no guard saw it (swap stood
+     at 7.4 GB, under both limits). The wrapper now asks the music server
+     itself before the run and every 5 s during it; slower than 2 s twice in
+     a row and the night ends, the model stopped first, what was described
+     saved. Nothing in this plist changes for it.
      Path tokens are rendered by install-launchagents.sh. -->
 <plist version="1.0"><dict>
   <key>Label</key><string>com.jaketunes.brain-redescribe</string>
