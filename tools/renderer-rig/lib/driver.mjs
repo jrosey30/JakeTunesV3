@@ -7,6 +7,8 @@ import { writeFileSync, mkdirSync } from 'node:fs'
 import { app, contentTracing } from 'electron'
 import { join } from 'node:path'
 
+import { withLimit, whyQuiet, QUIET_WORDS } from './limit.mjs'
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /** One line for a step's motion: each transition (kind, how long it ran) and each page fade. */
@@ -21,7 +23,22 @@ export function createDriver({ win, backend, outDir, log, opts }) {
   const wc = win.webContents
   const steps = []
   const shots = []
-  const page = (js) => wc.executeJavaScript(js, true)
+  const ask = (js) => wc.executeJavaScript(js, true)
+  // Every question to the page has a limit (lib/limit.mjs). Past it the run stops there, saying
+  // which step was under way and which of three things was true: the renderer stuck, the window
+  // not painted, or the page waiting for something of its own.
+  let doing = 'before the first step'
+  const PAGE_LIMIT_MS = opts.pageLimitMs ?? 30000
+  const page = async (js, { limitMs = PAGE_LIMIT_MS } = {}) => {
+    try {
+      return await withLimit(ask(js), limitMs, () => `step "${doing}": the page did not answer in ${limitMs} ms (${String(js).slice(0, 90)})`)
+    } catch (e) {
+      if (!e || !e.limit) throw e
+      const said = `${e.message}: ${QUIET_WORDS[await whyQuiet(ask)]}`
+      log(`  ! ${said}`)
+      throw new Error(said)
+    }
+  }
   const J = (v) => JSON.stringify(v)
   const CLICK_HOLD_MS = opts.clickHoldMs ?? 40
 
@@ -30,6 +47,7 @@ export function createDriver({ win, backend, outDir, log, opts }) {
     const began = Date.now()
     for (;;) {
       const loc = await page(`__jtH.locate(${J(s)})`)
+      if (loc.noFrameMs) log(`  ! step "${doing}": no animation frame in ${loc.noFrameMs} ms while finding ${J(s)}; its place was read as it stood`)
       if (loc.found && loc.connected !== false) return loc
       if (Date.now() - began > timeout) throw new Error(`not found: ${J(s)} (matches: ${loc.count})`)
       await sleep(60)
@@ -105,7 +123,7 @@ export function createDriver({ win, backend, outDir, log, opts }) {
       await sleep(interval)
     }
   }
-  const settle = (quietMs = 300, capMs = 8000, t0) => page(`__jtH.settle(${quietMs}, ${capMs}, ${t0 === undefined ? 'undefined' : t0})`)
+  const settle = (quietMs = 300, capMs = 8000, t0) => page(`__jtH.settle(${quietMs}, ${capMs}, ${t0 === undefined ? 'undefined' : t0})`, { limitMs: capMs + 10000 })
 
   /**
    * Click into a field and give it focus as a focused window would. The rig's window is never
@@ -200,6 +218,7 @@ export function createDriver({ win, backend, outDir, log, opts }) {
   async function step(name, action, o = {}) {
     const quietMs = o.quietMs ?? 300
     const capMs = o.capMs ?? 8000
+    doing = name
     if (o.preSettle !== false) await settle(250, 4000)       // start from a quiet page (preSettle: false = act now, mid-whatever)
     const pre = await page(`(() => { const H = __jtH; return { t0: H.mark(), mutations0: H.mutations, images0: H.images } })()`)
     const dx0 = backend.dx.length
