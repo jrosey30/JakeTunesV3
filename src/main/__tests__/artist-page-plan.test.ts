@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import {
   artistEyebrow, shortPlace, artistNumbers, firstSentence, artistStory, recordOrder, RECORD_GROUP_ORDER,
   notOwnedRecords, notOwnedLine, bandTitle, nearArtists, pageFacts, headerCovers, planRepeats, memberRoles,
+  keepIfSame, personaByTrack, nextFillCount, EVERY_SONG_FIRST, EVERY_SONG_BATCH,
 } from '../../common/artist-page-plan.ts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 // The artist page's plan on the Mac (Brief 275). Synthetic artists only.
 
@@ -225,5 +228,70 @@ describe('nothing said twice', () => {
       story: { sentence: 'A.', next: 'A.', rest: [] },
     })
     assert.equal(r.length, 5, r.join(' | '))
+  })
+})
+
+describe('a play or a star does not run the page again', () => {
+  const near = (): Array<{ name: string; songs: number }> => [{ name: 'Pixies', songs: 12 }, { name: 'Wire', songs: 3 }, { name: 'Melvins', songs: 7 }]
+  test('the same artists with the same counts: the list that was there, itself', () => {
+    const was = near()
+    assert.equal(keepIfSame(was, near()), was)
+  })
+  test('a count, a name, the order or the length changed: the new list', () => {
+    const was = near()
+    for (const change of [
+      (l: ReturnType<typeof near>) => { l[1].songs = 4 },
+      (l: ReturnType<typeof near>) => { l[2].name = 'Mission of Burma' },
+      (l: ReturnType<typeof near>) => { l.reverse() },
+      (l: ReturnType<typeof near>) => { l.pop() },
+    ]) {
+      const next = near()
+      change(next)
+      assert.equal(keepIfSame(was, next), next)
+    }
+    assert.deepEqual(keepIfSame([], []), [])
+  })
+  test('the page keeps the list it had, and fetches the neighbours\' pictures only when their names change', () => {
+    const view = readFileSync(join(import.meta.dirname, '..', '..', 'renderer', 'views', 'ArtistDetailView.tsx'), 'utf-8')
+    assert.match(view, /nearKept\.current = keepIfSame\(nearKept\.current, nearArtists\(/)
+    assert.match(view, /const nearFirst = near\.slice\(0, 6\)\.map\(\(a\) => a\.name\)\.join\('\\n'\)/)
+    const effect = view.slice(view.indexOf('const nearFirst ='), view.indexOf('// ── records he does not have'))
+    assert.match(effect, /\}, \[nearFirst\]\)/, 'the fetch waits on the names, not on the list')
+    assert.doesNotMatch(effect, /\}, \[near\]\)/)
+  })
+})
+
+describe('"All N songs"', () => {
+  test('whose record a song is on is looked up, not searched for: the first chapter that has it', () => {
+    const t = (id: number): { id: number } => ({ id })
+    const chapters = [
+      { persona: { name: 'The Band' }, shownAlbums: [{ tracks: [t(1), t(2)] }, { tracks: [t(3)] }] },
+      { persona: { name: 'Solo' }, shownAlbums: [{ tracks: [t(3), t(4)] }] },
+    ]
+    const of = personaByTrack(chapters)
+    assert.equal(of.get(1), 'The Band')
+    assert.equal(of.get(3), 'The Band', 'on two chapters: the first, as the search answered')
+    assert.equal(of.get(4), 'Solo')
+    assert.equal(of.get(9), undefined)
+  })
+  test('the first rows at once, the rest a batch at a time, never past the end', () => {
+    assert.ok(EVERY_SONG_FIRST >= 20 && EVERY_SONG_FIRST <= 60, 'more than a screen, far fewer than a long catalogue')
+    assert.equal(nextFillCount(EVERY_SONG_FIRST, 500), EVERY_SONG_FIRST + EVERY_SONG_BATCH)
+    assert.equal(nextFillCount(480, 500), 500)
+    assert.equal(nextFillCount(500, 500), 500)
+    let drawn = EVERY_SONG_FIRST
+    let turns = 0
+    while (drawn < 1000) { drawn = nextFillCount(drawn, 1000); turns++ }
+    assert.ok(turns <= 20, 'a thousand songs are all drawn within twenty idle turns')
+  })
+  test('the page draws a row or a stand-in of a row\'s height, and fills in idle time', () => {
+    const view = readFileSync(join(import.meta.dirname, '..', '..', 'renderer', 'views', 'ArtistDetailView.tsx'), 'utf-8')
+    const css = readFileSync(join(import.meta.dirname, '..', '..', 'renderer', 'styles', 'artist-detail.css'), 'utf-8')
+    assert.doesNotMatch(view, /chapters\.find\(\(c\) => c\.shownAlbums\.some\(\(g\) => g\.tracks\.includes/, 'no search of every record for every row')
+    assert.match(view, /personaOfTrack\.get\(s\.track\.id\) \?\? artist/)
+    assert.match(view, /allOpen && i >= songsDrawn\s*\? <div key=\{s\.track\.id\} className="ad-song ad-song--ph" aria-hidden="true" \/>/)
+    assert.match(view, /setSongsDrawn\(\(n\) => nextFillCount\(n, everySong\.length\)\)/)
+    assert.match(css, /\.ad-song--ph\s*\{[^}]*height:\s*48px/)
+    assert.match(css, /\.ad-song\s*\{[^}]*min-height:\s*48px/, 'a stand-in is exactly a row tall')
   })
 })

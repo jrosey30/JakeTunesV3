@@ -156,6 +156,8 @@
   box-sizing: border-box; padding: 5px 0;
   cursor: default;
 }
+/* A row not drawn yet ("All N songs", filled in idle time): its place, a row tall. */
+.ad-song--ph { height: 48px; pointer-events: none; }
 .ad-song:focus-visible { outline: 2px solid var(--ad-link); outline-offset: -2px; border-radius: 3px; }
 .ad-song:hover { background: rgba(255, 255, 255, 0.05); }
 .ad-song-n { flex: none; width: 30px; font-family: var(--ad-pix); font-size: 12px; color: var(--ad-dim); font-variant-numeric: tabular-nums; }

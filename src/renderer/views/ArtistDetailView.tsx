@@ -43,7 +43,7 @@ import { useArtistProfile } from '../artistProfile'
 import { topSongs, allSongs, posterYear, type RankedSong } from '../../common/artist-page'
 import {
   artistEyebrow, artistNumbers, artistStory, recordOrder, RECORD_GROUP_ORDER, notOwnedRecords, notOwnedLine,
-  bandTitle, nearArtists, pageFacts, headerCovers,
+  bandTitle, nearArtists, pageFacts, headerCovers, keepIfSame, personaByTrack, nextFillCount, EVERY_SONG_FIRST,
 } from '../../common/artist-page-plan'
 import { pixFit, ARTIST_NAME_STEPS } from '../../common/pix-chicago'
 import { pageColourHex, type Rgb } from '../../common/page-tint'
@@ -324,6 +324,18 @@ export default function ArtistDetailView() {
   const top = useMemo(() => (rankable.length > 1 ? topSongs(rankable, playsOf, TOP_SONGS) : []), [rankable, playsOf])
   const [allOpen, setAllOpen] = useState(false)
   const everySong = useMemo(() => (allOpen ? allSongs(rankable, playsOf) : []), [allOpen, rankable, playsOf])
+  // "All N songs" on a long catalogue: the first rows at once, the rest in idle time. Until its
+  // turn a row is a stand-in of a row's height, so nothing under the list moves as they fill.
+  const [songsDrawn, setSongsDrawn] = useState(EVERY_SONG_FIRST)
+  useEffect(() => { if (!allOpen) setSongsDrawn(EVERY_SONG_FIRST) }, [allOpen])
+  useEffect(() => {
+    if (!allOpen || songsDrawn >= everySong.length) return
+    const fill = (): void => setSongsDrawn((n) => nextFillCount(n, everySong.length))
+    if (typeof requestIdleCallback !== 'function') { const t = window.setTimeout(fill, 50); return () => window.clearTimeout(t) }
+    const h = requestIdleCallback(fill, { timeout: 300 })
+    return () => cancelIdleCallback(h)
+  }, [allOpen, songsDrawn, everySong.length])
+  const personaOfTrack = useMemo(() => personaByTrack(chapters), [chapters])
 
   // Artwork lookup for covers. Routes through lookupArtwork so the cover sticks when
   // album/artist strings drift; a miss fires the server-side resolver (deduped per pair).
@@ -452,22 +464,27 @@ export default function ArtistDetailView() {
   }, [pick, lookupName, photo, heroKey])
 
   // ── next to them in the library (homemini's list; only artists Jake has) ──
-  const near = useMemo(() => nearArtists(extras?.near, (name) => {
+  // Each artist's songs are read from the library's one index (artistLibraryIndex.ts: built once
+  // per library, not per name). A play or a star hands the page a new library, so this is asked
+  // again; while it says what it said, the page keeps the list it had and nothing below runs.
+  const nearKept = useRef<Array<{ name: string; songs: number }>>([])
+  const near = useMemo(() => (nearKept.current = keepIfSame(nearKept.current, nearArtists(extras?.near, (name) => {
     const canonical = canonicalArtist(name)
     if (!libIndex.ownedArtistKeys.has(artistIdentityKey(canonical))) return undefined
     const songs = tracksOfArtist(lib.tracks, canonical).filter((t) => !mergedConcertIds.has(t.id)).length
     return songs > 0 ? { name: canonical, songs } : undefined
-  }, lookupName), [extras, libIndex, lib.tracks, mergedConcertIds, lookupName])
+  }, lookupName))), [extras, libIndex, lib.tracks, mergedConcertIds, lookupName])
   // They are where a click goes next: their credited header photos are fetched a second after
-  // the page shows, so the next page opens on its right picture.
+  // the page shows, so the next page opens on its right picture. Asked once per set of names.
+  const nearFirst = near.slice(0, 6).map((a) => a.name).join('\n')
   useEffect(() => {
-    if (near.length === 0) return
-    const names = near.slice(0, 6).map((a) => a.name)
+    if (!nearFirst) return
+    const names = nearFirst.split('\n')
     const t = setTimeout(() => {
       window.electronAPI.artistProfilePrefetch?.(names)?.catch((err: unknown) => console.warn('[artist-detail] prefetch failed:', err instanceof Error ? err.message : err))
     }, 1000)
     return () => clearTimeout(t)
-  }, [near])
+  }, [nearFirst])
 
   // ── records he does not have (homemini's, only when it is sure who this is) ──
   const notOwned = useMemo(() => notOwnedRecords(extras, ownedReleases.map((g) => g.name)), [extras, ownedReleases])
@@ -612,7 +629,7 @@ export default function ArtistDetailView() {
   )
 
   const songRow = (s: RankedSong<Track>, i: number, list: readonly RankedSong<Track>[]) => {
-    const hash = findArtHash(chapters.find((c) => c.shownAlbums.some((g) => g.tracks.includes(s.track)))?.persona.name ?? artist, s.track.album || '')
+    const hash = findArtHash(personaOfTrack.get(s.track.id) ?? artist, s.track.album || '')
     const play = () => playQueue([s.track, ...list.filter((x) => x !== s).map((x) => x.track)])
     return (
       <div
@@ -728,7 +745,9 @@ export default function ArtistDetailView() {
                   )}
                 </h2>
                 <div role="table" aria-label={`${artist}: ${allOpen ? 'every song' : 'most played songs'}`}>
-                  {songsShown.map((s, i) => songRow(s, i, songsShown))}
+                  {songsShown.map((s, i) => (allOpen && i >= songsDrawn
+                    ? <div key={s.track.id} className="ad-song ad-song--ph" aria-hidden="true" />
+                    : songRow(s, i, songsShown)))}
                 </div>
               </section>
             )}

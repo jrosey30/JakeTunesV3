@@ -249,6 +249,40 @@ export function nearArtists<A>(names: readonly string[] | null | undefined, find
 
 // ── The facts ────────────────────────────────────────────────────────────
 
+/**
+ * `next`, unless it says what `prev` said (the same artists, the same song counts, the same
+ * order): then `prev` itself. Every play and every star hands the page a new library, and a list
+ * that is new each time ran everything that waits on it again, the fetch of the neighbours'
+ * pictures included.
+ */
+export function keepIfSame<A extends { name: string; songs: number }>(prev: A[], next: A[]): A[] {
+  if (prev.length !== next.length) return next
+  for (let i = 0; i < next.length; i++) if (prev[i].name !== next[i].name || prev[i].songs !== next[i].songs) return next
+  return prev
+}
+
+// ── Every song ──
+
+/** "All N songs" draws this many rows at once (a screen and a half)… */
+export const EVERY_SONG_FIRST = 40
+/** …and this many more each time the page is idle, until all are drawn. */
+export const EVERY_SONG_BATCH = 80
+
+/** How many rows are drawn after the next idle turn. */
+export function nextFillCount(drawn: number, total: number, batch = EVERY_SONG_BATCH): number {
+  return Math.min(total, drawn + batch)
+}
+
+/**
+ * Whose record each song is on: the first chapter that has it. Built once for the page; a row
+ * used to search every record of every chapter for its own song (rows × songs).
+ */
+export function personaByTrack(chapters: ReadonlyArray<{ persona: { name: string }; shownAlbums: ReadonlyArray<{ tracks: ReadonlyArray<{ id: number }> }> }>): Map<number, string> {
+  const of = new Map<number, string>()
+  for (const c of chapters) for (const g of c.shownAlbums) for (const t of g.tracks) if (!of.has(t.id)) of.set(t.id, c.persona.name)
+  return of
+}
+
 export interface PlanFact { label: string; value: string; url?: string }
 
 const WHERE_AND_WHEN = new Set(['formed', 'from', 'origin', 'born', 'died', 'years', 'years active', 'active', 'founded', 'based', 'hometown'])
