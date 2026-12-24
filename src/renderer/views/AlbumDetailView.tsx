@@ -690,9 +690,10 @@ export default function AlbumDetailView() {
 
             {(band.length > 0 || credits.length > 0) && (
               <div className="apg-people">
+                {band.length > 0 && <h2 className="ad-sec">The band</h2>}
+                <div className="apg-people-row">
                 {band.length > 0 && (
-                  <section className="apg-band">
-                    <h2 className="ad-sec">The band</h2>
+                  <section className="apg-band" aria-label="The band">
                     <div className="ad-member-grid">
                       {band.map((m) => (m.member ? (
                         <MemberTile
@@ -719,7 +720,7 @@ export default function AlbumDetailView() {
                   </section>
                 )}
                 {credits.length > 0 && (
-                  <section className={`apg-credits${band.length > 0 ? ' apg-credits--beside' : ''}`}>
+                  <section className="apg-credits" aria-label="Credits">
                     {band.length === 0 && <h2 className="ad-sec">Credits</h2>}
                     <dl className="ad-facts">
                       {credits.map((c) => (
@@ -733,6 +734,7 @@ export default function AlbumDetailView() {
                     )}
                   </section>
                 )}
+                </div>
               </div>
             )}
             {creditsOpen && everyCredit.length > 0 && (

@@ -133,12 +133,14 @@
 .apg-story { margin-top: 30px; }
 .apg-story .ad-story-first { font-size: 20px; line-height: 1.36; max-width: 640px; }
 .apg-story .ad-story-next { max-width: 640px; }
-.apg-people { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px 56px; margin-top: 34px; }
+.apg-people { margin-top: 34px; }
+/* The band's tiles with the credits beside them, level with the tiles; credits that do not fit
+   beside go under. The heading sits above the row, so neither case needs a spacer. */
+.apg-people-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px 56px; }
 .apg-band { min-width: 0; }
 .apg-band .ad-member { width: 112px; }
 .apg-member-plain { display: block; cursor: default; }
-.apg-credits { flex: 1 1 260px; min-width: 0; }
-.apg-credits--beside { padding-top: 36px; }
+.apg-credits { flex: 1 1 200px; min-width: 0; }
 .apg-credits-all { display: block; margin-top: 12px; }
 .apg-allcredits { display: flex; flex-wrap: wrap; gap: 22px 48px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--ad-hair); }
 .apg-allcredits section { flex: 1 1 240px; min-width: 0; }
@@ -160,9 +162,10 @@
 @container apd-page (max-width: 979px) {
   .apg-grid { --apg-left: 336px; --apg-pad: 32px; column-gap: 32px; }
   .apg-left .apd-sleeve { --apd-cover: 230px; }
-  .apg-actions .ad-btn--play, .apg-actions .ad-btn--ghost:not(.ad-btn--more) { min-width: 116px; }
+  .apg-actions .ad-btn { padding: 0 12px; font-size: 14px; }
+  .apg-actions .ad-btn--play, .apg-actions .ad-btn--ghost:not(.ad-btn--more) { min-width: 104px; }
 }
-@container apd-page (max-width: 699px) {
+@container apd-page (max-width: 859px) {
   .apg-grid { grid-template-columns: minmax(0, 1fr); padding: 0 var(--apg-pad); }
   .apg-left { position: static; padding: 32px 0 0; }
   .apg-glow { left: calc(-1 * var(--apg-pad)); width: calc(100% + 2 * var(--apg-pad)); background: radial-gradient(ellipse 300px 250px at 50% 180px, rgba(var(--apg-glow, 0, 0, 0), 0.5), rgba(0, 0, 0, 0) 100%); }

@@ -15,6 +15,8 @@
 import { readFileSync } from 'node:fs'
 
 const BARE = process.env.RIG_PAGES_BARE === '1'
+// the line-up in the synthetic profile below: on a record's credits they are the band
+const BAND = ['Ada Marsh', 'Tom Reyes', 'Wen Okafor']
 const fnv = (text) => { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) } return h >>> 0 }
 const key = (n) => String(n ?? '').trim().toLowerCase()
 
@@ -97,7 +99,7 @@ export function setup(backend) {
     if (BARE) return { ok: true, people: [], trackCount: 0 }
     const n = tracks.filter((t) => key(t.albumArtist || t.artist) === key(artist) && key(t.album) === key(album)).length || 10
     const all = Array.from({ length: n }, (_, i) => i + 1)
-    const on = (name, roles, nums = all) => ({ name, roles, tracks: nums.length, credits: roles.map((role) => ({ role, tracks: nums })) })
+    const on = (name, roles, nums = all) => ({ name, roles, member: BAND.includes(name), tracks: nums.length, credits: roles.map((role) => ({ role, tracks: nums })) })
     return {
       ok: true, trackCount: n,
       people: [
@@ -167,10 +169,11 @@ export default async function artistAlbumPages(h) {
   await h.settle(300, 3000)
   await h.screenshot('05-album-scrolled')
   h.note('album page, scrolled (the left column holds still: leftTop)', await albumFacts())
-  await h.step('all credits', () => h.click({ selector: '.apg-credits-all' }), { nav: false })
+  // a record with no credits has no "All N credits" (the bare run)
+  if (await h.page(`!!document.querySelector('.apg-credits-all')`)) await h.step('all credits', () => h.click({ selector: '.apg-credits-all' }), { nav: false })
   await scrollTo('.apd-scroll', 100000)
   await h.settle(300, 3000)
   await h.screenshot('06-album-end')
   await scrollTo('.apd-scroll', 0)
-  await h.step('next album (the pager)', () => h.click({ selector: '.apg-pager-btn[aria-label="Older album"]' }), { expect: 'album:', shot: '07-album-next' })
+  await h.step('next album (the pager)', () => h.click({ selector: '.apg-pager-btn:not(:disabled)' }), { expect: 'album:', shot: '07-album-next' })
 }

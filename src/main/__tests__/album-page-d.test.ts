@@ -113,6 +113,15 @@ describe('album page — Brief 275', () => {
     let last = -1
     for (const s of order) { const i = right.indexOf(s); assert.ok(i > last, s); last = i }
   })
+  it('the band heading sits above the row of tiles and credits: credits beside the band start level with the tiles, credits that wrap under need no spacer', () => {
+    const people = view.slice(view.indexOf('className="apg-people"'), view.indexOf('className="apg-allcredits"'))
+    const head = people.indexOf('<h2 className="ad-sec">The band</h2>')
+    const row = people.indexOf('className="apg-people-row"')
+    assert.ok(head > 0 && row > head, 'heading, then the row')
+    assert.ok(people.indexOf('className="apg-band"') > row && people.indexOf('className="apg-credits"') > row, 'tiles and credits inside the row')
+    assert.match(pageCss, /\.apg-people-row\s*\{[^}]*flex-wrap:\s*wrap/)
+    assert.doesNotMatch(view + pageCss, /apg-credits--beside/)
+  })
   it('each song has the orange play line with "N plays", in rows 40 px tall', () => {
     assert.match(view, /rowHeight=\{40\}/)
     assert.match(view, /playLine=\{narrowSongs \? 56 : 150\}/)
