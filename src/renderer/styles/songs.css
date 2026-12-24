@@ -303,6 +303,17 @@
   padding-right: 12px;
 }
 
+/* A page that asks for it (SongTable playLine): the song's share of the list's most played
+ * song as a line, then "N plays". Never played: an empty cell. */
+.songs-cell--playline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.songs-playline { flex: none; height: 3px; border-radius: 2px; background: var(--brand-orange); }
+.songs-playline-count { white-space: nowrap; }
+
 /* 4.5: Top 25 power-rankings cell. Three pieces: current rank,
  * last-week rank in parens, arrow with up/down/same/new colouring.
  * Lives only in SmartPlaylistView's Top 25 mode (filtered out

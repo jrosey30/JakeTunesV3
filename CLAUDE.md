@@ -546,7 +546,7 @@ on the go, then the per ipod playlists in a to z order".
   a song by hand. `renderer/ipodPlaylistAdd.ts` is the one way songs are added
   (sidebar drop, "Add to <iPod> Playlist ▸" on every song menu, the page).
 
-## The artist page (Brief 275, 2026-12-24)
+## The artist page and the album page (Brief 275, 2026-12-24)
 
 Built to Jake's approved drawings ("yes build it"); the phone's artist page is the twin for the
 rules (JakeTunesMobile `ArtistPagePlan.swift`, `ArtistPageTint`).
@@ -579,4 +579,20 @@ rules (JakeTunesMobile `ArtistPagePlan.swift`, `ArtistPageTint`).
   colours, pix Chicago, the buttons, numbers, section titles, tiles, member tiles, facts). A dark
   page takes the class and sets `--ad-page`; its own stylesheet holds layout only. No second copy
   of the font or the colours.
+- **The album page** (`AlbumDetailView.tsx`, `styles/album-stage.css`): the photographed jewel
+  case (300 px cover), the small line, the title and Play / Shuffle / ••• hold still on the left
+  (452 px, sticky; a narrow window gets a smaller case, then one column); the pager line, the
+  songs, his numbers, the story, the band and credits and "More by" pass on the right. What it
+  says is `src/common/album-page-plan.ts` (⚠️ TWIN of the phone's `AlbumPagePlan.swift`). The
+  songs are still the one song table, in the page's skin, with three props added for it:
+  `rowHeight`, `columnWidths` and `playLine` (the orange line and "N plays"). The story, band and
+  credits come from the same three asks as before (`get-album-blurb`, `get-album-info`,
+  `get-album-personnel`), painted on the first frame from the session's copy
+  (`src/renderer/albumPageInfo.ts`); an answer that lands late is shown only where nothing on
+  screen moves (`mayShowInfo`), else kept for the next visit. The Top 1000 count is read once at
+  open. The band's pictures are peeked from the artist page's kept copy: the album page never
+  asks homemini for an artist page. Declare Full Set is in the •••; Play Full Set and Remove
+  Concert sit under the buttons on a declared record. Gone: the brushed-metal header, the facts
+  line, the status line, "Loading album history…". The concert page still wears the old header
+  (`.apd-head` and friends in `album-page.css`).
 

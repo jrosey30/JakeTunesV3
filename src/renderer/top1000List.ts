@@ -81,6 +81,10 @@ export function useTop1000Ranks(): Record<string, number> | null {
   return useSyncExternalStore(subscribe, getSnapshot).ranks
 }
 
+/** The ranks as they stand now, with no subscription and no ask: a page that decides what it
+ *  shows once, when it opens (the album page's "in the Top 1000"). */
+export const peekTop1000Ranks = (): Record<string, number> | null => snap.ranks
+
 /** The Top 1000's movement from homemini (shares the list's fetch). */
 export function useTop1000Movement(): { movement: Top1000ListState['movement']; comparedTo: string | null } {
   const s = useSyncExternalStore(subscribe, getSnapshot)

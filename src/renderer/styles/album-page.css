@@ -291,26 +291,6 @@
    numbered runsheet between the Music Man take and the track table,
    active song highlighted with the selection language while the merged
    set is playing. */
-.album-page-liveset-play {
-  background: linear-gradient(180deg, var(--brand-orange-light), var(--brand-orange-dark));
-}
-.album-page-liveset-declare:disabled {
-  opacity: 0.75;
-  cursor: default;
-  font-style: italic;
-}
-.album-page-liveset-undeclare {
-  color: #8a4030;
-}
-/* Crowd ambience toggle — quiet by default, glows orange when armed. */
-.album-page-liveset-crowd {
-  color: #6a6a68;
-  transition: color var(--motion-instant) var(--motion-ease), box-shadow var(--motion-instant) var(--motion-ease);
-}
-.album-page-liveset-crowd--on {
-  color: var(--brand-orange, #FC5501);
-  box-shadow: inset 0 0 0 1px var(--brand-orange, #FC5501);
-}
 
 .album-page-setlist {
   margin: 10px 24px 14px;
@@ -391,23 +371,19 @@
 
 /* Completeness gate — quiet explanatory line under the actions when the
    album can't be declared (missing tracks / unverifiable count). */
-.album-page-liveset-blocked {
-  margin-top: 4px;
-  font-size: var(--font-label);
-  color: var(--text-dim);
-  font-style: italic;
-}
 
 /* ═══════════════════════════════════════════════════════════════════════
-   Direction D (Jake 2026-10-27: "build D") — record-sleeve header on
-   brushed metal over a classic iTunes table. AlbumDetailView only:
-   MixDetailView still uses the plain .album-page-* layout above, so every
-   D rule hangs off .album-page--d / .apd-*.
-   The whole page scrolls as one sheet (header → setlist → table); the
-   column header sticks; the status line stays put under it.
+   The album page (AlbumDetailView) is a dark page since Brief 275
+   (2026-12-24): its layout and skin are in album-stage.css, the shared dark
+   kit in stage.css. What stays here under .album-page--d / .apd-*:
+     - the scroller and the page's container
+     - the brushed-metal header, type and buttons the CONCERT page still
+       wears (.apd-head, .apd-meta, .apd-artist, .apd-title, .apd-facts,
+       .apd-ctrls, .apd-btn: ConcertDetailView)
+     - the photographed jewel case (.apd-sleeve, .apd-art, .apd-case*)
+   MixDetailView and IpodPlaylistView use the plain .album-page-* layout above.
    ═══════════════════════════════════════════════════════════════════════ */
 .album-page--d {
-  background: var(--white);
   container-type: inline-size;
   container-name: apd-page;
 }
@@ -431,60 +407,6 @@
   container-name: apd-head;
 }
 
-.album-page-topbar.apd-top {
-  padding: 12px 32px 0;
-  justify-content: flex-end;
-}
-
-/* "More by <Artist> ‹ 1 of N ›" */
-.apd-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: #555;
-  min-width: 0;
-}
-.apd-more-label {
-  text-align: right;
-  overflow-wrap: anywhere;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
-}
-.apd-pager {
-  flex: none;
-  display: inline-flex;
-  height: 22px;
-  border: 1px solid #7e7e7e;
-  border-radius: 4px;
-  overflow: hidden;
-  background: linear-gradient(180deg, #fdfdfd, #e2e2e2);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.15);
-}
-.album-page-flip-btn.apd-pager-btn {
-  width: 26px;
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #222;
-  display: grid;
-  place-items: center;
-}
-.album-page-flip-btn.apd-pager-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.8); color: #000; }
-.album-page-flip-btn.apd-pager-btn:disabled { opacity: 1; color: #aaa; }
-.album-page-flip-pos.apd-pager-pos {
-  font-size: 11px;
-  color: #333;
-  display: flex;
-  align-items: center;
-  padding: 0 9px;
-  min-width: 0;
-  border-left: 1px solid #a6a6a6;
-  border-right: 1px solid #a6a6a6;
-  white-space: nowrap;
-}
-
-/* ── The sleeve: 340px cover, a record peeking out behind it ─────────── */
 /* ── The CD jewel case ────────────────────────────────────────────────────
    A photograph of a real case (Jake 2026-10-30: "the cd cases also look
    cartoonish. im serious when i say make it look real"), closed, straight
@@ -499,8 +421,7 @@
    the view; the Home jewel case is the same photo. .album-page-cover stays
    the plain square: the disc handoff morphs exactly that box. */
 .apd-sleeve {
-  --apd-cover: 340px;
-  --apd-k: 2.125;
+  --apd-cover: 300px;
   --apd-spine: calc(var(--apd-cover) * var(--apd-f-win-left));
   --apd-rim: calc(var(--apd-cover) * var(--apd-f-win-top));
   --apd-r: calc(var(--apd-cover) * var(--apd-f-corner-r));
@@ -511,12 +432,6 @@
   --apd-strip-top: calc(var(--apd-cover) * var(--apd-f-strip-top));
   --apd-strip-bottom: calc(var(--apd-cover) * var(--apd-f-strip-bottom));
   --apd-shadow-m: calc(var(--apd-cover) * var(--apd-f-shadow-margin));
-  display: grid;
-  /* the case's width, not auto: an auto track takes the free space first */
-  grid-template-columns: var(--apd-case-w) minmax(0, 1fr);
-  column-gap: 40px;
-  padding: 18px 32px 0;
-  align-items: start;
 }
 .apd-art {
   position: relative;
@@ -684,205 +599,10 @@
   background: linear-gradient(180deg, #f08a4c 0%, #e8601c 48%, #c94401 52%, #e2600f 100%);
 }
 .apd-btn:disabled { cursor: default; color: #6a6a6a; }
-.apd-btn.album-page-liveset-declare:disabled { opacity: 0.8; font-style: italic; }
-.apd-btn.album-page-liveset-undeclare { color: #8a4030; }
-.apd-btn.album-page-liveset-crowd { color: #4a4a48; }
-.apd-btn.album-page-liveset-crowd--on {
-  color: var(--accent-text);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.18), inset 0 0 0 1px var(--brand-orange);
-}
-.album-page-liveset-blocked.apd-blocked {
-  margin: -10px 0 16px;
-  color: #5f5a52;
-}
 
-/* A rule, then the history (serif, comfortable measure): its first whole
-   sentences, Read more for the rest. Unclamped, a long history pushed the
-   songs below the window (Jake 2026-10-30). The credits sit under it. */
-.apd-body {
-  padding-top: 16px;
-  border-top: 1px solid rgba(0, 0, 0, 0.14);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset;
-}
-.apd-text { min-width: 0; }
-.apd-bio {
-  margin: 0;
-  max-width: 78ch;
-  font: 14.5px/1.6 "Iowan Old Style", "Palatino", "Georgia", serif;
-  color: #25221e;
-  overflow-wrap: break-word;
-}
-.apd-take-more.apd-bio-more { margin-top: 4px; padding: 0; }
-.album-page-loading.apd-status-note { margin: 0; color: #6f6a62; }
-
-/* The Music Man's take — an open card, his voice in serif, under the songs. */
-.apd-take {
-  margin: 18px 32px 10px;
-  max-width: calc(66ch + 26px);
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(0, 0, 0, 0.14);
-  border-radius: 6px;
-  box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(0, 0, 0, 0.08);
-  padding: 10px 12px;
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  gap: 2px 10px;
-  align-items: start;
-}
-.apd-take-mark {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  background: linear-gradient(180deg, var(--brand-orange-light), var(--brand-orange-dark));
-  display: grid;
-  place-items: center;
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
-}
-.apd-take-title {
-  margin: 0;
-  font: 700 12px/22px var(--font-family);
-  color: var(--text-primary);
-}
-.apd-take-more {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  padding: 0 2px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--accent-text);
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.apd-take-more:hover { text-decoration: underline; }
-.apd-take-more svg { transition: transform var(--motion-instant) var(--motion-ease); }
-.apd-take-more.is-open svg { transform: rotate(180deg); }
-.apd-take-text,
-.apd-take-status {
-  grid-column: 2 / 4;
-  margin: 0;
-  font: 14.5px/1.5 "Iowan Old Style", "Palatino", "Georgia", serif;
-  color: #25221e;
-}
-.apd-take-text {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.apd-take-text.is-open {
-  display: block;
-  -webkit-line-clamp: unset;
-  overflow: visible;
-}
-.apd-take-status { color: #6f6a62; font-style: italic; }
-
-/* Credits — one row of small-caps labels over values, under the history;
-   values wrap (never ellipsize), items wrap to a second row when narrow. */
-.apd-cred {
-  margin: 14px 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 32px;
-  font-size: 12px;
-  color: var(--text-primary);
-}
-.apd-cred-item { min-width: 0; max-width: 100%; }
-.apd-cred dt {
-  color: #5f5f5f;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-bottom: 3px;
-}
-.apd-cred dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Personnel the way a sleeve prints it (MusicBrainz, never the AI): one line
-   per person, name then parts; the band, then guests, then production, each
-   group a touch apart. Names and parts wrap, never clip. */
-.apd-people {
-  margin-top: 14px;
-  max-width: calc(78ch + 26px);
-  font-size: 12px;
-  color: var(--text-primary);
-}
-.apd-people-label {
-  margin: 0 0 5px;
-  color: #5f5f5f;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.apd-people-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  grid-template-columns: fit-content(42%) minmax(0, 1fr);
-  column-gap: 14px;
-  row-gap: 3px;
-  line-height: 1.45;
-}
-.apd-person { display: contents; }
-.apd-person--group-start > * { margin-top: 7px; }
-.apd-person-name { font-weight: 600; overflow-wrap: anywhere; }
-.apd-person-roles { color: #5f5a52; overflow-wrap: anywhere; }
-.apd-take-more.apd-people-more { margin-top: 2px; padding: 0; }
-
-/* Narrow windows: credits drop under the history; the sleeve shrinks. */
+/* Narrow windows: the concert page's title steps down. */
 @container apd-head (max-width: 900px) {
-  .apd-sleeve { --apd-cover: 240px; --apd-k: 1.5; column-gap: 28px; }
   .apd-title { font-size: 36px; }
-}
-
-/* ── Setlist (declared concerts) sits between the sleeve and the table ── */
-.album-page--d .album-page-sheet { margin: 18px 32px 14px; }
-/* Song names wrap here, never ellipsize (the shared sheet clips them). */
-.album-page--d .album-page-sheet .cj-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-
-/* ── The songs: the one song table (V7, components/SongTable.tsx) ────────
-   The page scrolls it; its column header pins to the top of the page while
-   the songs pass under it. */
-.apd-songs { border-top: 1px solid #fff; background: var(--white); }
-
-/* ── Status line ──────────────────────────────────────────────────────── */
-.apd-statusbar {
-  flex: none;
-  height: 24px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 0 14px;
-  border-top: 1px solid #a9a9a9;
-  background: linear-gradient(180deg, #e9e9e9, #d2d2d2);
-  font-size: 11px;
-  color: #333;
-}
-.apd-statusbar-hint {
-  white-space: nowrap;
-  overflow: hidden;
-  color: #4a4a4a;
-}
-.apd-statusbar-total {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-/* The hint is help text, not data — on a narrow page it steps aside
-   rather than clip; the count always stays. */
-@container apd-page (max-width: 1000px) {
-  .apd-statusbar-hint { visibility: hidden; }
 }
 
 /* One iPod playlist's page (2026-11-14, views/IpodPlaylistView.tsx). */

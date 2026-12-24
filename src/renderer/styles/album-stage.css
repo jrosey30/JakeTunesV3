@@ -1,0 +1,174 @@
+/* ── The album page (Brief 275, 2026-12-24) ──
+ *
+ * Built to Jake's approved drawing. One dark page in the cover's own colour
+ * (stage.css: .jt-stage, --ad-page). Two columns in one scroller:
+ *   left, 452 px, holds still: the photographed jewel case (album-page.css
+ *   .apd-sleeve) on the cover's glow, the small line, the title, the buttons
+ *   right, passes: the pager line, the songs, his numbers, the story, the
+ *   band and the credits, More by the artist
+ * Nothing is cut: the title wraps and steps down (common/pix-chicago.ts).
+ * The song table is the one song table in this page's skin (.apg-songs). */
+
+.album-page--d.jt-stage { background: var(--ad-page); }
+
+.apg-grid {
+  --apg-left: 452px;
+  --apg-pad: 48px;
+  display: grid;
+  grid-template-columns: var(--apg-left) minmax(0, 1fr);
+  column-gap: 48px;
+  align-items: start;
+  padding-right: var(--apg-pad);
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+/* ── Left: stays put while the songs pass. A column taller than the window
+      lets its lower part come up first (--apg-top, set by the page). ── */
+.apg-left {
+  position: sticky;
+  top: var(--apg-top, 0px);
+  box-sizing: border-box;
+  padding: 44px 0 36px var(--apg-pad);
+  min-width: 0;
+}
+.apg-glow {
+  position: absolute; left: 0; top: 0;
+  width: calc(100% + var(--apg-pad)); height: 430px;
+  background: radial-gradient(ellipse 300px 250px at calc(50% + 12px) 200px, rgba(var(--apg-glow, 0, 0, 0), 0.5), rgba(0, 0, 0, 0) 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-normal) var(--motion-ease);
+}
+.apg-glow.is-on { opacity: 1; }
+.apg-left .apd-sleeve { position: relative; display: flex; justify-content: center; }
+.apg-words { position: relative; margin-top: 26px; text-align: center; min-width: 0; }
+.apg-eyebrow { overflow-wrap: anywhere; }
+.apg-eyebrow-artist {
+  padding: 0; border: none; background: none; cursor: pointer;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit;
+}
+.apg-eyebrow-artist:hover { color: #fff; }
+.apg-eyebrow-artist:focus-visible { outline: 2px solid var(--ad-link); outline-offset: 3px; border-radius: 2px; }
+.apg-title {
+  margin: 6px 0 0;
+  font-family: var(--ad-pix); font-weight: 400; line-height: 1.3;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.apg-title-sub { margin-top: 4px; font-size: 13px; line-height: 1.35; color: var(--ad-dim); overflow-wrap: anywhere; }
+.apg-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 18px; }
+.apg-actions--set { margin-top: 10px; }
+.apg-actions--set .ad-btn { height: 34px; min-width: 0; padding: 0 16px; font-size: 12px; }
+.apg-merge { margin-top: 12px; font-size: 12.5px; color: var(--ad-peach); }
+
+/* ── Right ── */
+.apg-right { min-width: 0; padding: 30px 0 64px; }
+.apg-pager {
+  display: flex; justify-content: flex-end; align-items: center; gap: 12px;
+  margin-bottom: 4px;
+  font-size: 12.5px; color: var(--ad-dim);
+}
+.apg-pager-label { text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.apg-pager-step { flex: none; display: inline-flex; align-items: center; gap: 6px; color: #fff; }
+.apg-pager-pos { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apg-pager-btn {
+  width: 22px; height: 22px; padding: 0;
+  display: grid; place-items: center;
+  border: none; border-radius: 11px; background: none; color: #fff; cursor: pointer;
+}
+.apg-pager-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+.apg-pager-btn:disabled { color: rgba(255, 255, 255, 0.3); cursor: default; }
+.apg-pager-btn:focus-visible { outline: 2px solid var(--ad-link); outline-offset: 1px; }
+
+/* The songs: the one song table, in this page's skin. */
+.apg-songs { color: #fff; }
+.apg-songs .songs-header {
+  height: 26px;
+  background: var(--ad-page);
+  border-bottom: 1px solid var(--ad-hair);
+  box-shadow: none;
+  font-family: var(--ad-pix); font-size: 9px; font-weight: 400; letter-spacing: 0.5px; text-transform: uppercase;
+  color: var(--ad-dim);
+}
+.apg-songs .songs-header-cell { border-right: none; }
+.apg-songs .songs-header-cell:hover { background: rgba(255, 255, 255, 0.06); }
+.apg-songs .songs-header-cell.sorted { color: #fff; }
+.apg-songs .songs-header-cell--playCount { text-align: left; padding-right: 6px; }
+.apg-songs .songs-header-cell--time { justify-content: flex-end; }
+.apg-songs .songs-row {
+  position: relative;
+  background: transparent;
+  border-bottom: none;
+  font-size: 14.5px;
+  color: #fff;
+}
+.apg-songs .songs-row::after {
+  content: ""; position: absolute; left: 36px; right: 0; bottom: 0; height: 1px;
+  background: rgba(255, 255, 255, 0.09);
+  pointer-events: none;
+}
+.apg-songs .songs-row--alt { background: transparent; }
+.apg-songs .songs-row:hover { background: rgba(255, 255, 255, 0.05); }
+.apg-songs .songs-row--selected,
+.apg-songs .songs-row--selected:hover { background: rgba(253, 86, 1, 0.26); color: #fff; }
+.apg-songs .songs-row--playing .songs-cell--title { color: var(--ad-peach); }
+.apg-songs .songs-cell--lead { font-family: var(--ad-pix); font-size: 11px; color: var(--ad-dim); }
+.apg-songs .songs-row--playing .songs-cell--lead { color: var(--ad-orange); }
+.apg-songs .songs-cell--title { gap: 6px; }
+.apg-songs .title-row-star { color: var(--ad-dim); }
+.apg-songs .title-row-star--filled { color: var(--ad-orange); }
+.apg-songs .songs-cell--time { font-size: 12.5px; color: var(--ad-dim); font-variant-numeric: tabular-nums; text-align: right; }
+.apg-songs .songs-cell--playline { font-size: 12px; color: var(--ad-dim); }
+.apg-songs .songs-playline { background: var(--ad-orange); }
+.apg-songs .songs-row--selected .songs-cell--lead,
+.apg-songs .songs-row--selected .songs-cell--time,
+.apg-songs .songs-row--selected .songs-cell--playline { color: #fff; }
+
+.album-page--d .album-page-sheet { margin: 14px 0 18px; }
+/* Song names wrap here, never ellipsize (the shared sheet clips them). */
+.album-page--d .album-page-sheet .cj-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+.apg-nums { margin-top: 20px; flex-wrap: wrap; row-gap: 12px; }
+.apg-story { margin-top: 30px; }
+.apg-story .ad-story-first { font-size: 20px; line-height: 1.36; max-width: 640px; }
+.apg-story .ad-story-next { max-width: 640px; }
+.apg-people { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px 56px; margin-top: 34px; }
+.apg-band { min-width: 0; }
+.apg-band .ad-member { width: 112px; }
+.apg-member-plain { display: block; cursor: default; }
+.apg-credits { flex: 1 1 260px; min-width: 0; }
+.apg-credits--beside { padding-top: 36px; }
+.apg-credits-all { display: block; margin-top: 12px; }
+.apg-allcredits { display: flex; flex-wrap: wrap; gap: 22px 48px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--ad-hair); }
+.apg-allcredits section { flex: 1 1 240px; min-width: 0; }
+.apg-allcredits-title {
+  margin: 0 0 10px;
+  font-family: var(--ad-pix); font-size: 9px; font-weight: 400; line-height: 1.5; letter-spacing: 0.5px; text-transform: uppercase;
+  color: var(--ad-dim);
+}
+.apg-allcredits-list { list-style: none; margin: 0; padding: 0; display: grid; row-gap: 9px; font-size: 13.5px; }
+.apg-allcredits-list li { display: flex; flex-direction: column; }
+.apg-allcredits-name { color: var(--ad-soft); font-weight: 600; overflow-wrap: anywhere; }
+.apg-allcredits-roles { color: var(--ad-dim); font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.apg-moreby { margin-top: 34px; }
+.apg-tile { width: 128px; }
+.apg-tile .ad-cover-art { width: 128px; height: 128px; }
+.apg-tile-kind { margin-top: 2px; font-size: 11.5px; color: var(--ad-dim); }
+
+/* A narrower window: a smaller case, then one column (the whole page scrolls). */
+@container apd-page (max-width: 979px) {
+  .apg-grid { --apg-left: 336px; --apg-pad: 32px; column-gap: 32px; }
+  .apg-left .apd-sleeve { --apd-cover: 230px; }
+  .apg-actions .ad-btn--play, .apg-actions .ad-btn--ghost:not(.ad-btn--more) { min-width: 116px; }
+}
+@container apd-page (max-width: 699px) {
+  .apg-grid { grid-template-columns: minmax(0, 1fr); padding: 0 var(--apg-pad); }
+  .apg-left { position: static; padding: 32px 0 0; }
+  .apg-glow { left: calc(-1 * var(--apg-pad)); width: calc(100% + 2 * var(--apg-pad)); background: radial-gradient(ellipse 300px 250px at 50% 180px, rgba(var(--apg-glow, 0, 0, 0), 0.5), rgba(0, 0, 0, 0) 100%); }
+  .apg-right { padding-top: 26px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apg-glow { transition: none; }
+}
