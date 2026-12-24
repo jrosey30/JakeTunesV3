@@ -23,9 +23,9 @@ const TOP_CARD = `(() => {
   let best = null
   for (const sec of root.querySelectorAll(':scope > .ag-sec')) {
     const r = sec.getBoundingClientRect(); if (r.bottom <= y || r.top > y + root.clientHeight) continue
-    for (const c of sec.querySelectorAll(':scope > .ag-grid > *')) {
+    for (const c of sec.querySelectorAll(':scope > .ag-grid > *, :scope > .ax-index > .ax-block > *')) {
       const cr = c.getBoundingClientRect()
-      if (cr.bottom > y) { best = { artist: c.getAttribute('data-artist-name'), standIn: c.classList.contains('ag-card-ph'), offset: Math.round(y - cr.top), section: sec.querySelector('h2')?.firstChild?.textContent?.trim() }; break }
+      if (cr.bottom > y) { best = { artist: c.getAttribute('data-artist-name'), standIn: c.matches('.ag-card-ph, .ax-row-ph, .rk-row-ph, .pd-stand'), offset: Math.round(y - cr.top), section: sec.querySelector('h2')?.firstChild?.textContent?.trim() }; break }
     }
     if (best) break
   }
@@ -35,10 +35,10 @@ const TOP_CARD = `(() => {
 const IN_VIEW = `(() => {
   const root = document.querySelector(${J(ROOT)}); if (!root) return null
   const r = root.getBoundingClientRect(); let standIns = 0, cards = 0
-  for (const c of root.querySelectorAll('.ag-grid > *')) { const cr = c.getBoundingClientRect(); if (cr.bottom < r.top || cr.top > r.bottom) continue; if (c.classList.contains('ag-card-ph')) standIns++; else cards++ }
+  for (const c of root.querySelectorAll('.ag-grid > *, .ax-block > *')) { const cr = c.getBoundingClientRect(); if (cr.bottom < r.top || cr.top > r.bottom) continue; if (c.matches('.ag-card-ph, .ax-row-ph, .rk-row-ph, .pd-stand')) standIns++; else cards++ }
   return { standIns, cards, top: Math.round(root.scrollTop) }
 })()`
-const ALL_DRAWN = `document.querySelectorAll('.ag-card-ph').length === 0`
+const ALL_DRAWN = `document.querySelectorAll('.ag-card-ph, .ax-row-ph, .rk-row-ph, .pd-stand').length === 0`
 const nextFrame = `new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`
 
 export default async function artistsLazy(h) {
@@ -63,7 +63,7 @@ export default async function artistsLazy(h) {
   await h.settle(500, 4000)
   const max = await h.page(`(() => { const el = document.querySelector(${J(ROOT)}); return el.scrollHeight - el.clientHeight })()`)
   // an artist near the end, for ⌘F later (named while every card is drawn)
-  const findTarget = await h.page(`(() => { const cards = [...document.querySelectorAll(${J(ROOT)} + ' > .ag-sec .ag-card')]; return cards[Math.floor(cards.length * 0.93)].getAttribute('data-artist-name') })()`)
+  const findTarget = await h.page(`(() => { const cards = [...document.querySelectorAll(${J(ROOT)} + ' > .ag-sec [data-artist-name]')]; return cards[Math.floor(cards.length * 0.93)].getAttribute('data-artist-name') })()`)
   await h.scrollTo(ROOT, { top: Math.round(max * 0.62) })
   await sleep(300)
   await h.wheel({ x: 900, y: 500 }, { deltaY: -40, ticks: 2, gapMs: 30, precise: true })   // a real scroll, so the place is remembered
@@ -112,7 +112,7 @@ export default async function artistsLazy(h) {
   await h.type(String(target), { gapMs: 10 })
   await sleep(400)
   // the card asked for (earlier matches while typing flash too): flashed, and in view
-  out.find = await h.page(`(() => { const root = document.querySelector(${J(ROOT)}); const hit = root.querySelector(':scope > .ag-sec .ag-card[data-artist-name="' + CSS.escape(${J(target)}) + '"]'); if (!hit) return { flashed: false, drawn: false }; const r = hit.getBoundingClientRect(), rr = root.getBoundingClientRect(); return { flashed: hit.classList.contains('find-hit'), drawn: true, inView: r.top >= rr.top - 2 && r.bottom <= rr.bottom + 2 } })()`)
+  out.find = await h.page(`(() => { const root = document.querySelector(${J(ROOT)}); const hit = root.querySelector(':scope > .ag-sec [data-artist-name="' + CSS.escape(${J(target)}) + '"]'); if (!hit) return { flashed: false, drawn: false }; const r = hit.getBoundingClientRect(), rr = root.getBoundingClientRect(); return { flashed: hit.classList.contains('find-hit'), drawn: true, inView: r.top >= rr.top - 2 && r.bottom <= rr.bottom + 2 } })()`)
   out.find.wanted = target
   console.log(`ARTISTS LAZY find: ${J(out.find)}`)
   await h.key('Escape')
@@ -126,12 +126,12 @@ export default async function artistsLazy(h) {
   // not of where estimated heights put a fraction of a pixel.
   await h.page(`(async () => { const el = document.querySelector(${J(ROOT)}); const f = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); for (let y = 0; y <= el.scrollHeight; y += el.clientHeight) { el.scrollTop = y; await f() } el.scrollTop = 0; await f() })()`)
   await sleep(500)
-  const names = await h.page(`(() => { const cards = [...document.querySelectorAll(${J(ROOT)} + ' > .ag-sec .ag-card')]; return [0.1, 0.35, 0.6, 0.85, 0.98].map((f) => cards[Math.floor(cards.length * f)].getAttribute('data-artist-name')) })()`)
+  const names = await h.page(`(() => { const cards = [...document.querySelectorAll(${J(ROOT)} + ' > .ag-sec [data-artist-name]')]; return [0.1, 0.35, 0.6, 0.85, 0.98].map((f) => cards[Math.floor(cards.length * f)].getAttribute('data-artist-name')) })()`)
   out.shots = []
   for (const [i, name] of names.entries()) {
-    await h.page(`(() => { const c = document.querySelector(${J(ROOT)} + ' > .ag-sec .ag-card[data-artist-name="' + CSS.escape(${J(name)}) + '"]'); c.scrollIntoView({ block: 'start' }) })()`)
+    await h.page(`(() => { const c = document.querySelector(${J(ROOT)} + ' > .ag-sec [data-artist-name="' + CSS.escape(${J(name)}) + '"]'); c.scrollIntoView({ block: 'start' }) })()`)
     await sleep(500)
-    await h.page(`(() => { const c = document.querySelector(${J(ROOT)} + ' > .ag-sec .ag-card[data-artist-name="' + CSS.escape(${J(name)}) + '"]'); c.scrollIntoView({ block: 'start' }) })()`)
+    await h.page(`(() => { const c = document.querySelector(${J(ROOT)} + ' > .ag-sec [data-artist-name="' + CSS.escape(${J(name)}) + '"]'); c.scrollIntoView({ block: 'start' }) })()`)
     await h.move(5, 5)
     // photos arrive on their own clock: shoot once every card in view has settled (same photos, all
     // loaded, unchanged for 800 ms), so two builds are compared on layout, not on arrival times
@@ -139,7 +139,7 @@ export default async function artistsLazy(h) {
     let same = 0
     for (let k = 0; k < 60 && same < 8; k++) {
       await sleep(100)
-      const sig = await h.page(`(() => { const root = document.querySelector(${J(ROOT)}); const rr = root.getBoundingClientRect(); const parts = []; for (const c of root.querySelectorAll('.ag-card')) { const r = c.getBoundingClientRect(); if (r.bottom < rr.top || r.top > rr.bottom) continue; const img = c.querySelector('img'); parts.push(img ? (img.complete && img.naturalWidth ? 'i' : 'p') : 'n') } return parts.includes('p') ? 'loading' : parts.join('') })()`)
+      const sig = await h.page(`(() => { const root = document.querySelector(${J(ROOT)}); const rr = root.getBoundingClientRect(); const parts = []; for (const c of root.querySelectorAll('[data-artist-name]')) { const r = c.getBoundingClientRect(); if (r.bottom < rr.top || r.top > rr.bottom) continue; const img = c.querySelector('img'); parts.push(img ? (img.complete && img.naturalWidth ? 'i' : 'p') : 'n') } return parts.includes('p') ? 'loading' : parts.join('') })()`)
       same = sig !== 'loading' && sig === last ? same + 1 : 0
       last = sig
     }

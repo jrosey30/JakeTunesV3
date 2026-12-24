@@ -132,7 +132,7 @@ describe('WIRING: the page reads the index instead of walking the library', () =
   it('no walk of every track is left in the page', () => {
     assert.match(view, /return tracksOfArtist\(lib\.tracks, canonicalArtist\(artist\)\)/)
     assert.match(view, /for \(const t of artistAllTracks\) \{\s+if \(regular && !regular\.has\(t\.id\)\) continue/)
-    assert.match(view, /const ownedArtistKeys = libIndex\.ownedArtistKeys/)
+    assert.match(view, /libIndex\.ownedArtistKeys\.has\(artistIdentityKey\(canonical\)\)/)
     assert.match(view, /libraryAlbumFacts\(lib\.tracks, foldName\)/)
     assert.doesNotMatch(view, /lib\.tracks\.filter\(/)
     assert.doesNotMatch(view, /for \(const t of lib\.tracks\)/)

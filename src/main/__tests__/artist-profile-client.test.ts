@@ -133,6 +133,12 @@ function fakeHub(hub: Hub): ProfileFetchLike {
   return async (url, init) => {
     const method = String(init?.method ?? 'GET')
     hub.calls.push({ method, url, ifNoneMatch: headerOf(init, 'If-None-Match'), type: headerOf(init, 'Content-Type'), body: init?.body })
+    if (method === 'DELETE') {
+      if (hub.postMode === 'down') throw new Error('ECONNREFUSED')
+      if (hub.postMode === 'missing') return { ok: false, status: 404, json: async () => ({}) }
+      hub.etag = '"v3"'
+      return { ok: true, status: 200, json: async () => ({ ok: true }) }
+    }
     if (method === 'PUT') {
       if (hub.postMode === 'down') throw new Error('ECONNREFUSED')
       if (hub.postMode === 'missing') return { ok: false, status: 404, json: async () => ({}) }
@@ -320,6 +326,50 @@ describe('artist profile client', () => {
     const stranger = await c.putMemberPhoto('Geese', 'Not In The Band', new Uint8Array([255, 216]))
     assert.equal(stranger.ok, false)
   })
+
+  // Brief 275: "Use a Photo…" / "Use the Usual Picture" in the artist page's ••• menu.
+  it("Jake's photo of the artist: PUT as JPEG bytes to the artist's route, then the profile is re-read", async () => {
+    const c = make()
+    await c.refresh('Simon & Garfunkel')
+    hub.calls = []
+    const jpeg = new Uint8Array([255, 216, 255, 224, 9])
+    const r = await c.setArtistPhoto('Simon & Garfunkel', jpeg)
+    assert.equal(r.ok, true)
+    const put = hub.calls.find((x) => x.method === 'PUT')!
+    assert.equal(put.url, 'http://homemini:3000/api/artist/Simon%20%26%20Garfunkel/photo')
+    assert.equal(put.type, 'image/jpeg')
+    assert.equal(put.body, jpeg)
+    assert.ok(hub.calls.some((x) => x.method === 'GET' && x.url.endsWith('/profile')), 'profile re-read after the PUT')
+  })
+  it('the usual picture back: DELETE on the same route, no body, then the profile is re-read', async () => {
+    const c = make()
+    await c.refresh('Geese')
+    hub.calls = []
+    const r = await c.setArtistPhoto('Geese', null)
+    assert.equal(r.ok, true)
+    const del = hub.calls.find((x) => x.method === 'DELETE')!
+    assert.equal(del.url, 'http://homemini:3000/api/artist/Geese/photo')
+    assert.equal(del.body, undefined)
+    assert.equal(hub.calls.some((x) => x.method === 'PUT'), false)
+    assert.ok(hub.calls.some((x) => x.method === 'GET' && x.url.endsWith('/profile')))
+  })
+  it('an artist photo that could not be sent says so in one plain line, and nothing is re-read', async () => {
+    const c = make()
+    await c.refresh('Geese')
+    for (const [mode, re] of [['missing', /^homemini does not know this artist yet\.$/], ['down', /^homemini is away, so the photo was not changed\.$/], ['refused', /^That picture could not be used\.$/]] as const) {
+      hub.postMode = mode
+      hub.calls = []
+      const r = await c.setArtistPhoto('Geese', new Uint8Array([255, 216]))
+      assert.equal(r.ok, false)
+      assert.match((r as { error: string }).error, re)
+      assert.equal(hub.calls.some((x) => x.method === 'GET'), false, mode)
+    }
+    hub.postMode = 'down'
+    const away = await c.setArtistPhoto('Geese', null)
+    assert.match((away as { error: string }).error, /^homemini is away, so the photo was not changed\.$/)
+    assert.equal((await c.setArtistPhoto('Geese', new Uint8Array())).ok, false, 'no bytes is not a picture')
+    assert.equal((await c.setArtistPhoto('  ', new Uint8Array([1]))).ok, false, 'no artist')
+  })
 })
 
 // 2026-11-10 — the text homemini returned in 14 ms used to wait for every
@@ -433,10 +483,10 @@ describe('WIRING — the artist page reads the profile through main, and index.t
     assert.match(read('ipc/release-kinds-ipc.ts'), /registerArtistProfileIpc\(ipc\)/)
     assert.equal(/registerArtistProfileIpc/.test(read('index.ts')), false)
   })
-  it('the page asks for the profile and falls back to the validated Wikipedia summary', () => {
+  it('the page asks for the profile, and with none it says nothing in its place (Brief 275)', () => {
     const view = readFileSync(join(import.meta.dirname, '../../renderer/views/ArtistDetailView.tsx'), 'utf-8')
     assert.match(view, /useArtistProfile\(lookupName\)/)
-    assert.match(view, /getArtistWiki\(/)
+    assert.doesNotMatch(view, /getArtistWiki\(/)
     assert.match(view, /playsEverywhere\(/, 'plays count everywhere, like the rest of the app')
     assert.match(view, /topSongs\(/)
   })

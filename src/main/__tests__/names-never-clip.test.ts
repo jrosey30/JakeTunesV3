@@ -24,7 +24,6 @@ const src = (...p: string[]): string => readFileSync(join(R, ...p), 'utf8')
 const ALLOWED: Record<string, string> = {
   // Prose with its own "Read more" toggle, not a name.
   'styles/album-page.css .album-page-blurb': 'album history, expands on Read more',
-  'styles/album-page.css .apd-take-text': 'a written take, expands on tap',
   'styles/home.css .home-news-title': 'a news headline, not a library name',
   'styles/home.css .home-news-line-title': 'a news headline, not a library name',
   'styles/listen-to-the-list.css .ltl-tri-error': 'an error line',

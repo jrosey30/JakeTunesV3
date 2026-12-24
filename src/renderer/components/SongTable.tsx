@@ -51,8 +51,9 @@ import { useColumnLayout } from '../hooks/useColumnLayout'
 import { useRowWindow } from '../hooks/useRowWindow'
 import { useFindState } from '../hooks/useFindState'
 import { useGetInfoHandlers } from '../hooks/useGetInfoHandlers'
-import { usePlaysElsewhere } from '../playsElsewhere'
+import { usePlaysElsewhere, usePlaysElsewhereWhen } from '../playsElsewhere'
 import { lastPlayedEverywhere, playsEverywhere } from '../../common/plays-elsewhere'
+import { mostPlays, playShare } from '../../common/album-page-plan'
 import { getInfoTarget, type GetInfoTarget } from '../../common/get-info-target'
 import { formatDuration } from '../../common/format-duration'
 import { getSnapshot as recentlyAddedSnapshot, isRecentlyAdded, subscribe as subscribeRecentlyAdded } from '../state/recentlyAdded'
@@ -176,6 +177,15 @@ export interface SongTableProps {
   answersShowNowPlaying?: boolean
   /** Cover Flow above this list (views/CoverFlowView.tsx). */
   coverFlow?: SongTableCoverFlowLink
+  /** Taller rows than the shared list's (the album page: 40). The window, the
+   *  cursor and the CSS --row-height all follow it. */
+  rowHeight?: number
+  /** A page's own widths for its fixed columns, by column key (the album page). */
+  columnWidths?: Readonly<Record<string, number>>
+  /** The Plays cell draws the song's share of the list's most played song as
+   *  an orange line, then "N plays"; never played draws nothing (the album
+   *  page). The number is the longest line, in px. */
+  playLine?: number
 }
 
 interface RowProps {
@@ -190,6 +200,9 @@ interface RowProps {
   visibleCols: SongColumn[]
   editions?: EditionIndex
   lead?: SongTableLead
+  /** The list's most played song's plays, and the longest line in px, when the Plays cell draws a line. */
+  playMost?: number
+  playLine?: number
   starDispatch: StarDispatch
   downloaded: boolean
   downloading: boolean
@@ -281,8 +294,21 @@ const SongRow = memo(function SongRow(p: RowProps) {
             return <div key={col.key} className="songs-cell">{formatAppDateTime(track.dateAdded)}</div>
           case 'lastPlayedAt':
             return <div key={col.key} className="songs-cell">{formatAppDateTime(lastPlayedEverywhere(track, elsewhere))}</div>
-          case 'playCount':
-            return <div key={col.key} className="songs-cell songs-cell--plays">{playsEverywhere(track, elsewhere) || ''}</div>
+          case 'playCount': {
+            const plays = playsEverywhere(track, elsewhere)
+            if (p.playMost === undefined) return <div key={col.key} className="songs-cell songs-cell--plays">{plays || ''}</div>
+            const share = playShare(plays, p.playMost)
+            return (
+              <div key={col.key} className="songs-cell songs-cell--playline">
+                {share !== null && (
+                  <>
+                    <span className="songs-playline" style={{ width: Math.max(2, Math.round((p.playLine ?? 0) * share)) }} aria-hidden="true" />
+                    <span className="songs-playline-count">{plays} {plays === 1 ? 'play' : 'plays'}</span>
+                  </>
+                )}
+              </div>
+            )
+          }
           case 'channelMode':
             return <div key={col.key} className="songs-cell">{track.channelMode === 'mono' ? 'Mono' : track.channelMode === 'stereo' ? 'Stereo' : ''}</div>
           case 'bpm': {
@@ -310,7 +336,18 @@ export default function SongTable(props: SongTableProps): JSX.Element {
     listKey, tracks, active, sort, onSort, lead, editions, columns: fixedColumns, onRemove, removeLabel,
     deleteKeyDeletes = true, libraryDeleteInMenu = true, alsoLeaves, menuExtras, onReorder, onDropSongs, playFrom,
     scroll = 'own', scrollKey, className, above, pinned, empty, follow = 'nearest', answersShowNowPlaying, coverFlow,
+    rowHeight = ROW_HEIGHT, columnWidths, playLine,
   } = props
+  // Only a table that draws play lines needs the other devices' plays here (for the longest
+  // line). Every other table, the 15,000-song list included, does not listen: its rows do, each
+  // for its own cells.
+  const elsewhere = usePlaysElsewhereWhen(!!playLine)
+  const playMost = useMemo(
+    () => (playLine ? mostPlays(tracks.map((t) => ({ plays: playsEverywhere(t, elsewhere) }))) : undefined),
+    [playLine, tracks, elsewhere],
+  )
+  // A page's own row height: the rows read it from --row-height, as every list does.
+  const tall = rowHeight !== ROW_HEIGHT ? ({ '--row-height': `${rowHeight}px` } as React.CSSProperties) : undefined
   const { state: lib, dispatch: libDispatch } = useLibrary()
   const { state: pb, dispatch: pbDispatch } = usePlayback()
   const { playTrack } = useAudio()
@@ -325,7 +362,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const headRef = useRef<HTMLDivElement | null>(null)
   useScrollPersistence(scrollKey ?? `song-table:${listKey}`, ownScrollerRef)
-  const { start: winStart, end: winEnd, scroller, bodyTop } = useRowWindow(tracks.length, ROW_HEIGHT, bodyRef, scroll === 'own' ? ownScrollerRef : undefined)
+  const { start: winStart, end: winEnd, scroller, bodyTop } = useRowWindow(tracks.length, rowHeight, bodyRef, scroll === 'own' ? ownScrollerRef : undefined)
   // The scrollbar's width, for the pinned bar (ipod-ad.css .songs-pin): this Electron counts a
   // visible scrollbar in 100cqw, so on a Mac with a mouse the bar came out 15 px wider than the
   // rows, the column header stretched with it and every column after Name sat 15 px right of
@@ -385,14 +422,14 @@ export default function SongTable(props: SongTableProps): JSX.Element {
   const scrollToIdx = useCallback((idx: number, where: 'nearest' | 'top' | 'center') => {
     const sc = scroller()
     if (!sc || idx < 0) return
-    const top = bodyTop() + idx * ROW_HEIGHT
+    const top = bodyTop() + idx * rowHeight
     const head = stickyHeight()
     ourScrollAt.current = Date.now()
     if (where === 'top') sc.scrollTop = top - head
-    else if (where === 'center') sc.scrollTop = Math.max(0, top - head - (sc.clientHeight - head) / 2 + ROW_HEIGHT / 2)
+    else if (where === 'center') sc.scrollTop = Math.max(0, top - head - (sc.clientHeight - head) / 2 + rowHeight / 2)
     else if (top < sc.scrollTop + head) sc.scrollTop = top - head
-    else if (top + ROW_HEIGHT > sc.scrollTop + sc.clientHeight) sc.scrollTop = top + ROW_HEIGHT - sc.clientHeight
-  }, [scroller, bodyTop, stickyHeight])
+    else if (top + rowHeight > sc.scrollTop + sc.clientHeight) sc.scrollTop = top + rowHeight - sc.clientHeight
+  }, [scroller, bodyTop, stickyHeight, rowHeight])
 
   // ── Cover Flow above: an album's rows, highlighted and brought into view ──
   // All of it on the DOM: the band is one element the table draws once, and
@@ -408,15 +445,15 @@ export default function SongTable(props: SongTableProps): JSX.Element {
           band.replaceChildren(...runs.map((r) => {
             const el = document.createElement('div')
             el.className = 'songs-cf-run'
-            el.style.top = `${r.from * ROW_HEIGHT}px`
-            el.style.height = `${(r.to - r.from) * ROW_HEIGHT}px`
+            el.style.top = `${r.from * rowHeight}px`
+            el.style.height = `${(r.to - r.from) * rowHeight}px`
             return el
           }))
         }
         const sc = scroller()
         if (!doScroll || !sc || runs.length === 0) return
         const top = scrollTopToShow(runs[0], {
-          scrollTop: sc.scrollTop, viewHeight: sc.clientHeight, rowHeight: ROW_HEIGHT, bodyTop: bodyTop(), head: stickyHeight(),
+          scrollTop: sc.scrollTop, viewHeight: sc.clientHeight, rowHeight, bodyTop: bodyTop(), head: stickyHeight(),
         })
         if (top === null) return
         ourScrollAt.current = Date.now()
@@ -699,10 +736,10 @@ export default function SongTable(props: SongTableProps): JSX.Element {
   }
 
   // A lead that shows the speaker itself takes the speaker column's place.
-  const { visible: visibleCols, widths: colWidths } = useMemo(
-    () => withoutPlayingColumn(columns.visible, columns.widths, !!lead?.showsPlaying),
-    [columns.visible, columns.widths, lead?.showsPlaying],
-  )
+  const { visible: visibleCols, widths: colWidths } = useMemo(() => {
+    const cols = withoutPlayingColumn(columns.visible, columns.widths, !!lead?.showsPlaying)
+    return columnWidths ? { visible: cols.visible, widths: cols.visible.map((c, i) => columnWidths[c.key] ?? cols.widths[i]!) } : cols
+  }, [columns.visible, columns.widths, lead?.showsPlaying, columnWidths])
   const allWidths = useMemo(() => (lead ? [lead.width, ...colWidths] : colWidths), [lead, colWidths])
   const gridTemplate = useMemo(() => {
     const cols = songsGridTemplate(visibleCols, colWidths)
@@ -820,8 +857,8 @@ export default function SongTable(props: SongTableProps): JSX.Element {
         <>
           {/* Fixed-px width anchor: rows are absolutely placed, so this owns the scroll width. */}
           <div className="songs-body-width-sizer" style={{ gridTemplateColumns: gridTemplateFixed }} aria-hidden="true" />
-          <div style={{ height: tracks.length * ROW_HEIGHT, position: 'relative', width: '100%' }}>
-            <div style={{ position: 'absolute', top: winStart * ROW_HEIGHT, left: 0, width: '100%' }}>
+          <div style={{ height: tracks.length * rowHeight, position: 'relative', width: '100%' }}>
+            <div style={{ position: 'absolute', top: winStart * rowHeight, left: 0, width: '100%' }}>
               {rows.map((track, i) => {
                 const idx = winStart + i
                 return (
@@ -838,6 +875,8 @@ export default function SongTable(props: SongTableProps): JSX.Element {
                     visibleCols={visibleCols}
                     editions={editions}
                     lead={lead}
+                    playMost={playMost}
+                    playLine={playLine}
                     starDispatch={libDispatch}
                     downloaded={isDownloaded(track.path)}
                     downloading={isDownloading(track.path)}
@@ -927,7 +966,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
 
   if (scroll === 'page') {
     return (
-      <div className={`songs-table songs-table--in-page ${className ?? ''}`} role="grid">
+      <div className={`songs-table songs-table--in-page ${className ?? ''}`} role="grid" style={tall}>
         {above}
         {headBlock}
         {body}
@@ -940,7 +979,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
       className={`songs-view songs-table ${className ?? ''}`}
       ref={ownScrollerRef}
       role="grid"
-      style={{ flex: 1, minHeight: 0 }}
+      style={{ flex: 1, minHeight: 0, ...tall }}
     >
       {above}
       {headBlock}

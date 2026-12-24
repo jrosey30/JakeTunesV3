@@ -319,3 +319,13 @@ export function profilePhotoUrls(p: ArtistProfile | null | undefined): string[] 
 export function memberPhotoPath(artist: string, member: string): string {
   return `/api/artist/${encodeURIComponent(artist)}/members/${encodeURIComponent(member)}/photo`
 }
+
+/**
+ * Jake's own photo of the ARTIST (Brief 275): PUT the picture's bytes, DELETE for the usual
+ * picture back. homemini keeps it as the profile's hero (source 'jake') and as a row of
+ * GET /api/artist-photo-picks, so the phone and every Mac show the same face.
+ * ⚠️ TWIN: JakeTunesMobile backend/src/routes/artistProfile.ts (the route).
+ */
+export function artistOwnPhotoPath(artist: string): string {
+  return `/api/artist/${encodeURIComponent(artist)}/photo`
+}

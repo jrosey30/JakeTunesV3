@@ -24,7 +24,13 @@ describe('quiet chrome', () => {
     }
   })
   it('an incomplete album has no Declare Full Set on its page or in its menu', () => {
-    assert.match(read('renderer/views/AlbumDetailView.tsx'), /completeness\.complete && \(\s*<button[\s\S]{0,80}album-page-liveset-declare/)
+    // Brief 275: the page's Declare Full Set is the album menu's own entry (the "•••"), so the
+    // menu's rule below is the page's too; the page's handler still refuses an incomplete record
+    // and draws no Declare button of its own.
+    const page = read('renderer/views/AlbumDetailView.tsx')
+    assert.match(page, /menuFor\(tracks\)\.map\(\(e\) => \(\s*'label' in e && e\.label === 'Declare Full Set'/)
+    assert.match(page, /const handleDeclare = useCallback\(\(\) => \{\s*if \(!completeness\.complete\) return/)
+    assert.doesNotMatch(page, /album-page-liveset-declare/)
     assert.match(read('renderer/utils/libraryMenus.ts'), /: !verifyLiveSetCompleteness\(ordered\)\.complete\s*\?\s*\[\]/)
   })
   it('the album page has no usage hint in its footer', () => {

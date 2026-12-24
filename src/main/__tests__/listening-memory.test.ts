@@ -99,3 +99,14 @@ test('empty log produces a quiet, non-crashing shape', () => {
   assert.equal(m.comeback, null)
   assert.equal(m.binge, null)
 })
+
+test('30 days: the twelve most played artists, most first (the Artists page shows six once two spellings of one artist are one row)', () => {
+  const events: PlayEvent[] = []
+  for (let a = 0; a < 15; a++) for (let n = 0; n <= a; n++) events.push(play(3 + (n % 20), 10, `Artist ${String(a).padStart(2, '0')}`))
+  const m = computeListeningMemory(events, NOW)
+  assert.equal(m.topArtists30d.length, 12)
+  assert.deepEqual(m.topArtists30d.slice(0, 3), [{ artist: 'Artist 14', plays: 15 }, { artist: 'Artist 13', plays: 14 }, { artist: 'Artist 12', plays: 13 }])
+  assert.equal(m.topArtists30d[11].artist, 'Artist 03')
+  // the week's list is still five
+  assert.ok(m.topArtists7d.length <= 5)
+})

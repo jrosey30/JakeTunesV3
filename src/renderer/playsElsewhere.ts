@@ -8,7 +8,7 @@
 // (src/common/plays-elsewhere.ts has the why; the test locks the wiring).
 
 import { useMemo, useSyncExternalStore } from 'react'
-import { overlayOf, withPlaysElsewhere, NO_PLAYS_ELSEWHERE, type ElsewhereOverlay, type PlaysElsewhereState } from '../common/plays-elsewhere'
+import { overlayOf, withPlaysElsewhere, NO_PLAYS_ELSEWHERE, type ElsewhereOverlay, type PlaysElsewhereState } from '../common/plays-elsewhere.ts'
 import type { Track } from './types'
 
 let overlay: ElsewhereOverlay = NO_PLAYS_ELSEWHERE
@@ -41,6 +41,24 @@ const getSnapshot = (): ElsewhereOverlay => overlay
 /** Each song's plays and last-played moment heard on the phone and workmini. */
 export function usePlaysElsewhere(): ElsewhereOverlay {
   return useSyncExternalStore(subscribe, getSnapshot)
+}
+
+const subscribeToNothing = (): (() => void) => () => {}
+const none = (): ElsewhereOverlay => NO_PLAYS_ELSEWHERE
+
+/**
+ * The store for a caller that may not need it. `needed` false never listens and reads "none",
+ * so an update cannot re-render that caller: the Songs list's table was redrawn on every play
+ * the phone reported, for a number only the album page's play lines use.
+ */
+export function elsewhereStore(needed: boolean): { subscribe: (cb: () => void) => () => void; getSnapshot: () => ElsewhereOverlay } {
+  return needed ? { subscribe, getSnapshot } : { subscribe: subscribeToNothing, getSnapshot: none }
+}
+
+/** usePlaysElsewhere, only for a caller that needs it (see elsewhereStore). */
+export function usePlaysElsewhereWhen(needed: boolean): ElsewhereOverlay {
+  const s = elsewhereStore(needed)
+  return useSyncExternalStore(s.subscribe, s.getSnapshot)
 }
 
 /**

@@ -1322,7 +1322,15 @@ declare global {
       artistProfileSync?: (names: string[]) => Promise<{ ok: boolean }>
       artistProfilePrefetch?: (names: string[]) => Promise<{ ok: boolean; started?: number }>
       onArtistProfileSynced?: (cb: (states: import('../common/artist-profile').ArtistProfileState[]) => void) => () => void
+      artistExtrasAll?: () => Promise<{ ok: boolean; extras?: Record<string, import('../common/artist-extras').ArtistExtras> }>
+      onArtistExtrasSynced?: (cb: (extras: Record<string, import('../common/artist-extras').ArtistExtras>) => void) => () => void
+      coverColoursAll?: () => Promise<{ ok: boolean; colours?: Record<string, string> }>
+      coverColoursLearn?: (entries: Record<string, string>) => Promise<{ ok: boolean; changed?: number }>
       artistMemberPhotoSet?: (artist: string, member: string, file: File | null) => Promise<
+        { ok: true; state: import('../common/artist-profile').ArtistProfileState } | { ok: false; canceled?: boolean; error?: string }>
+      artistPhotoSet?: (artist: string) => Promise<
+        { ok: true; state: import('../common/artist-profile').ArtistProfileState } | { ok: false; canceled?: boolean; error?: string }>
+      artistPhotoClear?: (artist: string) => Promise<
         { ok: true; state: import('../common/artist-profile').ArtistProfileState } | { ok: false; canceled?: boolean; error?: string }>
       // 2026-10-18 — synced picks (Island Albums + Favorite Artists) via
       // homemini; see src/common/synced-picks.ts + renderer/syncedPicks.ts.

@@ -121,11 +121,6 @@ describe('an unfinished or absent discography answer is held for a while, not re
     assert.doesNotMatch(body.replace(/const unavailable = async[\s\S]*?\n  \}\n/, ''), /return null/)
     assert.match(body, /await writeCache\(cachePath, result\)\n\s+return result/, 'an unfinished result is written too (its file says incomplete)')
   })
-  it('the page keeps a real answer for the session, so a revisit paints "More from" on its first frame', () => {
-    const view = readFileSync(join(import.meta.dirname, '../../renderer/views/ArtistDetailView.tsx'), 'utf-8')
-    assert.match(view, /\(\) => new Map\(personas\.map\(p => \[p\.name, kept\(discoMemo, p\.name, Date\.now\(\)\) \?\? \('loading' as const\)\]\)\)\)/)
-    assert.match(view, /if \(r\?\.ok\) keep\(discoMemo, p\.name, got,/, '"unavailable" is not remembered: the next visit asks main, which holds it')
-  })
 })
 
 // 2026-12-04 (Desktop Artist Experience): an answer past its time is shown at once and

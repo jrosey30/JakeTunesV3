@@ -1286,6 +1286,16 @@ const electronAPI = {
     ipcRenderer.on('artist-profile:synced', handler)
     return () => { ipcRenderer.removeListener('artist-profile:synced', handler) }
   },
+  // 2026-12-24 (Brief 275) — homemini's extras for every artist, kept on this Mac (the
+  // Top 1000 count, iPods, records not owned, nearest artists), and each cover's colour.
+  artistExtrasAll: (): Promise<unknown> => ipcRenderer.invoke('artist-extras:all'),
+  onArtistExtrasSynced: (cb: (extras: unknown) => void): (() => void) => {
+    const handler = (_e: unknown, extras: unknown): void => cb(extras)
+    ipcRenderer.on('artist-extras:synced', handler)
+    return () => { ipcRenderer.removeListener('artist-extras:synced', handler) }
+  },
+  coverColoursAll: (): Promise<unknown> => ipcRenderer.invoke('cover-colours:all'),
+  coverColoursLearn: (entries: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('cover-colours:learn', entries),
   /** Jake's own photo of a band member: a dropped image File, or null to open a picker. */
   artistMemberPhotoSet: (artist: string, member: string, file: File | null): Promise<unknown> => {
     let path: string | null = null
@@ -1296,6 +1306,9 @@ const electronAPI = {
     }
     return ipcRenderer.invoke('artist-profile:set-member-photo', artist, member, path)
   },
+  /** Jake's own photo of the artist (a picker), and the usual picture back (Brief 275). */
+  artistPhotoSet: (artist: string): Promise<unknown> => ipcRenderer.invoke('artist-profile:set-artist-photo', artist),
+  artistPhotoClear: (artist: string): Promise<unknown> => ipcRenderer.invoke('artist-profile:clear-artist-photo', artist),
   // 2026-10-18 — synced picks (TOP 20 ISLAND ALBUMS + 10 FAVORITE ARTISTS),
   // shared with the phone through homemini. kind = 'island-albums' |
   // 'favorite-artists'. get = cache only; refresh = GET + replay a queued

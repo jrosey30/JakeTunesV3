@@ -1,0 +1,191 @@
+/* ── The dark pages' shared pieces (Brief 275, 2026-12-24) ──
+ *
+ * One kit for every page built to the approved drawings: the artist page, the
+ * album page, the Artists list. A page takes the class .jt-stage and sets
+ * --ad-page (its own dark colour, common/page-tint.ts; ink when it has none).
+ * pix Chicago sets names, section titles, the small lines, numbers and the
+ * buttons; everything else is the system face. Nothing here is cut: every
+ * name and title wraps. Each page's own layout is in its own stylesheet. */
+
+@font-face {
+  font-family: 'pixChicago';
+  src: url('../assets/fonts/pixChicago.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+/* A real colour, so it can fade (and the gradients drawn from it). */
+@property --ad-page {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0B0B0A;
+}
+
+.jt-stage {
+  --ad-ink: var(--ad-page);
+  --ad-text: #FFFFFF;
+  --ad-soft: #EDE9E4;
+  --ad-body: #D9DEE4;
+  --ad-dim: #B9C0C8;
+  --ad-orange: #FD5601;
+  --ad-link: #FF8B4A;
+  --ad-peach: #FFC29A;
+  --ad-hair: rgba(255, 255, 255, 0.1);
+  --ad-pix: 'pixChicago', var(--font-family, -apple-system, sans-serif);
+  --ad-cover-shadow: 0 6px 18px rgba(0, 0, 0, 0.38), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  /* A picture arriving in its reserved box (the header photo, a member's face). */
+  --ad-fade: var(--motion-normal);
+  --ad-gutter: 48px;
+
+  background: var(--ad-page);
+  color: var(--ad-text);
+  font-family: -apple-system, "Lucida Grande", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: --ad-page var(--motion-normal) var(--motion-ease);
+}
+.jt-stage a { color: var(--ad-link); text-decoration: none; }
+.jt-stage a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+.ad-eyebrow {
+  font-family: var(--ad-pix);
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: var(--ad-peach);
+}
+.ad-btn {
+  box-sizing: border-box;
+  height: 46px;
+  border-radius: 23px;
+  padding: 0 18px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  font-family: var(--ad-pix); font-size: 16px; font-weight: 400; line-height: 1;
+  color: #fff;
+  cursor: pointer;
+}
+.ad-btn:disabled { opacity: 0.5; cursor: default; }
+.ad-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.ad-btn--play {
+  min-width: 148px;
+  background: linear-gradient(#ff7a2e, #e24c00);
+  border: 1px solid #b23c00;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.ad-btn--play .jt-play-icon { width: 14px; height: 16px; }
+.ad-btn--ghost {
+  min-width: 132px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+}
+.ad-btn--ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.18); }
+.ad-btn--more {
+  min-width: 0; width: 46px; padding: 0;
+  font-family: -apple-system, sans-serif; font-size: 13px; font-weight: 800; letter-spacing: 1.5px;
+}
+.ad-nums { display: flex; gap: 44px; margin: 0; }
+.ad-num { display: flex; flex-direction: column-reverse; }
+.ad-num dd { margin: 0; font-family: var(--ad-pix); font-size: 20px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.ad-num dt { font-size: 12px; color: var(--ad-dim); white-space: nowrap; }
+.ad-sec {
+  margin: 0 0 12px;
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  font-family: var(--ad-pix); font-size: 15px; font-weight: 400; line-height: 1.5;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.ad-link {
+  padding: 0; border: none; background: none; cursor: pointer;
+  font-family: -apple-system, "Lucida Grande", sans-serif; font-size: 13.5px; font-weight: 600; line-height: 1.3;
+  color: var(--ad-link);
+  white-space: nowrap;
+}
+.ad-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.ad-link:focus-visible { outline: 2px solid var(--ad-link); outline-offset: 3px; border-radius: 2px; }
+.ad-note { margin: 0 0 18px; font-size: 13px; color: var(--ad-peach); }
+.ad-story-first {
+  margin: 0; max-width: 600px;
+  font-family: "Hoefler Text", "Iowan Old Style", Georgia, serif;
+  font-size: 23px; line-height: 1.34;
+}
+.ad-story-next { margin: 14px 0 0; max-width: 600px; font-size: 14.5px; line-height: 1.55; color: var(--ad-body); }
+.ad-story .ad-link { display: block; margin-top: 12px; }
+.ad-tiles { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 22px 16px; }
+.ad-cover { display: flex; flex-direction: column; width: 150px; min-width: 0; }
+.ad-cover-art { width: 150px; height: 150px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.06); box-shadow: var(--ad-cover-shadow); }
+.ad-cover-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ad-cover-blank { display: block; width: 100%; height: 100%; background: linear-gradient(135deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05)); }
+.ad-year {
+  order: -1;
+  display: flex; align-items: center; gap: 6px;
+  min-height: 15px; padding: 0 0 6px;
+  font-family: var(--ad-pix); font-size: 10px; line-height: 1.5; color: var(--ad-peach);
+}
+.ad-year::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: var(--ad-link); margin-bottom: 2px; }
+.ad-year:empty::before { visibility: hidden; }
+.ad-cover-title { margin-top: 8px; font-size: 13px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.ad-member-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px 14px; }
+.ad-member { display: flex; flex-direction: column; width: 124px; min-width: 0; }
+.ad-member-photo {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  line-height: 0;
+}
+.ad-member-img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; display: block; opacity: 0; transition: opacity var(--ad-fade) var(--motion-ease); }
+.ad-member-img.is-in { opacity: 1; }
+.ad-member-img.is-instant { transition: none; }
+.ad-member-mono {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
+  font-family: var(--ad-pix); font-size: 30px; line-height: 1;
+  color: rgba(255, 255, 255, 0.45);
+}
+.ad-member-hint {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 7px 0 8px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1;
+  color: #fff; background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity var(--motion-instant) var(--motion-ease);
+}
+.ad-member-photo:hover .ad-member-hint,
+.ad-member-photo:focus-visible .ad-member-hint,
+.ad-member-photo.is-drag .ad-member-hint,
+.ad-member-photo.is-busy .ad-member-hint,
+.ad-member-photo.is-needed .ad-member-hint { opacity: 1; }
+.ad-member-photo.is-drag { outline: 2px solid var(--ad-link); outline-offset: 2px; }
+.ad-member-photo:focus-visible { outline: 2px solid var(--ad-link); outline-offset: 2px; }
+.ad-member-text { min-width: 0; margin-top: 8px; }
+.ad-member-name { font-size: 13px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.ad-member-legal { font-size: 11px; color: var(--ad-dim); overflow-wrap: anywhere; }
+.ad-member-role { font-size: 11.5px; color: var(--ad-dim); overflow-wrap: anywhere; }
+.ad-member-solo {
+  display: inline-block; margin-top: 4px; padding: 0; border: none; background: none; cursor: pointer;
+  font-family: inherit; font-size: 11.5px; font-weight: 600; color: var(--ad-link); text-align: left;
+}
+.ad-member-solo:hover { text-decoration: underline; }
+.ad-member-error { margin-top: 6px; font-size: 11px; line-height: 1.4; color: var(--ad-peach); font-weight: 600; }
+.ad-facts {
+  display: grid; grid-template-columns: 100px minmax(0, 1fr); row-gap: 11px; align-items: baseline;
+  margin: 0; font-size: 13.5px;
+}
+.ad-facts dt { font-family: var(--ad-pix); font-size: 9px; line-height: 1.5; letter-spacing: 0.5px; text-transform: uppercase; color: var(--ad-dim); }
+.ad-facts dd { margin: 0; color: var(--ad-soft); line-height: 1.35; overflow-wrap: anywhere; }
+.ad-lift { transition: transform var(--motion-instant) var(--motion-ease), box-shadow var(--motion-instant) var(--motion-ease); }
+.ad-lift:hover,
+.ad-cover:hover .ad-lift {
+  transform: translateY(-4px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), 0 20px 48px rgba(0, 0, 0, 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jt-stage, .ad-lift { transition: none; }
+  .ad-lift:hover, .ad-cover:hover .ad-lift { transform: none; }
+}

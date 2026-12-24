@@ -341,7 +341,13 @@
     if (spec.visible !== false) els = els.filter(visible)
     return els
   }
-  const frame = () => new Promise((r) => requestAnimationFrame(() => r()))
+  // The next frame, or false when none comes: a window that is not being painted sends none, and
+  // a wait with no limit here ended runs at the watchdog with no word on why (2026-12-24).
+  const FRAME_LIMIT_MS = 2000
+  const frame = () => new Promise((resolve) => {
+    const t = setTimeout(() => resolve(false), FRAME_LIMIT_MS)
+    requestAnimationFrame(() => { clearTimeout(t); resolve(true) })
+  })
   const rectOf = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height] }
   const hitAt = (el, x, y) => { const top = document.elementFromPoint(x, y); return { top, hit: !!top && (top === el || el.contains(top) || top.contains(el)) } }
   // Where an element is, once it has stopped moving. Scrolls it to the middle of its scroller when it is
@@ -360,8 +366,9 @@
     }
     // stable for three frames in a row (a smooth scroll, a layout still arriving)
     let same = 0
+    let noFrameMs = 0
     for (let i = 0; i < 120 && same < 3; i++) {
-      await frame()
+      if (!(await frame())) { noFrameMs = FRAME_LIMIT_MS; break }
       const n = rectOf(el)
       same = n.every((v, k) => Math.abs(v - r[k]) < 0.5) ? same + 1 : 0
       r = n
@@ -369,7 +376,7 @@
     ;[x, y] = point(r)
     const h = hitAt(el, x, y)
     return {
-      found: true, count: els.length, scrolled, connected: el.isConnected, x: Math.round(x), y: Math.round(y), w: Math.round(r[2]), h: Math.round(r[3]),
+      found: true, count: els.length, scrolled, noFrameMs, connected: el.isConnected, x: Math.round(x), y: Math.round(y), w: Math.round(r[2]), h: Math.round(r[3]),
       tag: el.tagName.toLowerCase(), cls: typeof el.className === 'string' ? el.className.slice(0, 120) : '', text: textOf(el).slice(0, 80),
       hit: h.hit, topTag: h.top ? h.top.tagName.toLowerCase() + '.' + (typeof h.top.className === 'string' ? h.top.className.split(' ')[0] : '') : null,
     }

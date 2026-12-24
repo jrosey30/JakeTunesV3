@@ -238,15 +238,12 @@ describe('review fixes (V7 #490)', () => {
 describe('song lists outside the table play on double-click', () => {
   it("an artist's Top Songs", () => {
     const src = read('renderer/views/ArtistDetailView.tsx')
-    const rows = openingTags(src, /className=\{`ad-table-row/)
+    // Brief 275: the rows are .ad-song (one builder for the top five and for "All N").
+    const rows = openingTags(src, /className="ad-song"/)
     assert.equal(rows.length, 1)
-    assert.match(rows[0], /onDoubleClick=\{\(\) => playQueue/)
+    assert.match(src, /const play = \(\) => playQueue\(\[s\.track, /)
+    assert.match(rows[0], /onDoubleClick=\{play\}/)
     assert.doesNotMatch(rows[0], /onClick=/)
-  })
-  it("an artist's other releases (owned songs)", () => {
-    const src = read('renderer/components/artist/MoreFromList.tsx')
-    assert.doesNotMatch(src, /onClick=\{\(\) => onPlay\(/)
-    assert.match(src, /onDoubleClick=\{\(\) => onPlay\(have\)\}/)
   })
 })
 

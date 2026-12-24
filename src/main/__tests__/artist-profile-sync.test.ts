@@ -361,10 +361,12 @@ describe('WIRING — the page sends its names once, main pushes what changed', (
     const pre = read('preload/index.ts')
     for (const ch of ["'artist-profile:sync'", "'artist-profile:prefetch'", "'artist-profile:synced'"]) assert.ok(pre.includes(ch), ch)
   })
-  it('the page prefetches its owned related artists a second after the list shows', () => {
+  it('the page prefetches the artists it links to (homemini\'s nearest, the ones Jake has) a second after it shows', () => {
     const page = read('renderer/views/ArtistDetailView.tsx')
     assert.match(page, /artistProfilePrefetch\?\.\(names\)/)
-    assert.match(page, /ownedArtistKeys\.has\(artistIdentityKey\(n\)\)/)
+    // the first six, asked once per set of names: a play or a star does not ask again
+    assert.match(page, /const nearFirst = near\.slice\(0, 6\)\.map\(\(a\) => a\.name\)\.join\('\\n'\)/)
+    assert.match(page, /const names = nearFirst\.split\('\\n'\)/)
   })
 })
 

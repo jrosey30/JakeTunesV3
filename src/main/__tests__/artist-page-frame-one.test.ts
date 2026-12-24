@@ -10,9 +10,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  headerPick, holdHeader, headerSignature, pickSrc, HERO_WAIT_MS, heroLayers, bioPlan, shownProfileState, initialScroll, artistImageUrl, WIKI_GRACE_MS,
-  keep, kept, KEEP_WIKI_MS, KEEP_WIKI_NONE_MS, KEEP_DISCO_MS, KEEP_DISCO_INCOMPLETE_MS,
-  type HeroLayer, type HeroEvent, type Kept,
+  headerPick, holdHeader, headerSignature, pickSrc, HERO_WAIT_MS, heroLayers, shownProfileState, initialScroll, artistImageUrl,
+  type HeroLayer, type HeroEvent,
 } from '../../renderer/artistPageModel.ts'
 import { knownArtistPhoto, sessionArtistImages, diskArtistPhotos, diskArtistNoPhoto } from '../../renderer/utils/artistPortrait.ts'
 import { pageArrival } from '../../renderer/navIntent.ts'
@@ -307,32 +306,21 @@ describe('a later picture cross-fades in the same box', () => {
   })
 })
 
-describe('one bio, never a bio and then another', () => {
-  const plan = (o: Partial<Parameters<typeof bioPlan>[0]>) =>
-    bioPlan({ hasProfile: false, cacheRead: true, source: 'none', settled: false, graceOver: false, wikiShownBefore: false, ...o })
-
-  it('a cached profile: the Wikipedia summary is neither fetched nor shown', () => {
-    assert.deepEqual(plan({ hasProfile: true, source: 'cache' }), { fetchWiki: false, showWiki: false })
+// Brief 275 (2026-12-24): the stand-in bio is gone. It was fetched from Wikipedia when homemini
+// had no profile and shown after a grace, with "No biography yet." when that failed too. Jake's
+// rule: no sentence written to fill space, and nothing arriving later moves the page.
+describe('no stand-in bio: the page says what this Mac holds, or leaves the section out', () => {
+  const view = renderer('views', 'ArtistDetailView.tsx')
+  it('nothing is looked up for the page while it is open', () => {
+    assert.doesNotMatch(view, /getArtistWiki|getRelatedArtists|getArtistDiscography/)
   })
-  it('nothing cached: fetched at once so it is ready, but held while homemini may still answer', () => {
-    assert.deepEqual(plan({}), { fetchWiki: true, showWiki: false })
+  it('none of the old filler lines is left', () => {
+    for (const line of ['No biography', 'Looking up', 'Finding connections', 'Loading album history', 'No related artists', 'is-reserved'])
+      assert.ok(!view.includes(line), line)
   })
-  it('homemini answered with no profile (or failed): shown', () => {
-    assert.equal(plan({ settled: true }).showWiki, true)
-    assert.equal(plan({ source: 'missing' }).showWiki, true, 'a 404 cached from an earlier visit: shown from the first frame')
-  })
-  it('away from home: the 6 s timeout never holds the bio — it shows when the short grace is up', () => {
-    assert.ok(WIKI_GRACE_MS <= 1000)
-    assert.equal(plan({ graceOver: true }).showWiki, true)
-  })
-  it('the text that was on the page before is there again at once (Back does not re-fetch under a restored scroll)', () => {
-    assert.equal(plan({ wikiShownBefore: true }).showWiki, true)
-    const view = renderer('views', 'ArtistDetailView.tsx')
-    assert.match(view, /const before = kept\(wikiMemo, lookupName, Date\.now\(\)\)/)
-    assert.match(view, /keep\(wikiMemo, name, \{ extract: r\.extract, pageUrl: r\.pageUrl \}, r\.extract \? KEEP_WIKI_MS : KEEP_WIKI_NONE_MS, Date\.now\(\)\)/)
-  })
-  it('before the cache has been read nothing is planned', () => {
-    assert.deepEqual(plan({ cacheRead: false, graceOver: true, settled: true }), { fetchWiki: false, showWiki: false })
+  it('the story is the profile\'s own words, and with no profile there is no heading either', () => {
+    assert.match(view, /const story = artistStory\(profile\?\.bio\)/)
+    assert.match(view, /\{story && \(\s+<section className="ad-story">\s+<h2 className="ad-sec">The story<\/h2>/)
   })
 })
 
@@ -354,7 +342,7 @@ describe('what was painted stays painted: a newer bio waits for the next visit',
   it('a first profile arriving on an untouched page applies (nothing to yank yet)', () => {
     assert.equal(shownProfileState(none, newer, top), newer)
   })
-  it('…but not once the Wikipedia text is on the page, or the reader has scrolled', () => {
+  it('…but not once the page has been decided and drawn, or the reader has scrolled', () => {
     assert.equal(shownProfileState(none, newer, { textPainted: true, scrolled: false }), none)
     assert.equal(shownProfileState(none, newer, { textPainted: false, scrolled: true }), none)
   })
@@ -370,20 +358,20 @@ describe('what was painted stays painted: a newer bio waits for the next visit',
     const th = emptyProfileState('Talking Heads')
     assert.equal(shownProfileState(cached(), th, { textPainted: true, scrolled: true }), th)
   })
-  // Review of PR 408: when the fallback drawn at 700 ms was "No biography found",
-  // a real profile landing later was withheld for the whole visit.
-  it('"No biography found" is not text anyone is reading: only a real bio counts as painted', () => {
+  // Brief 275: the page is decided when it opens. "Decided" is this Mac's own copy read and
+  // drawn; only a launch that reopens on the page before the copy is read lets a profile in.
+  it('the page is decided once this Mac\'s copy has been read and drawn', () => {
     const view = renderer('views', 'ArtistDetailView.tsx')
-    assert.match(view, /if \(profile\?\.bio \|\| shownWiki\?\.extract\) textPaintedRef\.current = true/)
-    assert.doesNotMatch(view, /if \(profile\?\.bio \|\| shownWiki\) textPaintedRef/)
-    // …so with the empty line on the page and the reader at the top, the profile is let in:
+    assert.match(view, /textPainted: decidedRef\.current,/)
+    assert.match(view, /useEffect\(\(\) => \{ if \(cacheRead\) decidedRef\.current = true \}\)/)
     assert.equal(shownProfileState(none, newer, { textPainted: false, scrolled: false }), newer)
   })
-  it('the page draws through it, and Jake\'s own member photo shows at once', () => {
+  it('the page draws through it, and Jake\'s own photo (a member\'s, or the artist\'s) shows at once', () => {
     const view = renderer('views', 'ArtistDetailView.tsx')
     assert.match(view, /const profileState = shownProfileState\(shownProfile, latestProfileState, \{/)
-    assert.match(view, /const onMemberPhotoSet = useCallback\(\(st: typeof latestProfileState\) => \{ replaceProfile\(st\); setShownProfile\(st\) \}/)
-    assert.match(view, /onPhotoSet=\{onMemberPhotoSet\}/)
+    assert.match(view, /const onPhotoSet = useCallback\(\(st: typeof latestProfileState\) => \{ replaceProfile\(st\); setShownProfile\(st\) \}/)
+    assert.match(view, /onPhotoSet=\{onPhotoSet\}/)
+    assert.match(view, /heroMemo\.delete\(heroKey\)\s+setShownHero\(null\)\s+onPhotoSet\(r\.state\)/, 'the header lets go of the picture it held')
   })
 })
 
@@ -456,7 +444,7 @@ describe('the page stands still from its first frame', () => {
 
 describe('member tiles: a fit size, a reserved box, a fade', () => {
   const tile = renderer('components', 'artist', 'MemberTile.tsx')
-  const css = renderer('styles', 'artist-detail.css')
+  const css = renderer('styles', 'stage.css')
   it('the face is asked for at tile size, not as the 2160x2700 file', () => {
     assert.match(tile, /export const MEMBER_PHOTO_SIZE = 480/)
     assert.match(tile, /src=\{artistImageUrl\(photoSlug, MEMBER_PHOTO_SIZE\)\}/)
@@ -473,56 +461,27 @@ describe('member tiles: a fit size, a reserved box, a fade', () => {
   })
 })
 
-describe('what the page remembers for the session expires when main would ask again', () => {
-  const H = 3_600_000
-  it('kept until its time is up, then forgotten', () => {
-    const memo = new Map<string, Kept<string>>()
-    keep(memo, 'a', 'x', 1000, 5000)
-    assert.equal(kept(memo, 'a', 5999), 'x')
-    assert.equal(kept(memo, 'a', 6000), undefined)
-    assert.equal(memo.has('a'), false, 'and dropped, so the page asks main')
-    assert.equal(kept(memo, 'never', 0), undefined)
-  })
-  it("main's own holds: no Wikipedia page 1 h, an unfinished discography 6 h", () => {
-    assert.equal(KEEP_WIKI_NONE_MS, 1 * H)
-    assert.equal(KEEP_DISCO_INCOMPLETE_MS, 6 * H)
-    assert.equal(KEEP_WIKI_MS, 24 * H)
-    assert.equal(KEEP_DISCO_MS, 7 * 24 * H)
-  })
-  it('the page files each answer under the right one', () => {
-    const view = renderer('views', 'ArtistDetailView.tsx')
-    assert.match(view, /r\.extract \? KEEP_WIKI_MS : KEEP_WIKI_NONE_MS/)
-    assert.match(view, /if \(r\?\.ok\) keep\(discoMemo, p\.name, got, r\.incomplete \? KEEP_DISCO_INCOMPLETE_MS : KEEP_DISCO_MS, Date\.now\(\)\)/)
-    assert.doesNotMatch(view, /(wikiMemo|discoMemo)\.(get|set|has)\(/, 'nothing reads or writes the memos around their expiry')
-    const index = readFileSync(join(import.meta.dirname, '..', 'index.ts'), 'utf-8')
-    assert.match(index, /albums: result\.albums, \.\.\.\(result\.incomplete \? \{ incomplete: true \} : \{\}\)/, 'main says when the answer is unfinished')
-  })
-})
-
-describe('a first-ever bio lands in room that was held for it', () => {
+// Brief 275: what homemini knows beyond the profile (Top 1000 count, iPods, records not owned,
+// nearest artists) and the page's colour are this Mac's own copies, read once when the page opens.
+describe('extras and the page colour are read once, at open', () => {
   const view = renderer('views', 'ArtistDetailView.tsx')
-  const css = renderer('styles', 'artist-detail.css')
-  it('a page opened with no bio in hand holds About at a fixed height for the whole visit', () => {
-    assert.match(view, /const \[aboutReserved\] = useState\(aboutPending\)/, 'decided on the first frame, never changed by the text arriving')
-    assert.match(css, /\.ad-about\.is-reserved \{ height: 248px;[^}]*overflow: hidden;/)
+  it('extras: peeked in the first render; a later sync is for the next visit', () => {
+    assert.match(view, /const \[extras, setExtras\] = useState\(\(\) => artistExtrasStore\.peek\(lookupName\)\)/)
+    assert.match(view, /artistExtrasStore\.whenSeeded\(\(\) => setExtras\(\(had\) => had \?\? artistExtrasStore\.peek\(lookupName\)\)\)/, 'only a launch that beat the disk read takes it late, and never over what it has')
+    assert.doesNotMatch(view, /onArtistExtrasSynced|useSyncExternalStore\(artistExtrasStore/)
   })
-  it('a longer bio is cut at the edge with "More": only Jake\'s click moves what is below', () => {
-    assert.match(view, /className=\{`ad-about\$\{aboutReserved && !aboutOpen \? ' is-reserved' : ''\}`\}/)
-    assert.match(view, /aboutReserved && !aboutOpen && aboutOverflows && \(\s+<button type="button" className="ad-about-more" onClick=\{\(\) => setAboutOpen\(true\)\}>More<\/button>/)
+  it('the colour: the kept one on the first frame; a measured one fades in once and is never changed again', () => {
+    assert.match(view, /const \[tint, setTint\] = useState<Rgb \| null>\(\(\) => knownCoverColour\(leadHash\)\)/)
+    assert.match(view, /setTint\(\(had\) => had \?\? c\)/)
+    const css = renderer('styles', 'stage.css')
+    assert.match(css, /@property --ad-page \{\s+syntax: '<color>';\s+inherits: true;\s+initial-value: #0B0B0A;/)
+    assert.match(css, /transition: --ad-page var\(--motion-normal\) var\(--motion-ease\);/)
   })
-  it('a cached bio is on the first frame and is never held or cut', () => {
-    assert.match(view, /const aboutPending = !profile && \(!cacheRead \|\| wikiLoading\)/)
-  })
-})
-
-describe('nothing is drawn only to be replaced', () => {
-  const view = renderer('views', 'ArtistDetailView.tsx')
-  it('no "Looking up … on MusicBrainz" line under the covers: the list arriving is one move, not two', () => {
-    assert.doesNotMatch(view, /Looking up the rest of/)
-    assert.doesNotMatch(view, /ad-more--loading/)
-  })
-  it('the About placeholder waits out the bio\'s grace, so it is never the text a bio replaces', () => {
-    assert.match(view, /useDelayedFlag\(aboutPending, WIKI_GRACE_MS \+ 400\)/)
+  it('the seed hands both over once, after the library loads', () => {
+    const seed = renderer('artistPageSeed.ts')
+    assert.match(seed, /artistExtrasStore\.merge\(r\.extras\)/)
+    assert.match(seed, /artistExtrasStore\.markSeeded\(\)/)
+    assert.match(seed, /seedCoverColours\(r\.colours\)/)
   })
 })
 

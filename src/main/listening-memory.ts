@@ -165,7 +165,9 @@ export function computeListeningMemory(events: PlayEvent[], now: Date): Listenin
       .slice(0, n)
       .map(([artist, count]) => ({ artist, plays: count }))
   const topArtists7d = topOf(tally7, 5)
-  const topArtists30d = topOf(tally30, 5)
+  // Twelve, not five: the Artists page's Heavy rotation shows six, after two spellings of one
+  // artist have become one row (common/artists-list-plan.ts heavyRotation).
+  const topArtists30d = topOf(tally30, 12)
 
   // ── Rising: this week's artist clearly outpacing their own prior 23 days ──
   let rising: ListeningMemoryInsights['rising'] = null

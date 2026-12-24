@@ -40,7 +40,7 @@ import { join } from 'node:path'
 import { writeJsonAtomic } from './atomic-write.ts'
 import { withCompanionInit } from './hub-companion.ts'
 import {
-  artistPhotoFileOf, artistProfilePath, emptyProfileState, memberPhotoPath, profilePhotoUrls, parseArtistProfile, photoCacheSlug, profileCacheFile, ARTIST_PHOTO_PREFIX,
+  artistOwnPhotoPath, artistPhotoFileOf, artistProfilePath, emptyProfileState, memberPhotoPath, profilePhotoUrls, parseArtistProfile, photoCacheSlug, profileCacheFile, ARTIST_PHOTO_PREFIX,
   type ArtistProfile, type ArtistProfileState,
 } from '../common/artist-profile.ts'
 
@@ -125,6 +125,8 @@ export interface ArtistProfileClient {
   idle(): Promise<void>
   /** Jake's own photo of one member → homemini. `jpeg` is already normalized. */
   putMemberPhoto(artist: string, member: string, jpeg: Uint8Array): Promise<MemberPhotoResult>
+  /** Jake's own photo of the artist → homemini (`jpeg` already normalized); null = the usual picture back. */
+  setArtistPhoto(artist: string, jpeg: Uint8Array | null): Promise<MemberPhotoResult>
   /** Every named artist's profile onto this Mac, changed ones only (homemini's batch route). */
   syncAll(names: readonly string[]): Promise<SyncResult>
   /** The credited header photos of these artists (cached profiles only), at most PREFETCH_MAX. Resolves when started. */
@@ -426,6 +428,36 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
     return { ok: true, state: await refresh(n, { force: true, waitPhotos: true }) }
   }
 
+  /**
+   * "Use a Photo…" / "Use the Usual Picture" on the artist page (Brief 275). homemini is the
+   * one keeper of the pick: nothing is saved on this Mac unless it said yes, so the phone and
+   * the Macs never disagree about the face. Every refusal is one plain line for the page.
+   */
+  async function setArtistPhoto(artist: string, jpeg: Uint8Array | null): Promise<MemberPhotoResult> {
+    const n = key(artist)
+    if (!n) return { ok: false, error: 'No artist to set a photo for.' }
+    if (jpeg && jpeg.length === 0) return { ok: false, error: 'That picture could not be used.' }
+    let res: ProfileFetchReply
+    try {
+      res = await fetchImpl(`${base}${artistOwnPhotoPath(n)}`, withCompanionInit(jpeg
+        ? { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg as unknown as BodyInit, signal: AbortSignal.timeout(putTimeoutMs) }
+        : { method: 'DELETE', signal: AbortSignal.timeout(putTimeoutMs) }) as Record<string, unknown>)
+    } catch (err) {
+      warn('put', `[artist-profile] artist photo for ${n} not sent: ${err instanceof Error ? err.message : String(err)}`)
+      return { ok: false, error: 'homemini is away, so the photo was not changed.' }
+    }
+    const reply = await res.json().catch(() => null) as { ok?: unknown; error?: unknown } | null
+    if (!res.ok || (reply && reply.ok === false)) {
+      const why = reply && typeof reply.error === 'string' ? reply.error : ''
+      warn('put', `[artist-profile] artist photo for ${n} refused: HTTP ${res.status}${why ? ` (${why})` : ''}`)
+      if (res.status === 404) return { ok: false, error: 'homemini does not know this artist yet.' }
+      if (res.status === 413) return { ok: false, error: 'That picture is too big.' }
+      if (res.status === 400 || res.status === 422) return { ok: false, error: 'That picture could not be used.' }
+      return { ok: false, error: 'homemini could not change the photo.' }
+    }
+    return { ok: true, state: await refresh(n, { force: true, waitPhotos: true }) }
+  }
+
   async function syncAll(names: readonly string[]): Promise<SyncResult> {
     const seen = new Set<string>()
     const list: string[] = []
@@ -550,5 +582,5 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
     return { started: urls.length }
   }
 
-  return { read, refresh, readAll, photosSettled, idle, putMemberPhoto, syncAll, prefetchHeroes }
+  return { read, refresh, readAll, photosSettled, idle, putMemberPhoto, setArtistPhoto, syncAll, prefetchHeroes }
 }
