@@ -150,6 +150,7 @@ import { deviceKeyOf } from '../common/ipod-device-playlists.ts'
 import type { IpodDeviceMarker } from '../common/ipod-identity.ts'
 import { importFormatFromSettings } from '../common/import-format.ts'
 import { toSongId } from '../common/song-id.ts'
+import { deadLibraryRows, deadTrackVerifyInputs, keepLiveLibraryRows } from './dead-track-ids.ts'
 import { SHOP_CHECK_EVERY_MS, SHOP_STUCK_MS, SHOP_UNSEEN_TTL_MS, shopRefreshCall } from '../common/shop-refresh.ts'
 import { ingestIpodRoundTrip, type RoundTripHost } from './sync-engine/roundtrip.ts'
 import { identifyIpod, resolveIpodState } from './ipod-identity.ts'
@@ -9978,22 +9979,10 @@ app.whenReady().then(async () => {
       // explicit/iPod), not just the one resolveMusicDir picked — a file under
       // ANY mount keeps the track alive. See candidateMusicMounts.
       const mounts = await candidateMusicMounts()
-      const inputs: VerifyTrackInput[] = tracks.map((t) => ({
-        id: Number(t.id || 0),
-        path: String(t.path || ''),
-        duration: Number(t.duration || 0),
-        audioFingerprint: typeof t.audioFingerprint === 'string' ? t.audioFingerprint : undefined,
-      }))
+      const inputs = deadTrackVerifyInputs(tracks)
       const updates = await verifyAndHealTracks(inputs, mounts)
       const deadIds = new Set(updates.filter((u) => u.audioMissing).map((u) => u.id))
-      const deadTracks = tracks
-        .filter((t) => deadIds.has(Number(t.id)))
-        .map((t) => ({
-          id: Number(t.id),
-          title: String(t.title || ''),
-          artist: String(t.artist || ''),
-          path: String(t.path || ''),
-        }))
+      const deadTracks = deadLibraryRows(tracks, deadIds)
       return { ok: true, count: deadTracks.length, tracks: deadTracks.slice(0, 20) }
     } catch (err) {
       return { ok: false, error: safeIpcError(err, 'unknown') }
@@ -10013,12 +10002,7 @@ app.whenReady().then(async () => {
       // Verify across ALL existing music roots — a track is dead only if its
       // audio is absent from every mount (and its fingerprint can't be found).
       const mounts = await candidateMusicMounts()
-      const inputs: VerifyTrackInput[] = tracks.map((t) => ({
-        id: Number(t.id || 0),
-        path: String(t.path || ''),
-        duration: Number(t.duration || 0),
-        audioFingerprint: typeof t.audioFingerprint === 'string' ? t.audioFingerprint : undefined,
-      }))
+      const inputs = deadTrackVerifyInputs(tracks)
       const updates = await verifyAndHealTracks(inputs, mounts)
       const deadIds = new Set(updates.filter((u) => u.audioMissing).map((u) => u.id))
       if (deadIds.size === 0) return { ok: true, removed: 0 }
@@ -10052,7 +10036,7 @@ app.whenReady().then(async () => {
       } catch (e) {
         console.warn('[remove-dead-tracks] backup copy failed (proceeding):', e instanceof Error ? e.message : e)
       }
-      lib.tracks = tracks.filter((t) => !deadIds.has(Number(t.id)))
+      lib.tracks = keepLiveLibraryRows(tracks, deadIds)
       const removed = prevCount - lib.tracks.length
       const tmp = `${LIBRARY_PATH}.dead-remove.tmp`
       // Brief 169: the final write joins librarySaveChain. The old code
