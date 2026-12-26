@@ -131,6 +131,40 @@ describe('a track whose audio is gone everywhere', () => {
   })
 })
 
+describe('a blank id is never song 0', () => {
+  const lstat = (async (p: string) => {
+    if (p.endsWith('ok.m4a')) return { isFile: () => true, isSymbolicLink: () => false, size: 4242 }
+    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+  }) as never
+  const opts = { localMount: mount, pathSep, lstat }
+  const song0 = { id: 0, title: 'New York Telephone Conversation', artist: 'Lou Reed', path: ':iPod_Control:Music:F00:ok.m4a' }
+
+  it('song 0 with its file present is not pulled and is not unsourceable', async () => {
+    const classified = await classifyActivitySyncTracks([song0], { ...opts, skipKnownMissing: true })
+    assert.deepEqual(classified.toPull, [])
+    assert.deepEqual(classified.unsourceable, [])
+  })
+
+  it('a missing row with no id is not pulled as song 0', async () => {
+    for (const id of [null, '', undefined]) {
+      const classified = await classifyActivitySyncTracks([
+        song0,
+        { id, title: 'broken row', artist: 'Nobody', path: ':iPod_Control:Music:F00:gone.m4a' },
+      ], opts)
+      assert.deepEqual(classified.toPull.map((p) => p.id), [], `id ${JSON.stringify(id)} was pulled as a song`)
+      assert.ok(classified.fileless.some((f) => f.startsWith('broken row — Nobody')), 'the broken row is still named as having no file')
+    }
+  })
+
+  it('a known-missing row with no id does not make song 0 unsourceable', async () => {
+    const classified = await classifyActivitySyncTracks([
+      song0,
+      { id: null, title: 'broken row', artist: 'Nobody', path: ':iPod_Control:Music:F00:gone.m4a', audioMissing: true },
+    ], { ...opts, skipKnownMissing: true })
+    assert.deepEqual(classified.unsourceable.map((u) => u.id), [])
+  })
+})
+
 describe('refusal wording follows the path that raised it', () => {
   it('says wiped for activity and untouched for a full mirror', () => {
     const activity = formatHomeminiPullRefuse(['X — Y'], 500)
