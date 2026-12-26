@@ -72,6 +72,7 @@ import {
   type TsaPassenger, type TsaScreen,
 } from '../ipod-sync-tsa.ts'
 import { classifyActivitySyncTracks, formatHomeminiPullRefuse, formatSyncSetFileRefuse } from '../activity-boardable.ts'
+import { toSongId } from '../../common/song-id.ts'
 import {
   diskWriteWouldBreachFloor,
   formatFreeSpaceRefuse,
@@ -757,9 +758,15 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
         toPull.push(...classified.toPull)
         unsourceable.push(...classified.unsourceable)
       }
+      // A blank id is never song 0. Drop those rows even when nothing else is
+      // unsourceable, so a known-missing broken row cannot stay in the set.
+      tracks = tracks.filter((t) => toSongId(t.id) !== null)
       if (unsourceable.length > 0) {
         const dead = new Set(unsourceable.map((u) => u.id))
-        tracks = tracks.filter((t) => !dead.has(Number(t.id)))
+        tracks = tracks.filter((t) => {
+          const id = toSongId(t.id)
+          return id !== null && !dead.has(id)
+        })
         console.log(
           `sync-to-ipod: leaving out ${unsourceable.length} track(s) with no audio on this Mac, homemini or the NAS:`,
           unsourceable.slice(0, 10).map((u) => u.label),

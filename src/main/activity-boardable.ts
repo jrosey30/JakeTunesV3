@@ -12,6 +12,7 @@
  */
 
 import { join } from 'path'
+import { toSongId } from '../common/song-id.ts'
 
 export type LocalLibraryFileKind = 'ok' | 'no-path' | 'missing' | 'streamed' | 'not-file'
 
@@ -146,12 +147,19 @@ export async function classifyActivitySyncTracks(
     const kind = await classifyLocalLibraryFile(colon, opts)
     const label = `${title} — ${artist}`
     if (kind === 'ok') continue
+    const id = toSongId(t.id)
     if (opts.skipKnownMissing && t.audioMissing === true) {
-      unsourceable.push({ id: Number(t.id), label })
+      // A blank id is never song 0. Leave the broken row unnamed rather than
+      // reporting the first song as gone everywhere.
+      if (id !== null) unsourceable.push({ id, label })
       continue
     }
     if (kind === 'streamed' || kind === 'missing') {
-      toPull.push({ id: Number(t.id), path: colon, label })
+      if (id === null) {
+        fileless.push(`${label} (no local file: ${colon})`)
+        continue
+      }
+      toPull.push({ id, path: colon, label })
       if (kind === 'streamed') streamed.push(label)
       else missing.push(`${label} (no local file: ${colon})`)
       continue
