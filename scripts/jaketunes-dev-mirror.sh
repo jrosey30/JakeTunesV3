@@ -160,7 +160,7 @@ push_now(){
 }
 
 mirror_branch(){
-  local remote="refs/remotes/origin/$br" ahead behind inway firstf
+  local remote="refs/remotes/origin/$br" ahead behind unsaved inway firstf
   up=$(git rev-parse --abbrev-ref "@{upstream}" 2>/dev/null) || up=""
 
   # Always look, whatever the working tree holds: a fetch moves nothing here,
@@ -190,8 +190,17 @@ mirror_branch(){
   if [ "$ahead" -gt 0 ] && [ "$behind" -gt 0 ]; then
     # Both sides have commits the other lacks. A push would be refused and a
     # pull would need a merge or a rebase, and neither is this script's to do.
-    fine pull "nothing waiting to pull"
-    stuck push "$PUSH_GRACE" "$(count_of "$ahead" commit) on this Mac are not on GitHub and can't be pushed: GitHub's $br has $behind this Mac doesn't have. Nothing is forced or merged; it waits for your decision."
+    # What matters first is whether any of it exists ONLY here: commits that
+    # GitHub has under another branch are safe, and then all that is left is
+    # a pull that can't land.
+    unsaved=$(git rev-list --count HEAD --not --remotes=origin 2>/dev/null) || unsaved="$ahead"
+    if [ "$unsaved" -gt 0 ]; then
+      fine pull "nothing waiting to pull"
+      stuck push "$PUSH_GRACE" "$(count_of "$unsaved" commit) on this Mac are not on GitHub and can't be pushed: GitHub's $br has $behind this Mac doesn't have. Nothing is forced or merged; it waits for your decision."
+    else
+      fine push "those commits are on GitHub now, under another branch"
+      stuck pull "$PULL_GRACE" "$(count_of "$behind" update) from GitHub can't land on this Mac: its $br has $(count_of "$ahead" commit) of its own, safe on GitHub under another branch. Nothing is merged; it waits for your decision."
+    fi
   elif [ "$behind" -gt 0 ]; then
     fine push "everything here is on GitHub"
     if [ "$up" != "origin/$br" ]; then
@@ -221,7 +230,7 @@ mirror_branch(){
 
 # Problems noted for a branch that is not checked out now. Gone branch: forget
 # it. A pull or a look only matters for the branch in hand. Commits that could
-# not be pushed stay a problem until GitHub's branch of that name has them.
+# not be pushed stay a problem until some branch on GitHub has them.
 sweep_other_branches(){
   local f b kind
   for f in "${STATE:?}/${name:?}".*.stuck; do
@@ -233,7 +242,7 @@ sweep_other_branches(){
       forget "$f"
     elif [ "$kind" != "push" ]; then
       forget "$f"
-    elif git merge-base --is-ancestor "refs/heads/$b" "refs/remotes/origin/$b" 2>/dev/null; then
+    elif [ "$(git rev-list --count "refs/heads/$b" --not --remotes=origin 2>/dev/null || echo 1)" -eq 0 ]; then
       forget "$f"
       log "$name [$b]: everything there is on GitHub"
     fi

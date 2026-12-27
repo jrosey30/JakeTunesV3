@@ -219,6 +219,29 @@ describe('dev mirror', () => {
     } finally { w.done() }
   })
 
+  // Jake's answer for nowhere-player (2026-12-26): keep the 20 commits as a branch on
+  // GitHub and leave the laptop's main as it is. Nothing is trapped on the laptop then,
+  // so "not on GitHub" would be false; what is left is a pull that can't land.
+  test('commits of its own that GitHub has under another branch are not called unsaved', () => {
+    const w = world()
+    try {
+      const mine = w.commitOnLaptop('mine.txt', 'kept\n')
+      const theirs = w.commitElsewhere('theirs.txt', 'from elsewhere\n')
+      w.git(w.laptop, 'push', '-q', 'origin', 'main:refs/heads/keep/laptop-main')
+      for (const m of [0, 5, 10, 60]) assert.equal(w.run(m * MIN).status, 0)
+      assert.deepEqual(w.notices(), [], 'nothing is trapped on the laptop: no alarm')
+      assert.ok(!w.log().some((l) => /not on GitHub/.test(l)), w.log().join('\n'))
+      assert.equal(w.log().filter((l) => /can't land/.test(l)).length, 1, w.log().join('\n'))
+      assert.match(w.log()[0], /safe on GitHub/)
+
+      assert.equal(w.run(25 * HOUR).status, 1)
+      assert.equal(w.notices().length, 1, 'still behind after a day: said once')
+      assert.match(w.notices()[0], /can't land/)
+      assert.equal(head(w, w.laptop), mine)
+      assert.equal(onGitHub(w), theirs)
+    } finally { w.done() }
+  })
+
   test('a push GitHub refuses for another reason is told the same way, with what git said', () => {
     const w = world()
     try {
