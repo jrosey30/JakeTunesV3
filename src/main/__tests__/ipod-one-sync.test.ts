@@ -17,6 +17,8 @@ import { join } from 'node:path'
 import { planOneSync, ONE_SYNC_SIZE, type OneSyncDeps, type OneSyncIpod, type OneSyncTrack } from '../ipod-one-sync.ts'
 import { readyLine, leftOffLine, listErrorLine, syncButtonLabel, lastSyncedLine, syncingStep } from '../../common/ipod-one-sync-plan.ts'
 import { syncFailureCopy } from '../../common/sync-failure-copy.ts'
+import { planTracks } from '../../renderer/utils/workoutIpodSync.ts'
+import type { Track } from '../../renderer/types.ts'
 
 const device = readFileSync(join(import.meta.dirname, '..', '..', 'renderer/views/DeviceView.tsx'), 'utf-8')
 
@@ -86,6 +88,19 @@ describe('the Original: its Top 1000', () => {
     assert.equal(plan.ok ? '' : plan.error, 'Can’t get the Top 1000 right now. Try again in a minute.')
     assert.equal(syncFailureCopy(plan.ok ? '' : plan.error).stage, 'build')
   })
+
+  it('song 0 stays song 0 when a later library row has no id', async () => {
+    const song0 = song(0, { title: 'New York Telephone Conversation', artist: 'Lou Reed' })
+    const blank = { ...song(99), id: null as unknown as number, title: 'broken row', artist: 'Nobody' }
+    const lib = [song0, blank, song(1)]
+    const { d } = deps(ORIGINAL, { top1000: async () => [0, 1] })
+    const plan = await planOneSync(d, lib)
+    assert.ok(plan.ok)
+    assert.deepEqual(plan.trackIds, [0, 1])
+    const rows = planTracks(plan, lib as unknown as Track[])
+    assert.deepEqual(rows.map((t) => t.id), [0, 1])
+    assert.equal(rows[0]?.title, 'New York Telephone Conversation')
+  })
 })
 
 describe('any other iPod: its list, never filler', () => {
@@ -101,6 +116,18 @@ describe('any other iPod: its list, never filler', () => {
     assert.deepEqual(plan.trackIds, ids)
     assert.equal(calls.list, 1)
     assert.equal(calls.top1000, 0, 'a list-only iPod never reads the Top 1000')
+  })
+
+  it('a list keeps song 0 and never boards a blank id as that song', async () => {
+    const song0 = song(0, { title: 'New York Telephone Conversation', artist: 'Lou Reed' })
+    const blank = { ...song(99), id: null as unknown as number, title: 'broken row', artist: 'Nobody' }
+    const lib = [song0, blank, song(1)]
+    const plan = await planOneSync(deps(PUNK, { list: async () => ({ ids: [0, 1], note: null }) }).d, lib)
+    assert.ok(plan.ok)
+    assert.deepEqual(plan.trackIds, [0, 1])
+    const rows = planTracks(plan, lib as unknown as Track[])
+    assert.equal(rows[0]?.title, 'New York Telephone Conversation')
+    assert.deepEqual(rows.map((t) => t.id), [0, 1])
   })
 
   it('what can’t go on is left off and named; a song not in the library or in a full concert is left off quietly (2026-11-19)', async () => {
@@ -238,6 +265,16 @@ describe('wiring (source locks)', () => {
     assert.ok(handler.length > 0)
     assert.doesNotMatch(handler, /claudeCall|askActivityVibe|selectWorkoutSyncSet|brief/)
     assert.doesNotMatch(one, /claudeCall|askActivityVibe|selectWorkoutSyncSet|musicMan/i)
+  })
+
+  it('one Sync names songs with the song-id rule, so a blank id is never song 0', () => {
+    const fill = read('main/activity-fill.ts')
+    const engine = read('main/ipod-activity-engine.ts')
+    assert.match(one, /toSongId\(/, 'one Sync still maps a blank library id onto song 0')
+    assert.match(util, /toSongId\(/, 'planTracks still maps a blank library id onto song 0')
+    assert.match(fill, /toSongId\(/, 'activity fill still maps a blank id onto song 0')
+    assert.match(engine, /toSongId\(/, 'the activity engine still maps a blank id onto song 0')
+    assert.doesNotMatch(util, /Number\(t\.id\)/, 'planTracks still turns a blank id into song 0')
   })
 
   it('the two sheets are gone', () => {

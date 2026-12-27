@@ -9,6 +9,7 @@
 import type { Track, Playlist } from '../types'
 import { buildSmartPlaylistsForSync } from './smartPlaylists.ts'
 import type { OneSyncPlan } from '../../common/ipod-one-sync-plan'
+import { toSongId } from '../../common/song-id.ts'
 
 /** What main needs to plan a sync: the board check (title, artist, path, codec,
  *  duration) and the Original's most-loved fill order (rating, plays, recency). */
@@ -61,13 +62,19 @@ async function withPlaylists(plan: Extract<OneSyncPlan, { ok: true }>, allTracks
 
 /** The plan's ids as library rows, in plan order. */
 export function planTracks(plan: Extract<OneSyncPlan, { ok: true }>, allTracks: Track[]): Track[] {
-  const byId = new Map(allTracks.map((t) => [Number(t.id), t]))
+  const byId = new Map<number, Track>()
+  for (const t of allTracks) {
+    const id = toSongId(t.id)
+    if (id !== null) byId.set(id, t)
+  }
   const out: Track[] = []
   const seen = new Set<number>()
-  for (const id of plan.trackIds) {
-    const t = byId.get(Number(id))
-    if (!t || seen.has(t.id)) continue
-    seen.add(t.id)
+  for (const raw of plan.trackIds) {
+    const id = toSongId(raw)
+    if (id === null) continue
+    const t = byId.get(id)
+    if (!t || seen.has(id)) continue
+    seen.add(id)
     out.push(t)
   }
   return out

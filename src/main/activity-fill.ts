@@ -14,6 +14,12 @@
 
 import { ipodCanCarryAfterConversion, ipodPathExtension } from './ipod-reconcile.ts'
 import { isSkitOrIntro, type WorkoutTrack } from './workout-sync.ts'
+import { toSongId } from '../common/song-id.ts'
+
+/** Song id for boarding. A blank is never song 0; NaN so Number.isFinite skips it. */
+export function activitySongId(t: { id?: unknown } | null | undefined): number {
+  return toSongId(t?.id) ?? Number.NaN
+}
 
 type BoardRow = {
   id?: unknown
@@ -72,7 +78,7 @@ export function activityTrackCanBoard(t: BoardRow): boolean {
 export interface LeftOffSong { id: number; title: string; artist: string; why: string }
 
 export function leftOffSong(t: { id?: unknown; title?: unknown; artist?: unknown }, why: string): LeftOffSong {
-  return { id: Number(t.id), title: String(t.title || ''), artist: String(t.artist || ''), why }
+  return { id: activitySongId(t), title: String(t.title || ''), artist: String(t.artist || ''), why }
 }
 
 /**
@@ -83,7 +89,7 @@ export function leftOffSong(t: { id?: unknown; title?: unknown; artist?: unknown
 export function planListOnlyBoarding<T extends BoardRow>(
   primary: T[],
   requested: number,
-  idOf: (t: T) => number = (t) => Number(t.id),
+  idOf: (t: T) => number = (t) => activitySongId(t as { id?: unknown }),
 ): { pool: T[]; target: number; leftOff: LeftOffSong[] } {
   const want = Math.max(0, Math.floor(requested))
   const pool: T[] = []
@@ -111,7 +117,7 @@ export function queueActivityCandidates<T>(opts: {
 }): { queue: T[]; shortfall: number } {
   const requested = Math.max(0, Math.floor(opts.requested))
   const canBoard = opts.canBoard || activityTrackCanBoard as (t: T) => boolean
-  const idOf = opts.idOf || ((t: T) => Number((t as { id?: unknown }).id))
+  const idOf = opts.idOf || ((t: T) => activitySongId(t as { id?: unknown }))
   const seen = new Set<number>()
   const queue: T[] = []
   for (const t of [...opts.primary, ...(opts.reserve || []), ...(opts.extra || [])]) {
@@ -126,19 +132,19 @@ export function queueActivityCandidates<T>(opts: {
 
 /** Map picked ids back to library rows; fill holes from reserve so N stays N. */
 export function resolvePickedTracks<T extends { id: number }>(
-  ids: Array<number | string>,
+  ids: Array<unknown>,
   byId: Map<number, T>,
-  reserveIds: Array<number | string>,
+  reserveIds: Array<unknown>,
   requested: number,
 ): { tracks: T[]; shortfall: number; replaced: number } {
   const want = Math.max(0, Math.floor(requested))
   const out: T[] = []
   const seen = new Set<number>()
   let replaced = 0
-  const take = (raw: number | string, fromReserve: boolean) => {
+  const take = (raw: unknown, fromReserve: boolean) => {
     if (out.length >= want) return
-    const id = Number(raw)
-    if (!Number.isFinite(id) || seen.has(id)) return
+    const id = toSongId(raw)
+    if (id === null || seen.has(id)) return
     const t = byId.get(id)
     if (!t) return
     seen.add(id)
@@ -169,8 +175,8 @@ export function pickReplacementTracks<T extends { id?: unknown }>(
   if (want <= 0) return []
   const candidates: T[] = []
   for (const t of library) {
-    const id = Number(t.id)
-    if (!Number.isFinite(id) || excludeIds.has(id) || ineligibleIds?.has(id)) continue
+    const id = toSongId(t.id)
+    if (id === null || excludeIds.has(id) || ineligibleIds?.has(id)) continue
     if (!activityTrackCanBoard(t)) continue
     candidates.push(t)
   }
@@ -189,6 +195,6 @@ export function pickReplacementTracks<T extends { id?: unknown }>(
     || num(row(b).playCount) - num(row(a).playCount)
     || when(row(b).lastPlayedAt) - when(row(a).lastPlayedAt)
     || when(row(b).dateAdded) - when(row(a).dateAdded)
-    || num(b.id) - num(a.id))
+    || (toSongId(b.id) ?? -1) - (toSongId(a.id) ?? -1))
   return candidates.slice(0, want)
 }

@@ -21,10 +21,11 @@
  *
  * Pure apart from the injected deps — node --test loads it.
  */
-import { activityTrackCanBoard, pickReplacementTracks, planListOnlyBoarding, type LeftOffSong } from './activity-fill.ts'
+import { activitySongId, activityTrackCanBoard, pickReplacementTracks, planListOnlyBoarding, type LeftOffSong } from './activity-fill.ts'
 import { pickFromTop1000 } from '../common/top1000-sync.ts'
 import type { OneSyncPlan } from '../common/ipod-one-sync-plan.ts'
 import { IPOD_LIST_MAX } from '../common/ipod-list-doc.ts'
+import { toSongId } from '../common/song-id.ts'
 
 /** The Original carries exactly this many songs. Another iPod carries its whole list (at most IPOD_LIST_MAX). */
 export const ONE_SYNC_SIZE = 1000
@@ -73,8 +74,8 @@ export async function planOneSync(deps: OneSyncDeps, tracks: OneSyncTrack[]): Pr
   const ineligible = await deps.ineligible().catch(() => new Set<number>())
   const byId = new Map<number, OneSyncTrack>()
   for (const t of tracks) {
-    const id = Number(t?.id)
-    if (Number.isFinite(id)) byId.set(id, t)
+    const id = toSongId(t?.id)
+    if (id !== null) byId.set(id, t)
   }
   return ipod.primary
     ? planOriginal(deps, ipod, byId, tracks, ineligible)
@@ -102,7 +103,10 @@ async function planOriginal(
   const trackIds = [...picked]
   if (trackIds.length < ONE_SYNC_SIZE) {
     const fill = pickReplacementTracks(tracks, new Set(trackIds), ONE_SYNC_SIZE - trackIds.length, ineligible)
-    for (const t of fill) trackIds.push(Number(t.id))
+    for (const t of fill) {
+      const id = toSongId(t.id)
+      if (id !== null) trackIds.push(id)
+    }
     // The app fills the seats itself and says nothing (Jake, 2026-11-19: what the app
     // can fix, it fixes quietly). `note` stays null.
   }
@@ -136,8 +140,8 @@ async function planList(
   const seen = new Set<number>()
   const notHere: number[] = []
   for (const raw of list.ids) {
-    const id = Number(raw)
-    if (!Number.isFinite(id) || seen.has(id)) continue
+    const id = toSongId(raw)
+    if (id === null || seen.has(id)) continue
     seen.add(id)
     const t = byId.get(id)
     if (!t) { notHere.push(id); continue }
@@ -148,7 +152,7 @@ async function planList(
   // look missing here, so the count and the ids go to the log.
   if (notHere.length) console.warn(`[one-sync] ${ipod.name}: ${notHere.length} song(s) on the list aren’t in this library, left off: ${notHere.slice(0, 50).join(', ')}`)
   if (list.note) console.log(`[one-sync] ${list.note}`)
-  const plan = planListOnlyBoarding(rows, IPOD_LIST_MAX, (t) => Number(t.id))
+  const plan = planListOnlyBoarding(rows, IPOD_LIST_MAX, (t) => activitySongId(t))
   leftOff.push(...plan.leftOff)
   if (plan.pool.length === 0) {
     return { ok: false, ...base, error: `None of ${ipod.name}’s songs can go on it.` }
@@ -157,7 +161,7 @@ async function planList(
     ok: true,
     ...base,
     setName: ipod.name,
-    trackIds: plan.pool.map((t) => Number(t.id)),
+    trackIds: plan.pool.map((t) => activitySongId(t)).filter((id) => Number.isFinite(id)),
     leftOff,
     // homemini away: the copy on this Mac is used, quietly; the note goes to the log only.
     note: null,

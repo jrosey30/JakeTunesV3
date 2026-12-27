@@ -123,9 +123,10 @@ import {
   type StageTrackResult,
 } from './ipod-sync-materialize.ts'
 import {
-  activityTrackCanBoard, leftOffSong, pickReplacementTracks, planListOnlyBoarding, queueActivityCandidates,
+  activitySongId, activityTrackCanBoard, leftOffSong, pickReplacementTracks, planListOnlyBoarding, queueActivityCandidates,
   whyActivityTrackCannotBoard, whyListTrackCannotBoard, listTrackCanBoard, type LeftOffSong,
 } from './activity-fill.ts'
+import { toSongId } from '../common/song-id.ts'
 import { orderTracksForIpodTitleIndex, stampIpodSortArtist } from './ipod-artist-sort.ts'
 import {
   CATALOG_TEMP_NAME, DROP_BACK_LINE, DROP_BACK_STEP_LINE, DROP_STEP_WORDS, DROP_WAITING_LINE, MAX_DROPS_PER_RUN,
@@ -364,7 +365,7 @@ async function expandActivityPool(
   requested: number,
   listOnly: boolean,
 ): Promise<{ pool: Array<Record<string, unknown>>; shortfall: number; target: number; leftOff: LeftOffSong[] }> {
-  const idOf = (t: Record<string, unknown>) => Number(t.id)
+  const idOf = (t: Record<string, unknown>) => activitySongId(t)
   if (listOnly) {
     // Its own list, nothing else: no library fill, no reserve.
     const plan = planListOnlyBoarding(primary, requested, idOf)
@@ -426,7 +427,8 @@ async function runActivitySyncHolding(
   let target = requested
   {
     const expanded = await expandActivityPool(host, input.tracks, input.reserve || [], requested, listOnly)
-    tracks = expanded.pool.slice(0, requested + 40)
+    // A blank id is never song 0. Leave those rows out of the set.
+    tracks = expanded.pool.filter((t) => toSongId(t.id) !== null).slice(0, requested + 40)
     if (listOnly) {
       leftOff.push(...expanded.leftOff)
       target = expanded.target
@@ -536,14 +538,14 @@ async function runActivitySyncHolding(
       })
       console.warn(`activity-sync: dropped ${before - tracks.length} unplayable row(s); filling from reserve so ${target} still means ${target}`)
       if (tracks.filter(activityTrackCanBoard).length < target && host.loadReplacementTracks) {
-        const have = new Set(tracks.map((t) => Number(t.id)))
+        const have = new Set(tracks.map((t) => activitySongId(t)).filter((id) => Number.isFinite(id)))
         const more = await host.loadReplacementTracks(have, target - tracks.length + 20)
         tracks = queueActivityCandidates({
           requested: target + 40,
           primary: tracks,
           extra: more,
           canBoard: activityTrackCanBoard,
-          idOf: (t) => Number(t.id),
+          idOf: (t) => activitySongId(t),
         }).queue
       }
       if (tracks.filter(activityTrackCanBoard).length < target) {
@@ -654,21 +656,21 @@ async function runActivitySyncHolding(
     }
     if (pullFail.length > 0 && listOnly) {
       const failedIds = new Set(probeNow.filter((p) => pullFail.some((f) => f.startsWith(p.label))).map((p) => p.id))
-      leaveOff((t) => !failedIds.has(Number(t.id)), () => LEFT_OFF_NO_FETCH)
+      leaveOff((t) => !failedIds.has(activitySongId(t)), () => LEFT_OFF_NO_FETCH)
       console.warn(`activity-sync: list-only set — homemini miss on ${failedIds.size} song(s), left off; landing ${target}`)
     } else if (pullFail.length > 0) {
       const failedIds = new Set(probeNow.filter((p) => pullFail.some((f) => f.startsWith(p.label))).map((p) => p.id))
-      tracks = tracks.filter((t) => !failedIds.has(Number(t.id)))
+      tracks = tracks.filter((t) => !failedIds.has(activitySongId(t)))
       console.warn(`activity-sync: homemini miss on ${failedIds.size} song(s) — replacing so ${target} still means ${target}`)
       if (tracks.filter(activityTrackCanBoard).length < target && host.loadReplacementTracks) {
-        const have = new Set(tracks.map((t) => Number(t.id)))
+        const have = new Set(tracks.map((t) => activitySongId(t)).filter((id) => Number.isFinite(id)))
         const more = await host.loadReplacementTracks(have, target - tracks.length + 20)
         tracks = queueActivityCandidates({
           requested: target + 40,
           primary: tracks,
           extra: more,
           canBoard: activityTrackCanBoard,
-          idOf: (t) => Number(t.id),
+          idOf: (t) => activitySongId(t),
         }).queue
       }
       if (tracks.filter(activityTrackCanBoard).length < target) {
