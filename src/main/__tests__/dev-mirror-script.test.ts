@@ -10,12 +10,13 @@
 // The only stand-ins are the clock (JT_NOW) and the notifier (JT_MIRROR_NOTIFY_CMD).
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const script = join(import.meta.dirname, '..', '..', '..', 'scripts', 'jaketunes-dev-mirror.sh')
+// JT_DEV_MIRROR_SCRIPT=<copy>: for mutation tests (break a rule in a copy, see the test fail).
+const script = process.env.JT_DEV_MIRROR_SCRIPT ?? join(import.meta.dirname, '..', '..', '..', 'scripts', 'jaketunes-dev-mirror.sh')
 const MIN = 60
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
@@ -155,7 +156,7 @@ describe('dev mirror', () => {
       assert.equal(w.notices().length, 1)
       assert.match(w.notices()[0], /JakeTunesMobile/)
       assert.match(w.notices()[0], /plan\.md/)
-      for (let h = 26; h < 25 + 7 * 24; h += 12) w.run(h * HOUR)
+      for (const h of [26, 60, 120, 190]) w.run(h * HOUR)
       assert.equal(w.notices().length, 1, 'nothing more inside the week')
       w.run(25 * HOUR + 7 * DAY)
       assert.equal(w.notices().length, 2, 'the weekly reminder')
@@ -197,7 +198,7 @@ describe('dev mirror', () => {
       assert.match(w.notices()[0], /1 commit/)
       assert.match(w.notices()[0], /not on GitHub/)
 
-      for (let m = 15; m <= 6 * 60; m += 5) assert.equal(w.run(m * MIN).status, 1)
+      for (const m of [15, 60, 180, 360]) assert.equal(w.run(m * MIN).status, 1)
       assert.equal(w.notices().length, 1, 'not again every five minutes')
       assert.ok(w.log().length <= 3, `the log does not grow while nothing changes:\n${w.log().join('\n')}`)
       assert.equal(onGitHub(w), theirs, 'GitHub is untouched: no force')
@@ -209,8 +210,11 @@ describe('dev mirror', () => {
       // Jake's answer, by hand: keep them as a branch, take GitHub's main.
       w.git(w.laptop, 'push', '-q', 'origin', 'main:refs/heads/kept')
       w.git(w.laptop, 'reset', '-q', '--hard', 'origin/main')
+      const lines = w.log().length
       assert.equal(w.run(10 * MIN + 7 * DAY + 5 * MIN).status, 0)
+      assert.equal(w.log().length, lines + 1, 'one line when it ends')
       w.run(60 * DAY)
+      assert.equal(w.log().length, lines + 1, 'a healthy look writes nothing')
       assert.equal(w.notices().length, 2)
     } finally { w.done() }
   })
@@ -228,10 +232,183 @@ describe('dev mirror', () => {
       assert.equal(w.run(10 * MIN).status, 1)
       assert.equal(w.notices().length, 1)
       assert.match(w.notices()[0], /refused/)
-      for (let m = 15; m <= 120; m += 5) w.run(m * MIN)
+      for (const m of [15, 60, 120]) w.run(m * MIN)
       assert.equal(w.notices().length, 1)
       assert.ok(w.log().length <= 3, w.log().join('\n'))
     } finally { w.done() }
+  })
+
+  test('a file git ignores is not overwritten by a pull either', () => {
+    const w = world()
+    try {
+      const before = head(w, w.laptop)
+      appendFileSync(join(w.laptop, '.git', 'info', 'exclude'), 'secret.local\n')
+      writeFileSync(join(w.laptop, 'secret.local'), 'mine\n')
+      w.commitElsewhere('secret.local', 'theirs\n')
+      w.run(0)
+      w.run(5 * MIN)
+      assert.equal(readFileSync(join(w.laptop, 'secret.local'), 'utf-8'), 'mine\n')
+      assert.equal(head(w, w.laptop), before)
+      const said = w.log().filter((l) => /can't land/.test(l))
+      assert.equal(said.length, 1, w.log().join('\n'))
+      assert.match(said[0], /secret\.local/)
+    } finally { w.done() }
+  })
+
+  test('a branch started from main under its own name is pushed under that name, once, and never called diverged', () => {
+    const w = world()
+    try {
+      w.git(w.laptop, 'checkout', '-q', '-b', 'fix/x', 'origin/main')
+      assert.equal(w.git(w.laptop, 'rev-parse', '--abbrev-ref', '@{upstream}'), 'origin/main', 'the shape under test')
+      const mine = w.commitOnLaptop('x.txt', 'x\n')
+      const mainWas = onGitHub(w)
+      assert.equal(w.run(0).status, 0)
+      assert.equal(w.git(w.origin, 'rev-parse', 'fix/x'), mine, 'the branch is on GitHub')
+      assert.equal(onGitHub(w), mainWas, 'main was not pushed to')
+
+      w.commitElsewhere('m.txt', 'm\n')
+      w.git(w.laptop, 'fetch', '-q', 'origin')
+      for (const m of [5, 10, 15, 20]) assert.equal(w.run(m * MIN).status, 0)
+      assert.deepEqual(w.notices(), [])
+      assert.equal(head(w, w.laptop), mine, 'main is not pulled into the branch')
+      assert.equal(w.log().length, 1, `pushed once, then quiet:\n${w.log().join('\n')}`)
+
+      const more = w.commitOnLaptop('x.txt', 'x2\n')
+      w.run(25 * MIN)
+      assert.equal(w.git(w.origin, 'rev-parse', 'fix/x'), more, 'later commits follow')
+    } finally { w.done() }
+  })
+
+  test('a new branch GitHub refuses is told too', () => {
+    const w = world()
+    try {
+      const hook = join(w.origin, 'hooks', 'pre-receive')
+      writeFileSync(hook, '#!/bin/bash\nexit 1\n')
+      chmodSync(hook, 0o755)
+      w.git(w.laptop, 'checkout', '-q', '--no-track', '-b', 'brand-new')
+      w.commitOnLaptop('n.txt', 'n\n')
+      w.run(0)
+      w.run(5 * MIN)
+      assert.deepEqual(w.notices(), [])
+      assert.equal(w.run(10 * MIN).status, 1)
+      assert.equal(w.notices().length, 1)
+      assert.match(w.notices()[0], /refused/)
+      assert.ok(w.log().length <= 2, w.log().join('\n'))
+    } finally { w.done() }
+  })
+
+  test('GitHub not answering for this repo (not offline) is said after a day', () => {
+    const w = world()
+    try {
+      w.commitElsewhere('b.txt', 'b\n')
+      w.git(w.laptop, 'remote', 'set-url', 'origin', join(w.home, 'moved-away.git'))
+      w.run(0)
+      w.run(12 * HOUR)
+      assert.deepEqual(w.notices(), [])
+      assert.equal(w.log().length, 1, w.log().join('\n'))
+      assert.match(w.log()[0], /can't read/)
+      assert.equal(w.run(25 * HOUR).status, 1)
+      assert.equal(w.notices().length, 1)
+
+      w.git(w.laptop, 'remote', 'set-url', 'origin', w.origin)
+      assert.equal(w.run(26 * HOUR).status, 0)
+      assert.equal(head(w, w.laptop), onGitHub(w), 'and it catches up')
+    } finally { w.done() }
+  })
+
+  test('offline is one log line per spell, never a notification, and the push goes when the link is back', () => {
+    const w = world()
+    try {
+      const sha = w.commitOnLaptop('a.txt', 'a\n')
+      const offline = (): void => { w.git(w.laptop, 'remote', 'set-url', 'origin', 'http://127.0.0.1:1/nothing-listens-here.git') }
+      offline()
+      for (const at of [0, DAY, 10 * DAY]) assert.equal(w.run(at).status, 0)
+      assert.deepEqual(w.notices(), [])
+      assert.equal(w.log().filter((l) => /offline/.test(l)).length, 1, w.log().join('\n'))
+
+      w.git(w.laptop, 'remote', 'set-url', 'origin', w.origin)
+      w.run(10 * DAY + 5 * MIN)
+      assert.equal(onGitHub(w), sha)
+
+      w.commitOnLaptop('a.txt', 'a2\n')
+      offline()
+      w.run(11 * DAY)
+      assert.equal(w.log().filter((l) => /offline/.test(l)).length, 2, 'a new spell is said again')
+    } finally { w.done() }
+  })
+
+  // All three remotes are HTTPS, and git words a refused login as "unable to access …:
+  // The requested URL returned error: 403". Read as offline, it was never told.
+  test('a login GitHub refuses (HTTP 403) is an answer, not offline', async () => {
+    const w = world()
+    const server = spawn(process.execPath, ['-e',
+      "require('http').createServer((q, s) => { s.statusCode = 403; s.end() }).listen(0, '127.0.0.1', function () { console.log(this.address().port) })"])
+    try {
+      const port = await new Promise<string>((resolve, reject) => {
+        server.stdout.once('data', (d) => resolve(String(d).trim()))
+        server.once('error', reject)
+      })
+      w.commitOnLaptop('a.txt', 'a\n')
+      w.git(w.laptop, 'remote', 'set-url', 'origin', `http://127.0.0.1:${port}/repo.git`)
+      for (const m of [0, 5, 10]) w.run(m * MIN)
+      assert.ok(!w.log().some((l) => /offline/.test(l)), w.log().join('\n'))
+      assert.equal(w.notices().length, 1, w.log().join('\n'))
+      assert.match(w.notices()[0], /refused/)
+      assert.match(w.notices()[0], /403/)
+    } finally { server.kill(); w.done() }
+  })
+
+  test('switching branches neither hides a told problem nor tells it twice', () => {
+    const w = world()
+    try {
+      w.commitOnLaptop('mine.txt', 'only on the laptop\n')
+      w.commitElsewhere('theirs.txt', 'from elsewhere\n')
+      for (const m of [0, 5, 10]) w.run(m * MIN)
+      assert.equal(w.notices().length, 1)
+
+      w.git(w.laptop, 'checkout', '-q', '-b', 'other', 'origin/main')
+      assert.equal(w.run(15 * MIN).status, 1, "main's commit is still only on the laptop")
+      assert.ok(!w.log().some((l) => /everything/.test(l)), w.log().join('\n'))
+
+      w.git(w.laptop, 'checkout', '-q', 'main')
+      for (const m of [20, 25, 40]) assert.equal(w.run(m * MIN).status, 1)
+      assert.equal(w.notices().length, 1, 'not told a second time')
+    } finally { w.done() }
+  })
+
+  test('a problem on a branch that is gone is forgotten', () => {
+    const w = world()
+    try {
+      w.git(w.laptop, 'checkout', '-q', '-b', 'side')
+      w.git(w.laptop, 'push', '-q', '-u', 'origin', 'side')
+      w.commitOnLaptop('mine.txt', 'x\n')
+      w.git(w.elsewhere, 'fetch', '-q', 'origin')
+      w.git(w.elsewhere, 'checkout', '-q', '-b', 'side', 'origin/side')
+      writeFileSync(join(w.elsewhere, 'theirs.txt'), 'y\n')
+      w.git(w.elsewhere, 'add', '.')
+      w.git(w.elsewhere, 'commit', '-q', '-m', 'theirs')
+      w.git(w.elsewhere, 'push', '-q', 'origin', 'side')
+      for (const m of [0, 5, 10]) w.run(m * MIN)
+      assert.equal(w.notices().length, 1)
+
+      w.git(w.laptop, 'checkout', '-q', 'main')
+      w.git(w.laptop, 'branch', '-q', '-D', 'side')
+      assert.equal(w.run(15 * MIN).status, 0)
+    } finally { w.done() }
+  })
+
+  test('the script has no command that rewrites, discards or forces', () => {
+    const code = readFileSync(script, 'utf-8').split('\n').filter((l) => !/^\s*#/.test(l))
+    const git = code.filter((l) => /\bgit\b/.test(l))
+    for (const l of git) {
+      assert.doesNotMatch(l, /--force|\bpush\b.*\s-f\b|\brebase\b|git reset|git clean|git checkout|git stash|git restore|--prune|push[^|;]*\s\+/, l)
+    }
+    const merges = git.filter((l) => /git merge\b/.test(l) && !/merge-base/.test(l))
+    assert.ok(merges.length >= 1)
+    for (const l of merges) {
+      assert.match(l, /--ff-only/, l)
+      assert.match(l, /--no-overwrite-ignore/, l)
+    }
   })
 
   test('the log is kept small', () => {
