@@ -18,8 +18,9 @@
  * catch newly-added tracks. Idempotent + resumable via brain-descriptors.json.
  * Backs embeddings.bin up before writing and self-verifies after — restores the
  * backup if the rewrite didn't round-trip. Bounded so it stays invisible.
- * The NAS fails a call now and then and is fine on the next, so every read,
- * rename and copy there is tried a few times first (scripts/brain-nas-io.mjs).
+ * The NAS fails a call now and then and is fine on the next, so the reads,
+ * renames and copies of its state files are tried a few times first
+ * (scripts/brain-nas-io.mjs).
  *
  * Run:  node scripts/brain-trainer.mjs            (default batch)
  *       BRAIN_BATCH=25 node scripts/brain-trainer.mjs   (small test batch)
@@ -173,9 +174,9 @@ if (!KEY) fatal('no OPENAI_API_KEY (checked ~/JakeTunesV3/.env and env)')
 // The NAS (an SMB mount) fails a call for a moment now and then: a close that
 // throws EBADF, a rename that says EBUSY, a read that comes back as the wrong
 // bytes (2026-12-29: "bad magic" on a file that was fine). Each one used to
-// end the night. Every read, rename and copy of a state file now goes through
-// scripts/brain-nas-io.mjs, which tries again a few times first; `nasIo` puts
-// those tries in this log.
+// end the night. The reads, renames and copies of the state files (the two
+// indexes and the JSON beside them) now go through scripts/brain-nas-io.mjs,
+// which tries again a few times first; `nasIo` puts those tries in this log.
 const nasIo = { log: (line) => log(line) }
 const readJson = (path) => readRetry(path, (buf) => JSON.parse(buf.toString('utf8')), nasIo)
 /** Save a JSON state file whole: `<path>.tmp`, then renamed over it. */
@@ -240,6 +241,7 @@ function publishEmb(index, label, accept, note = '') {
   const { bytes, written } = encodeEmb(index)
   publishVerified(EMB, bytes, {
     ...nasIo, parse: (buf) => parseEmb(buf, EMB), accept,
+    onRefuse: (e) => log(`${label}VERIFY FAILED —`, e.message, '— not written, embeddings.bin is unchanged'),
     onFail: (e) => log(`${label}VERIFY FAILED —`, e.message, `— restoring backup${note}`),
   })
   return written
@@ -427,7 +429,7 @@ const NUMERIC_OVERRIDE_FIELDS = new Set([
 function applyArtistMembers(tracks) {
   const MEMBERS = join(STATE_DIR, 'artist-members.json')
   let m = {}
-  try { m = JSON.parse(readFileSync(MEMBERS, 'utf8')) } catch { return 0 }
+  try { m = readJson(MEMBERS) } catch { return 0 }
   const fold = (x) => String(x || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
   const byTag = new Map()
   for (const [tag, v] of Object.entries(m)) if (v && Array.isArray(v.members) && v.members.length) byTag.set(fold(tag), v.members)
@@ -443,7 +445,7 @@ function applyArtistMembers(tracks) {
 function applyMetadataOverrides(tracks) {
   if (!existsSync(OVERRIDES)) return
   let ov
-  try { ov = JSON.parse(readFileSync(OVERRIDES, 'utf8')) } catch (e) {
+  try { ov = readJson(OVERRIDES) } catch (e) {
     log('metadata-overrides.json unreadable — training on library.json alone:', e.message)
     return
   }
@@ -590,7 +592,7 @@ async function main() {
   // the laptop). lyricTextFor returns the plain lyric text (synced cues stripped)
   // for a track, or null when there are no lyrics / it's an instrumental / a miss
   // — so meaning is only ever derived from real words, never fabricated.
-  const lyrics = existsSync(LYRICS) ? JSON.parse(readFileSync(LYRICS, 'utf8')) : {}
+  const lyrics = existsSync(LYRICS) ? readJson(LYRICS) : {}
   const lyricTextFor = (id) => {
     const rec = lyrics[String(id)]
     if (!rec || rec.miss || rec.instrumental) return null
@@ -605,7 +607,7 @@ async function main() {
   const OV = join(STATE_DIR, 'metadata-overrides.json')
   if (existsSync(OV)) {
     try {
-      const ov = JSON.parse(readFileSync(OV, 'utf8'))
+      const ov = readJson(OV)
       const sub = new Map()
       for (const [id, e] of Object.entries(ov)) {
         const f = e && e.fields
@@ -671,7 +673,7 @@ async function main() {
           body: JSON.stringify({ model: GEMMA_MODEL, keep_alive: 0 }), signal: AbortSignal.timeout(15000) })
       } catch { /* best-effort */ }
     }
-    const next = existsSync(DESC_NEXT) ? JSON.parse(readFileSync(DESC_NEXT, 'utf8')) : {}
+    const next = existsSync(DESC_NEXT) ? readJson(DESC_NEXT) : {}
     const persistNext = () => saveJson(DESC_NEXT, next)
     const cands = redescribeCandidates(tracks, desc, next, GEMMA_MODEL)
     const redo = staleStaged(next).length
@@ -726,7 +728,7 @@ async function main() {
     const out = process.argv[mc + 1]
     if (!out || out.startsWith('--')) fatal('--mood-candidate needs an output file')
     if (out === MOOD) fatal('--mood-candidate must not write the live mood-index.bin')
-    const next = existsSync(DESC_NEXT) ? JSON.parse(readFileSync(DESC_NEXT, 'utf8')) : {}
+    const next = existsSync(DESC_NEXT) ? readJson(DESC_NEXT) : {}
     const dmap = candidateDescriptors(desc, next, { useCurrent: process.argv.includes('--use-current') })
     const entries = tracks.filter(t => t.artist || t.title)
       .map(t => ({ id: t.id, text: moodText(t, dmap[String(t.id)]) })).filter(e => e.text)
@@ -735,6 +737,7 @@ async function main() {
     const cmap = new Map()
     for (let i = 0; i < entries.length; i++) if (vecs[i]) cmap.set(Number(entries[i].id), vecs[i])
     const written = writeEmb(out, cmap)
+    readBackEmb(out)   // the candidate is what the eval scores: it must be the bytes just written
     log(`mood-candidate: wrote ${written} vectors to ${out}`)
     return
   }
@@ -744,7 +747,7 @@ async function main() {
   // vectors through updateMoodIndex's backup + verify + restore.
   if (process.argv.includes('--promote-next')) {
     if (!existsSync(DESC_NEXT)) fatal(`--promote-next: nothing staged (${DESC_NEXT} missing)`)
-    const next = JSON.parse(readFileSync(DESC_NEXT, 'utf8'))
+    const next = readJson(DESC_NEXT)
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     if (existsSync(DESC)) copyRetry(DESC, `${DESC}.pre-promote-${stamp}.bak`, nasIo)
     const changed = promoteNext(desc, next)

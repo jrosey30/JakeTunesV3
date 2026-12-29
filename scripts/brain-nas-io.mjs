@@ -89,15 +89,17 @@ const retryLine = (what, waits, log) => (e, attempt) =>
 /**
  * rename(from, to), tried again on a passing error.
  *
- * `landedOk`: SMB can carry a rename out and still report it failed. The next
- * try then finds `from` gone and `to` there. A caller that reads `to` back
- * against what it wrote passes `landedOk: true` and lets that read-back
- * decide; for any other caller it stays an error.
+ * `landedOk`: SMB can carry a rename out and still report it failed. A later
+ * try then finds `from` gone and `to` there, whatever error it gets (no such
+ * file, or busy again). A caller that reads `to` back against what it wrote
+ * passes `landedOk: true` and lets that read-back decide; for any other
+ * caller it stays an error. Never on the first try: a temp file missing then
+ * was never written.
  */
 export function renameRetry(from, to, { fs = nodeFs, sleep = sleepSync, log = () => {}, waits = RENAME_WAITS_MS, landedOk = false } = {}) {
   retrySync((attempt) => {
     try { fs.renameSync(from, to) } catch (e) {
-      if (landedOk && attempt > 0 && e?.code === 'ENOENT' && !fs.existsSync(from) && fs.existsSync(to)) {
+      if (landedOk && attempt > 0 && !fs.existsSync(from) && fs.existsSync(to)) {
         log(`rename ${base(from)} → ${base(to)}: the temp file is gone and ${base(to)} is there — an earlier try went through; the read-back decides`)
         return
       }
@@ -174,25 +176,31 @@ export function readBack(receipt, parse, { fs = nodeFs, sleep = sleepSync, log =
  *
  *   1. `parse(bytes)` and `accept(parsed)` in memory. A build that does not
  *      parse, or that the caller's check refuses (accept returns the reason),
- *      throws here: the NAS is not written and the live file stays.
- *   2. temp file + rename (publish). A rename that never goes through throws;
- *      the live file is still last night's, so nothing is restored.
- *   3. read back (readBack), `accept` once more on what was read.
+ *      is refused here: `onRefuse(error)`, then it throws. The NAS is not
+ *      written and the live file stays.
+ *   2. temp file + rename (publish). A rename that never goes through throws
+ *      and nothing is restored: the temp file is still there, so the live
+ *      file is still last night's. (A rename that went through but said it
+ *      failed is caught by `landedOk` and goes on to 3.)
+ *   3. read back (readBack): the exact bytes that passed 1, or it throws.
  *   4. only when 3 never comes right: `onFail(error)`, copy `backup` over
- *      `path`, throw the error.
+ *      `path`, throw the error. A restore copy that fails for good throws its
+ *      own error, as it did before.
  *
  * Returns the parsed read-back.
  */
-export function publishVerified(path, bytes, { parse, accept = () => null, backup = path + '.bak', tmp = path + '.train.tmp', onFail = () => {}, fs = nodeFs, sleep = sleepSync, log = () => {} }) {
+export function publishVerified(path, bytes, { parse, accept = () => null, backup = path + '.bak', tmp = path + '.train.tmp', onRefuse = () => {}, onFail = () => {}, fs = nodeFs, sleep = sleepSync, log = () => {} }) {
   const io = { fs, sleep, log }
-  const refusal = accept(parse(bytes))
-  if (refusal) throw new Error(refusal)
+  try {
+    const refusal = accept(parse(bytes))
+    if (refusal) throw new Error(refusal)
+  } catch (e) {
+    onRefuse(e)
+    throw e
+  }
   const receipt = publish(path, bytes, { ...io, tmp })
   try {
-    const check = readBack(receipt, parse, io)
-    const why = accept(check)
-    if (why) throw new Error(why)
-    return check
+    return readBack(receipt, parse, io)
   } catch (e) {
     onFail(e)
     copyRetry(backup, path, io)

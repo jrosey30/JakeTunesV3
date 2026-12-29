@@ -5,10 +5,14 @@ export interface NasFs {
   copyFileSync(from: string, to: string): void
   existsSync(path: string): boolean
 }
-export interface NasIo {
+/** Where the steps run and where their retries are logged. */
+export interface NasEnv {
   fs?: NasFs
   sleep?: (ms: number) => void
   log?: (line: string) => void
+}
+/** One step: also its own waits between tries. */
+export interface NasIo extends NasEnv {
   waits?: readonly number[]
 }
 export interface Receipt { path: string; length: number; sha256: string }
@@ -26,12 +30,12 @@ export declare function retrySync<T>(
 export declare function renameRetry(from: string, to: string, io?: NasIo & { landedOk?: boolean }): void
 export declare function copyRetry(from: string, to: string, io?: NasIo): void
 export declare function writeRetry(path: string, data: Buffer | string, io?: NasIo): void
-export declare function replaceFile(path: string, data: Buffer | string, io?: NasIo & { tmp?: string }): void
+export declare function replaceFile(path: string, data: Buffer | string, io?: NasEnv & { tmp?: string }): void
 export declare function readRetry<T>(path: string, parse: (buf: Buffer) => T, io?: NasIo): T
-export declare function publish(path: string, bytes: Buffer, io?: NasIo & { tmp?: string }): Receipt
+export declare function publish(path: string, bytes: Buffer, io?: NasEnv & { tmp?: string }): Receipt
 export declare function readBack<T>(receipt: Receipt, parse: (buf: Buffer) => T, io?: NasIo): T
 export declare function publishVerified<T>(
   path: string,
   bytes: Buffer,
-  opts: NasIo & { parse: (buf: Buffer) => T; accept?: (parsed: T) => string | null; backup?: string; tmp?: string; onFail?: (e: Error) => void },
+  opts: NasEnv & { parse: (buf: Buffer) => T; accept?: (parsed: T) => string | null; backup?: string; tmp?: string; onRefuse?: (e: Error) => void; onFail?: (e: Error) => void },
 ): T

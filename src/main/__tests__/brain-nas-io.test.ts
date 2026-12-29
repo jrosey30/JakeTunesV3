@@ -161,6 +161,13 @@ describe('the rename onto the live file', () => {
     renameRetry(TMP, EMB, { ...fs.io, landedOk: true })
     sameBytes(fs, EMB, NEW)
   })
+  it('carried out, reported failed, then refused as busy on every later try: still done for a caller that reads back', () => {
+    const landsThenThrows: Fault = (f, from, to) => { f.files.set(to, f.files.get(from)!); f.files.delete(from); throw fsError('ETIMEDOUT') }
+    const fs = new FakeFs({ [EMB]: OLD, [TMP]: NEW }).fail('rename', landsThenThrows, ...forever(throws('EBUSY')))
+    renameRetry(TMP, EMB, { ...fs.io, landedOk: true })
+    sameBytes(fs, EMB, NEW)
+    assert.equal(fs.calls.rename, 2, 'the second try sees it is done')
+  })
   it('the same, for a caller that does not read back, is still an error', () => {
     const landsThenThrows: Fault = (f, from, to) => { f.files.set(to, f.files.get(from)!); f.files.delete(from); throw fsError('ETIMEDOUT') }
     const fs = new FakeFs({ [EMB]: OLD, [TMP]: NEW }).fail('rename', landsThenThrows)
@@ -305,10 +312,46 @@ describe('publish, read back, restore', () => {
     assert.equal(fs.calls.copy, 2)
   })
 
+  it('a rename that went through but said it failed, then says busy: the read-back passes and the night\'s work is kept', () => {
+    const landsThenThrows: Fault = (f, from, to) => { f.files.set(to, f.files.get(from)!); f.files.delete(from); throw fsError('ETIMEDOUT') }
+    const fs = nas().fail('rename', landsThenThrows, ...forever(throws('EBUSY')))
+    assert.equal(publishVerified(EMB, NEW, opts(fs)).map.size, 4)
+    sameBytes(fs, EMB, NEW)
+    assert.equal(fs.calls.copy, 0)
+  })
+
+  it('a rename that went through with bad bytes and said it failed is still read back, and the backup restored', () => {
+    const landsGarbageThenThrows: Fault = (f, from, to) => { f.files.set(to, GARBAGE); f.files.delete(from); throw fsError('ETIMEDOUT') }
+    const fs = nas().fail('rename', landsGarbageThenThrows, ...forever(throws('EBUSY')))
+    assert.throws(() => publishVerified(EMB, NEW, opts(fs)), /bad magic/)
+    sameBytes(fs, EMB, OLD)
+    assert.equal(fs.calls.copy, 1)
+  })
+
+  it('a read-back that throws EBADF on every try ends in a restore, and the run fails with that error', () => {
+    const fs = nas().fail('read', ...forever(throws('EBADF')))
+    let failed = 0
+    assert.throws(() => publishVerified(EMB, NEW, opts(fs, { onFail: () => { failed++ } })), /EBADF/)
+    sameBytes(fs, EMB, OLD)
+    assert.equal(fs.calls.read, READ_WAITS_MS.length + 1)
+    assert.equal(failed, 1)
+  })
+
+  it('a restore copy that fails for good fails the run with the copy\'s own error, as before', () => {
+    const corruptsOnTheWay: Fault = (f, from) => { f.files.set(from, GARBAGE) }
+    const fs = nas().fail('rename', corruptsOnTheWay).fail('copy', ...forever(throws('EBADF')))
+    let failed = 0
+    assert.throws(() => publishVerified(EMB, NEW, opts(fs, { onFail: () => { failed++ } })), /EBADF/)
+    assert.equal(fs.calls.copy, COPY_WAITS_MS.length + 1)
+    assert.equal(failed, 1, 'the verify failure was reported before the restore was tried')
+  })
+
   it('an index that does not parse is refused before the NAS is written at all', () => {
     const fs = nas()
     const torn = NEW.subarray(0, NEW.length - REC)                // header says 4, bytes cover 3
-    assert.throws(() => publishVerified(EMB, torn, opts(fs)), /truncated/)
+    const refused: string[] = []
+    assert.throws(() => publishVerified(EMB, torn, opts(fs, { onRefuse: (e: Error) => refused.push(e.message), onFail: () => assert.fail('nothing to restore') })), /truncated/)
+    assert.equal(refused.length, 1, 'the caller is told, so its log still says VERIFY FAILED')
     assert.equal(fs.calls.write + fs.calls.rename + fs.calls.copy, 0)
     sameBytes(fs, EMB, OLD)
   })
@@ -370,6 +413,16 @@ describe('the trainer uses them', () => {
     assert.equal((code.match(/saveJson\(DESC, desc\)/g) || []).length, 5)
     assert.match(code, /saveJson\(DESC_NEXT, next\)/)
     assert.equal(/writeFileSync\(DESC/.test(code), false)
+  })
+  it('a refusal before the write and a failed read-back both log VERIFY FAILED', () => {
+    assert.match(code, /onRefuse: \(e\) => log\(`\$\{label\}VERIFY FAILED —`/)
+    assert.match(code, /onFail: \(e\) => log\(`\$\{label\}VERIFY FAILED —`/)
+  })
+  it('the mood candidate is read back too', () => {
+    assert.match(code, /writeEmb\(out, cmap\)\s+readBackEmb\(out\)/)
+  })
+  it('no state file is read with a bare JSON.parse(readFileSync(...))', () => {
+    assert.equal(/JSON\.parse\(readFileSync\((?!ENV\b)/.test(code), false)
   })
   it('every read of an index is a retrying read', () => {
     assert.match(code, /function readEmb\(path\) \{\s*return readRetry\(/)
