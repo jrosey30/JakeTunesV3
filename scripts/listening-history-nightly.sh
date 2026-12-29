@@ -41,30 +41,41 @@ else
   log "fetch failed — running the code already checked out ($(git -C "$W" rev-parse --short HEAD))"
 fi
 
+# The year and the month are New York's (the review's calendar). JT_YIR_YEAR and
+# JT_YIR_MONTH stand in for the clock in the tests.
+YEAR="${JT_YIR_YEAR:-$(TZ=America/New_York date +%Y)}"
+MONTH="${JT_YIR_MONTH:-$(TZ=America/New_York date +%m)}"
+
 args=(
   --laptop "$UD/listening-log.jsonl"
   --workmini "$UD/replicas/workmini/listening-log.jsonl"
   --phone "$NAS_STATE/mobile-listening-log.jsonl"
   --ipod "$UD/ipod-roundtrip-ledger.jsonl"
   --library "$UD/library.json"
+  --year "$YEAR"
   --out "$OUT"
 )
 if with_timeout 600 "$NODE" "$W/scripts/listening-history.mts" "${args[@]}" >> "$LOG" 2>&1; then
   log "built $OUT"
   # Year in Review facts. Its own failure never touches the history or the
-  # scorecard above — those are already written. The year is New York's
-  # (the review's calendar), and mixtapes.json is whichever copy is newer:
-  # the NAS mirror of the laptop's, or homemini's own.
-  YEAR=$(TZ=America/New_York date +%Y)
+  # scorecard above — those are already written. mixtapes.json is whichever
+  # copy is newer: the NAS mirror of the laptop's, or homemini's own.
   TAPES="$NAS_STATE/mixtapes.json"
   [ "$UD/mixtapes.json" -nt "$TAPES" ] && TAPES="$UD/mixtapes.json"
-  if with_timeout 300 "$NODE" "$W/scripts/year-in-review.mts" \
-      --history "$OUT/listening-history.jsonl" --library "$UD/library.json" \
-      --live-sets "$UD/live-sets.json" --mixtapes "$TAPES" --year "$YEAR" --out "$OUT" >> "$LOG" 2>&1; then
-    log "built year-in-review-$YEAR.json"
-  else
-    log "year in review FAILED (error above) — history and scorecard are fine"
-  fi
+  # Through January the year that just ended is built too (2026-12-29): its last
+  # build was December 31 at 04:00, twenty hours short, and an iPod synced or a
+  # phone back on the network in January still brings plays from December.
+  YEARS=("$YEAR")
+  [ "$MONTH" = "01" ] && YEARS+=("$((YEAR - 1))")
+  for Y in "${YEARS[@]}"; do
+    if with_timeout 300 "$NODE" "$W/scripts/year-in-review.mts" \
+        --history "$OUT/listening-history.jsonl" --library "$UD/library.json" \
+        --live-sets "$UD/live-sets.json" --mixtapes "$TAPES" --year "$Y" --out "$OUT" >> "$LOG" 2>&1; then
+      log "built year-in-review-$Y.json"
+    else
+      log "year in review $Y FAILED (error above) — history and scorecard are fine"
+    fi
+  done
   # The NAS copy goes through node, not cp: under launchd macOS grants
   # network-volume access per program, and on homemini node has it while
   # /bin/cp is refused ("Operation not permitted", measured 2026-10-10).
