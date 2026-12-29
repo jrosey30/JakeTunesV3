@@ -581,13 +581,23 @@ export function makeWorld(o: WorldOpts = {}): World {
     // A gate still waiting when a test gives up is killed here: left alone it
     // held the stdio pipes (and node:test) for its whole max-wait (2026-10-30).
     // The pipes go too: a stuck child of the gate outlives the kill and holds them.
+    // The watcher is detached (nohup): killing the gate leaves it writing into
+    // fake/, and rmSync then throws ENOTEMPTY (main CI, 2026-12-29).
     cleanup: () => {
       for (const c of spawned) {
         if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL')
         c.stdout?.destroy()
         c.stderr?.destroy()
       }
-      rmSync(root, { recursive: true, force: true })
+      const watcher = `jt-gate-watcher [0-9].*${installedApp}`
+      try { execFileSync('/usr/bin/pkill', ['-f', watcher], { stdio: 'ignore' }) } catch { /* none left */ }
+      const deadline = Date.now() + 2000
+      while (Date.now() < deadline) {
+        try { execFileSync('/usr/bin/pgrep', ['-f', watcher], { stdio: 'ignore' }) }
+        catch { break }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+      }
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
     },
   }
 }

@@ -167,6 +167,23 @@ describe('install gate — a slow quit never leaves the Mac with no app', () => 
     } finally { w.cleanup() }
   })
 
+  // Main CI 2026-12-29: cleanup deleted the temp world while the detached watcher was still
+  // writing into fake/, and rmSync threw ENOTEMPTY. The watcher has to be gone first.
+  it('cleanup kills a leftover watcher before the temp world is removed', async () => {
+    const w = makeWorld({ idleS: 130, pids: '4242\n', quitWaitS: 1, watchS: 120 })
+    try {
+      const r = await finished(w.run({}))
+      assert.equal(r.code, 1)
+      await waitFor(() => w.watcherAlive() || null, 'the watcher')
+      const app = w.installedApp
+      w.cleanup()
+      assert.throws(
+        () => execFileSync('/usr/bin/pgrep', ['-f', `jt-gate-watcher [0-9].*${app}`], { stdio: 'ignore' }),
+        'the watcher is still running after cleanup',
+      )
+    } finally { w.cleanup() }
+  })
+
   it('a TERM before the quit is asked for starts nothing: the app was never told to go', async () => {
     const w = makeWorld({ idleS: 10, pids: '4242\n', watchS: 3 })
     try {
