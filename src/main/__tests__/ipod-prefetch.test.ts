@@ -32,6 +32,17 @@ describe('planPrefetch', () => {
     assert.equal(plan.items[1].fullSha1, 'ab'.repeat(20))
     assert.equal(plan.items[0].fingerprint, 'sha1:4')
   })
+
+  it('song 0 keeps its own file when a later library row has no id', async () => {
+    const song0 = { id: 0, path: colon(0), fileSize: 1000, audioFingerprint: 'sha1:0' }
+    const blank = { id: null, path: ':iPod_Control:Music:F00:blank.m4a', fileSize: 9999, audioFingerprint: 'sha1:blank' }
+    const plan = await planPrefetch([0], [song0, blank], async () => 'missing')
+    assert.equal(plan.items.length, 1)
+    assert.equal(plan.items[0]?.id, 0)
+    assert.equal(plan.items[0]?.colon, colon(0), 'a blank id must not steal song 0’s file')
+    assert.equal(plan.items[0]?.bytes, 1000)
+    assert.equal(plan.items[0]?.fingerprint, 'sha1:0')
+  })
 })
 
 describe('runPrefetchPass', () => {
@@ -483,6 +494,17 @@ describe('homemini is asked what it holds before anything is downloaded', () => 
     assert.deepEqual(parseOwedFingerprints(JSON.stringify(owed)), owed)
     assert.deepEqual(parseOwedFingerprints('{torn'), {})
     assert.deepEqual(parseOwedFingerprints(JSON.stringify({ x: { fileSize: 5, mtimeMs: 1 }, 3: { fileSize: 0, mtimeMs: 1 }, 4: null, 5: { fileSize: 5 } })), {}, 'a row that names no file time is never re-sent')
+    assert.deepEqual(parseOwedFingerprints(JSON.stringify({ '': { id: 0, fileSize: 5, mtimeMs: 1 }, 0: { id: 0, fileSize: 9, mtimeMs: 1 } })), { 0: { id: 0, fileSize: 9, mtimeMs: 1 } }, 'a blank key is never song 0')
+  })
+
+  it('an owed fingerprint for song 0 is not taken from a later library row with no id', () => {
+    const owed = { 0: { id: 0, fileSize: 900, mtimeMs: 50, audioFingerprint: 'sha1:new|5' } }
+    const tracks = [
+      { id: 0, path: colon(0), fileSize: 900, audioFingerprint: 'sha1:old|5' },
+      { id: null, path: ':iPod_Control:Music:F00:blank.m4a', fileSize: 900, audioFingerprint: 'sha1:new|5' },
+    ]
+    const r = owedFingerprints(owed, tracks, () => ({ size: 900, mtimeMs: 50 }))
+    assert.deepEqual(r.resend, [{ id: 0, fileSize: 900, audioFingerprint: 'sha1:new|5' }], 'a blank id must not hide song 0’s owed fingerprint')
   })
 
   // The song lands, Jake edits its tags within the half hour (the tag writer measures and
@@ -539,5 +561,18 @@ describe('homemini is asked what it holds before anything is downloaded', () => 
     assert.equal(src.slice(0, src.indexOf('async function cycle(')).split('host.tellLibrary(').length - 1, 1, 'told only from settleOwed')
     const index = await readFile(new URL('../index.ts', import.meta.url), 'utf8')
     assert.match(index, /isAway: isAwayFromHome, fingerprintOf: computeAudioFingerprint, tellLibrary: \(m\) => sendToRenderer\('tag-writeback:file-changed', m\)/)
+  })
+
+  it('keep-local names songs with the song-id rule, so a blank id is never song 0', async () => {
+    const prefetch = await readFile(new URL('../ipod-prefetch.ts', import.meta.url), 'utf8')
+    const start = await readFile(new URL('../ipod-local-start.ts', import.meta.url), 'utf8')
+    const engine = await readFile(new URL('../ipod-activity-engine.ts', import.meta.url), 'utf8')
+    const onCard = engine.slice(engine.indexOf('export function onCardByRecord('), engine.indexOf('export async function readCardState('))
+    assert.match(prefetch, /toSongId\(/, 'prefetch still maps a blank library id onto song 0')
+    assert.match(start, /toSongId\(/, 'the ready check still maps a blank library id onto song 0')
+    assert.match(onCard, /toSongId\(/, 'onCardByRecord still maps a blank library id onto song 0')
+    assert.doesNotMatch(prefetch, /Number\(t\?\.id\)/, 'prefetch still turns a blank id into song 0')
+    assert.doesNotMatch(start, /Number\(t\.id\)/, 'keep-local still turns a blank id into song 0')
+    assert.doesNotMatch(onCard, /Number\(t\.id\)/, 'onCardByRecord still turns a blank id into song 0')
   })
 })

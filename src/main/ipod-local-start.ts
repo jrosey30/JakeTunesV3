@@ -36,6 +36,7 @@ import {
 import { askAudioIdentity } from './audio-identity.ts'
 import { parseEvictionJournal } from './library-eviction.ts'
 import { colonPathToAbs } from './activity-boardable.ts'
+import { toSongId } from '../common/song-id.ts'
 import { measureLibraryFileSizes } from '../common/library-file-sizes.ts'
 import type { MaterializeFetchResult } from './ipod-sync-materialize.ts'
 import { roomLine, type ReadyOnMac } from '../common/ipod-ready-on-mac.ts'
@@ -214,8 +215,10 @@ export function startIpodLocal(host: IpodLocalHost): IpodLocal {
       for (const m of landedNow) owed[String(m.id)] = m
       // Each owed song's file as it is now: a measurement is re-sent only for the file it was taken from.
       const files = new Map<number, { size: number; mtimeMs: number } | null>()
-      for (const id of Object.keys(owed).map(Number)) {
-        const colon = String(tracks.find((t) => Number(t.id) === id)?.path || '')
+      for (const raw of Object.keys(owed)) {
+        const id = toSongId(raw)
+        if (id === null) continue
+        const colon = String(tracks.find((t) => toSongId(t.id) === id)?.path || '')
         const st = colon ? await lstat(colonPathToAbs(colon, host.localMount(), host.pathSep)).catch(() => null) : null
         files.set(id, st && st.isFile() ? { size: st.size, mtimeMs: st.mtimeMs } : null)
       }
@@ -227,7 +230,7 @@ export function startIpodLocal(host: IpodLocalHost): IpodLocal {
     }
   }
   async function measureLanded(item: PrefetchItem, tracks: ReadonlyArray<Record<string, unknown>>): Promise<OwedLanding | null> {
-    const track = tracks.find((t) => Number(t.id) === item.id)
+    const track = tracks.find((t) => toSongId(t.id) === item.id)
     if (!track) return null
     const abs = colonPathToAbs(item.colon, host.localMount(), host.pathSep)
     const before = await lstat(abs)
@@ -369,7 +372,11 @@ export function startIpodLocal(host: IpodLocalHost): IpodLocal {
     try {
       const ids = songIdsFrom(planIds)
       const tracks = await host.libraryTracks()
-      const byId = new Map(tracks.map((t) => [Number(t.id), t]))
+      const byId = new Map<number, (typeof tracks)[number]>()
+      for (const t of tracks) {
+        const id = toSongId(t.id)
+        if (id !== null) byId.set(id, t)
+      }
       const notLocal: number[] = []
       for (const id of ids) {
         const colon = String(byId.get(id)?.path || '')
@@ -396,7 +403,8 @@ export function startIpodLocal(host: IpodLocalHost): IpodLocal {
         for (const t of candidates) {
           if (fill.length >= missing.length) break
           if (!activityTrackCanBoard(t)) continue
-          if ((await kindOf(String(t.path || ''))) === 'local') fill.push(Number(t.id))
+          const fillId = toSongId(t.id)
+          if (fillId !== null && (await kindOf(String(t.path || ''))) === 'local') fill.push(fillId)
         }
       }
       const stoppedBecause = running ? null : (lastSkip ?? lastPass?.stoppedBecause ?? null)

@@ -67,6 +67,7 @@ import { createReadStream } from 'node:fs'
 import { sha1WindowMatches } from './offload-audio.ts'
 import type { IdentityEntry } from './audio-identity.ts'
 import { diskWriteWouldBreachFloor, formatFreeSpaceRefuse, MATERIALIZE_FREE_FLOOR_BYTES } from './ipod-sync-materialize.ts'
+import { toSongId } from '../common/song-id.ts'
 
 export type LocalKind = 'local' | 'streamed' | 'missing'
 
@@ -110,8 +111,8 @@ export async function planPrefetch(
 ): Promise<PrefetchPlan> {
   const byId = new Map<number, PrefetchTrack>()
   for (const t of tracks) {
-    const id = Number(t?.id)
-    if (Number.isInteger(id)) byId.set(id, t)
+    const id = toSongId(t?.id)
+    if (id !== null) byId.set(id, t)
   }
   const out: PrefetchPlan = { total: 0, local: 0, items: [], neededBytes: 0 }
   const seen = new Set<number>()
@@ -298,12 +299,17 @@ export function owedFingerprints(
   fileNow: (id: number) => { size: number; mtimeMs: number } | null,
 ): { still: OwedFingerprints; resend: MeasuredLanding[] } {
   const byId = new Map<number, PrefetchTrack>()
-  for (const t of tracks) byId.set(Number(t?.id), t)
+  for (const t of tracks) {
+    const id = toSongId(t?.id)
+    if (id !== null) byId.set(id, t)
+  }
   const out = { still: {} as OwedFingerprints, resend: [] as MeasuredLanding[] }
   for (const [id, m] of Object.entries(owed)) {
-    const t = byId.get(Number(id))
+    const songId = toSongId(id)
+    if (songId === null) continue
+    const t = byId.get(songId)
     if (!t) continue   // the song left the library
-    const f = fileNow(Number(id))
+    const f = fileNow(songId)
     if (!f || f.size !== m.fileSize || Math.floor(f.mtimeMs) !== Math.floor(m.mtimeMs)) continue   // not the file that was measured
     const sizeShown = Number(t.fileSize) === m.fileSize
     const fpShown = !m.audioFingerprint || t.audioFingerprint === m.audioFingerprint
@@ -319,9 +325,10 @@ export function parseOwedFingerprints(text: string | null): OwedFingerprints {
   try {
     const o = JSON.parse(text ?? '') as Record<string, Partial<OwedLanding> | null>
     for (const [id, m] of Object.entries(o ?? {})) {
-      if (!m || !Number.isInteger(Number(id)) || !Number.isFinite(m.fileSize) || Number(m.fileSize) <= 0) continue
+      const songId = toSongId(id)
+      if (!m || songId === null || !Number.isFinite(m.fileSize) || Number(m.fileSize) <= 0) continue
       if (typeof m.mtimeMs !== 'number' || !Number.isFinite(m.mtimeMs)) continue   // can't be tied to a file: never re-sent
-      out[id] = { id: Number(id), fileSize: Number(m.fileSize), mtimeMs: m.mtimeMs, ...(typeof m.audioFingerprint === 'string' ? { audioFingerprint: m.audioFingerprint } : {}) }
+      out[String(songId)] = { id: songId, fileSize: Number(m.fileSize), mtimeMs: m.mtimeMs, ...(typeof m.audioFingerprint === 'string' ? { audioFingerprint: m.audioFingerprint } : {}) }
     }
   } catch { /* none */ }
   return out
