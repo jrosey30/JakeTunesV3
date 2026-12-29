@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { tempDirSync } from './temp-dirs.ts'
 import { join } from 'node:path'
-import { ipodDefaultPlaylists } from '../../renderer/utils/ipodDeviceDefaults.ts'
+import { ipodDefaultPlaylists, ipodTracks } from '../../renderer/utils/ipodDeviceDefaults.ts'
 import { compareNames } from '../../renderer/utils/artistSort.ts'
 import type { Track } from '../../renderer/types.ts'
 import {
@@ -80,11 +80,21 @@ describe('the defaults, as the sync writes them', () => {
     assert.deepEqual(ipodDefaultPlaylists({ library: fx.library, ipodIds: [1, 2, 3], setName: 'X', original: false, verifiedBpm: new Map() }), [])
   })
 
+  test('song 0 stays song 0 when a later library row has no id', () => {
+    const song0 = { ...fx.library[0], id: 0, title: 'New York Telephone Conversation', artist: 'Lou Reed' }
+    const blank = { ...fx.library[0], id: null as unknown as number, title: 'broken row', artist: 'Nobody' }
+    const rows = ipodTracks([song0, blank], [0])
+    assert.deepEqual(rows.map((t) => t.id), [0])
+    assert.equal(rows[0]?.title, 'New York Telephone Conversation')
+  })
+
   test('the sidebar and the page use the sync’s own code, not a copy', () => {
     const src = readFileSync(join(ROOT, 'src/renderer/utils/ipodDeviceDefaults.ts'), 'utf-8')
     assert.match(src, /assembleSyncPlaylists\(tracks, \[\], input\.setName\)/)
     assert.match(src, /original: input\.original/)
     assert.match(src, /⚠️ TWIN: JakeTunesMobile backend\/src\/util\/ipodDefaultPlaylists\.ts/)
+    assert.match(src, /toSongId\(/, 'the iPod defaults still map a blank library id onto song 0')
+    assert.doesNotMatch(src, /Number\(t\.id\)/, 'the iPod defaults still turn a blank id into song 0')
   })
 })
 
