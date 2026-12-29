@@ -3214,7 +3214,11 @@ export function onCardByRecord(
   const out = new Map<number, { size: number; sourceSize: number }>()
   const proof = proveCardForSwap(manifestRaw, sealRaw, card)
   if (!proof.ok) return out
-  const byId = new Map(tracks.map((t) => [Number(t.id), t]))
+  const byId = new Map<number, Record<string, unknown>>()
+  for (const t of tracks) {
+    const id = toSongId(t.id)
+    if (id !== null) byId.set(id, t)
+  }
   for (const id of ids) {
     const row = proof.rows.get(id)
     const t = byId.get(id)
