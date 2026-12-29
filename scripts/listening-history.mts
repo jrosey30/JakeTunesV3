@@ -21,7 +21,9 @@ const args = process.argv.slice(2)
 const flag = (n: string): string | undefined => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined }
 const out = flag('out')
 const libPath = flag('library')
-const year = Number(flag('year') || 2026)
+// No --year: the year it is in New York (the review's calendar), never a year written here.
+const nyYear = (): number => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(new Date()))
+const year = Number(flag('year') || nyYear())
 if (!out || !libPath) { console.error('need --out and --library'); process.exit(2) }
 
 const jsonl = <T>(p: string): T[] => readFileSync(p, 'utf8').split('\n').filter((l) => l.trim()).flatMap((l) => { try { return [JSON.parse(l) as T] } catch { return [] } })
