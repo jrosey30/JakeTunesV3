@@ -36,6 +36,7 @@ import { assembleSyncPlaylists } from './workoutIpodSync.ts'
 import { BEST_OF_YEAR } from './smartPlaylists.ts'
 import { compareNames } from './artistSort.ts'
 import { devicePlaylistSet, type DevicePlaylistKind, type MonthsInput } from '../../common/ipod-device-playlists.ts'
+import { toSongId } from '../../common/song-id.ts'
 
 export interface IpodDefaultPlaylist {
   /** Stable for this iPod: 'workout-sync', 'default-top-25-most-played', 'default-decade-1990', 'default-bpm-110'… */
@@ -65,11 +66,16 @@ export interface IpodDefaultsInput {
 
 /** The iPod's songs as library rows, in list order, each once. */
 export function ipodTracks(library: readonly Track[], ipodIds: readonly number[]): Track[] {
-  const byId = new Map(library.map((t) => [Number(t.id), t]))
+  const byId = new Map<number, Track>()
+  for (const t of library) {
+    const id = toSongId(t.id)
+    if (id !== null) byId.set(id, t)
+  }
   const seen = new Set<number>()
   const out: Track[] = []
   for (const raw of ipodIds) {
-    const id = Number(raw)
+    const id = toSongId(raw)
+    if (id === null) continue
     const t = byId.get(id)
     if (!t || seen.has(id)) continue
     seen.add(id)
