@@ -18,13 +18,17 @@
  * catch newly-added tracks. Idempotent + resumable via brain-descriptors.json.
  * Backs embeddings.bin up before writing and self-verifies after — restores the
  * backup if the rewrite didn't round-trip. Bounded so it stays invisible.
+ * The NAS fails a call now and then and is fine on the next, so the reads,
+ * renames and copies of its state files are tried a few times first
+ * (scripts/brain-nas-io.mjs).
  *
  * Run:  node scripts/brain-trainer.mjs            (default batch)
  *       BRAIN_BATCH=25 node scripts/brain-trainer.mjs   (small test batch)
  * Cost: Gemma is free (local); OpenAI embed is ~$0.000002/track (~2¢ for the
  *       whole library, once).
  */
-import { readFileSync, writeFileSync, copyFileSync, existsSync, renameSync, appendFileSync } from 'node:fs'
+import { readFileSync, existsSync, appendFileSync } from 'node:fs'
+import { renameRetry, copyRetry, readRetry, replaceFile, publish, readBack, publishVerified } from './brain-nas-io.mjs'   // every NAS step is tried again before it counts as failed
 import { planMoodPrune } from './brain-prune.mjs'
 import { writeBrainStatus } from './brain-status.mjs'
 import { comparePurity, gateDecision, PURITY_MAX_REGRESSION } from './brain-purity.mjs'
@@ -167,15 +171,28 @@ if (!KEY) fatal('no OPENAI_API_KEY (checked ~/JakeTunesV3/.env and env)')
 // ⚠️ TWIN: src/main/ai/embeddings.ts parseEmbeddingsBlob (desktop) and
 // ~/JakeTunesMobile/backend/src/util/embeddingsBlob.ts parseEmbeddingsBlob (phone backend) parse
 // this same format — a format or guard change here must be mirrored there.
-function readEmb(path) {
-  const buf = readFileSync(path)
-  if (buf.length < 12 || buf.toString('ascii', 0, 4) !== MAGIC) throw new Error('embeddings.bin: bad magic')
+// The NAS (an SMB mount) fails a call for a moment now and then: a close that
+// throws EBADF, a rename that says EBUSY, a read that comes back as the wrong
+// bytes (2026-12-29: "bad magic" on a file that was fine). Each one used to
+// end the night. The reads, renames and copies of the state files (the two
+// indexes and the JSON beside them) now go through scripts/brain-nas-io.mjs,
+// which tries again a few times first; `nasIo` puts those tries in this log.
+const nasIo = { log: (line) => log(line) }
+const readJson = (path) => readRetry(path, (buf) => JSON.parse(buf.toString('utf8')), nasIo)
+/** Save a JSON state file whole: `<path>.tmp`, then renamed over it. */
+const saveJson = (path, value) => replaceFile(path, JSON.stringify(value), nasIo)
+
+function parseEmb(buf, path) {
+  if (buf.length < 12 || buf.toString('ascii', 0, 4) !== MAGIC) {
+    throw new Error(`embeddings.bin: bad magic (${String(path).split('/').pop()}: ${buf.length} bytes, starts ${buf.subarray(0, 4).toString('hex') || 'empty'})`)
+  }
   const dim = buf.readUInt16LE(6), count = buf.readUInt32LE(8), rec = 4 + dim * 4
   // A short SMB read must be FATAL, never tolerated: on 2026-08-25 a flapping
   // mount handed readFileSync 8510 of 9790 records without an error, the
   // silent partial parse became the in-memory map, and the nightly write
   // amputated 1280 vectors from the live brain. The header count is the
   // truth — if the bytes don't cover it, this read cannot be trusted.
+  // (readEmb reads again before it gives up; a read that stays short throws.)
   if (buf.length < 12 + count * rec) throw new Error(`${path}: truncated read — header says ${count} vectors but bytes cover only ${Math.floor((buf.length - 12) / rec)} (flaky mount?)`)
   const map = new Map(); let off = 12
   for (let i = 0; i < count && off + rec <= buf.length; i++) {
@@ -186,7 +203,10 @@ function readEmb(path) {
   }
   return { map, dim }
 }
-function writeEmb(path, map) {
+function readEmb(path) {
+  return readRetry(path, (buf) => parseEmb(buf, path), nasIo)
+}
+function encodeEmb(map) {
   const rec = 4 + EMBED_DIM * 4
   const buf = Buffer.alloc(12 + map.size * rec)
   buf.write(MAGIC, 0, 4, 'ascii'); buf.writeUInt16LE(VERSION, 4); buf.writeUInt16LE(EMBED_DIM, 6); buf.writeUInt32LE(map.size, 8)
@@ -197,8 +217,33 @@ function writeEmb(path, map) {
     for (let j = 0; j < EMBED_DIM; j++) { buf.writeFloatLE(v[j], off); off += 4 }
     written++
   }
-  const tmp = path + '.train.tmp'
-  writeFileSync(tmp, buf.subarray(0, off)); renameSync(tmp, path)
+  return { bytes: buf.subarray(0, off), written }
+}
+// What this run last wrote at each path (length + sha256), so the read-back
+// can ask for those exact bytes and not just for something that parses.
+const receipts = new Map()
+function writeEmb(path, map) {
+  const { bytes, written } = encodeEmb(map)
+  receipts.set(path, publish(path, bytes, { ...nasIo, tmp: path + '.train.tmp' }))
+  return written
+}
+/** Read back what writeEmb just wrote at `path`: read again until it is those bytes, else throw. */
+function readBackEmb(path) {
+  return readBack(receipts.get(path), (buf) => parseEmb(buf, path), nasIo)
+}
+/**
+ * Write the main brain: checked in memory first (`accept` returns why not, or
+ * null), then written, then read back until the NAS returns the bytes that
+ * were written. Only a read-back that never comes right puts
+ * embeddings.bin.bak back, and then this throws, as a failed verify always has.
+ */
+function publishEmb(index, label, accept, note = '') {
+  const { bytes, written } = encodeEmb(index)
+  publishVerified(EMB, bytes, {
+    ...nasIo, parse: (buf) => parseEmb(buf, EMB), accept,
+    onRefuse: (e) => log(`${label}VERIFY FAILED —`, e.message, '— not written, embeddings.bin is unchanged'),
+    onFail: (e) => log(`${label}VERIFY FAILED —`, e.message, `— restoring backup${note}`),
+  })
   return written
 }
 
@@ -221,17 +266,17 @@ async function updateMoodIndex(entries, label) {
     const mmap = readMood()
     const before = mmap.size
     const vecs = await openaiEmbed(entries.map(e => e.text))
-    if (existsSync(MOOD)) copyFileSync(MOOD, MOOD + '.bak')
+    if (existsSync(MOOD)) copyRetry(MOOD, MOOD + '.bak', nasIo)
     let n = 0
     for (let i = 0; i < entries.length; i++) { const v = vecs[i]; if (v) { mmap.set(Number(entries[i].id), v); n++ } }
     const written = writeEmb(MOOD, mmap)
-    const check = readEmb(MOOD)
+    const check = readBackEmb(MOOD)
     if (check.dim !== EMBED_DIM || check.map.size < before) throw new Error(`verify failed: dim=${check.dim} count=${check.map.size} (>=${before})`)
     log(`mood-index ${label}: ${n} vector(s) updated (${written} total)`)
     return n
   } catch (e) {
     log(`mood-index ${label} FAILED —`, e.message, existsSync(MOOD + '.bak') ? '— restoring backup' : '')
-    try { if (existsSync(MOOD + '.bak')) copyFileSync(MOOD + '.bak', MOOD) } catch { /* keep going */ }
+    try { if (existsSync(MOOD + '.bak')) copyRetry(MOOD + '.bak', MOOD, nasIo) } catch { /* keep going */ }
     return 0
   }
 }
@@ -384,7 +429,7 @@ const NUMERIC_OVERRIDE_FIELDS = new Set([
 function applyArtistMembers(tracks) {
   const MEMBERS = join(STATE_DIR, 'artist-members.json')
   let m = {}
-  try { m = JSON.parse(readFileSync(MEMBERS, 'utf8')) } catch { return 0 }
+  try { m = readJson(MEMBERS) } catch { return 0 }
   const fold = (x) => String(x || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
   const byTag = new Map()
   for (const [tag, v] of Object.entries(m)) if (v && Array.isArray(v.members) && v.members.length) byTag.set(fold(tag), v.members)
@@ -400,7 +445,7 @@ function applyArtistMembers(tracks) {
 function applyMetadataOverrides(tracks) {
   if (!existsSync(OVERRIDES)) return
   let ov
-  try { ov = JSON.parse(readFileSync(OVERRIDES, 'utf8')) } catch (e) {
+  try { ov = readJson(OVERRIDES) } catch (e) {
     log('metadata-overrides.json unreadable — training on library.json alone:', e.message)
     return
   }
@@ -452,10 +497,10 @@ function pruneMoodOrphans(tracks, { anyway = false } = {}) {
       prune = plan.prune
     }
     if (!prune.length) return 0
-    copyFileSync(MOOD, MOOD + '.prune.bak'); backedUp = true
+    copyRetry(MOOD, MOOD + '.prune.bak', nasIo); backedUp = true
     for (const id of prune) mmap.delete(id)
     writeEmb(MOOD, mmap)
-    const check = readEmb(MOOD)
+    const check = readBackEmb(MOOD)
     if (check.dim !== EMBED_DIM || check.map.size !== before - prune.length) {
       throw new Error(`verify failed: dim=${check.dim} count=${check.map.size} (expected ${before - prune.length})`)
     }
@@ -464,7 +509,7 @@ function pruneMoodOrphans(tracks, { anyway = false } = {}) {
     return prune.length
   } catch (e) {
     log('mood-index prune FAILED —', e.message, backedUp ? '— restoring the pre-prune copy' : '— nothing was changed')
-    if (backedUp) { try { copyFileSync(MOOD + '.prune.bak', MOOD) } catch { /* keep going */ } }
+    if (backedUp) { try { copyRetry(MOOD + '.prune.bak', MOOD, nasIo) } catch { /* keep going */ } }
     return 0
   }
 }
@@ -501,14 +546,16 @@ async function main() {
   await waitForStateDir()
   const deadline = Date.now() + MINUTES * 60_000
   if (!existsSync(LIB) || !existsSync(EMB)) fatal(`library.json or embeddings.bin missing under ${STATE_DIR} — is the NAS mounted?`)
-  const libRaw = JSON.parse(readFileSync(LIB, 'utf8'))
+  const libRaw = readJson(LIB)
   const tracks = Array.isArray(libRaw) ? libRaw : (libRaw.tracks || [])
   applyMetadataOverrides(tracks)
   applyArtistMembers(tracks)
   const { map, dim } = readEmb(EMB)
   if (dim !== EMBED_DIM) fatal(`embeddings dim ${dim} != ${EMBED_DIM}`)
   const startCount = map.size
-  const desc = existsSync(DESC) ? JSON.parse(readFileSync(DESC, 'utf8')) : {}
+  // The catch-up passes' check on a new index: the right width, and no vector lost since the run began.
+  const countHeld = (check) => (check.dim !== EMBED_DIM || check.map.size < startCount) ? `verify failed: count=${check.map.size}` : null
+  const desc = existsSync(DESC) ? readJson(DESC) : {}
   const done = new Set(Object.keys(desc))
   const total = tracks.filter(t => t.artist || t.title).length
 
@@ -545,7 +592,7 @@ async function main() {
   // the laptop). lyricTextFor returns the plain lyric text (synced cues stripped)
   // for a track, or null when there are no lyrics / it's an instrumental / a miss
   // — so meaning is only ever derived from real words, never fabricated.
-  const lyrics = existsSync(LYRICS) ? JSON.parse(readFileSync(LYRICS, 'utf8')) : {}
+  const lyrics = existsSync(LYRICS) ? readJson(LYRICS) : {}
   const lyricTextFor = (id) => {
     const rec = lyrics[String(id)]
     if (!rec || rec.miss || rec.instrumental) return null
@@ -560,7 +607,7 @@ async function main() {
   const OV = join(STATE_DIR, 'metadata-overrides.json')
   if (existsSync(OV)) {
     try {
-      const ov = JSON.parse(readFileSync(OV, 'utf8'))
+      const ov = readJson(OV)
       const sub = new Map()
       for (const [id, e] of Object.entries(ov)) {
         const f = e && e.fields
@@ -626,8 +673,8 @@ async function main() {
           body: JSON.stringify({ model: GEMMA_MODEL, keep_alive: 0 }), signal: AbortSignal.timeout(15000) })
       } catch { /* best-effort */ }
     }
-    const next = existsSync(DESC_NEXT) ? JSON.parse(readFileSync(DESC_NEXT, 'utf8')) : {}
-    const persistNext = () => { writeFileSync(DESC_NEXT + '.tmp', JSON.stringify(next)); renameSync(DESC_NEXT + '.tmp', DESC_NEXT) }
+    const next = existsSync(DESC_NEXT) ? readJson(DESC_NEXT) : {}
+    const persistNext = () => saveJson(DESC_NEXT, next)
     const cands = redescribeCandidates(tracks, desc, next, GEMMA_MODEL)
     const redo = staleStaged(next).length
     log(`redescribe-all: ${cands.length} track(s) need ${GEMMA_MODEL} descriptors from prompt v${PROMPT_VERSION}${redo ? ` (${redo} staged by an older prompt go first)` : ''} (staged in ${DESC_NEXT}${Number.isFinite(stopAt) ? `, window ends ${new Date(stopAt).toLocaleTimeString()}` : ''})`)
@@ -681,7 +728,7 @@ async function main() {
     const out = process.argv[mc + 1]
     if (!out || out.startsWith('--')) fatal('--mood-candidate needs an output file')
     if (out === MOOD) fatal('--mood-candidate must not write the live mood-index.bin')
-    const next = existsSync(DESC_NEXT) ? JSON.parse(readFileSync(DESC_NEXT, 'utf8')) : {}
+    const next = existsSync(DESC_NEXT) ? readJson(DESC_NEXT) : {}
     const dmap = candidateDescriptors(desc, next, { useCurrent: process.argv.includes('--use-current') })
     const entries = tracks.filter(t => t.artist || t.title)
       .map(t => ({ id: t.id, text: moodText(t, dmap[String(t.id)]) })).filter(e => e.text)
@@ -690,6 +737,7 @@ async function main() {
     const cmap = new Map()
     for (let i = 0; i < entries.length; i++) if (vecs[i]) cmap.set(Number(entries[i].id), vecs[i])
     const written = writeEmb(out, cmap)
+    readBackEmb(out)   // the candidate is what the eval scores: it must be the bytes just written
     log(`mood-candidate: wrote ${written} vectors to ${out}`)
     return
   }
@@ -699,20 +747,20 @@ async function main() {
   // vectors through updateMoodIndex's backup + verify + restore.
   if (process.argv.includes('--promote-next')) {
     if (!existsSync(DESC_NEXT)) fatal(`--promote-next: nothing staged (${DESC_NEXT} missing)`)
-    const next = JSON.parse(readFileSync(DESC_NEXT, 'utf8'))
+    const next = readJson(DESC_NEXT)
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    if (existsSync(DESC)) copyFileSync(DESC, `${DESC}.pre-promote-${stamp}.bak`)
+    if (existsSync(DESC)) copyRetry(DESC, `${DESC}.pre-promote-${stamp}.bak`, nasIo)
     const changed = promoteNext(desc, next)
     // Staged by an older prompt (e.g. night 1's "Gritty, mid-tempo" lines):
     // never promoted. Their tracks stay to-do for --redescribe-all.
     const skipped = staleStaged(next)
     if (skipped.length) log(`promote-next: skipping ${skipped.length} staged descriptor(s) from an older prompt (current v${PROMPT_VERSION})`)
-    writeFileSync(DESC + '.tmp', JSON.stringify(desc)); renameSync(DESC + '.tmp', DESC)
+    saveJson(DESC, desc)
     const byId = new Map(tracks.map(t => [String(t.id), t]))
     const entries = changed.filter(id => byId.has(id))
       .map(id => ({ id, text: moodText(byId.get(id), desc[id]?.d) })).filter(e => e.text)
     const n = await updateMoodIndex(entries, 'promote-next')
-    renameSync(DESC_NEXT, `${DESC_NEXT}.promoted-${stamp}`)
+    renameRetry(DESC_NEXT, `${DESC_NEXT}.promoted-${stamp}`, nasIo)
     writeStatus({ ok: true, mode: 'promote-next', promoted: changed.length, skippedStalePrompt: skipped.length, moodVectors: n })
     log(`promote-next: ${changed.length} descriptor(s) promoted, ${n} mood vector(s) re-embedded. Backup: ${DESC}.pre-promote-${stamp}.bak`)
     return
@@ -729,17 +777,14 @@ async function main() {
       return enrichedText(t, e?.d, e?.m)   // base + sound/mood + lyrics-meaning (each gated)
     })
     const vecs = await openaiEmbed(texts)
-    copyFileSync(EMB, EMB + '.bak')
+    copyRetry(EMB, EMB + '.bak', nasIo)
     let n = 0
     for (let i = 0; i < cands.length; i++) { const v = vecs[i]; if (v) { map.set(Number(cands[i].id), v); const e = desc[String(cands[i].id)]; if (e) { e.te = (Number(cands[i].bpm) || 0) > 0 ? TEMPO_ENCODING_VERSION : false; e.teb = Number(cands[i].bpm) || 0 } n++ } }
     const gate = purityGate(map, new Map(tracks.map(t => [Number(t.id), { artist: t.artist, genre: t.genre }])), 'reembed-all')
     if (gate.block) throw new Error(`purity gate blocked the reembed-all publish: ${gate.reason}`)
-    const written = writeEmb(EMB, map)
-    try {
-      const check = readEmb(EMB)
-      if (check.dim !== EMBED_DIM || check.map.size < startCount) throw new Error(`verify failed: dim=${check.dim} count=${check.map.size} (>=${startCount})`)
-    } catch (e) { log('VERIFY FAILED —', e.message, '— restoring backup'); copyFileSync(EMB + '.bak', EMB); throw e }
-    writeFileSync(DESC + '.tmp', JSON.stringify(desc)); renameSync(DESC + '.tmp', DESC)   // persist te (tempo-included) flags
+    const written = publishEmb(map, '', (check) =>
+      (check.dim !== EMBED_DIM || check.map.size < startCount) ? `verify failed: dim=${check.dim} count=${check.map.size} (>=${startCount})` : null)
+    saveJson(DESC, desc)   // persist te (tempo-included) flags
     log(`reembed-all done: ${n}/${cands.length} re-embedded; embeddings.bin ${written} vectors. Sync will carry it to homemini.`)
     // The vibe brain rebuilds from the same facts (descriptor + tempo + genre).
     await updateMoodIndex(
@@ -805,14 +850,10 @@ async function main() {
     if (!sel.length) { log(`reembed-artists: nothing to re-embed (${byArtist.length} matched by artist)`); return }
     log(`reembed-artists: ${sel.length} track(s) for ${[...want].join(', ')}`)
     const vecs = await openaiEmbed(sel.map(t => enrichedText(t, desc[String(t.id)].d, desc[String(t.id)].m)))
-    copyFileSync(EMB, EMB + '.bak')
+    copyRetry(EMB, EMB + '.bak', nasIo)
     let cn = 0
     for (let i = 0; i < sel.length; i++) { const v = vecs[i]; if (v) { map.set(Number(sel[i].id), v); cn++ } }
-    writeEmb(EMB, map)
-    try {
-      const check = readEmb(EMB)
-      if (check.dim !== EMBED_DIM || check.map.size < startCount) throw new Error(`verify failed: count=${check.map.size}`)
-    } catch (e) { log('reembed-artists VERIFY FAILED —', e.message, '— restoring backup'); copyFileSync(EMB + '.bak', EMB); throw e }
+    publishEmb(map, 'reembed-artists ', countHeld)
     log(`reembed-artists: re-embedded ${cn}. Sample text:\n${enrichedText(sel[0], desc[String(sel[0].id)].d, desc[String(sel[0].id)].m)}`)
     return
   }
@@ -834,15 +875,11 @@ async function main() {
     log(`tempo catch-up: re-embedding ${needTempo.length} track(s) with tempo/key encoding v${TEMPO_ENCODING_VERSION} (no Gemma) — `
       + `${freshBpm} newly analysed, ${restated} on an older encoding, ${retuned} whose bpm changed`)
     const cvecs = await openaiEmbed(needTempo.map(t => enrichedText(t, desc[String(t.id)].d, desc[String(t.id)].m)))
-    copyFileSync(EMB, EMB + '.bak')
+    copyRetry(EMB, EMB + '.bak', nasIo)
     let cn = 0
     for (let i = 0; i < needTempo.length; i++) { const v = cvecs[i]; if (v) { map.set(Number(needTempo[i].id), v); const e = desc[String(needTempo[i].id)]; e.te = TEMPO_ENCODING_VERSION; e.teb = Number(needTempo[i].bpm) || 0; cn++ } }
-    writeEmb(EMB, map)
-    try {
-      const check = readEmb(EMB)
-      if (check.dim !== EMBED_DIM || check.map.size < startCount) throw new Error(`verify failed: count=${check.map.size}`)
-    } catch (e) { log('tempo catch-up VERIFY FAILED —', e.message, '— restoring backup'); copyFileSync(EMB + '.bak', EMB); throw e }
-    writeFileSync(DESC + '.tmp', JSON.stringify(desc)); renameSync(DESC + '.tmp', DESC)
+    publishEmb(map, 'tempo catch-up ', countHeld)
+    saveJson(DESC, desc)
     log(`tempo catch-up: re-embedded ${cn} (now vibe-searchable). Sync carries it to homemini.`)
     // Their tempo line changed → refresh the vibe vectors too.
     await updateMoodIndex(
@@ -874,18 +911,14 @@ async function main() {
     }
     if (mpending.length) {
       const mvecs = await openaiEmbed(mpending.map(({ t, m }) => enrichedText(t, desc[String(t.id)].d, m)))
-      copyFileSync(EMB, EMB + '.bak')
+      copyRetry(EMB, EMB + '.bak', nasIo)
       let mn = 0
       for (let i = 0; i < mpending.length; i++) {
         const v = mvecs[i]; if (!v) continue
         const { t, m } = mpending[i]; map.set(Number(t.id), v); desc[String(t.id)].m = m; mn++
       }
-      writeEmb(EMB, map)
-      try {
-        const check = readEmb(EMB)
-        if (check.dim !== EMBED_DIM || check.map.size < startCount) throw new Error(`verify failed: count=${check.map.size}`)
-      } catch (e) { log('meaning catch-up VERIFY FAILED —', e.message, '— restoring backup'); copyFileSync(EMB + '.bak', EMB); throw e }
-      writeFileSync(DESC + '.tmp', JSON.stringify(desc)); renameSync(DESC + '.tmp', DESC)
+      publishEmb(map, 'meaning catch-up ', countHeld)
+      saveJson(DESC, desc)
       log(`meaning catch-up: ${mn} track(s) now understand their lyrics. Sync carries it to homemini.`)
     }
   }
@@ -938,7 +971,7 @@ async function main() {
   const vecs = await openaiEmbed(pending.map(({ t, d, m }) => enrichedText(t, d, m)))
 
   // 3) Back up the live brain, then fold the new vectors in.
-  copyFileSync(EMB, EMB + '.bak')
+  copyRetry(EMB, EMB + '.bak', nasIo)
   let enriched = 0, sample = null
   for (let i = 0; i < pending.length; i++) {
     const v = vecs[i]; if (!v) continue
@@ -950,21 +983,14 @@ async function main() {
   }
   const gate = purityGate(map, new Map(tracks.map(t => [Number(t.id), { artist: t.artist, genre: t.genre }])), 'nightly')
   if (gate.block) throw new Error(`purity gate blocked the nightly publish: ${gate.reason}`)
-  const written = writeEmb(EMB, map)
+  // 4) Write, then self-verify: read it back and confirm the brain
+  //    round-tripped intact; else restore (publishEmb).
+  const written = publishEmb(map, '', (check) =>
+    (check.dim !== EMBED_DIM || check.map.size !== map.size || check.map.size < startCount)
+      ? `verify failed: dim=${check.dim} count=${check.map.size} (expected ${map.size}, >=${startCount})` : null,
+  ', NOT writing progress')
 
-  // 4) Self-verify: re-read and confirm the brain round-tripped intact; else restore.
-  try {
-    const check = readEmb(EMB)
-    if (check.dim !== EMBED_DIM || check.map.size !== map.size || check.map.size < startCount) {
-      throw new Error(`verify failed: dim=${check.dim} count=${check.map.size} (expected ${map.size}, >=${startCount})`)
-    }
-  } catch (e) {
-    log('VERIFY FAILED —', e.message, '— restoring backup, NOT writing progress')
-    copyFileSync(EMB + '.bak', EMB)
-    throw e
-  }
-
-  const dtmp = DESC + '.tmp'; writeFileSync(dtmp, JSON.stringify(desc)); renameSync(dtmp, DESC)
+  saveJson(DESC, desc)
   // The freshly-described tracks get their vibe vector in the same pass.
   await updateMoodIndex(
     pending.map(({ t, d }) => ({ id: t.id, text: moodText(t, d) })).filter(e => e.text),
