@@ -97,15 +97,20 @@ const retryLine = (what, waits, log) => (e, attempt) =>
  * was never written.
  */
 export function renameRetry(from, to, { fs = nodeFs, sleep = sleepSync, log = () => {}, waits = RENAME_WAITS_MS, landedOk = false } = {}) {
-  retrySync((attempt) => {
-    try { fs.renameSync(from, to) } catch (e) {
-      if (landedOk && attempt > 0 && !fs.existsSync(from) && fs.existsSync(to)) {
-        log(`rename ${base(from)} → ${base(to)}: the temp file is gone and ${base(to)} is there — an earlier try went through; the read-back decides`)
-        return
+  const landed = () => landedOk && !fs.existsSync(from) && fs.existsSync(to)
+  const sayLanded = () => log(`rename ${base(from)} → ${base(to)}: the temp file is gone and ${base(to)} is there — a try that reported failure went through; the read-back decides`)
+  try {
+    retrySync((attempt) => {
+      try { fs.renameSync(from, to) } catch (e) {
+        if (attempt > 0 && landed()) { sayLanded(); return }
+        throw e
       }
-      throw e
-    }
-  }, { waits, retryIf: isTransient, sleep, onRetry: retryLine(`rename ${base(from)} → ${base(to)}`, waits, log) })
+    }, { waits, retryIf: isTransient, sleep, onRetry: retryLine(`rename ${base(from)} → ${base(to)}`, waits, log) })
+  } catch (e) {
+    // Out of tries on a passing error: the last try may be the one that went through.
+    if (isTransient(e) && landed()) { sayLanded(); return }
+    throw e
+  }
 }
 
 /** copyFile(from, to), tried again on a passing error. Each try copies the whole file again. */

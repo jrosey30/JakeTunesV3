@@ -168,6 +168,13 @@ describe('the rename onto the live file', () => {
     sameBytes(fs, EMB, NEW)
     assert.equal(fs.calls.rename, 2, 'the second try sees it is done')
   })
+  it('carried out on the very last try, which also reports failure: still done for a caller that reads back', () => {
+    const landsThenThrows: Fault = (f, from, to) => { f.files.set(to, f.files.get(from)!); f.files.delete(from); throw fsError('ETIMEDOUT') }
+    const fs = new FakeFs({ [EMB]: OLD, [TMP]: NEW }).fail('rename', ...forever(throws('EBUSY'), RENAME_WAITS_MS.length), landsThenThrows)
+    renameRetry(TMP, EMB, { ...fs.io, landedOk: true })
+    sameBytes(fs, EMB, NEW)
+    assert.equal(fs.calls.rename, RENAME_WAITS_MS.length + 1)
+  })
   it('the same, for a caller that does not read back, is still an error', () => {
     const landsThenThrows: Fault = (f, from, to) => { f.files.set(to, f.files.get(from)!); f.files.delete(from); throw fsError('ETIMEDOUT') }
     const fs = new FakeFs({ [EMB]: OLD, [TMP]: NEW }).fail('rename', landsThenThrows)
