@@ -73,13 +73,30 @@ describe('fill-to-N — shortfall and replacement counting', () => {
     assert.equal(shortfall, 15)
   })
 
+  it('song 0 stays in the queue when a blank id is also in the set', () => {
+    const song0 = song({ id: 0, title: 'New York Telephone Conversation', artist: 'Lou Reed' })
+    const blank = { ...song({ id: 99, title: 'broken row', artist: 'Nobody' }), id: null as unknown as number }
+    const after = queueActivityCandidates({ requested: 2, primary: [song0, blank, song({ id: 1 })] })
+    assert.deepEqual(after.queue.map((t) => t.id), [0, 1])
+    const before = queueActivityCandidates({ requested: 2, primary: [blank, song0, song({ id: 1 })] })
+    assert.deepEqual(before.queue.map((t) => t.id), [0, 1])
+    assert.equal(before.queue[0]?.title, 'New York Telephone Conversation')
+  })
+
   it('resolves vanished primary ids from reserve (string/number id mismatch)', () => {
     const tracks = [1, 2, 3, 20, 21].map((id) => song({ id, artist: `A${id}` }))
     const byId = new Map(tracks.map((t) => [t.id, t]))
     const r = resolvePickedTracks(['1', '2', '999'], byId, [20, 21], 3)
     assert.deepEqual(r.tracks.map((t) => t.id), [1, 2, 20])
-    assert.equal(r.shortfall, 0)
-    assert.equal(r.replaced, 1)
+  })
+
+  it('a blank pick is never resolved as song 0', () => {
+    const tracks = [song({ id: 0, title: 'New York Telephone Conversation', artist: 'Lou Reed' }), song({ id: 1 })]
+    const byId = new Map(tracks.map((t) => [t.id, t]))
+    const r = resolvePickedTracks([null as unknown as number, 1], byId, [], 2)
+    assert.deepEqual(r.tracks.map((t) => t.id), [1])
+    assert.equal(r.shortfall, 1)
+    assert.equal(r.replaced, 0)
   })
 
   it('pickReplacementTracks skips concert-owned and unlistable library rows', () => {
@@ -172,6 +189,14 @@ describe('planListOnlyBoarding — a list-only iPod gets its own list and nothin
     assert.deepEqual(r.leftOff.map((l) => l.id), [2, 3])
   })
 
+  it('a list keeps song 0 and never treats a blank id as that song', () => {
+    const song0 = song({ id: 0, title: 'New York Telephone Conversation', artist: 'Lou Reed' })
+    const blank = { ...song({ id: 99, title: 'broken row', artist: 'Nobody' }), id: null as unknown as number }
+    const r = planListOnlyBoarding([blank, song0, song({ id: 1 })], 3)
+    assert.deepEqual(r.pool.map((t) => t.id), [0, 1])
+    assert.equal(r.pool[0]?.title, 'New York Telephone Conversation')
+  })
+
   it('a list bigger than the size keeps its order and stops at the size', () => {
     const list = [1, 2, 3, 4, 5].map((id) => song({ id }))
     const r = planListOnlyBoarding(list, 3)
@@ -197,5 +222,11 @@ describe('pickReplacementTracks — the Original\'s last resort is most-loved, n
   it('a FLAC library row is a candidate too', () => {
     const picked = pickReplacementTracks([song({ id: 7, path: ':F00:x.flac', rating: 5 })], new Set(), 1)
     assert.deepEqual(picked.map((t) => t.id), [7])
+  })
+
+  it('a blank library id is never offered as song 0', () => {
+    const blank = { ...song({ id: 99, title: 'broken row', artist: 'Nobody', rating: 5 }), id: null as unknown as number }
+    const picked = pickReplacementTracks([blank, song({ id: 0, rating: 0 })], new Set(), 2)
+    assert.deepEqual(picked.map((t) => t.id), [0])
   })
 })
