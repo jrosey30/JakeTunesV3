@@ -27,7 +27,7 @@
 
 export type UsageKind =
   | 'launch' | 'screen' | 'action' | 'play' | 'stall' | 'error' | 'slow'
-  | 'crash' | 'network' | 'sync' | 'update' | 'memory' | 'dropped'
+  | 'crash' | 'network' | 'sync' | 'update' | 'memory' | 'dropped' | 'listen'
   | (string & {})
 
 export type DetailValue = string | number | boolean | null
@@ -87,6 +87,13 @@ const SECRET_SHAPES: RegExp[] = [
  * content hash) keeps its first 12, which name a build and unlock nothing.
  */
 const OPAQUE = /\b[A-Za-z0-9+/_=-]{32,}\b/g
+/**
+ * A listening record (common/listening-context.ts) names a playback, a pick and a playlist by a
+ * UUID, which OPAQUE would turn into "[secret]". Under these keys, in that kind of event only, a
+ * UUID is let through, with at most a short plain prefix ("ipod-list-<uuid>").
+ */
+const LISTEN_IDS = new Set(['occ', 'pick', 'run', 'ev', 'selId', 'rec', 'id'])
+const LISTEN_ID = /^(?:[a-z0-9]{1,12}[-:]){0,3}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g
 const URL_QUERY = /\b((?:https?|ipod-audio|file):\/\/[^\s?#"']*)[?#][^\s"']*/gi
 /** A query string with no scheme in front: "/api/search?q=…&token=…", or a bare "?q=…". */
@@ -177,7 +184,7 @@ export function scrubName(name: unknown): string {
  * UTF-8, keys are dropped from the end and
  * `truncated: true` says so.
  */
-export function scrubDetail(raw: unknown): UsageDetail | undefined {
+export function scrubDetail(raw: unknown, kind = ''): UsageDetail | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const out: UsageDetail = {}
   let n = 0
@@ -187,7 +194,7 @@ export function scrubDetail(raw: unknown): UsageDetail | undefined {
     if (!k || SECRET_KEY.test(k) || LYRIC_KEY.test(k)) continue
     if (v === null || typeof v === 'boolean') out[k] = v
     else if (typeof v === 'number') { if (Number.isFinite(v)) out[k] = Math.round(v * 1000) / 1000 }
-    else if (typeof v === 'string') out[k] = scrubString(v)
+    else if (typeof v === 'string') out[k] = kind === 'listen' && LISTEN_IDS.has(k) && LISTEN_ID.test(v) ? v : scrubString(v)
     else if (Array.isArray(v)) out[`${k}Count`] = v.length
     else continue
     n++
@@ -220,7 +227,7 @@ export function scrubEvent(raw: unknown, now: number): UsageEvent | null {
   }
   if (typeof o.ms === 'number' && Number.isFinite(o.ms) && o.ms >= 0) ev.ms = Math.round(o.ms)
   if (typeof o.ok === 'boolean') ev.ok = o.ok
-  const d = scrubDetail(o.detail)
+  const d = scrubDetail(o.detail, ev.kind)
   if (d) ev.detail = d
   return ev
 }
