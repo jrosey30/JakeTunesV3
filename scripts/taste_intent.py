@@ -858,7 +858,7 @@ class Judge:
         try:
             self.te = load_engine()
             self.lib = self.te.load_library(p['library'])
-        except Exception as e:   # noqa: BLE001 — no numpy, or an engine that will not load: nothing is graded
+        except (Exception, SystemExit) as e:   # noqa: BLE001 — no numpy, or an engine that will not load: nothing is graded
             self.te, self.why = None, f'the grading tools did not load ({type(e).__name__}: {e})'[:200]
 
     def learned(self, at):
