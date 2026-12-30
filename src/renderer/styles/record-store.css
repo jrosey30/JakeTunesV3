@@ -1,22 +1,22 @@
-/* The Record Store (Brief 273). Names wrap, never cut. */
+/* The Record Store (Brief 273; one list, Brief 279). Names wrap, never cut. */
 .rs-page { height: 100%; overflow-y: auto; box-sizing: border-box; padding: 26px 30px 48px; background: var(--white); color: var(--text-primary); container-type: inline-size; }
 .rs-page h1, .rs-page h2, .rs-page h3, .rs-page p { margin: 0; }
-.rs-head { margin-bottom: 26px; }
+.rs-head { margin-bottom: 4px; }
 .rs-head h1 { font-size: 27px; font-weight: 700; letter-spacing: -0.01em; }
 .rs-line { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-top: 4px; min-height: 19px; font-size: 13.5px; color: var(--text-secondary); }
 .rs-link { margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent-text); cursor: pointer; }
 .rs-link:hover { text-decoration: underline; }
-.rs-note { margin-top: 6px !important; font-size: 13px; color: var(--text-secondary); }
 .rs-empty { padding: 40px 0; font-size: 14px; color: var(--text-secondary); }
 
-.rs-front { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 36px; padding-bottom: 28px; }
-.rs-bins { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 28px 32px; padding-top: 24px; border-top: 1px solid rgba(0, 0, 0, 0.13); }
-/* Five picks for each iPod: one row of five, never four and a leftover. */
-.rs-ipods { grid-template-columns: minmax(0, 1fr); padding-bottom: 28px; }
-.rs-ipods .rs-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.rs-bin h2 { margin-bottom: 12px; font-size: 16.5px; font-weight: 700; }
-.rs-bin + .rs-bin:not(.rs-bins > *) { margin-top: 30px; }
-.rs-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 22px 14px; }
+/* One part under another, a rule between them. */
+.rs-part { padding: 22px 0 28px; }
+.rs-part + .rs-part { border-top: 1px solid rgba(0, 0, 0, 0.13); }
+.rs-part h2 { margin-bottom: 14px; font-size: 16.5px; font-weight: 700; }
+.rs-part h2 i { margin-left: 4px; font-style: normal; font-weight: 500; color: #8a847a; }
+.rs-today { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 36px; }
+.rs-ipods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 36px; }
+.rs-ipod-name { margin-bottom: 6px !important; font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #6f685e; }
+.rs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 22px 16px; }
 
 .rs-card { display: flex; flex-direction: column; min-width: 0; }
 .rs-art { position: relative; aspect-ratio: 1; background: #ebe9e4; box-shadow: 0 2px 7px rgba(0, 0, 0, 0.26); }
@@ -26,11 +26,15 @@
 .rs-title-open { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .rs-title-open:hover { text-decoration: underline; }
 .rs-have { margin-top: 3px; font-size: 12px; font-weight: 700; color: var(--accent-text); }
+.rs-note { margin-top: 3px; font-size: 12px; color: var(--text-secondary); }
+.rs-songs { align-self: flex-start; margin-top: 4px; padding: 0; border: 0; background: none; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--accent-text); white-space: nowrap; cursor: pointer; }
+.rs-songs:hover { text-decoration: underline; }
+.rs-for { display: inline-block; margin-top: 4px; padding: 1px 7px; border: 1px solid var(--accent-text); border-radius: 20px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent-text); }
 .rs-play { position: absolute; left: 8px; bottom: 8px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 1.5px solid rgba(255, 255, 255, 0.92); border-radius: 50%; background: rgba(0, 0, 0, 0.62); color: #fff; cursor: pointer; }
 .rs-play:hover { background: rgba(0, 0, 0, 0.82); }
 .rs-play svg { width: 11px; height: 11px; }
 .rs-words { display: flex; flex-direction: column; flex: 1; min-width: 0; padding-top: 8px; }
-.rs-kind { font-size: 10.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #6f685e; }
+.rs-kind { font-size: 10.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #6f685e; overflow-wrap: anywhere; }
 .rs-title { font-size: 13px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .rs-artist { margin-top: 1px; font-size: 12.5px; line-height: 1.3; color: var(--text-secondary); overflow-wrap: anywhere; }
 .rs-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: 9px; }
@@ -44,23 +48,51 @@
 .rs-nope--x svg { width: 9px; height: 9px; }
 .rs-owned { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
 .rs-offer { flex-basis: 100%; }
-.rs-open:focus-visible, .rs-title-open:focus-visible, .rs-play:focus-visible, .rs-save:focus-visible, .rs-nope:focus-visible, .rs-link:focus-visible { outline: 2px solid var(--selection-bottom); outline-offset: 2px; }
+.rs-open:focus-visible, .rs-title-open:focus-visible, .rs-play:focus-visible, .rs-save:focus-visible, .rs-nope:focus-visible, .rs-link:focus-visible, .rs-songs:focus-visible, .rs-track-play:focus-visible { outline: 2px solid var(--selection-bottom); outline-offset: 2px; }
 
+/* What came today: the cover beside the words, with the reason. */
 .rs-card--big { flex-direction: row; gap: 16px; }
-.rs-card--big .rs-art { flex: 0 0 168px; align-self: flex-start; }
+.rs-card--big .rs-art { flex: 0 0 150px; align-self: flex-start; }
 .rs-card--big .rs-play { width: 30px; height: 30px; left: 9px; bottom: 9px; }
-.rs-card--big .rs-words { padding-top: 4px; }
-.rs-card--big .rs-title { margin-top: 3px; font-size: 18.5px; line-height: 1.2; }
+.rs-card--big .rs-words { padding-top: 2px; }
+.rs-card--big .rs-title { margin-top: 3px; font-size: 18px; line-height: 1.2; }
 .rs-card--big .rs-artist { margin-top: 3px; font-size: 14.5px; }
-.rs-card--big .rs-why { margin-top: 8px; font-size: 13.5px; line-height: 1.38; }
+.rs-card--big .rs-why { margin-top: 7px; font-size: 13.5px; line-height: 1.38; }
+.rs-card--big .rs-songs { margin-top: 7px; font-size: 13px; }
 .rs-card--big .rs-buttons { margin-top: 0; padding-top: 11px; }
 
+/* An iPod's record: one line, its buttons at the end. */
+.rs-card--row { flex-direction: row; align-items: center; gap: 10px; padding: 7px 0; }
+.rs-card--row .rs-art { flex: 0 0 56px; }
+.rs-card--row .rs-play { width: 22px; height: 22px; left: 4px; bottom: 4px; }
+.rs-card--row .rs-play svg { width: 9px; height: 9px; }
+.rs-card--row .rs-words { padding-top: 0; }
+.rs-card--row .rs-kind { margin-top: 2px; }
+.rs-card--row .rs-buttons { flex: none; flex-wrap: nowrap; margin-top: 0; padding-top: 0; }
+
 /* One record, bigger: its own margins, since it is outside the page. */
-.rs-sheet { width: min(560px, 100%); }
-.rs-sheet h3, .rs-sheet p { margin: 0; }
+.rs-sheet { width: min(620px, 100%); }
+.rs-sheet h3, .rs-sheet h4, .rs-sheet p, .rs-sheet ol { margin: 0; }
 .rs-sheet .rs-title { color: var(--text-primary); }
+.rs-songlist { margin-top: 20px; padding-top: 14px; border-top: 1px solid rgba(0, 0, 0, 0.13); }
+.rs-songlist-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; font-size: 12.5px; color: var(--text-secondary); }
+.rs-songlist-head h4 { font-size: 12px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #6f685e; }
+.rs-songlist-note { padding: 10px 0 4px; font-size: 13px; color: var(--text-secondary); }
+.rs-songlist-note .rs-link { margin-left: 4px; }
+.rs-tracks { padding: 0; list-style: none; }
+.rs-disc { padding: 10px 0 2px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #6f685e; }
+.rs-track-row { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 2px 0; font-size: 13.5px; color: var(--text-primary); }
+.rs-track-play { flex: none; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 1px solid #8a847a; border-radius: 50%; background: #fff; color: var(--text-primary); cursor: pointer; }
+.rs-track-play:hover { background: #f3f0ea; }
+.rs-track-play svg { width: 8px; height: 8px; }
+.rs-track-play--none { border-color: transparent; background: none; cursor: default; }
+.rs-track-n { flex: none; width: 20px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.rs-track-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rs-track-len { flex: none; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.rs-track--playing .rs-track-title, .rs-track--playing .rs-track-n { font-weight: 700; color: var(--accent-text); }
+.rs-track--playing .rs-track-play { border-color: var(--accent-text); background: var(--accent-text); color: #fff; }
 
 @container (max-width: 760px) {
-  .rs-front { grid-template-columns: minmax(0, 1fr); }
-  .rs-bins { grid-template-columns: minmax(0, 1fr); }
+  .rs-today { grid-template-columns: minmax(0, 1fr); }
+  .rs-ipods { grid-template-columns: minmax(0, 1fr); }
 }

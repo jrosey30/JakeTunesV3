@@ -4,7 +4,8 @@
  *   'store-picks:cached'      ()           → StorePage | null   this Mac's copy, no network
  *   'store-picks:refresh'     ()           → StorePage | null   homemini's; null = no answer
  *   'store-picks:not-for-me'  (id, away)   → boolean            true once it is on this Mac's disk
- *   'store-picks:saved'       (id)         → boolean            he saved an iPod's pick; the same
+ *   'store-picks:saved'       (id)         → boolean            he saved it; the same
+ *   'store-picks:tracks'      (id)         → StoreTracksAnswer  an album's songs, or why there are none to show
  */
 import { app } from 'electron'
 import { join } from 'node:path'
@@ -28,4 +29,8 @@ export function registerRecordStoreIpc(ipc: IpcRegistrar): void {
     await client.saved(id)
     return true
   }, { refuse: false })
+  ipc.handle('store-picks:tracks', async (_e, id: unknown) => {
+    if (typeof id !== 'string' || !id || id.length > 400) return { ok: false, why: 'none' }
+    return client.tracks(id)
+  }, { refuse: { ok: false, why: 'away' } })
 }

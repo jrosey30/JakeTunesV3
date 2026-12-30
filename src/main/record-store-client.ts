@@ -4,14 +4,19 @@
  *
  * "Not for me" is homemini's to keep, so it counts on every Mac. A click goes on
  * this disk first and is done; homemini hears it now or when it next answers,
- * and it stays here until an answer from after that has it. A Save of an iPod's
- * pick goes the same way: homemini puts it on that iPod once it is in the library.
+ * and it stays here until an answer from after that has it. Every Save goes the
+ * same way (Brief 279): homemini takes a saved record off the shelves the next
+ * morning, on every Mac and the phone, and puts an iPod's pick on that iPod once
+ * it is in the library.
+ *
+ * An album's songs are asked for when its sheet opens and kept in memory only
+ * as long as homemini says the samples' links are good (`until`), never longer.
  * Pure of electron: fetch is injected.
  */
 import { readFile } from 'node:fs/promises'
 import { withCompanionInit } from './hub-companion.ts'
 import { writeJsonAtomic } from './atomic-write.ts'
-import { parseStorePage, without, type StorePage } from '../common/record-store-doc.ts'
+import { parseStorePage, parseTracksAnswer, without, type StorePage, type StoreTracksAnswer } from '../common/record-store-doc.ts'
 import type { FetchLike } from './friend-share-client.ts'
 
 const TIMEOUT_MS = 10_000
@@ -20,7 +25,9 @@ interface Said { away: boolean; sent: boolean }
 /** A Save's own line among them. */
 const SAVED = 'saved '
 
-export function createRecordStoreClient(opts: { baseUrl: string; cachePath: string; saidPath: string; fetchImpl?: FetchLike }) {
+export function createRecordStoreClient(opts: { baseUrl: string; cachePath: string; saidPath: string; fetchImpl?: FetchLike; now?: () => number }) {
+  const now = opts.now ?? (() => Date.now())
+  const songs = new Map<string, Extract<StoreTracksAnswer, { ok: true }> & { until: number }>()
   const fetchImpl: FetchLike = opts.fetchImpl ?? (fetch as unknown as FetchLike)
   const base = opts.baseUrl.replace(/\/+$/, '').replace(/\/audio$/, '')
   const init = (method: string) => withCompanionInit({ method, signal: AbortSignal.timeout(TIMEOUT_MS) }) as Record<string, unknown>
@@ -96,7 +103,22 @@ export function createRecordStoreClient(opts: { baseUrl: string; cachePath: stri
       await keep()
       void inTurn(tell)
     },
-    /** He saved an iPod's pick. Done once it is on this disk. */
+    /** An album's songs, each with a sample when a catalogue has one. */
+    async tracks(id: string): Promise<StoreTracksAnswer> {
+      const held = songs.get(id)
+      if (held && now() < held.until) return held
+      songs.delete(id)
+      try {
+        const res = await fetchImpl(`${base}/api/store-picks/tracks/${encodeURIComponent(id)}`, init('GET'))
+        if (res.status === 404) return { ok: false, why: 'none' }
+        const a = res.status === 200 ? parseTracksAnswer(await res.json()) : null
+        if (!a) return { ok: false, why: 'away' }
+        // Kept only while homemini says its links are good, and only a list with songs in it.
+        if (a.ok && a.tracks.length && a.until !== undefined) songs.set(id, { ...a, until: a.until })
+        return a
+      } catch { return { ok: false, why: 'away' } }
+    },
+    /** He saved it. Done once it is on this disk. */
     async saved(id: string): Promise<void> {
       await ready
       said.set(SAVED + id, { away: false, sent: false })

@@ -85,7 +85,9 @@ export function getPreviewSnapshot(): PreviewState {
   return state
 }
 
-export function playPreview(id: string, url: string, title: string, artist: string): void {
+/** `asGiven`: play this link itself (an album's song in the Record Store: homemini's link is fresh, and a
+ *  lookup by name can bring back another cut). */
+export function playPreview(id: string, url: string, title: string, artist: string, asGiven = false): void {
   const a = ensureAudio()
   setState({ playingId: id, title, artist, position: 0, duration: 0 })
   // Deezer preview URLs are SIGNED + TIME-LIMITED — the ones cached on
@@ -93,7 +95,7 @@ export function playPreview(id: string, url: string, title: string, artist: stri
   // 2026-09-01 console capture). Re-resolve a fresh URL at play time;
   // fall back to the cached one if the refresh misses (it may still be
   // inside its window).
-  if (/\bdzcdn\.net\//.test(url) && window.electronAPI.refreshDeezerPreview) {
+  if (!asGiven && /\bdzcdn\.net\//.test(url) && window.electronAPI.refreshDeezerPreview) {
     void window.electronAPI.refreshDeezerPreview(artist, title)
       .then((r) => {
         if (state.playingId !== id) return  // user moved on mid-refresh
@@ -115,12 +117,12 @@ export function playPreview(id: string, url: string, title: string, artist: stri
 }
 
 /** ▶ on a reco: start it, or stop it if it's already the playing one. */
-export function togglePreview(id: string, url: string, title: string, artist: string): void {
+export function togglePreview(id: string, url: string, title: string, artist: string, asGiven = false): void {
   if (state.playingId === id) {
     stopPreview()
     return
   }
-  playPreview(id, url, title, artist)
+  playPreview(id, url, title, artist, asGiven)
 }
 
 /**
