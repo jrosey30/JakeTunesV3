@@ -197,7 +197,8 @@ export default function MixDetailView() {
    *  forever". It saved a tape until Brief 281; now a playlist of his own. */
   const saveAsPlaylist = (): void => {
     if (!tracks.length) return
-    const playlist = playlistFromMix(mix, Date.now())
+    const playlist = playlistFromMix(mix, lib.playlists, new Date())
+    if (!playlist) { setNotice(`“${mix.title}” is already in your playlists`, { kind: 'info' }); return }
     dispatch({ type: 'ADD_PLAYLIST', playlist })
     setNotice(`“${playlist.name}” is in your playlists`, { kind: 'success' })
   }

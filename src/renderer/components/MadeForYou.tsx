@@ -19,12 +19,14 @@ import { useAudio } from '../hooks/useAudio'
 import { useHomeItemMenus } from './HomeItemMenus'
 import MixArtwork from './MixArtwork'
 import Card from './Card'
-import { isDailyMix, openMix, type VibeMix as Mix } from '../utils/activeMix'
+import { isDailyMix, openMix, withDayOfMixes, type VibeMix as Mix } from '../utils/activeMix'
 import type { Track } from '../types'
 import '../styles/home-madeforyou.css'
 
 // Cache-first paint across Home revisits (mirrors iOS MixesSection seeding from cache).
 let sessionMixes: Mix[] | null = null
+const AGAIN_MS = 10 * 60_000
+const RETRY_MS = 60_000
 
 const VIBE_PRESETS = ['Chill', 'Hype', 'Late night', 'Focus', 'Throwback', 'Sunny', 'Moody', 'Workout']
 
@@ -48,6 +50,7 @@ export default function MadeForYou() {
   const [custom, setCustom] = useState('')
 
   const loadMixes = useCallback(async () => {
+    let got = false
     setLoading(true)
     try {
       const res = await window.electronAPI.getMobileMixes?.()
@@ -55,19 +58,39 @@ export default function MadeForYou() {
         const built = res.mixes
           .map(m => ({ id: m.id, title: m.title, subtitle: m.subtitle, tracks: resolve(m.trackIds) }))
           .filter(m => isDailyMix(m) && m.tracks.length > 0)
-        if (built.length) { sessionMixes = built; setMixes(built) }
+        if (built.length) {
+          got = true
+          setMixes(prev => {
+            const next = withDayOfMixes(prev, built)
+            const same = next.length === prev.length && next.every((m, i) => m.id === prev[i].id)
+            return (sessionMixes = same ? prev : next)
+          })
+        }
       }
-    } catch { /* homemini backend unreachable → section degrades silently */ }
+    } catch { /* homemini away: what is here stays, and it is asked again */ }
     setLoading(false)
+    return got
   }, [resolve])
 
-  // Cache-first paint, then refresh — mirrors the iOS MixesSection.load().
-  const didInit = useRef(false)
+  // Cache-first paint, then ask. Asked again when he comes back to the app and on a timer, so a
+  // Home left open overnight has the new day's mixes, and one failed ask is not the last word.
+  const load = useRef(loadMixes)
+  load.current = loadMixes
+  const ready = lib.tracks.length > 0
   useEffect(() => {
-    if (didInit.current || lib.tracks.length === 0) return
-    didInit.current = true
-    void loadMixes()
-  }, [lib.tracks.length, loadMixes])
+    if (!ready) return
+    let timer = 0, askedAt = 0, stopped = false
+    const ask = async (): Promise<void> => {
+      window.clearTimeout(timer)
+      askedAt = Date.now()
+      const got = await load.current()
+      if (!stopped) timer = window.setTimeout(() => { void ask() }, got ? AGAIN_MS : RETRY_MS)
+    }
+    const onFocus = (): void => { if (Date.now() - askedAt > RETRY_MS) void ask() }
+    void ask()
+    window.addEventListener('focus', onFocus)
+    return () => { stopped = true; window.clearTimeout(timer); window.removeEventListener('focus', onFocus) }
+  }, [ready])
 
   // Like any playlist, from the top.
   const playMix = useCallback((m: Mix) => {
