@@ -104,6 +104,55 @@ taste lab (v5 + λ·pairwise taste model) runs every night as a SHADOW: its thre
 tests + a favourites check go to `taste-shadow.jsonl` and `tests.shadow`. It is
 never published and never promotes (`JT_TE_SHADOW=0` turns it off).
 
+## The shadow that learns what he chooses (Brief 278, 2026-12-30)
+`scripts/taste_intent.py` asks two things the engine cannot: did he choose this
+song or did it play by itself, and which discoveries did he come back to. It
+runs beside the engine, changes nothing in it, and is not live anywhere.
+
+**The rule.** A song was chosen when `cause` is tap, queue-tap or replay, or
+`hand` is true. Play, Shuffle or Play Next on an album, playlist or mix chooses
+that, once per `pick`, never its songs. No reason = unknown, never a guess.
+
+**Reads** (all optional but the library; a missing or damaged one is named in
+`status.json`): the usage log's `listen.context` and `listen.act` lines, the
+phone's listening log rows with `ctx`, the merged history, `library.json`,
+`mixes-cache.json`, `listen-more-weekly.json`, `store-picks.json`, the taste
+ledgers, the engine's `taste-state.json`. **Writes** only `taste-engine/intent/`:
+- `events.jsonl`: one record per playback, kept past the usage log's 120 days.
+  Everything else is worked out again from it each night, so a late record
+  lands on its own day and an old number can move a little.
+- `recommended.jsonl`: the first day each song was shown, and where.
+- `scores.json`: `adj` per song, -1 to 1. Homemini may move a score by at most
+  15% of itself with it, and only behind its own switch.
+- `report.md` (read this one), `report.json`, `status.json`.
+- `in/`: last night's copy of the phone's listening log.
+
+Every weight and floor is in `CONFIG` at the top of the script and is copied
+into `report.json`. Days are New York days, unlike the engine's UTC days. A store
+pick counts only with the store's own link to a song, never by its name. Under
+20 measured songs the report says "not enough yet".
+
+**Is it better?** The three tests above are reported as cleared, failed or
+cannot grade, by the engine's own functions and floors, against v5. It never
+promotes itself. The quiz is closed, so that test cannot grade.
+
+On homemini:
+- **Turn on:** `mkdir -p ~/.config/jaketunes && echo on > ~/.config/jaketunes/taste-intent-shadow`.
+  It runs at the end of the 04:40 job. The apps must be recording reasons too
+  (their own switches, Brief 278), or there is nothing to learn from.
+- **Look:** `report.md`; `grep "taste intent" ~/Library/Logs/jaketunes-taste-engine.log`;
+  one song: `python3 scripts/taste_intent.py --song <library id>` (no id = the
+  strongest; writes nothing).
+- **Turn off:** `rm ~/.config/jaketunes/taste-intent-shadow`. Nothing runs from the
+  next night on; what was kept stays.
+- **Roll back:** the same. The engine and what it publishes were never touched.
+  `events.jsonl` is the one file that cannot be made again: move the folder
+  aside, don't delete it.
+
+Tests: `/usr/bin/python3 scripts/tests/test_taste_intent.py` and
+`scripts/tests/test_taste_nightly_intent.py` (switch off = nothing runs; broken =
+the job still exits with the engine's code).
+
 ## Ready for "Discover Weekly from my library" (not built)
 taste-state.json carries per-song flags: underplayed favorite, forgotten
 (starred/5+ plays, silent 180 d — fills in as play dates accumulate; history

@@ -518,6 +518,9 @@ class RecordsTest(Base):
         self.listen(1, ago(3), cause='tap')
         self.results()
         old = open(self.p('work', 'intent', 'scores.json')).read()
+        json.dump({'tracks': []}, open(self.p('library.json'), 'w'))   # a library with nothing in it is no library
+        self.assertEqual(self.run_it(write=False), 1)
+        self.assertEqual(open(self.p('work', 'intent', 'scores.json')).read(), old)
         os.remove(self.p('library.json'))
         self.assertEqual(self.run_it(write=False), 1)
         self.assertEqual(open(self.p('work', 'intent', 'scores.json')).read(), old)
@@ -603,6 +606,15 @@ class DiscoveryTest(Base):
         self.assertEqual((back['id'], back['source'], back['firstHeard'], back['chosenAgain']), (9, 'store', '2027-04-02', '2027-04-08'))
         self.assertEqual(back['firstShown'], '2027-04-02')
         self.assertIn('Tin Roof', self.out('report.md'))
+
+    def test_a_store_record_counts_by_its_own_link_and_never_by_its_name(self):
+        for i in (8, 9):
+            self.song(i, artist='Marrow Coast', title='Tin Roof', added=ny(4, 2, 10))
+            self.listen(i, ny(4, 3, 9, i), cause='tap')
+        self.pick('Marrow Coast', 'Tin Roof', song=9)
+        self.pick('Marrow Coast', 'Tin Roof (Live)')
+        store = self.results()[1]['bySource']['store']
+        self.assertEqual((store['shown'], store['heard'], store['saved'], store['notLinked']), (1, 1, 1, 1))
 
     def test_the_recommendations_own_id_links_a_pick_with_no_save(self):
         self.song(9, added=ny(4, 2, 10))

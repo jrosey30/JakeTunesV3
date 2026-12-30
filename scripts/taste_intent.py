@@ -1007,9 +1007,18 @@ def ranking(w, songs, state, n=20):
 
 # ── words ───────────────────────────────────────────────────────────────────
 
+def many(n, thing):
+    return f'{n} {thing}{"s" * (n != 1)}'
+
+
 def explain(s):
     out = [f"{s['title']} by {s['artist']}: {s['adj']:+.2f} on a scale from -1 to +1."]
-    out += [f"- {e['what'][0].upper()}{e['what'][1:]}{' (' + e['day'] + ')' if e['day'] else ''}: {e['weight']:+g}" for e in s['evidence']]
+    same = defaultdict(list)
+    for e in s['evidence']:
+        same[(e['what'], e['weight'])].append(e['day'] or '')
+    for (what, weight), days in same.items():
+        when = f'{len(days)} times, last {max(days)}' if len(days) > 1 else days[0]
+        out.append(f"- {what[0].upper()}{what[1:]}{f' ({when})' if when else ''}: {weight:+g}{' each' * (len(days) > 1)}")
     if s['recent'] is not None and abs(s['recent']) >= .1:
         out.append(f"- Chosen {'more' if s['recent'] > 0 else 'less'} than usual in the last 30 days.")
     if s['fatigue']:
@@ -1026,7 +1035,7 @@ def words(r):
     head = d['returns'][main]
     out = ['# What you choose', '', f"Built {r['builtAt'][:10]}. Nothing here changes what the apps play.", '']
     if c['from']:
-        out += [f"Reasons have been kept since {c['from']} ({c['days']} days): {c['listens']} listens, {c['chosen']} of songs you chose, "
+        out += [f"Reasons have been kept since {c['from']} ({many(c['days'], 'day')}): {many(c['listens'], 'listen')}, {c['chosen']} of songs you chose, "
                 f"{c['unknownCause']} with no reason. Anything older counts as unknown.", '']
     else:
         out += ['No listens with a reason yet, so there is nothing to learn from.', '']
@@ -1035,7 +1044,7 @@ def words(r):
         out.append(f"Within 30 days: not enough yet. {head['chose']} of {head['measured']} so far; it takes {C['min_measured']}.")
     else:
         out.append(f"Within 30 days: {head['chose']} of {head['measured']} ({head['says']}).")
-    out.append(f"Another {head['tooYoung']} are too new to say. {head['unknown']} played again with no reason known.")
+    out.append(f"Too new to say: {head['tooYoung']}. Played again with no reason known: {head['unknown']}.")
     out.append('Other windows: ' + ', '.join(f"{k} days {v['chose']} of {v['measured']}" for k, v in d['returns'].items() if k != main) + '.')
     if d['beforeCapture'] or d['unsureIfNew']:
         out.append(f"Left out: {d['beforeCapture']} first heard before reasons were kept, {d['unsureIfNew']} you may have known already.")
@@ -1050,9 +1059,9 @@ def words(r):
             '| Source | Shown | Heard | Chosen again in 30 days |', '|---|---|---|---|']
     out += [f"| {SOURCES[k][0].upper()}{SOURCES[k][1:]} | {v['shown']} | {v['heard']} | {v['chose30']} of {v['measured30']}{', not enough yet' if v['says'] == 'not enough yet' else ''} |" for k, v in r['bySource'].items()]
     st = r['bySource']['store']
-    out += ['', f"The Record Store has stocked {st['stocked']} records; {st['notLinked']} of them have no sure link to a song in the library.", '']
+    out += ['', f"The Record Store has stocked {many(st['stocked'], 'record')}. With no sure link to a song in the library: {st['notLinked']}.", '']
     out += ['## Artists', '', 'Strong means many different songs over several albums, not many plays.', '']
-    out += [f"- {a['artist']}: {a['strength']:.2f} ({a['songsChosen']} songs on {a['albumsChosen']} albums, {a['plays']} plays)" for a in r['artists'][:10]] or ['Not enough yet.']
+    out += [f"- {a['artist']}: {a['strength']:.2f} ({many(a['songsChosen'], 'song')} on {many(a['albumsChosen'], 'album')}, {many(a['plays'], 'play')})" for a in r['artists'][:10]] or ['Not enough yet.']
     if r['fatigue']:
         out += ['', '## Resting', ''] + [f"- {s['title']} by {s['artist']}: skipped in {s['skips']} sittings lately" for s in r['fatigue'][:10]]
     if r['strongest']:
