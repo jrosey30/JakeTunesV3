@@ -423,6 +423,11 @@ class SpoonTest(Base):
         artist = {a['artist']: a['strength'] for a in self.results()[1]['artists']}
         self.assertGreater(artist['Deep Shelf'], 2 * artist['Two Hits'])
 
+    def test_various_artists_is_not_an_artist(self):
+        self.song(1, artist='Various Artists', star=ago(9))
+        self.song(2, artist='A Real Act', star=ago(9))
+        self.assertEqual([a['artist'] for a in self.results()[1]['artists']], ['A Real Act'])
+
 
 class RecordsTest(Base):
     def test_one_playback_is_one_record_and_the_fullest_wins(self):

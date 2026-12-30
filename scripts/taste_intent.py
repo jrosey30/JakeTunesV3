@@ -576,7 +576,9 @@ def artists_of(w, songs):
     """Two favourite songs say little about an artist; many songs over several albums say a lot."""
     groups = defaultdict(list)
     for i, s in songs.items():
-        groups[w.lib[i]['artist'].lower()].append((w.lib[i], s))
+        key = w.lib[i]['artist'].lower()
+        if key not in ('', 'various artists', 'unknown artist'):   # a label, not somebody
+            groups[key].append((w.lib[i], s))
     plays = Counter()
     for t in w.lib.values():
         plays[t['artist'].lower()] += t['plays']
