@@ -130,7 +130,17 @@ describe('the window\'s half', () => {
     w.finishListening()
     assert.deepEqual(sent, [])
 
+    // Main speaks when the page has loaded, after the watcher's first look: it looks again at once, or the
+    // first song he taps has nothing before it and its reason is lost (found in the rig, 2026-12-30).
+    const looks: boolean[] = []
+    const off = w.whenListeningStarts(() => { looks.push(w.listeningOn()) })
+    const gone = w.whenListeningStarts(() => { looks.push(false) })
+    gone()
+    assert.deepEqual(looks, [])
     say!()
+    say!()
+    assert.deepEqual(looks, [true])
+    off()
     assert.equal(w.listeningOn(), true)
     play()
     assert.equal(sent.length, 1)
@@ -152,6 +162,7 @@ describe('where it hangs', () => {
   test('the watcher asks one question first, sets no state, and is mounted once', () => {
     const hook = read('renderer/useListeningContext.ts')
     assert.match(hook, /useEffect\(\(\) => \{\s*if \(!listeningOn\(\)\) return/)
+    assert.match(hook, /whenListeningStarts\(\(\) => look\(seen\.current\)\)/)
     assert.doesNotMatch(hook, /useState|useReducer|dispatch|forceUpdate/)
     assert.equal(read('renderer/App.tsx').match(/useListeningContext\(/g)?.length, 1)
   })

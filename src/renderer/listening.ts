@@ -22,9 +22,17 @@ let tracker: ListeningTracker | null = null
 let waiting: ListenEvent[] = []
 let timer: ReturnType<typeof setTimeout> | null = null
 
-/** Main's word at load. Called with no note and no step before it. */
+/** Main's word at load. Called with no note and no step before it; the watcher then looks at once. */
 export function turnListeningOn(): void {
-  tracker ??= createListeningTracker(() => crypto.randomUUID())
+  if (tracker) return
+  tracker = createListeningTracker(() => crypto.randomUUID())
+  for (const look of starting) look()
+}
+const starting = new Set<() => void>()
+/** The watcher's first look is before main speaks: it looks again the moment it is on. */
+export function whenListeningStarts(look: () => void): () => void {
+  starting.add(look)
+  return () => { starting.delete(look) }
 }
 export const listeningOn = (): boolean => tracker !== null
 
