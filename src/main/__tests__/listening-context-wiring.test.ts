@@ -86,11 +86,11 @@ describe('the usage log keeps it whole', () => {
     const d = dir()
     const store = createUsageStore({ dir: d, device: 'test', build: 'test', now: () => NOW, post: async () => ({ status: 200 }) } as Parameters<typeof createUsageStore>[0])
     store.log(EVENT)
-    store.log(actEvent('reject', `rs-${id(8)}`, NOW, { from: 'store', undo: true }))
+    store.log(actEvent('remove', 8, NOW, { from: 'playlist', undo: true }))
     await store.flush()
     assert.ok(readdirSync(d).includes(CURRENT_FILE))
     const lines = readFileSync(join(d, CURRENT_FILE), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as ListenEvent)
-    assert.deepEqual(lines, [EVENT, actEvent('reject', `rs-${id(8)}`, NOW, { from: 'store', undo: true })])
+    assert.deepEqual(lines, [EVENT, actEvent('remove', 8, NOW, { from: 'playlist', undo: true })])
     assert.equal(lines[0]!.t, '2030-01-01T12:00:00.000Z')
   })
   test('the ids are let through only here: another kind, another key or anything longer is still hidden', () => {

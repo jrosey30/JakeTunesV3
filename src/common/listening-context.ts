@@ -16,7 +16,7 @@
  */
 
 export const SELECTED = ['song', 'album', 'playlist', 'mix', 'artist', 'genre', 'station', 'tape', 'queue', 'shuffle'] as const
-export const FOUND_IN = ['search', 'songs', 'album', 'artist', 'genre', 'playlist', 'mix', 'dj', 'suggestions', 'store', 'top1000',
+export const FOUND_IN = ['search', 'songs', 'album', 'artist', 'genre', 'playlist', 'mix', 'dj', 'suggestions', 'weekly', 'store', 'top1000',
   'home', 'queue', 'car', 'assistant', 'widget', 'ipod', 'year-in-review'] as const
 export const CAUSES = ['tap', 'queue-tap', 'replay', 'advance', 'next', 'previous', 'shuffle', 'repeat', 'resume', 'unknown'] as const
 export const ENDS = ['finished', 'skip', 'replaced', 'previous', 'stop', 'interrupted', 'failed', 'tape', 'takeover', 'sleep', 'unknown'] as const
@@ -386,6 +386,7 @@ export function foundIn(listKey: string, searching = false): FoundIn | undefined
   if (listKey.startsWith('genres:')) return 'genre'
   if (listKey.startsWith('ipod-playlist:') || listKey.startsWith('smart:ipod-list-')) return 'ipod'
   if (listKey === 'smart:top-1000') return 'top1000'
+  if (listKey === 'smart:listen-more-weekly') return 'weekly'
   if (listKey.startsWith('playlist:') || listKey.startsWith('smart:')) return 'playlist'
   return undefined
 }
@@ -415,8 +416,9 @@ export function listenEvent(r: ListenRecord): ListenEvent {
   return { t: new Date(startedAt).toISOString(), kind: 'listen', name: 'listen.context', detail: known({ v: 1, ...d }) }
 }
 
-/** What he did by hand. A library song's id is a number; a record in the Record Store has a string. */
-export function actEvent(act: Act, id: number | string, at: number, more: { from?: FoundIn; undo?: boolean } = {}): ListenEvent {
+/** What he did by hand to a library song. The Record Store keeps its own list of what he saved and turned
+ *  down, and its ids are made of the names, so nothing about it is written here. */
+export function actEvent(act: Act, id: number, at: number, more: { from?: FoundIn; undo?: boolean } = {}): ListenEvent {
   return { t: new Date(at).toISOString(), kind: 'listen', name: 'listen.act', detail: known({ v: 1, act, id, from: more.from, undo: more.undo ? true : undefined }) }
 }
 
@@ -431,7 +433,7 @@ export function cleanListenEvent(raw: unknown): ListenEvent | null {
   const d = e.detail as Record<string, unknown>
   if (e.name === 'listen.act') {
     const act = word(ACTS, d.act)
-    const id = songId(d.id) ?? idOf(d.id)
+    const id = songId(d.id)
     if (!act || id === undefined) return null
     return { t, kind: 'listen', name: 'listen.act', detail: known({ v: 1, act, id, from: word(FOUND_IN, d.from), undo: d.undo === true ? true : undefined }) }
   }

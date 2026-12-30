@@ -69,7 +69,7 @@ CHOSEN = ('tap', 'queue-tap', 'replay')
 AUTO = ('advance', 'next', 'shuffle')   # the app's pick; repeat and resume suggest nothing
 CAUSES = CHOSEN + AUTO + ('previous', 'repeat', 'resume', 'unknown')
 ACTS = ('star', 'unstar', 'add', 'remove', 'save', 'reject')
-SOURCES = {'store': 'the Record Store', 'suggestions': 'a suggestion', 'weekly': 'the weekly list', 'mix': 'a mix'}
+SOURCES = {'store': 'the Record Store', 'suggestions': 'a suggestion', 'weekly': 'the weekly list', 'mix': 'a mix', 'dj': 'a DJ set'}
 UUID = re.compile(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
 
 
@@ -182,6 +182,23 @@ def chose_song(c):
         return True
     by_hand = c.get('cause') == 'tap' or (c.get('hand') is True and c.get('cause') not in ('repeat', 'resume'))
     return by_hand and c.get('sel') in (None, 'song', 'queue')
+
+
+def door_of(x, picks):
+    """Which of the app's own lists this listen came from, or None: he found it himself, or nobody said.
+    A tape is one only when the app made it (`ai-…`); his own dubs are his."""
+    rec, sel_id = str(x.get('rec') or ''), str(x.get('selId') or '')
+    if x.get('sel') == 'tape':
+        return 'mix' if sel_id.startswith('ai-') else None
+    if x.get('from') == 'dj':
+        return 'dj'
+    if x.get('sel') == 'mix':
+        return 'mix'
+    if x.get('from') == 'weekly' or sel_id == 'listen-more-weekly' or rec.startswith('gem:'):   # Home's gems are that list
+        return 'weekly'
+    if x.get('from') in ('mix', 'suggestions', 'store'):
+        return x['from']
+    return 'store' if rec in picks else None
 
 
 # ── reading (nothing here raises for a bad file; status.json names it) ──────
@@ -475,10 +492,11 @@ def standing(acts, song, at):
             else:
                 adds.append(a)
         elif act == 'remove':
+            # Which playlist is not said: one removal takes back one add.
             if undo:
-                adds, removed = adds + removed, []
+                adds, removed = adds + removed[-1:], removed[:-1]
             else:
-                adds, removed = [], adds
+                adds, removed = adds[:-1], removed + adds[-1:]
         elif act == 'reject' and a.get('from') != 'suggestions':   # a no to one playlist is only that
             rejects = rejects[:-1] if undo else rejects + [a]
     if said is not None:
@@ -553,7 +571,9 @@ def learn(w, at):
         fatigue = 0
         if favourite and len(tired) >= C['fatigue_skips']:
             fatigue = min(1, len(tired) / C['fatigue_full']) * fade(today - tired[-1]['day'], C['fatigue_half'])
-        adj = -1 if st['rejected'] else max(-1, min(1, lasting + C['w_recent'] * (recent or 0) - C['w_fatigue'] * fatigue))
+        # What homemini would use: only what today's score cannot see. It has the stars and the plays.
+        new = math.tanh((choices_now + no) / C['squash'])
+        adj = -1 if st['rejected'] else max(-1, min(1, new + C['w_recent'] * (recent or 0) - C['w_fatigue'] * fatigue))
         if star:
             notes.append((st['starDay'], 'starred it', C['w_star']))
         if autos:
@@ -613,25 +633,27 @@ def session_of(w, now):
 # ── what was put in front of him ────────────────────────────────────────────
 
 def recommendations(p, w, inputs, ledger):
-    """The first day each song was shown, by where. Kept in our own file: the caches forget in two weeks."""
+    """The first day each song was shown, by where, and the day he took it from there (`took`: saved from the
+    store, a suggestion added). Kept in our own file: the caches forget in two weeks."""
     rows, store = {}, {'stocked': 0, 'saves': set(), 'linked': set(), 'turnedDown': 0}
-    order = lambda r: (r['day'], json.dumps(r, sort_keys=True))
+    order = lambda r: (r['day'], json.dumps({k: v for k, v in r.items() if k != 'took'}, sort_keys=True))
 
-    def show(i, surface, day, kind='song', added=None, **more):
+    def show(i, surface, day, kind='song', added=None, took=None, **more):
         i = song_id(i)
         if i is None or day is None or (i not in w.lib and added is None):
             return
         added = added if added is not None else (w.lib[i]['added'] or 0)
         r = {'id': i, 'surface': surface, 'kind': kind, 'day': day_name(day), 'added': added, **more}
         key = (i, surface, kind, added)
-        if key not in rows or order(r) < order(rows[key]):
-            rows[key] = r
+        old = rows.get(key)
+        days = [d for d in ((old or {}).get('took'), day_name(took)) if d]
+        rows[key] = {**(r if old is None or order(r) < order(old) else old), **({'took': min(days)} if days else {})}
 
     def own(line):
         r = row_of(line)
         if r.get('surface') not in SOURCES or day_number(r.get('day')) is None or number(r.get('added')) is None or song_id(r.get('id')) is None:
             return False
-        show(r['id'], r['surface'], day_number(r['day']), r.get('kind') or 'song', r['added'], **({'rec': r['rec']} if r.get('rec') else {}))
+        show(r['id'], r['surface'], day_number(r['day']), r.get('kind') or 'song', r['added'], day_number(r.get('took')), **({'rec': r['rec']} if r.get('rec') else {}))
     inputs.lines('recommended', [os.path.join(p['out'], 'recommended.jsonl')], own)
 
     doc = inputs.json('mixes', p['mixes'], lambda d: isinstance(d, dict)) or {}
@@ -647,7 +669,11 @@ def recommendations(p, w, inputs, ledger):
         show(as_dict(e).get('id'), 'weekly', day_of(made) if made else day_number(doc.get('week')))
     for r in ledger:
         if r.get('surface') == 'strip' and r.get('verdict') in ('shown', 'accept', 'pass', 'refresh', 'reject'):
-            show(r['key'].get('trackId'), 'suggestions', day_of(to_ms(r['ts'])))
+            day = day_of(to_ms(r['ts']))
+            show(r['key'].get('trackId'), 'suggestions', day, took=day if r['verdict'] == 'accept' else None)
+    for a in w.acts:
+        if a['act'] == 'add' and a.get('from') == 'suggestions' and not a.get('undo'):
+            show(a['id'], 'suggestions', a['day'], took=a['day'])
 
     # The store: only a link the store itself made, or the record's own id on the listen. Never by name.
     doc = inputs.json('store', p['store'], lambda d: isinstance(d, dict) and isinstance(d.get('batches'), dict)) or {}
@@ -664,13 +690,14 @@ def recommendations(p, w, inputs, ledger):
         if at and i in w.lib:
             kind = picks.get(pid) or ('album' if pid.startswith('album:') else 'song')
             store['linked'].add(pid)
-            show(i, 'store', day_of(at), kind, rec=pid)
+            show(i, 'store', day_of(at), kind, took=day_of(at), rec=pid)
             if kind == 'album':
                 albums.add(w.lib[i]['albumKey'])
     for x in w.listens:
-        if x.get('from') in ('mix', 'suggestions'):
-            show(x['id'], x['from'], x['day'])
-        elif x.get('from') == 'store' or x.get('rec') in picks:
+        x['door'] = door_of(x, picks)
+        if x['door'] and x['door'] != 'store':
+            show(x['id'], x['door'], x['day'])
+        elif x['door']:
             pid = x.get('rec') if x.get('rec') in picks else None
             if pid:
                 store['linked'].add(pid)
@@ -683,11 +710,11 @@ def recommendations(p, w, inputs, ledger):
 
 def heard_of(w, i):
     """Every time he heard this song, once each: with its reason, or from a log that has none."""
-    known = [{'t': x['t'], 'day': x['day'], 'sitting': x['sitting'], 'chose': x['chose'], 'unknown': x['cause'] == 'unknown',
+    known = [{'t': x['t'], 'day': x['day'], 'sitting': x['sitting'], 'chose': x['chose'], 'unknown': x['cause'] == 'unknown', 'door': x.get('door'),
               'album': x.get('sel') == 'album' and bool(x.get('pick'))} for x in w.of.get(i, ()) if x['enough'] and x.get('end') != 'failed']
     spans = [(x['t'] - 2 * MIN_MS, x['t'] + (max(x['heardS'], w.lib[i]['dur']) + 600) * 1000) for x in w.of.get(i, ())]
     floor = (w.lib[i]['added'] or 0) - C['added_slack_ms']
-    legacy = [{'t': ts, 'day': day_of(ts), 'sitting': f'log@{int(ts)}', 'chose': False, 'unknown': True, 'album': False}
+    legacy = [{'t': ts, 'day': day_of(ts), 'sitting': f'log@{int(ts)}', 'chose': False, 'unknown': True, 'album': False, 'door': None}
               for ts, kind in w.rows_of.get(i, ()) if kind == 'play' and ts >= floor and not any(a <= ts <= b for a, b in spans)]
     return sorted(known + legacy, key=lambda h: (h['t'], h['sitting']))
 
@@ -700,6 +727,14 @@ def had_before(w, i, shown, heard):
         return 'rediscovery' if shown - max(earlier) >= C['rediscovery_gap_days'] else 'rotation'
     dated = max(sum(1 for _, kind in rows if kind == 'play'), len(heard))
     return 'unsure' if w.lib[i]['plays'] > dated else 'new'
+
+
+def introduced(shows, first):
+    """Which of the lists that had it gets the credit: the one he first heard it from, or one he took it
+    from before that. Being on a list he never opened is not an introduction. One source, or None."""
+    here = [s for s in shows if s[2] == first['door'] and s[0] <= first['day']]
+    took = [(s[3], s[1], s) for s in shows if s[3] is not None and s[3] <= first['day']]
+    return here[0] if here else min(took)[2] if took else None
 
 
 class Returns:
@@ -745,19 +780,24 @@ def discoveries(w, rows, store, ledger, songs, now):
             continue                                       # gone, or shown when the id was another song
         if r['kind'] == 'album':
             old = albums.get(song['albumKey'])
-            albums[song['albumKey']] = (min(shown, old[0]) if old else shown, r['surface'])
+            took = [d for d in (old and old[2], day_number(r.get('took'))) if d]
+            albums[song['albumKey']] = (min(shown, old[0]) if old else shown, r['surface'], min(took, default=None))
         else:
-            by_song[r['id']].append((shown, list(SOURCES).index(r['surface']), r['surface']))
+            by_song[r['id']].append((shown, list(SOURCES).index(r['surface']), r['surface'], day_number(r.get('took'))))
     kept = {r['id']: day_number(r['day']) for r in rows if r['surface'] == 'store' and r.get('rec') in store['saves']}
     for i, shows in sorted(by_song.items()):
         shows.sort()
-        shown, _, source = shows[0]                        # one source gets the credit: the first
-        per[source]['shown'] += 1
+        shown = shows[0][0]
+        for s in shows:
+            per[s[2]]['shown'] += 1
         heard = heard_of(w, i)
         first = next((h for h in heard if h['day'] >= shown), None)
         if first is None:
             continue
-        per[source]['heard'] += 1
+        by = introduced(shows, first)
+        source = by and by[2]
+        if source:
+            per[source]['heard'] += 1
         kind = had_before(w, i, shown, heard)
         counts[kind] += 1
         g = groups.get(kind)
@@ -765,6 +805,9 @@ def discoveries(w, rows, store, ledger, songs, now):
             continue
         if w.coverage is None or first['day'] < w.coverage:
             g['beforeCapture'] += 1
+            continue
+        if source is None:
+            counts['firstHeardUnknown' if first['unknown'] else 'foundHimself'] += 1
             continue
         again = g['returns'].add(heard, first, lambda h: h['chose'])
         if kind == 'new' and today - first['day'] > C['primary']:
@@ -777,8 +820,8 @@ def discoveries(w, rows, store, ledger, songs, now):
             star = as_dict(songs.get(i)).get('starredOn')
             g['cameBack'].append({
                 'id': i, 'title': song['title'], 'artist': song['by'], 'source': source,
-                'alsoShownBy': list(dict.fromkeys(s for d, _, s in shows if s != source and d <= back['day'])),
-                'firstShown': day_name(shown), 'firstHeard': day_name(first['day']), 'chosenAgain': day_name(back['day']),
+                'alsoShownBy': list(dict.fromkeys(s for d, _, s, _ in shows if s != source and d <= back['day'])),
+                'firstShown': day_name(by[0]), 'firstHeard': day_name(first['day']), 'chosenAgain': day_name(back['day']),
                 'daysChosenSince': len({h['day'] for h in again}), 'saved': day_name(min(saves)) if saves else None,
                 'starred': star if star and star >= day_name(shown) else None,
                 'stillChosenMonthsLater': any(h['day'] - first['day'] >= C['months_later_days'] for h in again)})
@@ -788,11 +831,11 @@ def discoveries(w, rows, store, ledger, songs, now):
     for i, t in w.lib.items():
         by_album[t['albumKey']].append(i)
     album_returns, album_names = Returns(today), []
-    for key, (shown, source) in sorted(albums.items()):
+    for key, (shown, source, took) in sorted(albums.items()):
         heard = sorted((h for i in by_album[key] for h in heard_of(w, i)), key=lambda h: (h['t'], h['sitting']))
         first = next((h for h in heard if h['day'] >= shown), None)
         new = all(had_before(w, i, shown, heard_of(w, i)) == 'new' for i in by_album[key])
-        if first is None or not new or w.coverage is None or first['day'] < w.coverage:
+        if first is None or not new or w.coverage is None or first['day'] < w.coverage or not introduced([(shown, 0, source, took)], first):
             continue
         again = album_returns.add(heard, first, lambda h: h['chose'] or h['album'])
         if again:
@@ -812,7 +855,7 @@ def discoveries(w, rows, store, ledger, songs, now):
     source['store'].update(stocked=store['stocked'], saved=len(store['saves']), turnedDown=store['turnedDown'], notLinked=store['stocked'] - len(store['linked']))
     source['suggestions']['turnedDown'] = sum(1 for r in ledger if r.get('surface') == 'strip' and r.get('verdict') == 'reject')
     return {'discovery': {**shut(groups['new']), 'unsureIfNew': counts['unsure']}, 'rediscovery': shut(groups['rediscovery']),
-            'alreadyInRotation': counts['rotation'], 'bySource': source,
+            'alreadyInRotation': counts['rotation'], 'foundHimself': counts['foundHimself'], 'firstHeardUnknown': counts['firstHeardUnknown'], 'bySource': source,
             'albums': {'returns': album_returns.report(), 'cameBack': album_names,
                        'chosen': sorted(chosen, key=lambda a: (-a['times'], a['artist'].lower(), a['album'].lower()))[:50]}}
 
@@ -1021,6 +1064,8 @@ def explain(s):
     for (what, weight), days in same.items():
         when = f'{len(days)} times, last {max(days)}' if len(days) > 1 else days[0]
         out.append(f"- {what[0].upper()}{what[1:]}{f' ({when})' if when else ''}: {weight:+g}{' each' * (len(days) > 1)}")
+    if s['star'] or s['automatic']:
+        out.append("- The star and the plays already count in today's score, so the number above leaves them out.")
     if s['recent'] is not None and abs(s['recent']) >= .1:
         out.append(f"- Chosen {'more' if s['recent'] > 0 else 'less'} than usual in the last 30 days.")
     if s['fatigue']:
@@ -1029,7 +1074,7 @@ def explain(s):
 
 
 def strongest(songs):
-    return max(songs.values(), key=lambda s: (s['adj'], s['choices'], -s['id']), default=None)
+    return max(songs.values(), key=lambda s: (s['adj'], s['lasting'], s['choices'], -s['id']), default=None)
 
 
 def words(r):
@@ -1050,6 +1095,8 @@ def words(r):
     out.append('Other windows: ' + ', '.join(f"{k} days {v['chose']} of {v['measured']}" for k, v in d['returns'].items() if k != main) + '.')
     if d['beforeCapture'] or d['unsureIfNew']:
         out.append(f"Left out: {d['beforeCapture']} first heard before reasons were kept, {d['unsureIfNew']} you may have known already.")
+    if r['foundHimself'] or r['firstHeardUnknown']:
+        out.append(f"Not counted as discoveries: {r['foundHimself']} on one of the app's lists that you first heard another way, {r['firstHeardUnknown']} first heard with no reason known.")
     out.append('')
     for s in d['cameBack'][:15]:
         extra = [f"saved {s['saved']}"] * bool(s['saved']) + [f"starred {s['starred']}"] * bool(s['starred']) + ['still chosen months later'] * s['stillChosenMonthsLater']

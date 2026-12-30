@@ -113,6 +113,14 @@ runs beside the engine, changes nothing in it, and is not live anywhere.
 `hand` is true. Play, Shuffle or Play Next on an album, playlist or mix chooses
 that, once per `pick`, never its songs. No reason = unknown, never a guess.
 
+**What counts as a discovery.** The app introduced a song only when he first heard
+it from one of the app's own lists (the store, a suggestion, the weekly list or
+Home's hidden gems, a mix or a tape the app made, a DJ set), or took it from one
+first (saved it, added a suggestion). On a list he never opened, or first heard
+another way: not counted, and the report says how many. The Listening List is not
+a source (friends' songs are on it). Songs met through the Music Man or Home's
+other shelves are not counted either: those listens don't say enough.
+
 **Reads** (all optional but the library; a missing or damaged one is named in
 `status.json`): the usage log's `listen.context` and `listen.act` lines, the
 phone's listening log rows with `ctx`, the merged history, `library.json`,
@@ -121,9 +129,13 @@ ledgers, the engine's `taste-state.json`. **Writes** only `taste-engine/intent/`
 - `events.jsonl`: one record per playback, kept past the usage log's 120 days.
   Everything else is worked out again from it each night, so a late record
   lands on its own day and an old number can move a little.
-- `recommended.jsonl`: the first day each song was shown, and where.
+- `recommended.jsonl`: the first day each song was shown, where, and the day he
+  took it from there.
 - `scores.json`: `adj` per song, -1 to 1. Homemini may move a score by at most
-  15% of itself with it, and only behind its own switch.
+  15% of itself with it, and only behind its own switch. It holds only what
+  today's score cannot see: his choices, repeated early skips, lately, resting.
+  Stars and plays are already in today's score, so they are in the report's
+  picture (`lasting`) and never in `adj`.
 - `report.md` (read this one), `report.json`, `status.json`.
 - `in/`: last night's copy of the phone's listening log.
 

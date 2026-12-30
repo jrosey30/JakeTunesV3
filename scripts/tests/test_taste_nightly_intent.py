@@ -119,7 +119,7 @@ sys.exit({code})
         shutil.copy(os.path.join(SCRIPTS, 'taste_intent.py'), self.p('checkout/scripts/taste_intent.py'))
         self.put('JakeTunesState/library.json', json.dumps({'tracks': [{'id': 1, 'title': 'Paper Boats', 'artist': 'The Lanterns', 'rating': 5}]}))
         self.assertEqual(self.night(), 0)
-        self.assertEqual(json.load(open(self.p('support/taste-engine/intent/scores.json')))['tracks'], {'1': 0.4621})
+        self.assertEqual(json.load(open(self.p('support/taste-engine/intent/scores.json')))['tracks'], {'1': 0})   # a star: today's score has it
         self.assertFalse(os.path.exists(self.p('checkout/scripts/__pycache__')))
 
 

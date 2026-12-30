@@ -209,13 +209,17 @@ class ChoosingTest(Base):
             self.listen(i, ago(5, 20, 4 * i), cause='tap' if i == 1 else 'advance', sel='album', selId='a1', pick=pick)
         scores, report, _ = self.results()
         cap = ti.squash(ti.CONFIG['auto_cap'])
-        self.assertTrue(all(0 < scores[str(i)] <= cap for i in range(1, 9)))
+        self.assertTrue(all(0 < report['songs'][str(i)]['lasting'] <= cap for i in range(1, 9)))
+        self.assertEqual(set(scores.values()), {0})
         self.assertEqual(report['albums']['chosen'][0]['times'], 1)
 
 
 class EvidenceTest(Base):
     def one(self, sid):
         return self.out('report.json')['songs'][str(sid)]
+
+    def said_about(self, sid):
+        return '\n'.join(ti.explain(self.one(sid)))
 
     def test_no_evidence_no_entry(self):
         for i in range(1, 8):
@@ -260,8 +264,8 @@ class EvidenceTest(Base):
         self.song(1)
         for d in range(1, 120):
             self.listen(1, ago(d), cause='shuffle')
-        scores, _, _ = self.results()
-        self.assertLessEqual(scores['1'], ti.squash(ti.CONFIG['auto_cap']))
+        self.results()
+        self.assertLessEqual(self.one(1)['lasting'], ti.squash(ti.CONFIG['auto_cap']))
         self.assertFalse(self.one(1)['favourite'])
 
     def test_a_tap_that_was_not_heard_is_not_a_choice(self):
@@ -357,6 +361,24 @@ class EvidenceTest(Base):
         self.assertEqual(sorted(scores), ['1', '4'])
         self.assertEqual(self.one(1)['choices'], ti.CONFIG['w_playlist_add'])
 
+    def test_taking_a_song_off_one_playlist_leaves_the_other_add(self):
+        self.song(1)
+        self.act('add', 1, ago(9)), self.act('add', 1, ago(7)), self.act('remove', 1, ago(5))
+        self.results()
+        self.assertEqual(self.one(1)['choices'], ti.CONFIG['w_playlist_add'])
+
+    def test_a_star_and_plays_are_not_counted_a_second_time(self):
+        """Today's score already has them: switching this on moves nothing until he has chosen something."""
+        self.song(1, star=ago(40), plays=30), self.song(2)
+        for d in (3, 5, 9):
+            self.listen(2, ago(d))
+        scores, _, _ = self.results()
+        self.assertEqual((scores['1'], scores['2']), (0, 0))
+        self.assertGreater(self.one(1)['lasting'], .4)
+        self.listen(1, ago(2), cause='tap')
+        self.assertGreater(self.results()[0]['1'], 0)
+        self.assertIn('already', self.said_about(1))
+
     def test_a_star_counts_once_and_an_undone_unstar_keeps_its_first_day(self):
         self.song(1, star=ago(2)), self.song(2, star=ago(1, 9, 1)), self.song(3)
         self.act('star', 1, ago(2))
@@ -410,6 +432,8 @@ class SpoonTest(Base):
         self.assertGreater(artist['Ladle']['strength'], 3 * artist['Autoplay Twins']['strength'])
         self.assertEqual(artist['Ladle']['songsChosen'], 14)
         self.assertGreater(min(scores[str(i)] for i in range(3, 17)), max(scores['1'], scores['2']))
+        lasting = {int(i): x['lasting'] for i, x in report['songs'].items()}
+        self.assertGreater(min(lasting[i] for i in range(3, 17)), max(lasting[1], lasting[2]))
 
     def test_two_favourite_songs_are_weak_evidence_for_an_artist(self):
         for i in (1, 2):
@@ -639,7 +663,7 @@ class DiscoveryTest(Base):
         scores, report, _ = self.results()
         r = report['discovery']['returns']['30']
         self.assertEqual((r['measured'], r['chose']), (1, 0))
-        self.assertLessEqual(scores['5'], ti.squash(ti.CONFIG['auto_cap']))
+        self.assertEqual(scores['5'], 0)
         self.listen(5, ago(30), cause='tap', **{'from': 'mix'})                          # his own tap inside a mix is a choice
         self.assertEqual(self.results()[1]['discovery']['returns']['30']['chose'], 1)
 
@@ -673,10 +697,55 @@ class DiscoveryTest(Base):
     def test_one_return_one_source(self):
         self.served(1, ago(60))
         self.ledger.append({'ts': iso(ago(50)), 'surface': 'strip', 'verdict': 'shown', 'key': {'trackId': 1, 'playlistId': 'p'}})
-        self.listen(1, ago(49), **{'from': 'suggestions'}), self.listen(1, ago(40), cause='tap')
+        self.listen(1, ago(49), sel='song', **{'from': 'suggestions'}), self.listen(1, ago(40), cause='tap')
         _, report, _ = self.results()
-        self.assertEqual((report['bySource']['mix']['chose30'], report['bySource']['suggestions']['chose30']), (1, 0))
-        self.assertEqual(report['discovery']['cameBack'][0]['alsoShownBy'], ['suggestions'])
+        self.assertEqual((report['bySource']['mix']['chose30'], report['bySource']['suggestions']['chose30']), (0, 1))   # where he heard it
+        self.assertEqual(report['discovery']['cameBack'][0]['alsoShownBy'], ['mix'])
+
+    def came(self):
+        r = self.results()[1]
+        return [(s['id'], s['source']) for s in r['discovery']['cameBack']], r
+
+    def test_a_list_he_never_opened_introduced_nothing(self):
+        self.served(1, ago(60)), self.served(2, ago(60))
+        self.listen(1, ago(55), cause='tap', **{'from': 'search'}), self.listen(1, ago(50), cause='tap', **{'from': 'search'})
+        self.listen(2, ago(60, 8), cause='tap', **{'from': 'songs'}), self.listen(2, ago(60, 20)), self.listen(2, ago(50), cause='tap')
+        came, r = self.came()
+        self.assertEqual((came, r['discovery']['returns']['30']['measured'], r['foundHimself']), ([], 0, 2))
+        self.assertEqual((r['bySource']['mix']['shown'], r['bySource']['mix']['heard']), (2, 0))
+
+    def test_where_a_song_was_first_heard_with_no_reason_is_not_guessed(self):
+        self.song(2), self.listen(2, ago(90))
+        self.served(1, ago(60)), self.heard(1, ago(55), 'ipod'), self.listen(1, ago(50), cause='tap')
+        came, r = self.came()
+        self.assertEqual((came, r['firstHeardUnknown'], r['foundHimself']), ([], 1, 0))
+
+    def test_what_he_took_from_it_counts_wherever_he_then_heard_it(self):
+        self.song(1), self.song(2), self.song(3), self.listen(3, ago(90))
+        self.ledger.append({'ts': iso(ago(60)), 'surface': 'strip', 'verdict': 'accept', 'key': {'trackId': 1, 'playlistId': 'p'}})
+        self.act('add', 2, ago(60), **{'from': 'suggestions'})
+        for i in (1, 2):
+            self.listen(i, ago(58, 9, i), sel='playlist', **{'from': 'playlist'}), self.listen(i, ago(50, 9, i), cause='tap')
+        self.assertEqual(sorted(self.came()[0]), [(1, 'suggestions'), (2, 'suggestions')])
+        self.ledger = []
+        self.usage = [e for e in self.usage if e['name'] != 'listen.act']
+        self.assertEqual(sorted(self.came()[0]), [(1, 'suggestions'), (2, 'suggestions')])      # kept
+
+    def test_a_tape_is_a_mix_only_when_the_app_made_it(self):
+        self.song(1), self.song(2)
+        self.listen(1, ago(60), sel='tape', selId='ai-2027-04-02-m1', **{'from': 'mix'})
+        self.listen(2, ago(60, 13), sel='tape', selId='tape-his', **{'from': 'mix'})
+        for i in (1, 2):
+            self.listen(i, ago(50, 9, i), cause='tap')
+        self.assertEqual(self.came()[0], [(1, 'mix')])
+
+    def test_every_door_the_app_opens_is_known(self):
+        doors = [({'sel': 'mix', 'from': 'home'}, 'mix'), ({'sel': 'mix', 'from': 'dj'}, 'dj'),
+                 ({'sel': 'playlist', 'selId': 'listen-more-weekly', 'from': 'playlist'}, 'weekly'), ({'sel': 'song', 'from': 'weekly'}, 'weekly'),
+                 ({'sel': 'song', 'from': 'home', 'rec': 'gem:5'}, 'weekly'), ({'sel': 'song', 'from': 'home'}, None),
+                 ({'sel': 'song', 'from': 'suggestions'}, 'suggestions'), ({'sel': 'song', 'rec': 'song:a:b'}, 'store'), ({'sel': 'song', 'from': 'search'}, None)]
+        for x, want in doors:
+            self.assertEqual(ti.door_of(x, {'song:a:b'}), want, x)
 
     def test_what_he_already_had_is_a_rediscovery(self):
         self.served(1, ago(60), plays=12), self.served(2, ago(60), plays=1), self.served(3, ago(60))
@@ -705,7 +774,7 @@ class DiscoveryTest(Base):
     def test_nothing_from_before_the_capture_began_is_measured(self):
         self.served(1, ago(50)), self.song(2)
         self.heard(1, ago(50), 'laptop')
-        self.listen(2, ago(40))
+        self.listen(2, ago(40), sel='album')
         _, report, _ = self.results()
         self.assertEqual(report['discovery']['returns']['30']['measured'], 0)
         self.assertEqual(report['discovery']['beforeCapture'], 1)

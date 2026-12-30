@@ -81,8 +81,8 @@ export function noteEnding(why: End): void {
 export function noteAutoPause(): void {
   tracker?.autoPause()
 }
-/** What he did by hand: a star, a song on a playlist, a record saved or turned down. */
-export function noteAct(act: Act, ids: readonly (number | string)[], o: { from?: FoundIn; undo?: boolean } = {}): void {
+/** What he did by hand: a star, a song on or off a playlist. */
+export function noteAct(act: Act, ids: readonly number[], o: { from?: FoundIn; undo?: boolean } = {}): void {
   if (tracker && ids.length <= MAX_ACTS) keep(ids.map((id) => actEvent(act, id, Date.now(), o)))
 }
 

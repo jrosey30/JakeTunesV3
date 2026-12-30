@@ -554,13 +554,16 @@ describe('what may be written down', () => {
   })
   test('what he did by hand', () => {
     assert.deepEqual(cleanListenEvent(actEvent('star', 5, 0, { from: 'songs' }))!.detail, { v: 1, act: 'star', id: 5, from: 'songs' })
-    assert.deepEqual(cleanListenEvent(actEvent('reject', 'rs-1', 0, { from: 'store', undo: true }))!.detail, { v: 1, act: 'reject', id: 'rs-1', from: 'store', undo: true })
+    assert.deepEqual(cleanListenEvent(actEvent('remove', 7, 0, { from: 'playlist', undo: true }))!.detail, { v: 1, act: 'remove', id: 7, from: 'playlist', undo: true })
+    // A store record's id is its artist and title: never written.
+    assert.equal(cleanListenEvent({ t: new Date(0).toISOString(), kind: 'listen', name: 'listen.act', detail: { v: 1, act: 'save', id: 'song:nirvana:polly' } }), null)
+    assert.doesNotMatch(readFileSync(join(SRC, 'renderer/views/RecordStoreView.tsx'), 'utf8'), /noteAct/)
     assert.equal(cleanListenEvent({ ...actEvent('star', 5, 0), detail: { v: 1, act: 'like', id: 5 } }), null)
   })
   test('where a list is, from its key alone', () => {
     const at = (k: string, s = false): string | undefined => foundIn(k, s)
-    assert.deepEqual(['songs', 'album:x|y', 'playlist:pl-1', 'smart:recent', 'smart:top-1000', 'smart:ipod-list-1', 'ipod-playlist:1:2', 'genres:a||', 'other'].map((k) => at(k)),
-      ['songs', 'album', 'playlist', 'playlist', 'top1000', 'ipod', 'ipod', 'genre', undefined])
+    assert.deepEqual(['songs', 'album:x|y', 'playlist:pl-1', 'smart:recent', 'smart:top-1000', 'smart:listen-more-weekly', 'smart:ipod-list-1', 'ipod-playlist:1:2', 'genres:a||', 'other'].map((k) => at(k)),
+      ['songs', 'album', 'playlist', 'playlist', 'top1000', 'weekly', 'ipod', 'ipod', 'genre', undefined])
     assert.equal(at('songs', true), 'search')
   })
 })
