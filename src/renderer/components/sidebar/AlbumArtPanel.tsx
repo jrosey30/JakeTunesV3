@@ -14,6 +14,7 @@ import LyricsToggle from '../playback/LyricsToggle'
 import { useJtRadio } from '../../jtRadio'
 import { coverPanelSong } from '../../../common/cover-panel-song'
 import type { Track } from '../../types'
+import { noteStart } from '../../listening'
 
 export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () => void }) {
   const { state } = usePlayback()
@@ -151,7 +152,7 @@ export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () =>
     // The library's queue isn't the radio's.
     const queue = !radioOn && state.queue.length ? state.queue : [track]
     const at = Math.max(0, queue.findIndex((t) => t.id === track.id))
-    songMenus.openSongMenu(e, track, () => playTrack(track, queue, at), [track], 0, {
+    songMenus.openSongMenu(e, track, () => { noteStart(track, { cause: 'replay' }); playTrack(track, queue, at) }, [track], 0, {
       // A live concert's merged recording: removing the show is the concert page's job.
       omitDelete: mergedTrackIndex().has(track.id),
       extra: artHash ? [{ label: 'Remove Artwork', onClick: () => { void handleRemoveArtwork() } }] : [],

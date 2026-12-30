@@ -45,7 +45,7 @@ export default function HomeView() {
   const regularTracks = useRegularLibraryTracks(lib.tracks)
   const { playTrack } = useAudio()
   // Right-click menus for the Home's songs and albums (components/HomeItemMenus.tsx).
-  const homeMenus = useHomeItemMenusHost(playTrack)
+  const homeMenus = useHomeItemMenusHost(playTrack, 'home')
 
   // Scroll position survives leaving the view (4.4.13 hook).
   const rootRef = useRef<HTMLDivElement>(null)

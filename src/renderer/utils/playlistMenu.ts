@@ -15,6 +15,8 @@ import type { MenuEntry } from '../components/ContextMenu'
 import type { Playlist, Track } from '../types'
 import { setNotice } from '../activity'
 import { queueNoticeText, type QueueMode } from '../../common/queue-notice'
+import { noteAct, noteQueued } from '../listening'
+import type { Origin } from '../../common/listening-context'
 
 /** iPod-imported playlists whose names duplicate the built-in smart playlists.
  *  The sidebar hides them, and they're rule-driven, so a manual add would be
@@ -79,6 +81,7 @@ export function addToPlaylistEntry(
             return
           }
           addTracks(pl.id, fresh)
+          noteAct('add', fresh)
           const skipped = ids.length - fresh.length
           setNotice(
             skipped > 0
@@ -100,17 +103,19 @@ export function addToPlaylistEntry(
  */
 type QueueDispatch = (action: { type: 'PLAY_NEXT'; tracks: Track[] } | { type: 'ADD_TO_QUEUE'; tracks: Track[] }) => void
 
-export function queueTracks(mode: QueueMode, tracks: Track[], dispatch: QueueDispatch): void {
+export function queueTracks(mode: QueueMode, tracks: Track[], dispatch: QueueDispatch, origin: Origin = { sel: 'song' }): void {
   if (tracks.length === 0) return
+  noteQueued(tracks, mode === 'next' ? 'next' : 'end', origin)
   if (mode === 'next') dispatch({ type: 'PLAY_NEXT', tracks })
   else dispatch({ type: 'ADD_TO_QUEUE', tracks })
   setNotice(queueNoticeText(mode, tracks), { kind: 'success' })
 }
 
-export function queueMenuEntries(tracks: Track[], dispatch: QueueDispatch): MenuEntry[] {
+/** `origin`: what is being queued and where he found it (listening.ts). Songs, unless told. */
+export function queueMenuEntries(tracks: Track[], dispatch: QueueDispatch, origin?: Origin): MenuEntry[] {
   return [
-    { label: 'Play Next', onClick: () => queueTracks('next', tracks, dispatch) },
-    { label: 'Add to Up Next', onClick: () => queueTracks('later', tracks, dispatch) },
+    { label: 'Play Next', onClick: () => queueTracks('next', tracks, dispatch, origin) },
+    { label: 'Add to Up Next', onClick: () => queueTracks('later', tracks, dispatch, origin) },
   ]
 }
 

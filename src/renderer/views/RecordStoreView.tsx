@@ -22,6 +22,7 @@ import { countOwned, isOwned } from '../../common/store-owned'
 import { layOut, storeLine, weekWords, without, type StorePage, type StoreRecord } from '../../common/record-store-doc'
 import '../styles/activity-sheet.css'
 import '../styles/record-store.css'
+import { noteAct } from '../listening'
 
 /** The store as last seen, so coming back to it paints at once, and what was turned down since. */
 let kept: StorePage | null = null
@@ -33,7 +34,10 @@ const songJob = (r: StoreRecord): QResult => ({
 })
 
 /** An iPod's pick goes on that iPod: homemini's to do, once the song is in the library. */
-const tellSaved = (r: StoreRecord): void => { if (r.ipodId) void window.electronAPI.recordStoreSaved?.(r.id).catch(() => false) }
+const tellSaved = (r: StoreRecord): void => {
+  noteAct('save', [r.id], { from: 'store' })
+  if (r.ipodId) void window.electronAPI.recordStoreSaved?.(r.id).catch(() => false)
+}
 
 /** Save for a song: the button follows its download, like Save album's. */
 function SongSaveButton({ record, onSave }: { record: StoreRecord; onSave: () => void }): JSX.Element {
@@ -149,6 +153,7 @@ export default function RecordStoreView(): JSX.Element {
     if (no) away.add(r.id)
     else away.delete(r.id)
     setTurnedDown((n) => n + 1)
+    noteAct('reject', [r.id], { from: 'store', ...(no ? {} : { undo: true }) })
     void window.electronAPI.recordStoreNotForMe?.(r.id, no).catch(() => false)
   }
   const notForMe = (r: StoreRecord): void => { setOpen(null); say(r, true); setGone(r) }

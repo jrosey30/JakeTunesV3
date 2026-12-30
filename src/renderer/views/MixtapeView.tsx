@@ -39,6 +39,7 @@ import { effectiveDurationFn, tapeTracks, tapeCutMs, tapePlayIds, dubTalkovers }
 import type { Track, Mixtape } from '../types'
 import '../styles/mixtape.css'
 import PlayButton from '../components/PlayButton'
+import { noteStart } from '../listening'
 
 function fmt(ms: number): string {
   const s = Math.round(ms / 1000)
@@ -204,6 +205,7 @@ export default function MixtapeView() {
       cuts.push({ trackId: id, cutSec: cutPos(id, tape.sideBCutMs), thenStop: true })
     }
     setTapeSession({ mixtapeId: tape.id, tapeTrackIds: allTracks.map((x) => x.id), cuts })
+    noteStart(t, { sel: 'tape', selId: tape.id })
     playTrack(t, allTracks, 0, undefined, true)
   }, [allTracks, playTrack, stopIntro, tape])
 

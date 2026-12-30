@@ -38,6 +38,7 @@ import Card from './Card'
 import { openMix, type VibeMix as Mix } from '../utils/activeMix'
 import type { Track } from '../types'
 import '../styles/home-madeforyou.css'
+import { noteStart } from '../listening'
 
 // Cache-first paint across Home revisits (mirrors iOS MixesSection seeding from cache).
 let sessionMixes: Mix[] | null = null
@@ -103,6 +104,7 @@ export default function MadeForYou() {
   const playMix = useCallback((m: Mix) => {
     if (!m.tracks.length) return
     setTapeSession({ mixtapeId: `mix:${m.id}`, tapeTrackIds: m.tracks.map((t) => t.id), cuts: [] })
+    noteStart(m.tracks[0], { sel: 'mix', selId: m.id, from: 'home' })
     playTrack(m.tracks[0], m.tracks, 0, undefined, true, /* preserveOrder — a mix's arc IS the product */ true)
   }, [playTrack])
 
@@ -112,6 +114,7 @@ export default function MadeForYou() {
   const playTape = useCallback((tape: AiMixtape, tracks: Track[]) => {
     if (!tracks.length) return
     setTapeSession({ mixtapeId: tape.id, tapeTrackIds: tracks.map((t) => t.id), cuts: [] })
+    noteStart(tracks[0], { sel: 'tape', selId: tape.id, from: 'home' })
     playTrack(tracks[0], tracks, 0, undefined, true, true)
   }, [playTrack])
 

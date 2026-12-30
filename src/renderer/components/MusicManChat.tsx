@@ -18,6 +18,7 @@ import { PlayIcon } from './TransportIcons'
 import { attachClipToBroadcast, detachClipFromBroadcast } from '../audio/eq'
 import { setNotice } from '../activity'
 import { ChatConversation } from '../types'
+import { noteStart } from '../listening'
 
 export const CHAT_INTROS = [
   "Look, I don't just listen to music. I understand it. I've forgotten more about obscure B-sides than most people will ever know. Go ahead. Ask me something. But fair warning — I might judge your taste.",
@@ -281,7 +282,9 @@ export default function MusicManChat({ variant, contextLine, subject, nowPlaying
     if (!pl) return
     const byId = new Map(lib.tracks.map((t) => [t.id, t]))
     const tracks = pl.trackIds.map((tid) => byId.get(tid)).filter((t): t is NonNullable<typeof t> => !!t)
-    if (tracks.length) playTrack(tracks[0], tracks, 0, undefined, true)
+    if (!tracks.length) return
+    noteStart(tracks[0], { sel: 'playlist', selId: id, from: 'assistant' })
+    playTrack(tracks[0], tracks, 0, undefined, true)
   }
   const openPlaylist = (id: string) => dispatch({ type: 'VIEW_PLAYLIST', id })
 

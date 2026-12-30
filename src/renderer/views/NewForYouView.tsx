@@ -57,6 +57,7 @@ import { albumKeyOf } from '../utils/albumKey'
 import { SEE_ALL } from '../../common/card-rules'
 import '../styles/discover-feed.css'
 import ShopNewReleases from '../components/ShopNewReleases'
+import { noteStart } from '../listening'
 
 /** A click that landed on one of a card's own controls (a button, a link, a
  *  menu) is that control's, never the card's open. */
@@ -178,7 +179,7 @@ export default function NewForYouView() {
   const { playTrack } = useAudio()
   // V7: the library's song and artist menus for the owned cards (Host's
   // Picks, Behind the Counter) — the Home's host, reused.
-  const menus = useHomeItemMenusHost(playTrack)
+  const menus = useHomeItemMenusHost(playTrack, 'suggestions')
   // "In Your Library" — music Jake OWNS but overlooks (the rediscovery
   // engine). One click PLAYS it: no list, no download — it's sitting
   // right there.
@@ -205,7 +206,9 @@ export default function NewForYouView() {
   }
   const playOwned = (pick: RediscoveryPick) => {
     const tracks = artistRunningOrder(ownedTracksOf(pick.artist))
-    if (tracks.length) playTrack(tracks[0], tracks, 0, undefined, true)
+    if (!tracks.length) return
+    noteStart(tracks[0], { sel: 'artist', from: 'suggestions' })
+    playTrack(tracks[0], tracks, 0, undefined, true)
   }
 
   const load = async (force = false, quiet = false) => {
@@ -582,7 +585,7 @@ export default function NewForYouView() {
             <div className="store-row">
               {picks.map((t, ti) => {
                 const h = lookupArtworkOneShot(lib.artworkMap, t.artist, t.album)
-                const play = (): void => playTrack(t, picks, ti, undefined, true, true)
+                const play = (): void => { noteStart(t, { sel: 'song', from: 'suggestions' }); playTrack(t, picks, ti, undefined, true, true) }
                 // V7: a song you own — click opens its album, the ▶ plays it
                 // with the host's other picks after it (it used to play on click).
                 return (

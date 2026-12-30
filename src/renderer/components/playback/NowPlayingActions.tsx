@@ -35,6 +35,7 @@ import { subscribeLiveSets, getLiveSetsSnapshot, mergedTrackIndex } from '../../
 import { canonicalArtist } from '../../utils/artistAlias'
 import { albumKeyOf } from '../../utils/albumKey'
 import type { Track } from '../../types'
+import { noteStart } from '../../listening'
 
 const previewPlaying = (): boolean => getPreviewSnapshot().playingId != null
 
@@ -82,7 +83,7 @@ export default function NowPlayingActions({ children }: { children: ReactNode })
     const song = lib.tracks.find((t) => t.id === track.id) ?? track
     const queue = pb.queue.length ? pb.queue : [song]
     const at = Math.max(0, queue.findIndex((t) => t.id === song.id))
-    api.openSongMenu(e, song, () => playTrack(song, queue, at), [song], 0, { omitDelete: isConcert })
+    api.openSongMenu(e, song, () => { noteStart(song, { cause: 'replay' }); playTrack(song, queue, at) }, [song], 0, { omitDelete: isConcert })
   }, [track, isConcert, lib.tracks, pb.queue, api, playTrack])
 
   return (

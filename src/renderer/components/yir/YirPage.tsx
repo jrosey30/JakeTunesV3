@@ -11,6 +11,7 @@ import { findSong, albumSongs } from './yirData'
 import { n, dayName, hour12, isRevealed, pctOf } from '../../../common/yir-story'
 import { localParts } from '../../../common/year-in-review'
 import type { YirFacts } from './yirData'
+import { noteStart } from '../../listening'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -23,11 +24,15 @@ export default function YirPage({ y, ctx, onStory }: { y: YirFacts; ctx: YirCtx;
   const { playTrack } = useAudio()
   const playSong = (artist: string, title: string): void => {
     const t = findSong(ctx.tracks, artist, title)
-    if (t) playTrack(t, [t], 0, undefined, true)
+    if (!t) return
+    noteStart(t, { sel: 'song', from: 'year-in-review' })
+    playTrack(t, [t], 0, undefined, true)
   }
   const playAlbum = (artist: string, album: string): void => {
     const songs = albumSongs(ctx.tracks, artist, album)
-    if (songs.length) playTrack(songs[0], songs, 0, undefined, true)
+    if (!songs.length) return
+    noteStart(songs[0], { sel: 'album', from: 'year-in-review' })
+    playTrack(songs[0], songs, 0, undefined, true)
   }
   const revealed = isRevealed(y.year, new Date())
   const T = y.totals, C = y.coverage, D = y.discoveries, R = y.range, K = y.top1000

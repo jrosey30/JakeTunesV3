@@ -52,6 +52,8 @@ import { artistExtrasStore } from '../artistExtras'
 import { knownCoverColour, learnCoverColour } from '../coverColours'
 import MemberTile from '../components/artist/MemberTile'
 import { albumArtUrl } from '../artRevision'
+import { noteStart } from '../listening'
+import type { StartNote } from '../../common/listening-context'
 
 // The artist page (Brief 275, built 2026-12-24 to Jake's approved drawing: "yes build it").
 // One dark page in the artist's own colour (common/page-tint.ts), pix Chicago for the name, the
@@ -131,15 +133,21 @@ export default function ArtistDetailView() {
   const elsewhere = usePlaysElsewhere()
   const playsOf = useCallback((t: Track) => playsEverywhere(t, elsewhere), [elsewhere])
   const [albumCtx, setAlbumCtx] = useState<{ x: number; y: number; name: string; tracks: Track[] } | null>(null)
-  const playQueue = useCallback((q: Track[]) => { if (q.length) playTrack(q[0], q, 0, undefined, true) }, [playTrack])
+  const playQueue = useCallback((q: Track[], what: Omit<StartNote, 'id'> = { sel: 'artist' }) => {
+    if (!q.length) return
+    noteStart(q[0], { from: 'artist', ...what })
+    playTrack(q[0], q, 0, undefined, true)
+  }, [playTrack])
   const playAlbumInOrder = useCallback((albumTracks: Track[]) => {
     const q = sortAlbumTracks(albumTracks)
-    if (q.length) playTrack(q[0], q, 0, undefined, true, true)
+    if (!q.length) return
+    noteStart(q[0], { sel: 'album', from: 'artist' })
+    playTrack(q[0], q, 0, undefined, true, true)
   }, [playTrack])
   // V7: the Albums view's own album menu (utils/libraryMenus.ts).
   const albumCtxItems = useCallback((_name: string, albumTracks: Track[]): MenuEntry[] => {
     const album = groupTracksIntoAlbums(albumTracks)[0]
-    return album ? albumMenuEntries({ album, library: lib.tracks, playlists: lib.playlists, playTrack, libDispatch: dispatch, pbDispatch }) : []
+    return album ? albumMenuEntries({ album, from: 'artist', library: lib.tracks, playlists: lib.playlists, playTrack, libDispatch: dispatch, pbDispatch }) : []
   }, [lib.tracks, lib.playlists, playTrack, dispatch, pbDispatch])
   const artist = lib.activeArtist || ''
 
@@ -630,7 +638,7 @@ export default function ArtistDetailView() {
 
   const songRow = (s: RankedSong<Track>, i: number, list: readonly RankedSong<Track>[]) => {
     const hash = findArtHash(personaOfTrack.get(s.track.id) ?? artist, s.track.album || '')
-    const play = () => playQueue([s.track, ...list.filter((x) => x !== s).map((x) => x.track)])
+    const play = () => playQueue([s.track, ...list.filter((x) => x !== s).map((x) => x.track)], { sel: 'song' })
     return (
       <div
         key={s.track.id}
@@ -695,7 +703,7 @@ export default function ArtistDetailView() {
           <div className="ad-hero-row">
             <div className="ad-hero-actions">
               <PlayButton className="ad-btn ad-btn--play" name={artist} onPlay={() => playQueue(pageQueue)} disabled={pageQueue.length === 0} />
-              <button type="button" className="ad-btn ad-btn--ghost" onClick={() => playQueue(shuffled(ownedReleases.flatMap((g) => g.tracks)))} disabled={pageQueue.length === 0}><ShuffleGlyph />Shuffle</button>
+              <button type="button" className="ad-btn ad-btn--ghost" onClick={() => playQueue(shuffled(ownedReleases.flatMap((g) => g.tracks)), { sel: 'artist', cause: 'shuffle' })} disabled={pageQueue.length === 0}><ShuffleGlyph />Shuffle</button>
               <button
                 type="button"
                 className="ad-btn ad-btn--ghost ad-btn--more"

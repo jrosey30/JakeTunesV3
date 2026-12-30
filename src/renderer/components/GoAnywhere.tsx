@@ -26,6 +26,7 @@ import { buildGoItems, goAction, searchGo, type GoItem } from '../goAnywhere'
 import type { SmartPlaylistId, Track, ViewName } from '../types'
 import type { SettingsTab } from './SettingsModal'
 import '../styles/go-anywhere.css'
+import { noteStart } from '../listening'
 
 interface Props {
   onClose: () => void
@@ -109,7 +110,11 @@ export default function GoAnywhere({ onClose, onOpenSettings }: Props): JSX.Elem
     if (!item) return
     if (goAction(item, play) === 'play') {
       const list = tracksOf(item)
-      if (list.length > 0) playTrack(list[0], list, 0, undefined, true)
+      if (list.length > 0) {
+        const k = item.target.kind
+        noteStart(list[0], { sel: k === 'album' || k === 'artist' ? k : k === 'concert' ? 'song' : 'playlist', from: 'search' })
+        playTrack(list[0], list, 0, undefined, true)
+      }
     }
     open(item)
     onClose()

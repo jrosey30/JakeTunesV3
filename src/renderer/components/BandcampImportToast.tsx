@@ -5,6 +5,7 @@ import { useAudio } from '../hooks/useAudio'
 import { playOrderForImport } from '../../common/import-toast'
 import type { Track } from '../types'
 import '../styles/toast.css'
+import { noteStart } from '../listening'
 
 // Reuses .undo-toast styling (toast.css) for layout + slide-in/slide-out
 // animations, then overrides background / accent for the Bandcamp variant.
@@ -49,7 +50,10 @@ function PlayableSuccessToast({ message, trackIds }: { message: string; trackIds
     const byId = new Map(lib.tracks.map((t) => [t.id, t]))
     const landed = trackIds.map((id) => byId.get(id)).filter((t): t is Track => !!t)
     const queue = playOrderForImport(landed)
-    if (queue.length) playTrack(queue[0], queue, 0, undefined, true)
+    if (queue.length) {
+      noteStart(queue[0], { sel: queue.length > 1 ? 'album' : 'song' })
+      playTrack(queue[0], queue, 0, undefined, true)
+    }
     dismissToast()
   }
 

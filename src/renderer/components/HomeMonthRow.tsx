@@ -16,6 +16,7 @@ import { useScrollPersistence } from '../hooks/useScrollPersistence'
 import { monthPlaylistId, monthPlaylistName, monthTrackIds } from '../../common/release-months'
 import { EARLIER_YEARS, MONTH_ROW_TITLE, monthRow } from '../../common/home-month-row'
 import type { SmartPlaylistId, Track } from '../types'
+import { noteStart } from '../listening'
 
 type Play = (track: Track, queue?: Track[], queueIndex?: number, djTransition?: boolean, freshContext?: boolean, preserveOrder?: boolean) => void
 
@@ -76,7 +77,11 @@ export default function HomeMonthRow({ tracks, dispatch, playTrack }: Props): JS
     return (
       <MonthCard key={ym} ym={ym} songs={songs}
         open={() => dispatch({ type: 'VIEW_SMART_PLAYLIST', id: monthPlaylistId(ym) as SmartPlaylistId })}
-        play={() => { if (songs[0]) playTrack(songs[0], songs, 0, undefined, true, true) }} />
+        play={() => {
+          if (!songs[0]) return
+          noteStart(songs[0], { sel: 'playlist', selId: monthPlaylistId(ym), from: 'home' })
+          playTrack(songs[0], songs, 0, undefined, true, true)
+        }} />
     )
   }
   if (layout.thisYear.length === 0 && layout.earlier.length === 0) return null

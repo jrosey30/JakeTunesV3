@@ -34,6 +34,7 @@ import { toggleAiTapeKept } from '../aiMixtapes'
 import type { AiMixtape } from '../../common/ai-mixtapes'
 import type { GetInfoTarget } from '../../common/get-info-target'
 import type { Track } from '../types'
+import type { FoundIn } from '../../common/listening-context'
 
 type PlayTrack = (track: Track, queue?: Track[], queueIndex?: number, djTransition?: boolean, freshContext?: boolean, preserveOrder?: boolean) => void
 
@@ -61,7 +62,7 @@ export function useHomeItemMenus(): HomeItemMenusApi | null {
   return useContext(HomeItemMenusContext)
 }
 
-export function useHomeItemMenusHost(playTrack: PlayTrack): { api: HomeItemMenusApi; overlays: JSX.Element } {
+export function useHomeItemMenusHost(playTrack: PlayTrack, from?: FoundIn): { api: HomeItemMenusApi; overlays: JSX.Element } {
   const { state: lib, dispatch: libDispatch } = useLibrary()
   const { dispatch: pbDispatch } = usePlayback()
   const { openCynthia } = useCynthia()
@@ -90,9 +91,10 @@ export function useHomeItemMenusHost(playTrack: PlayTrack): { api: HomeItemMenus
       askDelete,
       openCynthia,
       at,
+      from,
     })
     setMenu({ ...at, items: withSongMenuExtras(items, askDelete, extras) })
-  }, [lib.tracks, lib.playlists, libDispatch, pbDispatch, openCynthia])
+  }, [lib.tracks, lib.playlists, libDispatch, pbDispatch, openCynthia, from])
 
   const openAlbumMenu = useCallback((e: React.MouseEvent, tracks: Track[]) => {
     e.preventDefault()
@@ -102,9 +104,9 @@ export function useHomeItemMenusHost(playTrack: PlayTrack): { api: HomeItemMenus
     setMenu({
       x: e.clientX,
       y: e.clientY,
-      items: albumMenuEntries({ album, library: lib.tracks, playlists: lib.playlists, playTrack, libDispatch, pbDispatch }),
+      items: albumMenuEntries({ album, from, library: lib.tracks, playlists: lib.playlists, playTrack, libDispatch, pbDispatch }),
     })
-  }, [lib.tracks, lib.playlists, playTrack, libDispatch, pbDispatch])
+  }, [lib.tracks, lib.playlists, playTrack, libDispatch, pbDispatch, from])
 
   const openTapeMenu = useCallback((e: React.MouseEvent, tape: AiMixtape) => {
     e.preventDefault()
@@ -119,14 +121,14 @@ export function useHomeItemMenusHost(playTrack: PlayTrack): { api: HomeItemMenus
   const openArtistMenu = useCallback((e: React.MouseEvent, name: string, tracks: Track[]) => {
     e.preventDefault()
     e.stopPropagation()
-    setMenu({ x: e.clientX, y: e.clientY, items: artistMenuEntries({ name, tracks, playlists: lib.playlists, playTrack, libDispatch, pbDispatch }) })
-  }, [lib.playlists, playTrack, libDispatch, pbDispatch])
+    setMenu({ x: e.clientX, y: e.clientY, items: artistMenuEntries({ name, tracks, from, playlists: lib.playlists, playTrack, libDispatch, pbDispatch }) })
+  }, [lib.playlists, playTrack, libDispatch, pbDispatch, from])
 
   const openPlaylistMenu = useCallback((e: React.MouseEvent, name: string, tracks: Track[], open: () => void) => {
     e.preventDefault()
     e.stopPropagation()
-    setMenu({ x: e.clientX, y: e.clientY, items: playlistMenuEntries({ name, tracks, open, playlists: lib.playlists, playTrack, libDispatch, pbDispatch }) })
-  }, [lib.playlists, playTrack, libDispatch, pbDispatch])
+    setMenu({ x: e.clientX, y: e.clientY, items: playlistMenuEntries({ name, tracks, open, from, playlists: lib.playlists, playTrack, libDispatch, pbDispatch }) })
+  }, [lib.playlists, playTrack, libDispatch, pbDispatch, from])
 
   const api = useMemo(() => ({ openSongMenu, openAlbumMenu, openTapeMenu, openArtistMenu, openPlaylistMenu }), [openSongMenu, openAlbumMenu, openTapeMenu, openArtistMenu, openPlaylistMenu])
   const overlays = (

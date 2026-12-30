@@ -102,6 +102,8 @@ import { syncFailureCopy } from '../common/sync-failure-copy'
 import { bumpArtRevisions } from './artRevision'
 import { createLibrarySaveBase } from './librarySaveBase'
 import type { MergeRefusal } from '../common/library-edit-merge'
+import { noteAutoPause, noteControl, noteEnding } from './listening'
+import { useListeningContext } from './useListeningContext'
 
 // What each library save was built on: a save refused for another writer's changes keeps its edits (librarySaveBase.ts).
 const saveBase = createLibrarySaveBase<Track>()
@@ -135,7 +137,10 @@ function AppInner() {
   // exactly one interval runs regardless of how many other components
   // call useAudio() for accessor functions. See useAudio.ts heartbeat
   // effect for the full rationale.
-  const { togglePlayPause, nextTrack, prevTrack, seek, setVolume, stopPlayback } = useAudio({ primary: true })
+  const { togglePlayPause, nextTrack: skipOn, prevTrack: skipBack, seek, setVolume, stopPlayback } = useAudio({ primary: true })
+  // Every Next and Previous that comes through here is his: keys, media keys, menu, the macOS widget (listening.ts).
+  const nextTrack = useCallback(() => { noteControl('next'); skipOn() }, [skipOn])
+  const prevTrack = useCallback(() => { noteControl('previous'); skipBack() }, [skipBack])
   // Full Sets pick up where Jake left off (fullsetResume.ts); songs are untouched.
   useFullSetResume(seek)
   const { state: pbState } = usePlayback()
@@ -233,6 +238,7 @@ function AppInner() {
     return () => window.removeEventListener(OPEN_PREFERENCES_EVENT, onOpen)
   }, [])
   const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS)
+  useListeningContext(appSettings.crossfade)
   // Bug #1 data-loss guard: shown when NAS reconnects mid-session while
   // we're in local-fallback mode. Saves get refused in main until restart.
   const [saveLockReason, setSaveLockReason] = useState<string | null>(null)
@@ -1562,6 +1568,7 @@ function AppInner() {
     const playingId = pbState.nowPlaying?.id
     if (playingId == null) return
     const stillExists = libState.tracks.some(t => t.id === playingId)
+    if (!stillExists) noteEnding('interrupted')
     if (!stillExists) stopPlayback()
   }, [libState.tracks, pbState.nowPlaying, stopPlayback])
 
@@ -1731,7 +1738,7 @@ function AppInner() {
         case 'play-pause': if (!radioTransportNow('play-pause')) togglePlayPause(); break
         // Distinct, idempotent pause / play — sent by pause-for-calls (main)
         // through the same media-key path a hardware key uses. A call turns the Radio off too.
-        case 'pause': if (!radioTransportNow('play-pause') && isPlayingRef.current) togglePlayPause(); break
+        case 'pause': if (isPlayingRef.current) noteAutoPause(); if (!radioTransportNow('play-pause') && isPlayingRef.current) togglePlayPause(); break
         case 'play': if (!isPlayingRef.current) togglePlayPause(); break
         case 'next-track': if (!radioTransportNow('next')) nextTrack(); break
         case 'prev-track': if (!radioTransportNow('previous')) prevTrack(); break
