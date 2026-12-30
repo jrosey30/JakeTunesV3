@@ -81,11 +81,24 @@ describe('mergeIntoPool', () => {
     const r = mergeIntoPool([], [{ id: Number.NaN }, { id: 7 }], never)
     assert.deepEqual(r.ids, [7])
   })
+
+  it('keeps song 0 and never turns a blank drop into that song', () => {
+    assert.deepEqual(mergeIntoPool([1], [{ id: 0 }], never).ids, [1, 0])
+    for (const id of [null, '', [], undefined]) {
+      const r = mergeIntoPool([1, 2], [{ id } as { id: number }], never)
+      assert.deepEqual(r.ids, [1, 2], `${JSON.stringify(id) ?? String(id)} is not a song`)
+      assert.equal(r.added, 0)
+    }
+  })
 })
 
 describe('removeFromPool', () => {
   it('removes only the named ids', () => {
     assert.deepEqual(removeFromPool([1, 2, 3, 4], [2, 4, 9]), [1, 3])
+  })
+  it('a blank removal is not song 0', () => {
+    assert.deepEqual(removeFromPool([0, 1, 2], [0]), [1, 2])
+    assert.deepEqual(removeFromPool([0, 1, 2], [null as unknown as number, '' as unknown as number]), [0, 1, 2])
   })
 })
 
@@ -101,5 +114,14 @@ describe('no song rides two iPods (one Pool per iPod, step 2)', () => {
   })
   it('the first iPod listed owns a song two of them (wrongly) share', () => {
     assert.deepEqual(blockedByOtherIpods(cands([9]), [{ name: 'Red', ids: [9] }, { name: 'Blue', ids: [9] }]).blocked, [{ id: 9, by: 'Red' }])
+  })
+  it('song 0 on another iPod is blocked; a blank is never that song', () => {
+    assert.deepEqual(blockedByOtherIpods(cands([0, 1]), [{ name: 'Red', ids: [0] }]).blocked, [{ id: 0, by: 'Red' }])
+    const blankOther = blockedByOtherIpods(cands([0]), [{ name: 'Red', ids: [null as unknown as number] }])
+    assert.deepEqual(blankOther.allowed.map((c) => c.id), [0])
+    assert.deepEqual(blankOther.blocked, [])
+    const blankDrop = blockedByOtherIpods([{ id: null as unknown as number }], [{ name: 'Red', ids: [0] }])
+    assert.deepEqual(blankDrop.allowed, [])
+    assert.deepEqual(blankDrop.blocked, [])
   })
 })
