@@ -194,7 +194,7 @@ def door_of(x, picks):
         return 'dj'
     if x.get('sel') == 'mix':
         return 'mix'
-    if x.get('from') == 'weekly' or sel_id == 'listen-more-weekly' or rec.startswith('gem:'):   # Home's gems are that list
+    if x.get('from') == 'weekly' or sel_id in ('listen-more-weekly', 'jaketunes-listen-more-weekly') or rec.startswith('gem:'):   # Home's gems are that list
         return 'weekly'
     if x.get('from') in ('mix', 'suggestions', 'store'):
         return x['from']

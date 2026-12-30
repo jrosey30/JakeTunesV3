@@ -742,6 +742,7 @@ class DiscoveryTest(Base):
     def test_every_door_the_app_opens_is_known(self):
         doors = [({'sel': 'mix', 'from': 'home'}, 'mix'), ({'sel': 'mix', 'from': 'dj'}, 'dj'),
                  ({'sel': 'playlist', 'selId': 'listen-more-weekly', 'from': 'playlist'}, 'weekly'), ({'sel': 'song', 'from': 'weekly'}, 'weekly'),
+                 ({'sel': 'playlist', 'selId': 'jaketunes-listen-more-weekly'}, 'weekly'),
                  ({'sel': 'song', 'from': 'home', 'rec': 'gem:5'}, 'weekly'), ({'sel': 'song', 'from': 'home'}, None),
                  ({'sel': 'song', 'from': 'suggestions'}, 'suggestions'), ({'sel': 'song', 'rec': 'song:a:b'}, 'store'), ({'sel': 'song', 'from': 'search'}, None)]
         for x, want in doors:
