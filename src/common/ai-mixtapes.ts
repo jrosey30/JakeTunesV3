@@ -1,22 +1,17 @@
 /**
- * Daily AI tapes on the desktop (2026-10-22, parity gap #9) — the phone's
- * Home rail of today's tapes, Keep, and the tapes Keep sends to the shelf.
+ * The daily tapes Jake kept (2026-10-22, parity gap #9; an archive since Brief 281, 2026-12-30).
  *
- * homemini mints each day's mixes into AI MIXTAPES (Mobile Brief 133: one
- * side, ≤25 songs, one song per artist, mix order kept). A new day's mint
- * replaces every UNKEPT tape; a kept tape is permanent. Both devices read the
- * same store (GET /api/mixtapes) and flip the same flag
- * (POST /api/mixtapes/ai/:id/keep), so a Keep on either one shows on both.
+ * Until then homemini made each day's mixes into AI MIXTAPES (Mobile Brief 133: one side, 25 songs
+ * at most, one per artist) and Keep made one permanent. Now the day's mixes are playlists and no
+ * tape is made; GET /api/mixtapes still serves the kept ones. Both devices read that store, and
+ * "Remove from Mixtapes" (POST /api/mixtapes/ai/:id/keep) shows on both.
  *
- * Only the AI tapes are taken from that reply. The rest of it is this Mac's
- * own mixtapes.json, published to the NAS for the phone — the desktop already
- * has those from its own file, and drawing them twice would double the shelf.
+ * Only the AI tapes are taken from that reply. The rest of it is this Mac's own mixtapes.json,
+ * published to the NAS for the phone; the desktop already has those from its own file.
  *
- * ⚠️ TWIN: JakeTunesMobile ios/JakeTunesMobile/MixesSection.swift `dailyTapes`
- *   (the rail = AI tapes not kept) and MixtapesCollectionView.swift `kept`
- *   (the shelf's KEPT FROM THE DAILIES band). Same two filters, same order.
- * ⚠️ TWIN: JakeTunesMobile backend/src/util/aiMixtapes.ts `loadAiMixtapes` —
- *   the wire shape parsed here (`source: 'ai'`, `kept`, one side of tracks).
+ * ⚠️ TWIN: JakeTunesMobile ios/JakeTunesMobile/MixtapesCollectionView.swift `kept`.
+ * ⚠️ TWIN: JakeTunesMobile backend/src/util/aiMixtapes.ts `loadAiMixtapes`, the wire shape parsed
+ *   here (`source: 'ai'`, `kept`, one side of tracks).
  */
 import { toSongId } from './song-id.ts'
 
@@ -85,11 +80,6 @@ export function parseAiMixtapes(body: unknown): AiMixtape[] | null {
     })
   }
   return out
-}
-
-/** Home's rail: today's batch, the disposable tapes (phone `dailyTapes`). */
-export function dailyAiTapes(all: readonly AiMixtape[]): AiMixtape[] {
-  return all.filter((t) => !t.kept)
 }
 
 /** The shelf's kept tapes: daily tapes made permanent by Keep (phone `kept`). */

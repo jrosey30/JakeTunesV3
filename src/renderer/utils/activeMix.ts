@@ -1,5 +1,5 @@
 /**
- * 4.5: holder for the mix being viewed in MixDetailView. "Your Mixes" cards are
+ * 4.5: holder for the mix being viewed in MixDetailView. Daily mixes are
  * ephemeral (fetched from the homemini backend, not in the library), so they
  * can't be routed by a library key like albums are. Instead the card stashes
  * the mix here and flips the view to 'mix-detail'; MixDetailView reads it back.
@@ -27,6 +27,15 @@ export interface SavedMix {
   title: string
   subtitle: string
   trackIds: number[]
+}
+
+/** On Repeat is a playlist of its own already, so its mix is not one of the day's
+ *  (⚠️ TWIN: JakeTunesMobile backend/src/util/dailyMixPlaylists.ts). */
+export const isDailyMix = (mix: { id: string }): boolean => mix.id !== 'mix-onrepeat'
+
+/** A daily mix is gone tomorrow: this is the playlist that keeps it. */
+export function playlistFromMix(mix: VibeMix, at: number): { id: string; name: string; trackIds: number[] } {
+  return { id: `pl-${at}`, name: mix.title, trackIds: mix.tracks.map((t) => t.id) }
 }
 
 let active: VibeMix | null = null

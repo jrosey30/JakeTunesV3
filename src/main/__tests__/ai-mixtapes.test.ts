@@ -10,7 +10,7 @@ import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  parseAiMixtapes, dailyAiTapes, keptAiTapes, withAiTapeKept, aiTapeKeepPath, type AiMixtape, type AiMixtapesState,
+  parseAiMixtapes, keptAiTapes, withAiTapeKept, aiTapeKeepPath, type AiMixtape, type AiMixtapesState,
 } from '../../common/ai-mixtapes.ts'
 import { createAiMixtapesClient, AI_MIXTAPES_CACHE_FILE, type FetchLike } from '../ai-mixtapes-client.ts'
 import { COMPANION_HEADER, COMPANION_TOKEN_ENV } from '../hub-companion.ts'
@@ -71,9 +71,8 @@ describe('ai mixtapes — wire parse and filters', () => {
     assert.deepEqual(tapes.map((t) => [t.id, t.kept, t.trackIds]), [['ai-y', false, [1]]])
   })
 
-  it('the rail is the tapes not kept; the shelf is the kept ones (the phone’s dailyTapes / kept)', () => {
+  it('the shelf is the kept tapes', () => {
     const tapes = parseAiMixtapes(BODY) as AiMixtape[]
-    assert.deepEqual(dailyAiTapes(tapes).map((t) => t.id), ['ai-2026-10-22-mix-a', 'ai-2026-10-22-mix-b'])
     assert.deepEqual(keptAiTapes(tapes).map((t) => t.id), ['ai-2026-10-19-mix-c'])
     const flipped = withAiTapeKept(tapes, 'ai-2026-10-22-mix-b', true)
     assert.deepEqual(keptAiTapes(flipped).map((t) => t.id), ['ai-2026-10-22-mix-b', 'ai-2026-10-19-mix-c'])
