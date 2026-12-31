@@ -11,6 +11,7 @@ import type { IpcRegistrar } from '../ipc-register.ts'
 import { REFUSED_SENDER } from '../ipc-register.ts'
 import { safeIpcError } from '../safe-ipc-error'
 import { stripMemoryFor, negativeExamples, type LedgerRowLike } from '../../common/strip-memory.ts'
+import { songIdsFrom } from '../../common/song-id.ts'
 import { makeImpressionDedupe } from '../impression-dedupe.ts'
 import { currentTasteState, isUsable } from '../taste-state.ts'
 import { currentTop1000Scores, isTop1000Usable } from '../top1000-scores.ts'
@@ -100,7 +101,7 @@ export function registerTasteIpc(ipc: IpcRegistrar): void {
   ipc.handle('strip-memory', async (_e, playlistId: string, memberIds: number[]) => {
     try {
       if (typeof playlistId !== 'string' || !playlistId) return { ok: false, hidden: [], negatives: [] }
-      const members = new Set((Array.isArray(memberIds) ? memberIds : []).map(Number))
+      const members = new Set(songIdsFrom(memberIds))
       const memory = stripMemoryFor(await stripRows(), playlistId, members, Date.now())
       return { ok: true, hidden: [...memory.keys()], negatives: negativeExamples(memory) }
     } catch (err) {

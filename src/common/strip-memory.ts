@@ -24,6 +24,8 @@
  * counts "repeat failures" with the same rule.
  */
 
+import { toSongId } from './song-id.ts'
+
 export const REFRESH_HIDE_COUNT = 2
 export const REFRESH_HIDE_DAYS = 90
 const DAY_MS = 86_400_000
@@ -61,8 +63,8 @@ export function stripMemoryFor(
   const latestAddElsewhere = new Map<number, boolean>()
   for (const r of rows) {
     if (r.surface !== 'strip' || !r.key || String(r.key.playlistId ?? '') !== playlistId) continue
-    const id = Number(r.key.trackId)
-    if (!Number.isFinite(id)) continue
+    const id = toSongId(r.key.trackId)
+    if (id === null) continue
     const t = Date.parse(r.ts ?? '')
     if (!Number.isFinite(t)) continue
     if (r.verdict === 'reject') rejected.add(id)

@@ -5,6 +5,8 @@
  */
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { stripMemoryFor, negativeExamples, REFRESH_HIDE_DAYS } from '../../common/strip-memory.ts'
 
 const DAY = 86_400_000
@@ -47,5 +49,20 @@ describe('stripMemoryFor', () => {
     const m = stripMemoryFor([row('refresh', 4, 9), row('refresh', 4, 2)], 'pl-1', new Set(), NOW)
     assert.equal(m.size, 1)
     assert.deepEqual(negativeExamples(m), [])
+  })
+
+  it('song 0 can be hidden; a blank ledger id is never that song', () => {
+    const hidden0 = stripMemoryFor([row('reject', 0, 1)], 'pl-1', new Set(), NOW)
+    assert.deepEqual(hidden0.get(0), { reason: 'rejected', until: null })
+    for (const blank of ['', null, false, []]) {
+      const rows = [{ ts: at(1), surface: 'strip', verdict: 'reject', key: { trackId: blank, playlistId: 'pl-1' } }]
+      assert.equal(stripMemoryFor(rows, 'pl-1', new Set(), NOW).size, 0, `blank ${JSON.stringify(blank)} must not hide song 0`)
+    }
+  })
+
+  it('the strip-memory IPC keeps song 0 as a member and never turns a blank into that song', () => {
+    const ipc = readFileSync(join(import.meta.dirname, '../ipc/taste-ipc.ts'), 'utf8')
+    assert.match(ipc, /songIdsFrom\(memberIds\)/)
+    assert.doesNotMatch(ipc, /memberIds : \[\]\)\.map\(Number\)/)
   })
 })
