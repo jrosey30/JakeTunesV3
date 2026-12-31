@@ -23,6 +23,7 @@ import YirImg, { useYirImage, type YirCtx } from './YirImg'
 import { findSong, albumSongs } from './yirData'
 import { slidePlay, type Slide, type StoryPlay, type StoryImage, type Viz, type Tile } from '../../../common/yir-story'
 import type { Track } from '../../types'
+import { noteStart } from '../../listening'
 
 const LAYERS = ['The tip', 'Just below', 'Below', 'Deep water', 'Abyss']
 /** Seat-map colors per legend place (the artist of the year is always the orange). */
@@ -420,6 +421,8 @@ export default function YirStory({ slides, ctx, onClose, onSeeAll }: { slides: S
     if (!force && key === lastPlay.current) { setPlaying(r.label); return }
     lastPlay.current = key
     setPlaying(r.label)
+    // A card plays by itself; only a row he presses (force) is his.
+    noteStart(r.queue[0], { sel: r.queue.length > 1 ? 'album' : 'song', from: 'year-in-review', cause: force ? 'tap' : 'auto' })
     playTrack(r.queue[0], r.queue, 0, undefined, true)
   }, [ctx.tracks, playTrack])
 

@@ -15,6 +15,7 @@ import { makeImpressionDedupe } from '../impression-dedupe.ts'
 import { currentTasteState, isUsable } from '../taste-state.ts'
 import { currentTop1000Scores, isTop1000Usable } from '../top1000-scores.ts'
 import { currentReleaseMonths } from '../release-months.ts'
+import { currentTasteIntent } from '../taste-intent.ts'
 import { elsewhereLedgerRows } from '../taste-elsewhere.ts'
 import { unionLedgerRows } from '../../common/taste-shared.ts'
 import { triggerSync } from '../sync-orchestrator'
@@ -127,6 +128,9 @@ export function registerTasteIpc(ipc: IpcRegistrar): void {
     for (const [id, row] of s.tracks) pct[id] = row[0]
     return { ok: true, usable: true, builtAt: new Date(s.builtAtMs).toISOString(), answered: s.answered, pct }
   }, { public: true })
+  // How much more he chooses a song than it merely plays (taste-intent.ts): a nudge on the
+  // strip's taste term. usable:false until homemini's switch is on → the strip as it was.
+  ipc.handle('get-taste-intent', () => currentTasteIntent(), { public: true })
   // This year's releases by month (release-months.ts) for the sidebar's month playlists.
   ipc.handle('get-release-months', async () => {
     const r = currentReleaseMonths()

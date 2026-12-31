@@ -45,6 +45,7 @@ import { setNotice } from '../activity'
 import { PauseIcon, PlayIcon } from '../components/TransportIcons'
 import { SpeakerPlayingIcon } from '../assets/icons/SpeakerIcon'
 import { subscribeFullSetSpots, getFullSetSpots, ensureFullSetSpotsLoaded, requestFullSetStartFromTop } from '../fullsetResume'
+import { noteStart } from '../listening'
 
 function mmss(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -103,6 +104,7 @@ export default function ConcertDetailView() {
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
     const queue = sets.map((e) => lib.tracks.find((t) => t.id === e.mergedTrackId)).filter(Boolean) as Track[]
     const idx = Math.max(0, queue.findIndex((t) => t.id === mergedTrack.id))
+    noteStart(mergedTrack, { sel: 'song' })
     playTrack(mergedTrack, queue.length ? queue : [mergedTrack], idx, undefined, true)
   }, [mergedTrack, setPlaying, pb.isPlaying, pb.repeat, pbDispatch, lib.tracks, playTrack, togglePlayPause])
   // The page's button is the show's play and pause (2026-12-16; Jake: "when i press play on a

@@ -5,6 +5,7 @@ import { useAudio } from '../../hooks/useAudio'
 import '../../styles/queue.css'
 import { formatDuration } from '../../../common/format-duration'
 import { motionMs } from '../../motion'
+import { noteQueued, noteStart } from '../../listening'
 
 
 export type QueuePanelHandle = { requestClose: () => void }
@@ -117,6 +118,7 @@ const QueuePanel = forwardRef<QueuePanelHandle, { onClose: () => void }>(functio
         newQueue = [...state.queue, ...tracks]
         startIndex = state.queue.length
       }
+      noteStart(tracks[0], { sel: 'queue', from: 'queue' })
       playTrack(tracks[0], newQueue, startIndex, undefined, true)
       setDropIndex(null)
       return
@@ -127,8 +129,10 @@ const QueuePanel = forwardRef<QueuePanelHandle, { onClose: () => void }>(functio
     // the feedback: the song appears where it was dropped.
     if (dropIndex !== null) {
       const absIndex = state.queueIndex + 1 + dropIndex
+      noteQueued(tracks, absIndex, { sel: 'song' })
       dispatch({ type: 'INSERT_IN_QUEUE', tracks, atIndex: absIndex })
     } else {
+      noteQueued(tracks, 'end', { sel: 'song' })
       dispatch({ type: 'ADD_TO_QUEUE', tracks })
     }
     setDropIndex(null)
@@ -246,7 +250,7 @@ const QueuePanel = forwardRef<QueuePanelHandle, { onClose: () => void }>(functio
                 className="queue-item"
                 draggable
                 onDragStart={(e) => handleItemDragStart(e, i)}
-                onDoubleClick={() => playTrack(track, state.queue, state.queueIndex + 1 + i, undefined, false)}
+                onDoubleClick={() => { noteStart(track, { cause: 'queue-tap', sel: 'queue', from: 'queue' }); playTrack(track, state.queue, state.queueIndex + 1 + i, undefined, false) }}
                 onDragOver={(e) => handleItemDragOver(e, i)}
               >
                 <div className="queue-item-num">{i + 1}</div>

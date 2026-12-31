@@ -79,6 +79,8 @@ import SortArrowIcon from './SortArrowIcon'
 import { TitleStar, type StarDispatch } from './StarRating'
 import type { SortColumn, Track } from '../types'
 import '../styles/songs.css'
+import { noteStart } from '../listening'
+import { foundIn } from '../../common/listening-context'
 
 /** Row height — the CSS --row-height token (variables.css). Both move together. */
 const ROW_HEIGHT = 18
@@ -388,8 +390,8 @@ export default function SongTable(props: SongTableProps): JSX.Element {
   const [dragOverKey, setDragOverKey] = useState<string | null>(null)
 
   // Everything a stable handler reads, read at the moment it runs.
-  const live = useRef({ tracks, lib, pb, sort, onSort, onRemove, onReorder, onDropSongs, playFrom, playTrack, coverFlow })
-  live.current = { tracks, lib, pb, sort, onSort, onRemove, onReorder, onDropSongs, playFrom, playTrack, coverFlow }
+  const live = useRef({ listKey, tracks, lib, pb, sort, onSort, onRemove, onReorder, onDropSongs, playFrom, playTrack, coverFlow })
+  live.current = { listKey, tracks, lib, pb, sort, onSort, onRemove, onReorder, onDropSongs, playFrom, playTrack, coverFlow }
 
   // ── Selection: the library's; a new list (or a new order) starts clean ──
   const lastClickedIdx = useRef(-1)
@@ -410,6 +412,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
   const play = useCallback((idx: number) => {
     const { tracks: list, playFrom: from, playTrack: pt } = live.current
     if (!list[idx]) return
+    noteStart(list[idx], { sel: 'song', from: foundIn(live.current.listKey, !!live.current.lib.searchQuery) })
     if (from) from(idx)
     else pt(list[idx], list, idx, undefined, true)
   }, [])
@@ -788,6 +791,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
       deleteLabel: onRemove ? (songs.length > 1 ? `Delete ${songs.length} Songs from Library` : 'Delete from Library') : undefined,
       extras,
       openCynthia,
+      from: foundIn(listKey, !!lib.searchQuery),
       at: { x: ctxMenu.x, y: ctxMenu.y },
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps

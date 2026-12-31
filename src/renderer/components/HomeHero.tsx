@@ -43,6 +43,7 @@ import { nyDate } from '../../common/concerts-feed'
 import type { Track } from '../types'
 import PlayButton from './PlayButton'
 import '../styles/home-hero.css'
+import { noteStart } from '../listening'
 
 type HeroAction =
   | { type: 'VIEW_ALBUM_DETAIL'; albumKey: string }
@@ -175,11 +176,13 @@ export default function HomeHero({ tracks, allTracks, artworkMap, artIndex, show
   const play = useCallback(() => {
     if (ordered.length === 0) return
     // Front to back from track 1, verbatim (preserveOrder: shuffle can't reorder a record).
+    noteStart(ordered[0], { sel: 'album', from: 'home' })
     playTrack(ordered[0]!, ordered, 0, undefined, true, true)
   }, [ordered, playTrack])
   const shuffle = useCallback(() => {
     if (ordered.length === 0) return
     const q = shuffled(ordered)
+    noteStart(q[0], { sel: 'album', from: 'home', cause: 'shuffle' })
     playTrack(q[0]!, q, 0, undefined, true, true)
   }, [ordered, playTrack])
   const playRef = useRef(play)

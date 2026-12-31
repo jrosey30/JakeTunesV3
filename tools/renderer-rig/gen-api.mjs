@@ -49,7 +49,8 @@ function collect(objLit, prefix) {
     const has = (m) => calls.find((c) => c.m === m)
     let kind = 'special'
     let channel = null
-    if (has('on')) { kind = 'on'; channel = has('on').channel }
+    const listens = has('on') ?? has('once')
+    if (listens) { kind = 'on'; channel = listens.channel }
     else if (has('invoke')) { kind = 'invoke'; channel = has('invoke').channel }
     else if (has('sendSync')) { kind = 'sync'; channel = has('sendSync').channel }
     else if (has('send')) { kind = 'send'; channel = has('send').channel }

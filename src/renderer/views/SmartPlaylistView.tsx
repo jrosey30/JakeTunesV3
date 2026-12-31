@@ -44,6 +44,8 @@ import '../styles/songs.css'
 import SongTable, { type SongTableLead, type SongTableCoverFlowLink } from '../components/SongTable'
 import { useListSort } from '../hooks/useListSort'
 import { filterSongs, sortSongs } from '../utils/songTableRules'
+import { noteStart } from '../listening'
+import { foundIn } from '../../common/listening-context'
 
 /** The speaker's place before the rank (songs.css .rank-horn, and the gap after it). */
 const RANK_HORN_WIDTH = 17
@@ -885,7 +887,10 @@ export default function SmartPlaylistView() {
           {sortedTracks.length > 0 && (
             <button
               className="playlist-view-play"
-              onClick={() => playTrack(sortedTracks[0], sortedTracks, 0, undefined, true)}
+              onClick={() => {
+                noteStart(sortedTracks[0], { sel: 'playlist', selId: playlistId ?? undefined, from: foundIn(`smart:${playlistId ?? ''}`) })
+                playTrack(sortedTracks[0], sortedTracks, 0, undefined, true)
+              }}
             >
               Play All
             </button>

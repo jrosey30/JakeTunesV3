@@ -57,6 +57,7 @@ import '../styles/album-page.css'
 import '../styles/album-stage.css'
 import { planConcertStart } from '../../common/concert-start'
 import { jewelCasePhotoVars } from '../../common/jewel-case-photo'
+import { noteStart } from '../listening'
 
 // The album page (Brief 275, built 2026-12-24 to Jake's approved drawing: "yes build it").
 // One dark page in the cover's own colour (common/page-tint.ts). Two columns:
@@ -271,6 +272,7 @@ export default function AlbumDetailView() {
     if (plan.action === 'none') return
     // A stale repeat-one would loop the entire merged set.
     if (plan.clearRepeatOne) pbDispatch({ type: 'SET_REPEAT', mode: 'off' })
+    noteStart(mergedTrack, { sel: 'song', from: 'album' })
     playTrack(mergedTrack, [mergedTrack], 0, undefined, true)
   }, [mergedTrack, setPlaying, pb.repeat, pbDispatch, playTrack])
 
@@ -535,9 +537,9 @@ export default function AlbumDetailView() {
               <h1 className="apg-title" style={{ fontSize: titleFit.size }}>{title.main}</h1>
               {title.sub && <div className="apg-title-sub">{title.sub}</div>}
               <div className="apg-actions">
-                <PlayButton className="ad-btn ad-btn--play" name={albumName} onPlay={() => playTrack(tracks[0], tracks, 0, undefined, true)} />
+                <PlayButton className="ad-btn ad-btn--play" name={albumName} onPlay={() => { noteStart(tracks[0], { sel: 'album', from: 'album' }); playTrack(tracks[0], tracks, 0, undefined, true) }} />
                 {tracks.length > 1 && (
-                  <button type="button" className="ad-btn ad-btn--ghost" onClick={() => { const s = shuffle(tracks); if (s.length) playTrack(s[0], s, 0, undefined, true) }}>{ICON_SHUFFLE}Shuffle</button>
+                  <button type="button" className="ad-btn ad-btn--ghost" onClick={() => { const s = shuffle(tracks); if (s.length) { noteStart(s[0], { sel: 'album', from: 'album', cause: 'shuffle' }); playTrack(s[0], s, 0, undefined, true) } }}>{ICON_SHUFFLE}Shuffle</button>
                 )}
                 <button
                   type="button"
@@ -777,7 +779,7 @@ export default function AlbumDetailView() {
                         artClassName="ad-cover-art ad-lift"
                         onOpen={() => openAlbum(r.key)}
                         // Album Mode gate: the ▶ only on a complete record.
-                        onPlay={isCompleteRecord(r.rows) ? () => { const o = sortAlbumTracks(r.rows); if (o.length) playTrack(o[0], o, 0, undefined, true, true) } : undefined}
+                        onPlay={isCompleteRecord(r.rows) ? () => { const o = sortAlbumTracks(r.rows); if (o.length) { noteStart(o[0], { sel: 'album', from: 'album' }); playTrack(o[0], o, 0, undefined, true, true) } } : undefined}
                         onMenu={(e) => setTileMenu({ x: e.clientX, y: e.clientY, rows: r.rows })}
                         dragIds={() => sortAlbumTracks(r.rows).map((t) => t.id)}
                         title={`Open ${r.name}`}

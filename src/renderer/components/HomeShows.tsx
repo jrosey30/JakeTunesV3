@@ -59,6 +59,7 @@ import {
   nightsOf, nightWhen, nyDate, runNightsLine, runStamp, ticketUrl, whereLine,
   type ActNight, type ConcertItem, type ConcertsFeedState, type MarkFilter,
 } from '../../common/concerts-feed'
+import { noteStart } from '../listening'
 
 /** How much of each list the rail shows before "See All". */
 const RANKED_RAIL = 24
@@ -578,7 +579,7 @@ function LatelyPanel({ artist, lately, close, openLink }: { artist: string; late
               type="button"
               className="home-concert-lately-play"
               // The band's running order IS the point: preserveOrder, like a mix.
-              onClick={() => playTrack(owned[0], owned, 0, undefined, true, true)}
+              onClick={() => { noteStart(owned[0], { sel: 'artist', from: 'home' }); playTrack(owned[0], owned, 0, undefined, true, true) }}
             >
               {latelyPlayLabel(owned.length)}
             </button>

@@ -121,6 +121,7 @@ the first render needs). The driver `h`:
 | `cover-flow.mjs` | Cover Flow under a trackpad, frame by frame: one motion per swipe, even steps, no standing still, frames missed. Give it `--art-index`, or the covers are blank |
 | `full-set-pause.mjs` | A Full Set's button, on its card and on its page: play starts it and turns to the pause bars, pause pauses it and turns back |
 | `ranked-playing-row.mjs` | The Top 1000 and Top 25 row that is playing keeps its rank and movement, with the speaker before them |
+| `listening-context.mjs` | what keeping why songs start costs while a song plays (Brief 278), its queue the whole library. `RIG_LISTENING=on` is this Mac's switch on; without it, off, as it ships |
 | `home-one-page.mjs` | the Home as one page: the rows in order, the month row (one line, scrolls sideways, opens its playlist), no Made for You and no month sections in the sidebar |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.

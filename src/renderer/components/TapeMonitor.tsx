@@ -18,6 +18,7 @@ import { useAudio } from '../hooks/useAudio'
 import { talkoversDue } from '../../common/tape-physics'
 import { getTapeSession, setTapeSession, getMixtapes, getPendingTapeSeek, setPendingTapeSeek, subscribeMixtapes } from '../mixtapes'
 import { initTapeDeck, tapeMotorStart, tapeFlipRitual } from '../tapeDeck'
+import { noteEnding } from '../listening'
 
 // Cassette voicing rides the same session lifecycle this monitor enforces.
 initTapeDeck()
@@ -147,6 +148,7 @@ export default function TapeMonitor() {
     if (pb.position >= cut.cutSec) {
       firedForRef.current = nowId
       if (cut.thenStop) {
+        noteEnding('tape')
         pbDispatch({ type: 'STOP' })
         setTapeSession(null)
       } else {
@@ -160,6 +162,7 @@ export default function TapeMonitor() {
         tapeFlipRitual()
         window.setTimeout(() => {
           if (getTapeSession() === sessionAtCut && nowIdRef.current === idAtCut) {
+            noteEnding('tape')
             pbDispatch({ type: 'NEXT_TRACK' })
           }
         }, 1380)

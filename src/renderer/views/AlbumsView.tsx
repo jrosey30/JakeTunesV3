@@ -28,6 +28,7 @@ import { albumMenuEntries } from '../utils/libraryMenus'
 // 2026-10-18 — TOP 20 ISLAND ALBUMS, synced with the phone through homemini.
 import IslandAlbumsShelf from '../components/IslandAlbumsShelf'
 import { useSyncedPicksLive } from '../syncedPicks'
+import { noteStart } from '../listening'
 
 export default function AlbumsView() {
   const { state: lib, dispatch: libDispatch } = useLibrary()
@@ -175,7 +176,9 @@ export default function AlbumsView() {
   const gridItems = useMemo((): AlbumGridItem[] => albumMeta.map((m) => ({ ...m, artHash: findArtHash(m.album) })), [albumMeta, findArtHash])
   const openAlbumMenu = useCallback((e: ReactMouseEvent, album: Album) => setCtxMenu({ x: e.clientX, y: e.clientY, album }), [])
   const playFullAlbum = useCallback((ordered: Track[]) => {
-    if (ordered.length) playTrack(ordered[0], ordered, 0, undefined, true, /* an album's running order IS the record */ true)
+    if (!ordered.length) return
+    noteStart(ordered[0], { sel: 'album', from: getPageFilter('albums') ? 'search' : 'album' })
+    playTrack(ordered[0], ordered, 0, undefined, true, /* an album's running order IS the record */ true)
   }, [playTrack])
 
   const viewRootRef = useRef<HTMLDivElement>(null)

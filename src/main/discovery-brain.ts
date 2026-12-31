@@ -67,6 +67,14 @@ export function pickTasteExemplars(tracks: BrainScoreTrack[], cap = 400): number
   return scored.slice(0, cap).map((s) => s.id)
 }
 
+/** The same, from what he chose himself (Brief 278): starred, or started by his own hand six times.
+ *  `chosen` is each song's deliberate plays. A song that only played by itself, however often, is no
+ *  exemplar. A song `chosen` says nothing about (its plays are from before anyone kept track) is
+ *  judged by its play count, as above. NOT used yet: pickTasteExemplars decides everywhere. */
+export function pickChosenExemplars(tracks: BrainScoreTrack[], chosen: ReadonlyMap<number, number>, cap = 400): number[] {
+  return pickTasteExemplars(tracks.map((t) => ({ ...t, playCount: (typeof t.id === 'number' ? chosen.get(t.id) : undefined) ?? t.playCount })), cap)
+}
+
 // ── Verdict adjustment (2026-08-21, C of the pick-quality overhaul) ──
 // A rejection's blast radius. Below the margin a reject says nothing about
 // this candidate (everything is ~0.3 from everything in this space); above

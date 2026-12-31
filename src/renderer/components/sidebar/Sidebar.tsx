@@ -47,6 +47,7 @@ import { ipodDeviceOf, ipodWords } from '../../../common/ipod-menu'
 import { publishIpods, type KnownIpodRow } from '../../ipodMenu'
 import { STORE_ROWS } from '../../../common/shop-names'
 import { shuffle as shuffled } from '../../../common/shuffle'
+import { noteAct, noteEnding, noteStart } from '../../listening'
 
 const NO_IPOD_IDS: number[] = []
 
@@ -545,7 +546,9 @@ export default function Sidebar() {
     const byId = new Map(state.tracks.map(t => [t.id, t]))
     const list = pl.trackIds.map(id => byId.get(id)).filter((t): t is Track => t !== undefined)
     const q = shuffle ? shuffled(list) : list
-    if (q.length) playTrack(q[0], q, 0, undefined, true)
+    if (!q.length) return
+    noteStart(q[0], { sel: 'playlist', selId: playlistId, from: 'playlist', cause: shuffle ? 'shuffle' : 'tap' })
+    playTrack(q[0], q, 0, undefined, true)
   }, [state.playlists, state.tracks, playTrack])
 
   const handlePlaylistContextMenu = useCallback((e: React.MouseEvent, id: string, name: string, kind: 'user' | 'smart' = 'user') => {
@@ -553,6 +556,11 @@ export default function Sidebar() {
     e.stopPropagation()
     setPlCtxMenu({ x: e.clientX, y: e.clientY, playlistId: id, playlistName: name, kind })
   }, [])
+
+  const dropOnPlaylist = (pl: Playlist, trackIds: number[]): void => {
+    noteAct('add', trackIds.filter((id) => !pl.trackIds.includes(id)))
+    dispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: pl.id, trackIds })
+  }
 
   // One row of a hand-made playlist (rename inline, drop, drag, context menu) — the PLAYLISTS
   // section and its Justification subgroup draw the same row.
@@ -581,7 +589,7 @@ export default function Sidebar() {
           onClick={() => dispatch({ type: 'VIEW_PLAYLIST', id: pl.id })}
           onDoubleClick={() => playPlaylist(pl.id)}
           droppable
-          onDrop={(trackIds) => dispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: pl.id, trackIds })}
+          onDrop={(trackIds) => dropOnPlaylist(pl, trackIds)}
           dragTrackIds={pl.trackIds}
         />
       </div>
@@ -888,6 +896,7 @@ export default function Sidebar() {
               // and shorter than the user's perceptible delay budget.
               const playingFromIpod = pb.isPlaying && pb.nowPlaying?.path?.startsWith('iPod_Control:')
               if (playingFromIpod) {
+                noteEnding('interrupted')
                 pbDispatch({ type: 'STOP' })
                 await new Promise((resolve) => setTimeout(resolve, 500))
               }
@@ -974,7 +983,7 @@ export default function Sidebar() {
                 onClick={() => dispatch({ type: 'VIEW_PLAYLIST', id: pl.id })}
                 onDoubleClick={() => playPlaylist(pl.id)}
                 droppable
-                onDrop={(trackIds) => dispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: pl.id, trackIds })}
+                onDrop={(trackIds) => dropOnPlaylist(pl, trackIds)}
                 dragTrackIds={pl.trackIds}
               />
             </div>

@@ -29,6 +29,7 @@ import { filterSongs, moveRows, removedFromListNotice, sortSongs } from '../util
 import { editionIndex } from '../utils/justification'
 import { usePlaysElsewhere } from '../playsElsewhere'
 import '../styles/songs.css'
+import { noteAct, noteStart } from '../listening'
 
 /** How long a suggestion strip must stay unchanged before it counts as shown. */
 const STRIP_SETTLE_MS = 1500
@@ -153,6 +154,14 @@ export default function PlaylistView() {
       if (r?.usable && r.pct) setQuizLove(new Map(Object.entries(r.pct).map(([id, v]) => [Number(id), v])))
     })
   }, [])
+  // How much more he chooses a song than it merely plays (src/main/taste-intent.ts): a nudge,
+  // only while homemini's switch is on.
+  const [intentAdj, setIntentAdj] = useState<Map<number, number> | undefined>(undefined)
+  useEffect(() => {
+    void window.electronAPI.getTasteIntent?.().then((r) => {
+      if (r?.usable && r.adj) setIntentAdj(new Map(Object.entries(r.adj).map(([id, v]) => [Number(id), v])))
+    }).catch(() => undefined)
+  }, [])
   const ledger = (events: Array<{ surface: string; verdict: string; key?: Record<string, unknown>; ctx?: Record<string, unknown> }>) => {
     void window.electronAPI.tasteLedgerAppend?.(events)
   }
@@ -218,12 +227,12 @@ export default function PlaylistView() {
       suggestDiag.current = new Map()
       return hitsHere
         ? suggestFromVibeHits(allPlaylistTracks, suggestPool, vibeHits, STRIP, suggestRotate, vibeClusterSeeds,
-            (playlist ? tasteWeights[playlist.id] ?? tasteWeights['*'] : undefined) ?? {}, suggestDiag.current, stripHidden, learnedTaste, quizLove, STRIP * 3)
+            (playlist ? tasteWeights[playlist.id] ?? tasteWeights['*'] : undefined) ?? {}, suggestDiag.current, stripHidden, learnedTaste, quizLove, STRIP * 3, intentAdj)
         // The fallback draws only from songs the strip may show here (not
         // from an album already on the playlist), the brain path's own rule.
         : suggestForPlaylist(allPlaylistTracks, suggestPool.filter(suggestableOn(allPlaylistTracks, stripHidden)), STRIP, suggestRotate, STRIP * 3)
     },
-    [allPlaylistTracks, suggestPool, hitsHere, vibeHits, vibeClusterSeeds, suggestRotate, tasteWeights, playlist, stripHidden, learnedTaste, quizLove],
+    [allPlaylistTracks, suggestPool, hitsHere, vibeHits, vibeClusterSeeds, suggestRotate, tasteWeights, playlist, stripHidden, learnedTaste, quizLove, intentAdj],
   )
   // The strip stays put (2026-11-03, Jake: "why is it when i add a song, the
   // whole row refreshes?"). Adding a song re-fetches and re-centres the pool;
@@ -309,9 +318,10 @@ export default function PlaylistView() {
     const atIndex = Math.max(0, playlist.trackIds.findIndex(id => trackIds.includes(id)))
     const playlistId = playlist.id
     dispatch({ type: 'REMOVE_TRACKS_FROM_PLAYLIST', playlistId, trackIds })
+    noteAct('remove', trackIds, { from: 'playlist' })
     return {
       message: removedFromListNotice(trackIds.length, playlist.name),
-      undo: () => dispatch({ type: 'RESTORE_TRACKS_TO_PLAYLIST', playlistId, trackIds, atIndex }),
+      undo: () => { noteAct('remove', trackIds, { from: 'playlist', undo: true }); dispatch({ type: 'RESTORE_TRACKS_TO_PLAYLIST', playlistId, trackIds, atIndex }) },
     }
   }, [playlist, dispatch])
 
@@ -438,7 +448,9 @@ export default function PlaylistView() {
           <button
             className="playlist-view-play"
             onClick={() => {
-              if (sortedTracks.length > 0) playTrack(sortedTracks[0], sortedTracks, 0, undefined, true)
+              if (sortedTracks.length === 0) return
+              noteStart(sortedTracks[0], { sel: 'playlist', selId: playlist?.id, from: 'playlist' })
+              playTrack(sortedTracks[0], sortedTracks, 0, undefined, true)
             }}
           >
             Play All
@@ -513,7 +525,7 @@ export default function PlaylistView() {
             <PlaylistQuickAdd
               pool={suggestPool}
               excludeIds={quickAddExclude}
-              onAdd={(t) => dispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: playlist.id, trackIds: [t.id] })}
+              onAdd={(t) => { noteAct('add', [t.id], { from: 'playlist' }); dispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: playlist.id, trackIds: [t.id] }) }}
             />
           </div>
           {suggestions.length > 0 && <div className="pl-suggest-row">
@@ -554,6 +566,7 @@ export default function PlaylistView() {
                     onClick={() => {
                       if (!playlist) return
                       dispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: playlist.id, trackIds: [s.id] })
+                      noteAct('add', [s.id], { from: 'suggestions' })
                       ledger([{ surface: 'strip', verdict: 'accept', key: { trackId: s.id, playlistId: playlist.id }, ctx: { ...(suggestDiag.current.get(s.id) ?? {}), rank, batch: suggestBatch } }])
                     }}
                     title={`Add "${s.title}" to this playlist`}

@@ -34,6 +34,7 @@ import { shuffle } from '../../common/shuffle'
 import { setTrackDragPayload } from '../utils/trackDrag'
 import { formatDuration } from '../../common/format-duration'
 import PlayButton from '../components/PlayButton'
+import { noteStart } from '../listening'
 
 const GRID = '44px minmax(0, 1.8fr) minmax(0, 1.2fr) 70px'
 
@@ -71,7 +72,9 @@ export default function MixDetailView() {
   const handleDoubleClick = useCallback((idx: number) => {
     window.getSelection()?.removeAllRanges()
     const t = tracks[idx]
-    if (t) playTrack(t, tracks, idx, undefined, true)
+    if (!t) return
+    noteStart(t, { sel: 'song', from: 'mix' })
+    playTrack(t, tracks, idx, undefined, true)
   }, [tracks, playTrack])
 
   // Right-click → the same track context menu the rest of the app uses.
@@ -91,10 +94,11 @@ export default function MixDetailView() {
     const label = count > 1 ? `${count} Songs` : track.title
     return [
       { label: 'Play', onClick: () => {
+        noteStart(track, { sel: 'song', from: 'mix' })
         playTrack(track, tracks, idx, undefined, true)
       } },
       { separator: true as const },
-      ...queueMenuEntries(selectedTracks, pbDispatch),
+      ...queueMenuEntries(selectedTracks, pbDispatch, { sel: 'song', from: 'mix' }),
       addToPlaylistEntry(selectedTracks, lib.playlists, (pid, ids) => dispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: pid, trackIds: ids })),
       ...addToIpodPlaylistEntries(selectedTracks, lib.tracks),
       { separator: true as const },
@@ -204,11 +208,15 @@ export default function MixDetailView() {
   }
 
   const playMix = (): void => {
-    if (tracks.length) playTrack(tracks[0], tracks, 0, undefined, true)
+    if (!tracks.length) return
+    noteStart(tracks[0], { sel: 'mix', selId: mix?.id, from: 'mix' })
+    playTrack(tracks[0], tracks, 0, undefined, true)
   }
   const shuffleMix = (): void => {
     const s = shuffle(tracks)
-    if (s.length) playTrack(s[0], s, 0, undefined, true)
+    if (!s.length) return
+    noteStart(s[0], { sel: 'mix', selId: mix?.id, from: 'mix' })
+    playTrack(s[0], s, 0, undefined, true)
   }
 
   return (

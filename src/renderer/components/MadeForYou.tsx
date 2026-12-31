@@ -22,6 +22,7 @@ import Card from './Card'
 import { isDailyMix, openMix, withDayOfMixes, type VibeMix as Mix } from '../utils/activeMix'
 import type { Track } from '../types'
 import '../styles/home-madeforyou.css'
+import { noteStart } from '../listening'
 
 // Cache-first paint across Home revisits (mirrors iOS MixesSection seeding from cache).
 let sessionMixes: Mix[] | null = null
@@ -94,7 +95,9 @@ export default function MadeForYou() {
 
   // Like any playlist, from the top.
   const playMix = useCallback((m: Mix) => {
-    if (m.tracks.length) playTrack(m.tracks[0], m.tracks, 0, undefined, true)
+    if (!m.tracks.length) return
+    noteStart(m.tracks[0], { sel: 'mix', selId: m.id, from: 'home' })
+    playTrack(m.tracks[0], m.tracks, 0, undefined, true)
   }, [playTrack])
 
   const pickVibe = useCallback(async (vibe: string) => {

@@ -736,6 +736,9 @@ declare global {
       cancelUpdateDecision: () => Promise<{ ok: boolean; error?: string }>
       // The usage log (renderer/usageLog.ts). ⚠️ TWIN: src/preload/index.ts usageLog.
       usageLog?: (events: unknown[]) => void
+      // Why songs start and end (renderer/listening.ts). ⚠️ TWIN: src/preload/index.ts.
+      listeningContext?: (events: unknown[]) => void
+      onListeningContext?: (callback: () => void) => void
       setLibraryContext: (ctx: string) => Promise<void>
       musicmanChat: (messages: { role: string; content: string }[], context?: string, subject?: import('../common/music-man-packet').AskSubject | null, nowPlayingId?: number | null) => Promise<{ ok: boolean; text: string; textRaw: string; createdPlaylist?: { name: string; trackIds: number[] } | null }>
       musicmanSpeak: (text: string, fast?: boolean, voiceId?: string) => Promise<{ ok: boolean; audio?: string; error?: string }>
@@ -857,6 +860,7 @@ declare global {
       stripMemory?: (playlistId: string, memberIds: number[]) => Promise<{ ok: boolean; hidden: number[]; negatives: number[] }>
       getTasteState?: () => Promise<{ ok: boolean; usable: boolean; builtAt?: string; why?: string; pct?: Record<string, number> }>
       getTop1000Scores?: () => Promise<{ ok: boolean; usable: boolean; builtAt?: string; answered?: number; pct?: Record<string, number> }>
+      getTasteIntent?: () => Promise<{ ok: boolean; usable: boolean; adj?: Record<string, number> }>
       // 2026-10-24 — this year's releases by month (src/main/release-months.ts) for the sidebar's month playlists.
       getReleaseMonths?: () => Promise<{ ok: boolean; builtAt?: string; months: string[]; tracks: Array<[string, string, string, 'mb' | 'added']> }>
       getTasteWeights?: () => Promise<{ ok: boolean; weights: Record<string, unknown> }>
