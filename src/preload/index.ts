@@ -755,7 +755,6 @@ const electronAPI = {
   // 2026-10-22 — homemini's daily AI tapes (the phone's rail + Keep). The
   // client and its cache live in main (src/main/ai-mixtapes-client.ts).
   aiMixtapesGet: (): Promise<unknown> => ipcRenderer.invoke('ai-mixtapes:get'),
-  aiMixtapesRefresh: (force?: boolean): Promise<unknown> => ipcRenderer.invoke('ai-mixtapes:refresh', force === true),
   aiMixtapesKeep: (id: string, kept: boolean): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('ai-mixtapes:keep', id, kept),
   onAiMixtapesUpdated: (callback: (state: unknown) => void) => {

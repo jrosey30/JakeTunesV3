@@ -1,17 +1,15 @@
 /**
- * Daily AI tapes IPC (2026-10-22, parity gap #9) — the phone's daily tapes
- * rail, Keep, and the kept tapes on the shelf. The client and its cache live
+ * The daily tapes he kept (2026-10-22, parity gap #9; an archive since Brief 281). The client and its cache live
  * in ../ai-mixtapes-client.ts; the rules in ../../common/ai-mixtapes.ts.
  *
  *   'ai-mixtapes:get'            → { ok, state }  cache or nothing, no network — instant
- *   'ai-mixtapes:refresh'        → { ok, state }  one GET (throttled unless forced), then what to draw
  *   'ai-mixtapes:keep' (id, kept) → { ok, error? } POST the Keep flag to homemini
  *   push 'ai-mixtapes-updated' (state)           whenever what the rail / shelf draws changes
  *
  * Registered by registerMobileReadsIpc (its sibling for the phone's daily
  * mixes), so main/index.ts does not grow. Refresh cadence: shortly after
- * boot, every 10 minutes, when a JakeTunes window gains focus (at most once a
- * minute), and right after Home's /api/mixes call has minted today's batch.
+ * boot, every 10 minutes, and when a JakeTunes window gains focus (at most once a
+ * minute).
  */
 import { app, BrowserWindow } from 'electron'
 import type { IpcRegistrar } from '../ipc-register.ts'
@@ -46,9 +44,6 @@ export function registerAiMixtapesIpc(ipc: IpcRegistrar): void {
   }
 
   ipc.handle('ai-mixtapes:get', async () => ({ ok: true, state: await client.read() }), { refuse: REFUSED_SENDER })
-  // force: Home asks right after /api/mixes minted today's batch — the phone
-  // reads the tapes straight after that call too (MixesSection.load()).
-  ipc.handle('ai-mixtapes:refresh', async (_e, force?: boolean) => ({ ok: true, state: await refresh(force === true) }), { refuse: REFUSED_SENDER })
   ipc.handle('ai-mixtapes:keep', async (_e, id: unknown, kept: unknown) => {
     // Identity only: the tape's own id, exactly as homemini minted it.
     if (typeof id !== 'string' || !id || id.length > 200) return { ok: false, error: 'bad id' }

@@ -1,58 +1,39 @@
 /**
- * 4.5: "Your Mixes" — surfaces the SAME daily mixes the iOS app shows, pulled
- * from the mobile backend on homemini (GET /api/mixes via the get-mobile-mixes
- * IPC). ONE source of truth, so desktop ↔ mobile match exactly: the backend
- * themes + caches the mixes daily and merges phone+desktop play history, and
- * both clients render the same set. "Make me a vibe" → POST /api/mixes/vibe.
+ * DAILY MIXES on Home: the same mixes the phone lists, from homemini (GET /api/mixes via the
+ * get-mobile-mixes IPC), resolved to this Mac's own files. "Make me a vibe" → POST /api/mixes/vibe.
  *
- * The backend returns track ids from the shared library.json; we resolve them
- * to local Track objects so playback uses the desktop's own files. Ephemeral —
- * cards play, nothing is saved. Design mirrors ios/JakeTunesMobile/MixesSection.swift
- * (cover-art cards + gradient + title; "Make me a vibe" sheet with mood chips).
+ * They are playlists (Brief 281). Jake, 2026-12-30: "its time to retire mixtapes as we know them
+ * as the end all form for daily mixes. they need to be playlists. nothing else changes." So a mix
+ * plays, skips and shuffles like one, and its page saves it as one (MixDetailView). From
+ * 2026-10-22 until then this row drew them as cassettes with the tape rules. The tapes he made or
+ * kept are in the sidebar's MIXTAPES.
  *
- * 2026-10-22 (parity gap #9) — the phone's rail: homemini mints each day's
- * mixes into AI MIXTAPES, and the row shows TODAY'S TAPES (the daily batch
- * not kept) instead of the mix cards, falling back to the mix cards only when
- * there are none. Right-click a tape → Keep: it leaves the row on this frame
- * and lands on the MIXTAPES shelf in the sidebar, where tapes kept on the
- * phone already are. A tape plays by the tape rules (MixtapeView): from the
- * top, no skipping, one clock.
- *
- * ⚠️ TWIN: JakeTunesMobile ios/JakeTunesMobile/MixesSection.swift — `dailyTapes`,
- *   the header ("MIXTAPES" once there are tapes, else "YOUR MIXES"), the
- *   Keep context menu, "Dubbing today’s tapes…", and the mix-card fallback.
+ * ⚠️ TWIN: JakeTunesMobile ios/JakeTunesMobile/DailyMixes.swift and MixesSection.swift (On Repeat
+ *   is a playlist already, so its mix is left out on both).
  */
-import { useState, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { vibeFailureLine } from '../../common/vibe-failure'
 import { createPortal } from 'react-dom'
 import { useLibrary } from '../context/LibraryContext'
-import { usePlayback } from '../context/PlaybackContext'
 import { useAudio } from '../hooks/useAudio'
-import { setTapeSession, getTapeSession, setMixtapeId, getMixtapes, subscribeMixtapes } from '../mixtapes'
-import { getAiMixtapes, subscribeAiMixtapes, ensureAiMixtapesLoaded, refreshAiMixtapes } from '../aiMixtapes'
-import { dailyAiTapes, type AiMixtape } from '../../common/ai-mixtapes'
-import { CassetteSvg, CASSETTE_BADGE_INK } from '../views/MixtapeView'
 import { useHomeItemMenus } from './HomeItemMenus'
 import MixArtwork from './MixArtwork'
 import Card from './Card'
-import { openMix, type VibeMix as Mix } from '../utils/activeMix'
+import { isDailyMix, openMix, withDayOfMixes, type VibeMix as Mix } from '../utils/activeMix'
 import type { Track } from '../types'
 import '../styles/home-madeforyou.css'
 
 // Cache-first paint across Home revisits (mirrors iOS MixesSection seeding from cache).
 let sessionMixes: Mix[] | null = null
+const AGAIN_MS = 10 * 60_000
+const RETRY_MS = 60_000
 
 const VIBE_PRESETS = ['Chill', 'Hype', 'Late night', 'Focus', 'Throwback', 'Sunny', 'Moody', 'Workout']
 
 export default function MadeForYou() {
   const { state: lib, dispatch } = useLibrary()
-  const { state: pb } = usePlayback()
   const { playTrack } = useAudio()
-  const aiTapes = useSyncExternalStore(subscribeAiMixtapes, getAiMixtapes)
-  const localTapes = useSyncExternalStore(subscribeMixtapes, getMixtapes)
-  // Re-render when a tape starts or stops, so the playing tape's reels turn.
-  const tapeSession = useSyncExternalStore(subscribeMixtapes, getTapeSession)
-  // The Home's one menu host (HomeItemMenus): Keep on a daily tape.
+  // The Home's one menu host (HomeItemMenus).
   const menus = useHomeItemMenus()
 
   // Resolve backend track ids → the desktop's own Track objects (local files).
@@ -69,50 +50,51 @@ export default function MadeForYou() {
   const [custom, setCustom] = useState('')
 
   const loadMixes = useCallback(async () => {
+    let got = false
     setLoading(true)
     try {
       const res = await window.electronAPI.getMobileMixes?.()
       if (res?.ok && res.mixes) {
         const built = res.mixes
           .map(m => ({ id: m.id, title: m.title, subtitle: m.subtitle, tracks: resolve(m.trackIds) }))
-          .filter(m => m.tracks.length > 0)
-        if (built.length) { sessionMixes = built; setMixes(built) }
+          .filter(m => isDailyMix(m) && m.tracks.length > 0)
+        if (built.length) {
+          got = true
+          setMixes(prev => {
+            const next = withDayOfMixes(prev, built)
+            const same = next.length === prev.length && next.every((m, i) => m.id === prev[i].id)
+            return (sessionMixes = same ? prev : next)
+          })
+        }
       }
-    } catch { /* homemini backend unreachable → section degrades silently */ }
-    // /api/mixes is what MINTS today's tapes on homemini, so the tapes are
-    // read straight after it (the phone's MixesSection.load() order). A failed
-    // read keeps the cached tapes; homemini away → the row quietly shows
-    // what it had, or the mix cards, or nothing.
-    try { await refreshAiMixtapes(true) } finally { setLoading(false) }
+    } catch { /* homemini away: what is here stays, and it is asked again */ }
+    setLoading(false)
+    return got
   }, [resolve])
 
-  // Paint the cached tapes at once (main's cache), before any network.
-  useEffect(() => { ensureAiMixtapesLoaded() }, [])
-
-  // Cache-first paint, then refresh — mirrors the iOS MixesSection.load().
-  const didInit = useRef(false)
+  // Cache-first paint, then ask. Asked again when he comes back to the app and on a timer, so a
+  // Home left open overnight has the new day's mixes, and one failed ask is not the last word.
+  const load = useRef(loadMixes)
+  load.current = loadMixes
+  const ready = lib.tracks.length > 0
   useEffect(() => {
-    if (didInit.current || lib.tracks.length === 0) return
-    didInit.current = true
-    void loadMixes()
-  }, [lib.tracks.length, loadMixes])
+    if (!ready) return
+    let timer = 0, askedAt = 0, stopped = false
+    const ask = async (): Promise<void> => {
+      window.clearTimeout(timer)
+      askedAt = Date.now()
+      const got = await load.current()
+      if (!stopped) timer = window.setTimeout(() => { void ask() }, got ? AGAIN_MS : RETRY_MS)
+    }
+    const onFocus = (): void => { if (Date.now() - askedAt > RETRY_MS) void ask() }
+    void ask()
+    window.addEventListener('focus', onFocus)
+    return () => { stopped = true; window.clearTimeout(timer); window.removeEventListener('focus', onFocus) }
+  }, [ready])
 
-  // A mix plays as a TAPE from here too — same rules as its detail page:
-  // whole-mix clock in the pill, no skipping, always from the top. Without
-  // this, the home-page card was a second door into the old behaviour.
+  // Like any playlist, from the top.
   const playMix = useCallback((m: Mix) => {
-    if (!m.tracks.length) return
-    setTapeSession({ mixtapeId: `mix:${m.id}`, tapeTrackIds: m.tracks.map((t) => t.id), cuts: [] })
-    playTrack(m.tracks[0], m.tracks, 0, undefined, true, /* preserveOrder — a mix's arc IS the product */ true)
-  }, [playTrack])
-
-  // A daily AI tape plays the same way from its ▶: one side, no cuts, from
-  // the top (common/ai-mixtapes.ts), with the tape session armed so the pill
-  // shows the tape's clock.
-  const playTape = useCallback((tape: AiMixtape, tracks: Track[]) => {
-    if (!tracks.length) return
-    setTapeSession({ mixtapeId: tape.id, tapeTrackIds: tracks.map((t) => t.id), cuts: [] })
-    playTrack(tracks[0], tracks, 0, undefined, true, true)
+    if (m.tracks.length) playTrack(m.tracks[0], m.tracks, 0, undefined, true)
   }, [playTrack])
 
   const pickVibe = useCallback(async (vibe: string) => {
@@ -140,72 +122,24 @@ export default function MadeForYou() {
     } finally { setBuilding(false) }
   }, [building, resolve, playMix])
 
-  // TODAY'S TAPES — the disposable daily batch only, resolved to this Mac's
-  // own files. Keeping a tape makes it permanent and moves it to the shelf
-  // (the sidebar's MIXTAPES), which is what makes Keep visible the moment
-  // it is pressed: the tape leaves this row.
-  const dailyTapes = useMemo(() => dailyAiTapes(aiTapes)
-    .map((tape) => ({ tape, tracks: resolve(tape.trackIds) }))
-    .filter((d) => d.tracks.length > 0), [aiTapes, resolve])
-  const hasTapes = aiTapes.length > 0 || localTapes.length > 0
-
   if (lib.tracks.length === 0) return null
-  // Don't leave a hollow "Your Mixes" chapter when the backend is down
+  // Don't leave a hollow "Daily Mixes" chapter when the backend is down
   // or the day's mixes haven't arrived — the header with nothing under
   // it made Home look unfinished.
-  if (!loading && mixes.length === 0 && dailyTapes.length === 0) return null
-
-  const openTape = (tape: AiMixtape): void => {
-    setMixtapeId(tape.id)
-    dispatch({ type: 'SET_VIEW', view: 'mixtape-detail' })
-  }
+  if (!loading && mixes.length === 0) return null
 
   return (
     <section className="home-section home-mixes">
       <div className="home-section-header">
-        <h2 className="home-section-title">{hasTapes ? 'Mixtapes' : 'Your Mixes'}</h2>
+        <h2 className="home-section-title">Daily Mixes</h2>
         <button type="button" className="home-mixes-vibe-btn" onClick={() => { setVibeError(null); setSheetOpen(true) }} disabled={building}>
           <span className="home-mixes-spark" aria-hidden="true">✦</span> Make me a vibe
         </button>
       </div>
 
-      {/* V7 — click opens, ▶ plays (components/Card.tsx): a tape or a mix
-          opens on click; the ▶ on hover plays it from the top as a tape;
-          right-click is its menu; drag carries its songs in order. */}
-      {dailyTapes.length > 0 && (
-        <div className="home-mixes-row">
-          {dailyTapes.map(({ tape, tracks }) => {
-            // The reels turn only while THIS tape is the one playing.
-            const rolling = tapeSession?.mixtapeId === tape.id && pb.isPlaying
-            return (
-              <Card
-                key={tape.id}
-                kind="tape"
-                name={tape.title}
-                className="home-mix-cell home-mix-card"
-                artClassName="home-mix-art"
-                onOpen={() => openTape(tape)}
-                onPlay={() => playTape(tape, tracks)}
-                // Right-click is the desktop's long-press (the phone's
-                // context menu on the rail): Keep.
-                onMenu={(e) => menus?.openTapeMenu(e, tape)}
-                dragIds={() => tracks.map((t) => t.id)}
-                title={tape.commentary ? `${tape.title} — ${tape.commentary}` : `${tape.title} · ${tracks.length} songs`}
-                art={<>
-                  <MixArtwork tracks={tracks} alt={tape.title} />
-                  <span className="mixtape-cover-badge" aria-hidden="true">
-                    <CassetteSvg ink={CASSETTE_BADGE_INK} spinning={rolling} />
-                  </span>
-                </>}
-              >
-                {/* Below the art and wrapped in full: names never clip. */}
-                <div className="home-tape-title">{tape.title}</div>
-              </Card>
-            )
-          })}
-        </div>
-      )}
-      {dailyTapes.length === 0 && mixes.length > 0 && (
+      {/* V7 — click opens, ▶ plays (components/Card.tsx); right-click is the playlist menu;
+          drag carries its songs in order. */}
+      {mixes.length > 0 && (
         <div className="home-mixes-row">
           {mixes.map((m) => {
             const open = (): void => { openMix(m, lib.currentView); dispatch({ type: 'SET_VIEW', view: 'mix-detail' }) }
@@ -233,8 +167,8 @@ export default function MadeForYou() {
           })}
         </div>
       )}
-      {loading && mixes.length === 0 && dailyTapes.length === 0 && (
-        <div className="home-mixes-loading">Dubbing today’s tapes…</div>
+      {loading && mixes.length === 0 && (
+        <div className="home-mixes-loading">Making today’s mixes…</div>
       )}
 
       {sheetOpen && createPortal(

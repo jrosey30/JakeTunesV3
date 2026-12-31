@@ -1,5 +1,5 @@
 /**
- * 4.5: holder for the mix being viewed in MixDetailView. "Your Mixes" cards are
+ * 4.5: holder for the mix being viewed in MixDetailView. Daily mixes are
  * ephemeral (fetched from the homemini backend, not in the library), so they
  * can't be routed by a library key like albums are. Instead the card stashes
  * the mix here and flips the view to 'mix-detail'; MixDetailView reads it back.
@@ -27,6 +27,28 @@ export interface SavedMix {
   title: string
   subtitle: string
   trackIds: number[]
+}
+
+/** On Repeat is a playlist of its own already, so its mix is not one of the day's
+ *  (⚠️ TWIN: JakeTunesMobile backend/src/util/dailyMixPlaylists.ts). */
+export const isDailyMix = (mix: { id: string }): boolean => mix.id !== 'mix-onrepeat'
+
+interface OwnPlaylist { id: string; name: string; trackIds: number[] }
+
+/** A daily mix is gone tomorrow: this is the playlist that keeps it. null = he has it already.
+ *  "Daily Mix 1" comes back with other songs, so a name he already has gets the day.
+ *  (⚠️ TWIN: JakeTunesMobile ios/JakeTunesMobile/DailyMixes.swift `copy`.) */
+export function playlistFromMix(mix: VibeMix, own: readonly OwnPlaylist[], now: Date): OwnPlaylist | null {
+  const trackIds = mix.tracks.map((t) => t.id)
+  const dated = `${mix.title} (${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })})`
+  const named = own.filter((p) => p.name === mix.title || p.name.startsWith(`${mix.title} (`))
+  if (named.some((p) => p.trackIds.length === trackIds.length && p.trackIds.every((id, i) => id === trackIds[i]))) return null
+  return { id: `pl-${now.getTime()}`, name: own.some((p) => p.name === mix.title) ? dated : mix.title, trackIds }
+}
+
+/** The day's mixes, new ones in place of the old, and what he made with "Make me a vibe" kept in front. */
+export function withDayOfMixes(shown: readonly VibeMix[], day: readonly VibeMix[]): VibeMix[] {
+  return [...shown.filter((m) => m.id.startsWith('vibe-')), ...day]
 }
 
 let active: VibeMix | null = null
