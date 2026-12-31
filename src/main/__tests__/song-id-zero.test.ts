@@ -172,6 +172,14 @@ describe('one rule, in one place', () => {
     assert.match(mixes, /songIdsFromMixTracks\(/, 'daily mix hydration does not use the song-id rule')
     assert.doesNotMatch(mixes, /Number\(t\.id\)/, 'a daily mix still turns a blank id into song 0')
   })
+  it('song 0 starting still reconnects the last external device', () => {
+    const src = join(import.meta.dirname, '..', '..')
+    const toolbar = readFileSync(join(src, 'renderer/components/playback/Toolbar.tsx'), 'utf-8')
+    const reconnect = toolbar.split('On every track start, attempt to reconnect')[1]?.split('}, [pb.nowPlaying?.id, defaultDeviceId]')[0] ?? ''
+    assert.ok(reconnect.includes('listAudioDevices'), 'the reconnect effect was found')
+    assert.doesNotMatch(reconnect, /if \(!pb\.nowPlaying\?\.id\) return/, 'song 0 is treated as no song playing')
+    assert.match(reconnect, /if \(pb\.nowPlaying\?\.id == null\) return/, 'reconnect still runs when song 0 starts')
+  })
   it('no iPod file asks for an id above 0 by itself', () => {
     const src = join(import.meta.dirname, '..', '..')
     const files = ['common', 'main', 'main/ipc', 'renderer'].flatMap((d) => readdirSync(join(src, d)).filter((f) => /^(ipod|top1000)/i.test(f) && /\.tsx?$/.test(f)).map((f) => join(src, d, f)))

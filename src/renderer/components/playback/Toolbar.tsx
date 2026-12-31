@@ -1520,7 +1520,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
   // external device if it's back in the list. One attempt per device id
   // per 30-sec window — prevents reconnect-loop on a flaky receiver.
   useEffect(() => {
-    if (!pb.nowPlaying?.id) return
+    if (pb.nowPlaying?.id == null) return
     const last = lastExternalDeviceRef.current
     if (!last) return
     // If we're already on this device, nothing to do.
