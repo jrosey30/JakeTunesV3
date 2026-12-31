@@ -47,9 +47,11 @@ function server(dir: string) {
 }
 
 /** The handler persists a built thumb with a fire-and-forget writeThumbAtomic;
- *  wait for that rename to land before touching the thumb. */
+ *  wait for that rename to land before touching the thumb. The jpg rename is
+ *  first; the hash sidecar is the write finishing (same race as artist-image). */
 async function thumbLanded(path: string): Promise<void> {
   await waitFor(() => stat(path).then(() => true, () => false), `the thumb to land: ${path}`)
+  await waitFor(() => stat(`${path}.src`).then(() => true, () => false), `the thumb sidecar to land: ${path}.src`)
 }
 
 const JUL10 = new Date('2026-07-10T12:00:00Z')
@@ -79,6 +81,7 @@ describe('the Concerts-page discrepancy (workmini, 2026-10-19)', () => {
     assert.equal(row.source, 'thumb-built')
     // Rebuilt atomically on disk; the next cold read uses it.
     await waitFor(async () => (await readFile(join(thumbs, `${RUSH}_320.jpg`))).toString() === 'thumb320<massey-hall-poster>', 'the rebuilt thumb to land')
+    await thumbLanded(join(thumbs, `${RUSH}_320.jpg`))
     assert.deepEqual((await readdir(thumbs)).filter((f) => f.endsWith('.tmp')), [])
     const fresh = await server(dir).get(`album-art://${RUSH_V}.jpg?s=320`)
     assert.equal(fresh.source, 'thumb')

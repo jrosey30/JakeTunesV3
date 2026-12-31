@@ -34,8 +34,13 @@ describe('the artist-image:// handler', () => {
     const res = await h({ url } as Request)
     return { status: res.status, body: Buffer.from(await res.arrayBuffer()).toString(), source: res.headers.get('X-Art-Source') }
   }
-  /** The thumb is written behind the response: wait for the file itself, not for a guess at how long that takes. */
-  const landed = (name: string): Promise<boolean> => waitFor(() => existsSync(join(thumbs, name)), `${name} on disk`)
+  /** The thumb is written behind the response: wait for the file itself, not for a guess at how long that takes.
+   *  writeThumbAtomic renames the jpg, then writes the hash sidecar. The jpg on disk is not the write finished:
+   *  the sidecar tmp is still there (52 of 200 tries, and main CI 2026-12-29). */
+  const landed = (name: string): Promise<boolean> => waitFor(
+    () => existsSync(join(thumbs, name)) && existsSync(join(thumbs, `${name}.src`)),
+    `${name} and its sidecar on disk`,
+  )
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'jt-artist-image-'))
