@@ -20,6 +20,7 @@
  */
 
 import { fileVersion } from './audio-file-version.ts'
+import { toSongId } from './song-id.ts'
 
 export interface MeasuredFileSize {
   id: number
@@ -63,8 +64,8 @@ export async function measureLibraryFileSizes(
   const report = () => onProgress?.({ scanned, refreshed: scan.stale, total: tracks.length })
   for (const t of tracks) {
     const colonPath = String(t.path || '')
-    const id = Number(t.id)
-    if (!colonPath || !Number.isFinite(id)) continue
+    const id = toSongId(t.id)
+    if (!colonPath || id === null) continue
     const abs = toAbsolute(colonPath)
     scanned++
     if (shouldMeasure(abs)) {

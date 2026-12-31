@@ -55,6 +55,25 @@ describe('measureLibraryFileSizes', () => {
     assert.deepEqual(progress.at(-1), { scanned: 5, refreshed: 1, total: 6 })
   })
 
+  test('song 0 keeps its own size; a blank id is never that song', async () => {
+    const scan = await measureLibraryFileSizes(
+      [
+        { id: '', path: ':blank.m4a', fileSize: 1 },
+        { id: 0, path: ':zero.m4a', fileSize: 100 },
+        { id: null, path: ':none.m4a', fileSize: 1 },
+      ],
+      (c) => c,
+      () => true,
+      fakeLstat({
+        ':blank.m4a': { size: 999, kind: 'file' },
+        ':zero.m4a': { size: 100, kind: 'file' },
+        ':none.m4a': { size: 50, kind: 'file' },
+      }),
+    )
+    assert.deepEqual(scan.measured, [{ id: 0, fileSize: 100 }])
+    assert.deepEqual(measuredFileUpdates([{ id: 0, fileSize: 100 }], scan.measured), [])
+  })
+
   test('the predicate limits what is measured', async () => {
     const scan = await measureLibraryFileSizes(
       [{ id: 1, path: ':a', fileSize: 1 }, { id: 2, path: ':b', fileSize: 1 }],
