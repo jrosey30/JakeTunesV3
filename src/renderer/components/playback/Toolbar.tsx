@@ -20,6 +20,7 @@ import { setNotice, setBroadcast, streamBroadcast, setBroadcastTimed, setRadio, 
 import { askSubjectFor, askSubjectHint } from '../../musicManSubject'
 import { useIpodListsSnapshot } from '../../ipodLists'
 import { shuffle } from '../../../common/shuffle'
+import { noteQueued, noteStart } from '../../listening'
 
 // 4.5 radioV2 rebuild — when true, Radio Mode routes through the new RadioEngine
 // (src/renderer/radio/); false = the original V1 path. Lets us A/B the two.
@@ -639,6 +640,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
     // and MM/Larry never come back between songs. The user reported
     // exactly this: "they speak once and then they don't come in and
     // out." This is the kick that started turning the radio off.
+    noteStart(firstTrack, { cause: 'auto', sel: 'mix', from: 'dj' })
     playTrack(firstTrack, shuffled, 0, true, true)
   }, [radioMode, lib.tracks, playTrack, stopPlayback, stopRadioMode])
 
@@ -667,6 +669,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
       // already on, a "manual" play dispatches musicman-dj-cancel, which
       // zeroes the module flag while radioMode stays true — the sync
       // effect never re-runs and the hosts go quiet for the whole show.
+      noteStart(shuffled[0], { cause: 'auto', sel: 'mix', from: 'dj' })
       playTrack(shuffled[0], shuffled, 0, true, true)
       setAutoDj(false)
       setRadioMode(true)
@@ -1220,7 +1223,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
 
       if (radioTransitionBusyRef.current) {
         console.warn('[Radio] transition already in flight — advancing track')
-        playTrack(nextTrack, queue, nextIdx, true)
+        noteStart(nextTrack, { cause: 'auto' }); playTrack(nextTrack, queue, nextIdx, true)
         return
       }
       radioTransitionBusyRef.current = true
@@ -1234,7 +1237,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
         setDjActive(false)
         isFadedRef.current = false
         unduck()
-        playTrack(nextTrack, queue, nextIdx, true)
+        noteStart(nextTrack, { cause: 'auto' }); playTrack(nextTrack, queue, nextIdx, true)
         setTimeout(() => {
           setDjExiting(true)
           setTimeout(() => {
@@ -1272,7 +1275,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
           setDjActive(false)
           isFadedRef.current = false
           unduck()
-          playTrack(nextTrack, queue, nextIdx, true)
+          noteStart(nextTrack, { cause: 'auto' }); playTrack(nextTrack, queue, nextIdx, true)
           setTimeout(() => {
             setDjExiting(true)
             setTimeout(() => { setDjText(''); setBroadcast(null); setDjExiting(false) }, 400)
@@ -1326,7 +1329,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
                 setDjActive(false)
                 isFadedRef.current = false
                 unduck()
-                playTrack(nextTrack, queue, nextIdx, true)
+                noteStart(nextTrack, { cause: 'auto' }); playTrack(nextTrack, queue, nextIdx, true)
                 setTimeout(() => {
                   setDjExiting(true)
                   setTimeout(() => {
@@ -1356,7 +1359,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
                 setDjText('')
                 isFadedRef.current = false
                 unduck()
-                playTrack(nextTrack, queue, nextIdx, true)
+                noteStart(nextTrack, { cause: 'auto' }); playTrack(nextTrack, queue, nextIdx, true)
                 return
               }
               const tts = await window.electronAPI.musicmanSpeak(result.text, false, DJ_HANDS_VOICE_ID)
@@ -1378,7 +1381,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
         setDjActive(false)
         setDjLoading(false)
         setDjText('')
-        playTrack(nextTrack, queue, nextIdx, true)
+        noteStart(nextTrack, { cause: 'auto' }); playTrack(nextTrack, queue, nextIdx, true)
       } finally {
         radioTransitionBusyRef.current = false
         radioTransitionParamsRef.current.delete(cacheKey)
@@ -1676,6 +1679,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
       setAutoDj(true)
       setDjActive(false)
       setDjModeLoading(false)
+      noteStart(setTracks[0], { cause: 'auto', sel: 'mix', from: 'dj' })
       playTrack(setTracks[0], setTracks, 0, true, true)
 
       // Fade out the intro text after a few seconds
@@ -1918,6 +1922,7 @@ export default function Toolbar({ onToggleQueue, onOpenQueue, showQueue, onToggl
             const ids: number[] = JSON.parse(raw)
             const tracks = ids.map((id) => lib.tracks.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t)
             if (tracks.length === 0) return
+            noteQueued(tracks, 'next', { sel: 'song' })
             pbDispatch({ type: 'PLAY_NEXT', tracks })   // no notice — Jake: "it should just work"
           } catch { /* not ours */ }
         }}

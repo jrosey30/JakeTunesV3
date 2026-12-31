@@ -45,6 +45,7 @@ export default function StarRating({ value, onChange }: Props) {
  */
 import type { MenuEntry } from './ContextMenu'
 import { isStarred, planStarToggle } from '../../common/star-toggle'
+import { noteAct } from '../listening'
 
 export type StarDispatch = (action: { type: 'UPDATE_TRACKS'; updates: { id: number; field: string; value: string }[] }) => void
 
@@ -56,6 +57,7 @@ export type StarDispatch = (action: { type: 'UPDATE_TRACKS'; updates: { id: numb
  */
 export function applyStarToggle(tracks: { id: number; rating?: number }[], dispatch: StarDispatch): 0 | 5 {
   const plan = planStarToggle(tracks, Date.now())
+  noteAct(plan.target ? 'star' : 'unstar', plan.ratingUpdates.map((u) => u.id))
   dispatch({ type: 'UPDATE_TRACKS', updates: plan.ratingUpdates })
   for (const u of plan.ratingUpdates) window.electronAPI.saveMetadataOverride(u.id, 'rating', u.value)
   // 4.5: stamp starredAt on bulk star-ON. Recent-first sort of the

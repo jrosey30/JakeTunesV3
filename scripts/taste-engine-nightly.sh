@@ -66,5 +66,24 @@ if [ $RC -eq 0 ]; then
     log "NAS publish FAILED — the laptop keeps its last copy until the next night"
   fi
 fi
+
+# Brief 278: the shadow that learns which songs he chooses. Off unless this file holds exactly `on`.
+# It writes only $WORK/intent, publishes nothing, and nothing it does reaches RC.
+if [ "$(cat "$HOME/.config/jaketunes/taste-intent-shadow" 2>/dev/null)" = "on" ]; then
+  mkdir -p "$WORK/intent/in"
+  with_timeout 120 "$NODE" -e '
+    const fs = require("fs"), path = require("path")
+    const [src, dst] = process.argv.slice(1)
+    const f = "mobile-listening-log.jsonl", tmp = path.join(dst, f + ".tmp")
+    fs.copyFileSync(path.join(src, f), tmp)
+    fs.renameSync(tmp, path.join(dst, f))
+  ' "$NAS_STATE" "$WORK/intent/in" 2>>"$LOG" || log "taste intent: no phone listening log from the NAS, using the last local copy"
+  JT_TE_NOTIFY=0 JT_TE_UD="$UD" JT_TE_STATE="$IN" JT_TE_WORK="$WORK" \
+  JT_TE_LIBRARY="$LOCAL_STATE/library.json" JT_TE_MIXES="$LOCAL_STATE/mixes-cache.json" \
+  JT_TE_QUIZ="$LOCAL_STATE/top1000-answers.jsonl" JT_TI_LISTENS="$WORK/intent/in/mobile-listening-log.jsonl" \
+    with_timeout "${JT_TI_TIMEOUT:-600}" "$PY" "$W/scripts/taste_intent.py" >> "$LOG" 2>&1
+  TI=$?
+  [ $TI -eq 0 ] && log "taste intent done" || log "taste intent FAILED (exit $TI); the engine's night stands"
+fi
 log "=== done (exit $RC)"
 exit $RC

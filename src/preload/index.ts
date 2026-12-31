@@ -50,6 +50,10 @@ const electronAPI = {
   cancelUpdateDecision: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('update-ready:cancel'),
   // The usage log (renderer/usageLog.ts → main/usage-log-start.ts). One-way, batched.
   usageLog: (events: unknown[]): void => { ipcRenderer.send('usage-log:events', events) },
+  // Why songs start and end (renderer/listening.ts → main/listening-context.ts). One-way, batched;
+  // main says once per load that it is on, and nothing at all while it is off.
+  listeningContext: (events: unknown[]): void => { ipcRenderer.send('listening-context:events', events) },
+  onListeningContext: (callback: () => void): void => { ipcRenderer.once('listening-context:on', () => callback()) },
   setLibraryContext: (ctx: string): Promise<void> => ipcRenderer.invoke('set-library-context', ctx),
   musicmanChat: (messages: { role: string; content: string }[], context?: string, subject?: AskSubject | null, nowPlayingId?: number | null): Promise<{ ok: boolean; text: string; textRaw: string; createdPlaylist?: { name: string; trackIds: number[] } | null }> =>
     ipcRenderer.invoke('musicman-chat', messages, context, subject, nowPlayingId),
@@ -319,6 +323,8 @@ const electronAPI = {
     ipcRenderer.invoke('get-taste-state'),
   getTop1000Scores: (): Promise<{ ok: boolean; usable: boolean; builtAt?: string; answered?: number; pct?: Record<string, number> }> =>
     ipcRenderer.invoke('get-top1000-scores'),
+  getTasteIntent: (): Promise<{ ok: boolean; usable: boolean; adj?: Record<string, number> }> =>
+    ipcRenderer.invoke('get-taste-intent'),
   getReleaseMonths: (): Promise<{ ok: boolean; builtAt?: string; months: string[]; tracks: Array<[string, string, string, 'mb' | 'added']> }> =>
     ipcRenderer.invoke('get-release-months'),
   getTasteWeights: (): Promise<{ ok: boolean; weights: Record<string, unknown> }> =>

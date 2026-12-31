@@ -20,6 +20,7 @@ import {
 import type { Track } from '../types'
 import { nameKey } from '../../common/fold-text'
 import '../styles/rock-dna.css'
+import { noteStart } from '../listening'
 
 const nk = (s: string | undefined): string => nameKey(s)   // the one fold (fold-text); was a copy of it
 /** "Black Dog (Remaster)" and "Black Dog - 2012 Remaster" are the song "Black Dog". */
@@ -378,7 +379,7 @@ export default function RockDnaView(): JSX.Element {
                   {track && (
                     <button type="button" className="dna-play" aria-label={`Play ${o.song!.title}`}
                       onKeyDown={(e) => e.stopPropagation()}
-                      onClick={(e) => { e.stopPropagation(); playTrack(track, [track], 0) }}>
+                      onClick={(e) => { e.stopPropagation(); noteStart(track, { sel: 'song' }); playTrack(track, [track], 0) }}>
                       <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z" fill="currentColor" /></svg>
                     </button>
                   )}

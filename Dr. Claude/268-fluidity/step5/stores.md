@@ -8,6 +8,11 @@ NAS while it answers (main/rocksurgence-reader.ts mirrorRocksurgence); the shelf
 reads only this copy. DISPOSABLE metadata: main/rocksurgence-shelf.ts, RAM only,
 50 lookups FIFO, 30 minute reuse window including misses, cleared on exit.
 
+homemini only, and only with its switch on (Brief 278, off by default): `taste-engine/intent/`, written by
+`scripts/taste_intent.py`. `events.jsonl` and `recommended.jsonl` are AUTHORITATIVE: why songs started, kept past
+the usage log's 120 days, and the first day each song was put in front of him. The rest (`scores.json`, `report.*`,
+`status.json`, `in/`) is DISPOSABLE, built again each night.
+
 The MacBook's `~/Library/Application Support/JakeTunes`, 2026-12-03 (321 entries). Every store is
 one of three kinds:
 

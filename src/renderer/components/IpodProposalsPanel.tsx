@@ -15,6 +15,7 @@ import { refreshIpodLists } from '../ipodLists'
 import { proposalLine, proposalsHeading, type IpodProposal } from '../../common/ipod-list-proposals'
 import type { Track } from '../types'
 import '../styles/ipod-proposals.css'
+import { noteStart } from '../listening'
 
 export const PROPOSALS_INTRO = (ipodName: string): string =>
   `The brain’s picks for ${ipodName}. Nothing goes on the list until you approve it.`
@@ -55,7 +56,9 @@ export default function IpodProposalsPanel({ deviceId, ipodName }: { deviceId: s
   const play = useCallback((id: number) => {
     const queue = rows.map((p) => byId.get(p.id)).filter((t): t is Track => !!t)
     const idx = queue.findIndex((t) => t.id === id)
-    if (idx >= 0) playTrack(queue[idx], queue, idx, undefined, true)
+    if (idx < 0) return
+    noteStart(queue[idx], { sel: 'song', from: 'suggestions' })
+    playTrack(queue[idx], queue, idx, undefined, true)
   }, [rows, byId, playTrack])
 
   if (rows.length === 0) return null

@@ -21,6 +21,7 @@
 import { join } from 'path'
 import { readFile, stat, writeFile, rename } from 'fs/promises'
 import { withCompanionInit } from './hub-companion.ts'
+import { startTasteIntent } from './taste-intent.ts'
 import { startTop1000ScoresPull } from './top1000-scores.ts'
 import { startReleaseMonthsPull } from './release-months.ts'
 
@@ -148,6 +149,8 @@ export function startTasteStatePull(host: TasteStateHost): void {
   startTop1000ScoresPull({ ...host, onPulled: host.onTop1000Pulled })
   // …and this year's releases by month for the sidebar's month playlists (release-months.ts).
   startReleaseMonthsPull(host)
+  // …and what he chooses more than it plays, asked for when a playlist page opens (taste-intent.ts).
+  startTasteIntent(host)
   void loadLocal(host).then(() => pullTasteStateOnce(host)).catch((err) => host.log(`[taste-state] pull failed: ${err instanceof Error ? err.message : String(err)}`))
   setInterval(() => {
     void pullTasteStateOnce(host).catch((err) => host.log(`[taste-state] pull failed: ${err instanceof Error ? err.message : String(err)}`))

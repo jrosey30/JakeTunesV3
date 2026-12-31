@@ -10,10 +10,13 @@ import { subscribeMixtapes, getTapeSession } from '../../mixtapes'
 import { useSyncExternalStore } from 'react'
 import { useJtRadio, radioTransportNow } from '../../jtRadio'
 import type { RepeatMode } from '../../types'
+import { noteControl } from '../../listening'
 
 export default function TransportControls() {
   const { state, dispatch } = usePlayback()
-  const { togglePlayPause, nextTrack, prevTrack } = useAudio()
+  const { togglePlayPause, nextTrack: skipOn, prevTrack: skipBack } = useAudio()
+  const nextTrack = () => { noteControl('next'); skipOn() }
+  const prevTrack = () => { noteControl('previous'); skipBack() }
   // NO SKIPPING ON A TAPE (Jake, 2026-08-08: "you cant skip"). While a tape
   // is running, prev/next and shuffle are dead — a tape plays start to
   // finish. Disabled rather than silently ignored so the reason is visible

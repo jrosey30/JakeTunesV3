@@ -14,6 +14,7 @@ import { setNotice } from './activity'
 import { notOnIpodQuestion, type IpodPlaylistRow } from '../common/ipod-playlists-view'
 import { ipodPlaylistsNow, knownIpods, saveIpodPlaylist } from './ipodPlaylists'
 import { ipodPlaylistMenuEntry } from './utils/songTableRules'
+import { noteAct } from './listening'
 
 export interface IpodQuestion {
   message: string
@@ -67,6 +68,7 @@ export async function askToAddToIpodPlaylist(input: {
     if (!ids.length) return
     const r = await saveIpodPlaylist({ device, ipodName, id: playlist.id, trackIds: [...playlist.trackIds, ...ids], defaults: [], alsoOnIpod: also })
     if (!r.ok) { setNotice(r.error, { kind: 'error', durationMs: 5000 }); return }
+    noteAct('add', ids, { from: 'ipod' })
     setNotice(`Added ${songs(ids.length)} to “${playlist.name}” on ${ipodName}.`, { kind: 'success' })
   }
   if (!notOn.length) { await save(fresh, []); return }

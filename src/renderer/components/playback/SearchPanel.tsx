@@ -11,6 +11,7 @@ import AlbumArtImage from '../AlbumArtImage'
 import { qobuzRowLabel } from '../../utils/searchScope'
 import { openQobuzSearch } from '../../views/QobuzStore/qobuzOpen'
 import '../../styles/search-panel.css'
+import { noteStart } from '../../listening'
 
 /**
  * 4.5: Universal-search panel. Renders as an absolutely-positioned
@@ -161,6 +162,7 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
         const key = albumKeyOf(t)
         const album = sortAlbumTracks(lib.tracks.filter(x => albumKeyOf(x) === key))
         const idx = album.findIndex(x => x.id === t.id)
+        noteStart(t, { sel: 'song', from: 'search' })
         if (idx >= 0) playTrack(t, album, idx, undefined, true)
         else playTrack(t, [t], 0, undefined, true)
       }

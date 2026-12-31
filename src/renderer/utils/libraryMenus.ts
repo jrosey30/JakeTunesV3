@@ -45,6 +45,8 @@ import { getSyncedPicksSnapshot } from '../syncedPicks'
 import { openFriendShare } from '../components/FriendShareDialog'
 import { assembleSongMenu } from './songTableRules'
 import { shuffle } from '../../common/shuffle'
+import { noteStart } from '../listening'
+import type { FoundIn, Origin } from '../../common/listening-context'
 
 type LibraryDispatch = ReturnType<typeof useLibrary>['dispatch']
 type PlaybackDispatch = ReturnType<typeof usePlayback>['dispatch']
@@ -80,6 +82,8 @@ export interface SongMenuOptions {
   /** Cynthia opens at the click. */
   openCynthia: OpenCynthia
   at: { x: number; y: number }
+  /** Where he found it, for listening.ts. */
+  from?: FoundIn
 }
 
 /**
@@ -152,7 +156,7 @@ export function songMenuEntries(o: SongMenuOptions): MenuEntry[] {
 
   return assembleSongMenu({
     play: o.play ? { label: `Play "${label}"`, onClick: o.play } : undefined,
-    queue: queueMenuEntries(selectedTracks, pbDispatch),
+    queue: queueMenuEntries(selectedTracks, pbDispatch, { sel: 'song', from: o.from }),
     playlist: addToPlaylistEntry(selectedTracks, o.playlists, (pid, ids) => libDispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: pid, trackIds: ids })),
     ipodPlaylist: addToIpodPlaylistEntries(selectedTracks, o.library)[0],
     goAlbum: { label: 'Go to Album', onClick: () => libDispatch({ type: 'VIEW_ALBUM_DETAIL', albumKey: albumKeyOf(track) }) },
@@ -196,6 +200,8 @@ export interface AlbumMenuOptions {
   album: Album
   /** The whole library (a declared live set's merged track lives in it). */
   library: Track[]
+  /** Where he found it, for listening.ts. */
+  from?: FoundIn
   playlists: Playlist[]
   playTrack: PlayTrack
   libDispatch: LibraryDispatch
@@ -207,12 +213,13 @@ export interface AlbumMenuOptions {
  *  reads it, and the Island Albums snapshot, at open time. */
 export function albumMenuEntries(o: AlbumMenuOptions): MenuEntry[] {
   const { album, playTrack, libDispatch, pbDispatch } = o
+  const origin: Origin = { sel: 'album', from: o.from ?? 'album' }
   const ordered = sortAlbumTracks(album.tracks)
   const key = albumKeyFromStrings(album.artist, album.name)
   const liveSet = album.name.endsWith(' (Live Set)') ? null : liveSetFor(key, o.library)
   const mergedTrack = liveSet ? (o.library.find(t => t.id === liveSet.mergedTrackId) ?? null) : null
   const liveEntries: MenuEntry[] = liveSet && mergedTrack
-    ? [{ label: 'Play Full Set', onClick: () => playTrack(mergedTrack, [mergedTrack], 0, undefined, true) }]
+    ? [{ label: 'Play Full Set', onClick: () => { noteStart(mergedTrack, { ...origin, sel: 'song' }); playTrack(mergedTrack, [mergedTrack], 0, undefined, true) } }]
     : album.name.endsWith(' (Live Set)')
       ? []
       // Jake's rule: complete album only. An incomplete one isn't offered at all
@@ -243,13 +250,13 @@ export function albumMenuEntries(o: AlbumMenuOptions): MenuEntry[] {
   const islandEntry = islandMenuEntry(album, getSyncedPicksSnapshot().island)
   return [
     ...(compCtx.complete && compCtx.verifiedTotal
-      ? [{ label: 'Play Album — front to back', onClick: () => { if (ordered.length) playTrack(ordered[0], ordered, 0, undefined, true, true) } }]
+      ? [{ label: 'Play Album — front to back', onClick: () => { if (ordered.length) { noteStart(ordered[0], origin); playTrack(ordered[0], ordered, 0, undefined, true, true) } } }]
       : []),
-    { label: `Play "${album.name}"`, onClick: () => { if (ordered.length) playTrack(ordered[0], ordered, 0, undefined, true, /* running order is the record */ true) } },
-    { label: 'Shuffle', onClick: () => { const s = shuffle(ordered); if (s.length) playTrack(s[0], s, 0, undefined, true) } },
+    { label: `Play "${album.name}"`, onClick: () => { if (ordered.length) { noteStart(ordered[0], origin); playTrack(ordered[0], ordered, 0, undefined, true, /* running order is the record */ true) } } },
+    { label: 'Shuffle', onClick: () => { const s = shuffle(ordered); if (s.length) { noteStart(s[0], { ...origin, cause: 'shuffle' }); playTrack(s[0], s, 0, undefined, true) } } },
     ...(liveEntries.length ? [{ separator: true as const }, ...liveEntries] : []),
     { separator: true as const },
-    ...queueMenuEntries(ordered, pbDispatch),
+    ...queueMenuEntries(ordered, pbDispatch, origin),
     addToPlaylistEntry(ordered, o.playlists, (pid, ids) => libDispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: pid, trackIds: ids })),
     ...addToIpodPlaylistEntries(ordered, ordered),
     ...(islandEntry ? [islandEntry] : []),
@@ -270,6 +277,8 @@ export interface ArtistMenuOptions {
   name: string
   /** The artist's songs (any order; the menu plays them in running order). */
   tracks: Track[]
+  /** Where he found it, for listening.ts. */
+  from?: FoundIn
   playlists: Playlist[]
   playTrack: PlayTrack
   libDispatch: LibraryDispatch
@@ -281,13 +290,14 @@ export interface ArtistMenuOptions {
  *  lines. Before this the Artists grid had no menu at all. */
 export function artistMenuEntries(o: ArtistMenuOptions): MenuEntry[] {
   const { name, playTrack, libDispatch, pbDispatch } = o
+  const origin: Origin = { sel: 'artist', from: o.from ?? 'artist' }
   const ordered = artistRunningOrder(o.tracks)
   const label = name || 'this artist'
   return [
-    { label: `Play "${label}"`, disabled: !ordered.length, onClick: () => { if (ordered.length) playTrack(ordered[0], ordered, 0, undefined, true, true) } },
-    { label: 'Shuffle', disabled: !ordered.length, onClick: () => { const s = shuffle(ordered); if (s.length) playTrack(s[0], s, 0, undefined, true) } },
+    { label: `Play "${label}"`, disabled: !ordered.length, onClick: () => { if (ordered.length) { noteStart(ordered[0], origin); playTrack(ordered[0], ordered, 0, undefined, true, true) } } },
+    { label: 'Shuffle', disabled: !ordered.length, onClick: () => { const s = shuffle(ordered); if (s.length) { noteStart(s[0], { ...origin, cause: 'shuffle' }); playTrack(s[0], s, 0, undefined, true) } } },
     { separator: true as const },
-    ...queueMenuEntries(ordered, pbDispatch),
+    ...queueMenuEntries(ordered, pbDispatch, origin),
     addToPlaylistEntry(ordered, o.playlists, (pid, ids) => libDispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: pid, trackIds: ids })),
     ...addToIpodPlaylistEntries(ordered, ordered),
     { separator: true as const },
@@ -301,6 +311,8 @@ export interface PlaylistMenuOptions {
   tracks: Track[]
   /** What clicking the card does (its page). */
   open: () => void
+  /** Where he found it, for listening.ts. */
+  from?: FoundIn
   playlists: Playlist[]
   playTrack: PlayTrack
   libDispatch: LibraryDispatch
@@ -311,11 +323,12 @@ export interface PlaylistMenuOptions {
  *  playlist all offer these lines. */
 export function playlistMenuEntries(o: PlaylistMenuOptions): MenuEntry[] {
   const { tracks, playTrack, libDispatch, pbDispatch } = o
+  const origin: Origin = { sel: 'playlist', from: o.from ?? 'playlist' }
   return [
-    { label: `Play "${o.name}"`, disabled: !tracks.length, onClick: () => { if (tracks.length) playTrack(tracks[0], tracks, 0, undefined, true, true) } },
-    { label: 'Shuffle', disabled: !tracks.length, onClick: () => { const s = shuffle(tracks); if (s.length) playTrack(s[0], s, 0, undefined, true) } },
+    { label: `Play "${o.name}"`, disabled: !tracks.length, onClick: () => { if (tracks.length) { noteStart(tracks[0], origin); playTrack(tracks[0], tracks, 0, undefined, true, true) } } },
+    { label: 'Shuffle', disabled: !tracks.length, onClick: () => { const s = shuffle(tracks); if (s.length) { noteStart(s[0], { ...origin, cause: 'shuffle' }); playTrack(s[0], s, 0, undefined, true) } } },
     { separator: true as const },
-    ...queueMenuEntries(tracks, pbDispatch),
+    ...queueMenuEntries(tracks, pbDispatch, origin),
     addToPlaylistEntry(tracks, o.playlists, (pid, ids) => libDispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: pid, trackIds: ids })),
     ...addToIpodPlaylistEntries(tracks, tracks),
     { separator: true as const },
@@ -340,7 +353,7 @@ export interface ConcertMenuOptions {
 export function concertMenuEntries(o: ConcertMenuOptions): MenuEntry[] {
   const { merged, playTrack, libDispatch, pbDispatch } = o
   return [
-    { label: 'Play Full Set', onClick: () => playTrack(merged, [merged], 0, undefined, true) },
+    { label: 'Play Full Set', onClick: () => { noteStart(merged, { sel: 'song' }); playTrack(merged, [merged], 0, undefined, true) } },
     { label: 'Open', onClick: o.open },
     { separator: true as const },
     ...queueMenuEntries([merged], pbDispatch),

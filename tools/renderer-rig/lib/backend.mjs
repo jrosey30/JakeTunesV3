@@ -242,7 +242,7 @@ export function createBackend({ surface, libraryPath, uiStatePath, artworkIndexP
   function send(name, args) {
     if (name !== 'dxRecord' && name !== 'usageLog' && name[0] !== '$') { bump(counts, name); note(name, 'send') }
     else if (name[0] !== '$') bump(counts, name)
-    const h = sendHandlers[name]
+    const h = typeof overrides.get(name) === 'function' ? overrides.get(name) : sendHandlers[name]
     if (h) h(...(args || []))
     else if (!methods[name]) bump(unknown, name)
   }

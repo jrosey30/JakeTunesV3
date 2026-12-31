@@ -80,6 +80,7 @@ describe('JakeTunes Radio: a radio song is never a play (Jake, 2026-12-11)', () 
     /saveMetadataOverride/, /playCount/, /lastPlayedAt/,
     /\bplayTrack\b/, /PLAY_TRACK/, /NEXT_TRACK/, /ADD_TO_QUEUE/, /PLAY_NEXT/,
     /setPlaybackActive/, /usageLog/, /logAudioEvent/, /getPlayEventsPath/,
+    /listeningContext/, /useListeningContext/, /noteStart/, /from ['"].*\/listening['"]/,
   ]
   for (const f of RADIO_FILES) {
     it(`${f} reaches none of them`, () => {

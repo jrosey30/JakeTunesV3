@@ -201,6 +201,9 @@ export function suggestForPlaylist<T extends SuggestibleTrack>(
 export interface SuggestBlendWeights { vibe?: number; genre?: number; taste?: number; era?: number }
 export interface SuggestDiag { vn: number; g: number; b: number; ta: number; e: number; k?: number; tv?: number }
 
+/** ⚠️ TWIN: homemini's ranking (JakeTunesMobile backend) uses the same 0.15. */
+export const INTENT_NUDGE = 0.15
+
 export function suggestFromVibeHits<T extends SuggestibleTrack>(
   playlistTracks: T[],
   library: T[],
@@ -231,6 +234,10 @@ export function suggestFromVibeHits<T extends SuggestibleTrack>(
   // How many picks to return (default `limit`): the page still starts at
   // rotate × limit; more than `limit` gives keepStripSteady its refills.
   take = limit,
+  // How much more he chooses a song than it merely plays, -1..1 (src/main/taste-intent.ts,
+  // Brief 278). A nudge of at most INTENT_NUDGE on the taste term, whichever signal spoke;
+  // absent, or a song it says nothing about: the score as it was.
+  intentAdj?: ReadonlyMap<number, number>,
 ): T[] {
   if (playlistTracks.length === 0 || hits.length === 0 || limit <= 0) return []
   // Seat eligibility by SEED SHARE (2026-08-07, Jake: "pool dos sometimes
@@ -370,7 +377,9 @@ export function suggestFromVibeHits<T extends SuggestibleTrack>(
       // equal-vibe strangers. Small weight — fit still leads.
       const ql = quizLove?.get(t.id)
       const lt = learnedTaste?.get(t.id)
-      const taste = ql !== undefined ? ql : lt !== undefined ? lt : Math.min(1, ((Number(t.rating) || 0) / 5) * 0.6 + Math.min((Number(t.playCount) || 0) / 8, 1) * 0.4)
+      const plain = ql !== undefined ? ql : lt !== undefined ? lt : Math.min(1, ((Number(t.rating) || 0) / 5) * 0.6 + Math.min((Number(t.playCount) || 0) / 8, 1) * 0.4)
+      const adj = intentAdj?.get(t.id)
+      const taste = adj !== undefined ? plain * (1 + INTENT_NUDGE * adj) : plain
       const eFit = eraFit(t)
       if (diagOut) diagOut.set(t.id, { vn, g: gFit, b: bpmFit, ta: taste, e: eFit, k: keyWeight * keyFit, tv: ql !== undefined ? 2 : lt !== undefined ? 1 : 0 })
       const wV = weights.vibe ?? 1, wG = weights.genre ?? 1, wT = weights.taste ?? 1, wE = weights.era ?? 1

@@ -61,6 +61,7 @@ import { sectionEls, gridPlaceAt, gridRangesNear, placeOfArtist, readGridAnchor,
 import '../styles/artists.css'
 import '../styles/stage.css'
 import '../styles/artists-grid.css'
+import { noteStart } from '../listening'
 
 const AZ_LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
 const FAMILY = new Map(GENRES.map((g) => [g.name, g.area]))
@@ -792,7 +793,9 @@ export default function ArtistsView(): JSX.Element {
 
   const playArtist = useCallback((a: ArtistCard) => {
     const list = artistRunningOrder(a.tracks)
-    if (list.length) playTrack(list[0], list, 0, undefined, true)
+    if (!list.length) return
+    noteStart(list[0], { sel: 'artist', from: getPageFilter('artists') ? 'search' : 'artist' })
+    playTrack(list[0], list, 0, undefined, true)
   }, [playTrack])
   // V7: the artist menu (utils/libraryMenus.ts) — the grid had none.
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; a: ArtistCard } | null>(null)

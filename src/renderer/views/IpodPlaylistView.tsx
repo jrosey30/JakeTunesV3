@@ -31,6 +31,7 @@ import { checkPlaylistName, notOnIpodQuestion } from '../../common/ipod-playlist
 import '../styles/songs.css'
 import '../styles/album-page.css'
 import PlayButton from '../components/PlayButton'
+import { noteAct, noteStart } from '../listening'
 
 const NO_IDS: number[] = []
 
@@ -87,9 +88,11 @@ export default function IpodPlaylistView() {
     const n = before.length - next.length
     if (n === 0) return null
     void setSongs(next)
+    const taken = before.filter((id) => gone.has(id))
+    noteAct('remove', taken, { from: 'ipod' })
     return {
       message: `${removedFromListNotice(n, own.name)}. ${n === 1 ? 'It stays' : 'They stay'} on ${ipodName}.`,
-      undo: () => { void setSongs(before) },
+      undo: () => { noteAct('remove', taken, { from: 'ipod', undo: true }); void setSongs(before) },
     }
   }, [own, editable, setSongs, ipodName])
 
@@ -173,7 +176,11 @@ export default function IpodPlaylistView() {
           {kindLine && <div className="album-page-creditline">{kindLine}</div>}
           {own?.waiting && !hold && <div className="album-page-creditline ipod-playlist-waiting">Waiting for homemini. Saved on this Mac; it goes when homemini answers.</div>}
           <div className="album-page-actions">
-            <PlayButton className="album-page-play" name={name} disabled={!tracks.length} onPlay={() => { if (tracks.length) playTrack(tracks[0], tracks, 0, undefined, true, true) }} />
+            <PlayButton className="album-page-play" name={name} disabled={!tracks.length} onPlay={() => {
+              if (!tracks.length) return
+              noteStart(tracks[0], { sel: 'playlist', selId: open.id, from: 'ipod' })
+              playTrack(tracks[0], tracks, 0, undefined, true, true)
+            }} />
             {editable && renaming === null && <button type="button" className="album-page-shuffle" onClick={() => { renameFor.current = ownKey; setRenaming(name); setRenameError(null) }}>Rename…</button>}
             {editable && <button type="button" className="album-page-shuffle" onClick={() => setConfirmDelete(ownKey)}>Delete…</button>}
           </div>

@@ -15,6 +15,7 @@ import { isCompleteRecord } from '../utils/liveSetCompleteness'
 import { groupTracksIntoAlbums, type Album } from '../utils/albumGroups'
 import type { Track } from '../types'
 import '../styles/albums.css'
+import { noteStart } from '../listening'
 
 /// V5 facelift: Grid mode for the flat-table views (Songs / Playlist /
 /// Smart Playlist) — the iTunes-10 album-tile wall. This is a shared
@@ -64,7 +65,7 @@ export default function TrackGridView({ tracks, emptyNoun }: TrackGridViewProps)
   // that drifted (this grid's lacked Live Concert Mode, Island Albums, Share).
   useEffect(() => { void ensureLiveSetsLoaded() }, [])
   const albumMenuItems = useCallback((album: Album): MenuEntry[] => albumMenuEntries({
-    album, library: lib.tracks, playlists: lib.playlists, playTrack, libDispatch, pbDispatch,
+    album, from: 'genre', library: lib.tracks, playlists: lib.playlists, playTrack, libDispatch, pbDispatch,
   }), [lib.tracks, lib.playlists, playTrack, libDispatch, pbDispatch])
 
   // 2026-10-21: the same windowed, memoized wall as Albums (components/
@@ -79,7 +80,11 @@ export default function TrackGridView({ tracks, emptyNoun }: TrackGridViewProps)
   })), [albums, findArtHash])
   const openAlbum = useCallback((key: string) => libDispatch({ type: 'VIEW_ALBUM_DETAIL', albumKey: key }), [libDispatch])
   const openMenu = useCallback((e: ReactMouseEvent, album: Album) => setCtxMenu({ x: e.clientX, y: e.clientY, album }), [])
-  const playAlbum = useCallback((ordered: Track[]) => { if (ordered.length) playTrack(ordered[0], ordered, 0, undefined, true, true) }, [playTrack])
+  const playAlbum = useCallback((ordered: Track[]) => {
+    if (!ordered.length) return
+    noteStart(ordered[0], { sel: 'album', from: lib.searchQuery ? 'search' : 'genre' })
+    playTrack(ordered[0], ordered, 0, undefined, true, true)
+  }, [playTrack, lib.searchQuery])
 
   if (albums.length === 0) {
     return <EmptyState query={lib.searchQuery} noun={emptyNoun} />

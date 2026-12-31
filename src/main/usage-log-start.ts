@@ -17,6 +17,7 @@
  *   crash     an uncaught exception in main; a renderer or helper process gone
  *   memory    hourly high-water marks: main, renderer, GPU, all
  *   action    an iPod plugged in or out (the device-changed push)
+ *   listen    why each song started and ended, off unless this Mac says so (listening-context.ts)
  * plus whatever the renderer sends (renderer/usageLog.ts: screens, playback
  * starts and stalls, seeks, long tasks, renderer errors).
  *
@@ -33,6 +34,7 @@ import { createUsageStore, USAGE_LOG_DIR, type UsageStore } from './usage-log-st
 import { ipcInFlight, observeIpc } from './ipc-register.ts'
 import { withCompanionInit } from './hub-companion.ts'
 import { createLoopHoldMeter } from './loop-hold-meter.ts'
+import { registerListeningContext, tellListeningContext } from './listening-context.ts'
 
 export interface UsageLogDeps {
   userData: string
@@ -124,6 +126,9 @@ export function startUsageLog(deps: UsageLogDeps): UsageLog {
       } else store.log(raw)
     }
   })
+
+  // ── why each song started and ended, only with this Mac's switch on (listening-context.ts) ──
+  registerListeningContext<WebContents>({ on: (channel, handler) => { ipcMain.on(channel, handler) }, ours, write: (ev) => store.log(ev) })
 
   // ── playback starting / stopping (index.ts listens too) ──
   let playing = false
@@ -264,6 +269,7 @@ export function startUsageLog(deps: UsageLogDeps): UsageLog {
     win.webContents.once('did-finish-load', () => { log('launch', 'launch.window-loaded', { ms: Math.round(process.uptime() * 1000) }) })
     const wc = win.webContents
     const send = wc.send.bind(wc)
+    wc.on('did-finish-load', () => tellListeningContext(send))
     wc.send = (channel: string, ...args: unknown[]): void => {
       if (channel === 'ipod-device-changed') log('action', 'ipod.device-changed')
       send(channel, ...args)

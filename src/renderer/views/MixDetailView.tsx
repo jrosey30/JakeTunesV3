@@ -35,6 +35,7 @@ import { addToIpodPlaylistEntries } from '../ipodPlaylistAdd'
 import { setTrackDragPayload } from '../utils/trackDrag'
 import { formatDuration } from '../../common/format-duration'
 import PlayButton from '../components/PlayButton'
+import { noteStart } from '../listening'
 
 const GRID = '44px minmax(0, 1.8fr) minmax(0, 1.2fr) 70px'
 
@@ -77,6 +78,7 @@ export default function MixDetailView() {
     window.getSelection()?.removeAllRanges()
     if (!tracks.length) return
     setTapeSession({ mixtapeId: `mix:${mix?.id ?? 'unknown'}`, tapeTrackIds: tracks.map((t) => t.id), cuts: [] })
+    noteStart(tracks[0], { sel: 'mix', selId: mix?.id, from: 'mix' })
     playTrack(tracks[0], tracks, 0, undefined, true, /* preserveOrder — a mix's arc IS the product */ true)
   }, [tracks, playTrack, mix])
 
@@ -98,10 +100,11 @@ export default function MixDetailView() {
     return [
       { label: 'Play the mix from the top', onClick: () => {
         setTapeSession({ mixtapeId: `mix:${mix?.id ?? 'unknown'}`, tapeTrackIds: tracks.map((t) => t.id), cuts: [] })
+        noteStart(tracks[0], { sel: 'mix', selId: mix?.id, from: 'mix' })
         playTrack(tracks[0], tracks, 0, undefined, true, /* preserveOrder — a mix's arc IS the product */ true)
       } },
       { separator: true as const },
-      ...queueMenuEntries(selectedTracks, pbDispatch),
+      ...queueMenuEntries(selectedTracks, pbDispatch, { sel: 'song', from: 'mix' }),
       addToPlaylistEntry(selectedTracks, lib.playlists, (pid, ids) => dispatch({ type: 'ADD_TRACKS_TO_PLAYLIST', playlistId: pid, trackIds: ids })),
       ...addToIpodPlaylistEntries(selectedTracks, lib.tracks),
       { separator: true as const },
@@ -254,6 +257,7 @@ export default function MixDetailView() {
   const playMix = (): void => {
     if (!tracks.length) return
     setTapeSession({ mixtapeId: `mix:${mix.id}`, tapeTrackIds: tracks.map((t) => t.id), cuts: [] })
+    noteStart(tracks[0], { sel: 'mix', selId: mix?.id, from: 'mix' })
     playTrack(tracks[0], tracks, 0, undefined, true, /* preserveOrder — a mix's arc IS the product */ true)
   }
 

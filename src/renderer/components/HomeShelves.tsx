@@ -33,6 +33,7 @@ import { HOME_ROW_TITLE, SEE_ALL } from '../../common/card-rules'
 import { SHELF_SHOWN, playsLabel, addedLabel, recentlyAddedSongs, recentlyAddedPlay, shelfQueue } from '../../common/home-shelves'
 import { isTop25Rankable } from '../../common/top25-rankable'
 import type { Track } from '../types'
+import { noteStart } from '../listening'
 
 type ShelfAction =
   | { type: 'VIEW_SMART_PLAYLIST'; id: 'recently-added' | 'on-repeat' }
@@ -97,7 +98,11 @@ function SongRow({ title, scrollKey, cards, artFor, playTrack, openAll, fullQueu
         {shown.map((c, i) => {
           const hash = artFor(c.track)
           const go = recentlyAddedPlay(queue, i)
-          const play = () => { if (go) playTrack(go.queue[go.start]!, go.queue, go.start, undefined, true, true) }
+          const play = () => {
+            if (!go) return
+            noteStart(go.queue[go.start], { sel: 'song', from: 'home' })
+            playTrack(go.queue[go.start]!, go.queue, go.start, undefined, true, true)
+          }
           // V7: click opens the song's album; the hover ▶ plays it with the
           // rest of the list after it (it used to play on a plain click).
           return (

@@ -26,6 +26,7 @@ import { ConcertWords, showTitleParts } from '../../common/concert-words'
 import '../styles/albums.css'
 import '../styles/concerts.css'
 import '../styles/concert-stage.css'
+import { noteStart } from '../listening'
 
 interface ConcertRow {
   albumKey: string
@@ -90,7 +91,7 @@ export default function ConcertsView() {
                 data={{ 'album-key': c.albumKey }}
                 onOpen={() => openConcert(c.albumKey)}
                 playing={current && pb.isPlaying}
-                onPlay={merged ? () => { if (current) togglePlayPause(); else playTrack(merged, [merged], 0, undefined, true) } : undefined}
+                onPlay={merged ? () => { if (!current) noteStart(merged, { sel: 'song' }); if (current) togglePlayPause(); else playTrack(merged, [merged], 0, undefined, true) } : undefined}
                 onMenu={merged ? (e) => setCtxMenu({ x: e.clientX, y: e.clientY, row: c, merged }) : undefined}
                 dragIds={merged ? () => [merged.id] : undefined}
                 art={c.artHash
