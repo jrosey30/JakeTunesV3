@@ -28,6 +28,8 @@
  *     these drops, nothing rides along unasked
  */
 
+import { songIdsFrom, toSongId } from '../common/song-id.ts'
+
 export const POOL_MAX = 1000
 
 export interface PoolCandidate {
@@ -67,8 +69,8 @@ export function mergeIntoPool(
   let dupes = 0
   let skits = 0
   for (const c of incoming) {
-    const id = Number(c?.id)
-    if (!Number.isFinite(id)) continue
+    const id = toSongId(c?.id)
+    if (id === null) continue
     if (seen.has(id)) {
       dupes++
       if (pooled.has(id)) redropped.add(id)
@@ -105,7 +107,7 @@ export function mergeIntoPool(
 }
 
 export function removeFromPool(existing: number[], remove: number[]): number[] {
-  const gone = new Set(remove.map(Number))
+  const gone = new Set(songIdsFrom(remove))
   return existing.filter((id) => !gone.has(id))
 }
 
@@ -123,11 +125,15 @@ export interface PoolGateResult {
  */
 export function blockedByOtherIpods(incoming: PoolCandidate[], others: readonly OtherIpodPool[]): PoolGateResult {
   const owner = new Map<number, string>()
-  for (const o of others) for (const id of o.ids) if (!owner.has(Number(id))) owner.set(Number(id), o.name)
+  for (const o of others) for (const raw of o.ids) {
+    const id = toSongId(raw)
+    if (id !== null && !owner.has(id)) owner.set(id, o.name)
+  }
   const allowed: PoolCandidate[] = []
   const blocked: Array<{ id: number; by: string }> = []
   for (const c of incoming) {
-    const id = Number(c?.id)
+    const id = toSongId(c?.id)
+    if (id === null) continue
     const by = owner.get(id)
     if (by !== undefined) blocked.push({ id, by })
     else allowed.push(c)

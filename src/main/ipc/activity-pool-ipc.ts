@@ -28,7 +28,7 @@ import { isSkitOrIntro } from '../workout-sync.ts'
 import { createHubPoolMirror } from '../hub-pool-mirror.ts'
 import { IPOD_LIST_MAX, poolEditRefusal } from '../../common/ipod-list-doc.ts'
 import type { IpodPoolRefresh } from '../ipod-list-pool.ts'
-import { songIdsFrom } from '../../common/song-id.ts'
+import { songIdsFrom, toSongId } from '../../common/song-id.ts'
 
 /** A replica (workmini) shows the MacBook's pool read-only; it never edits one. */
 const REPLICA_READ_ONLY = 'The iPod Pool is edited on the MacBook — this Mac only shows it.'
@@ -114,8 +114,8 @@ async function backfillNamesFromLedger(ids: number[], names: Record<string, Pool
     try { e = JSON.parse(line) } catch { continue }
     if (e.kind !== 'picks' || !Array.isArray(e.picked)) continue
     for (const p of e.picked) {
-      const id = Number(p?.id)
-      if (want.has(id) && !names[String(id)]) { names[String(id)] = { t: String(p.t ?? ''), a: String(p.a ?? '') }; changed = true }
+      const id = toSongId(p?.id)
+      if (id !== null && want.has(id) && !names[String(id)]) { names[String(id)] = { t: String(p.t ?? ''), a: String(p.a ?? '') }; changed = true }
     }
   }
   return changed
@@ -182,9 +182,9 @@ export function registerActivityPoolIpc(
     if (await replicaIds()) return { ok: false, error: REPLICA_READ_ONLY }
     const refused = await refuseEdit()
     if (refused) return refused
-    const oldId = Number(args?.oldId)
-    const newId = Number(args?.newId)
-    if (!Number.isFinite(oldId) || !Number.isFinite(newId)) return { ok: false, error: 'Bad ids.' }
+    const oldId = toSongId(args?.oldId)
+    const newId = toSongId(args?.newId)
+    if (oldId === null || newId === null) return { ok: false, error: 'Bad ids.' }
     const owner = await currentOwner()
     const gate = blockedByOtherIpods([{ id: newId }], await otherIpodPools(owner))
     if (gate.blocked.length) return { ok: false, error: `That song is on ${gate.blocked[0]!.by} — no song rides two iPods.` }
@@ -209,16 +209,19 @@ export function registerActivityPoolIpc(
     // No song rides two iPods: whatever already lives on another iPod's pool stays there.
     const gate = blockedByOtherIpods(candidates, await otherIpodPools(owner))
     const file = await loadPoolFile(owner)
-    const r = mergeIntoPool(file.ids, gate.allowed, (c) => isSkitOrIntro({
-      id: Number(c.id), title: c.title, duration: c.duration, genre: c.genre,
-      playCount: c.playCount, rating: c.rating,
-    }))
+    const r = mergeIntoPool(file.ids, gate.allowed, (c) => {
+      const id = toSongId(c.id)
+      return id !== null && isSkitOrIntro({
+        id, title: c.title, duration: c.duration, genre: c.genre,
+        playCount: c.playCount, rating: c.rating,
+      })
+    })
     const names = { ...file.names }
     for (const id of r.rolledOffIds) delete names[String(id)]
     const pooled = new Set(r.ids)
     for (const c of gate.allowed) {
-      const id = Number(c?.id)
-      if (Number.isFinite(id) && pooled.has(id)) names[String(id)] = { t: String(c.title ?? ''), a: String(c.artist ?? '') }
+      const id = toSongId(c?.id)
+      if (id !== null && pooled.has(id)) names[String(id)] = { t: String(c.title ?? ''), a: String(c.artist ?? '') }
     }
     if (r.added > 0 || r.rolledOff > 0) await saveActivityPool(owner, r.ids, names)
     console.log(`[activity-pool] ${ownerOut(owner).name}: +${r.added} (dupes ${r.dupes}, skits ${r.skits}, on another iPod ${gate.blocked.length}, rolled off ${r.rolledOff}, overflow ${r.overflow}) → ${r.ids.length}/${POOL_MAX}`)
@@ -231,7 +234,7 @@ export function registerActivityPoolIpc(
     if (refused) return refused
     const owner = await currentOwner()
     const file = await loadPoolFile(owner)
-    const next = removeFromPool(file.ids, Array.isArray(ids) ? ids : [])
+    const next = removeFromPool(file.ids, songIdsFrom(ids))
     await saveActivityPool(owner, next, file.names)
     return { ok: true, ids: next }
   }, { refuse: REFUSED_SENDER })

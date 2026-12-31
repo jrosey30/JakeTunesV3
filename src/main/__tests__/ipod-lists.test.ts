@@ -345,6 +345,20 @@ describe('pool edits by hand: the Original only', () => {
     assert.deepEqual(r.ids, [1, 0, 2])
   })
 
+  it('a pool edit keeps song 0 and never turns a blank into that song', async () => {
+    const call = harness(() => null)
+    writePool(originalPool, [1])
+    const added = await call('activity-pool-add', [song(0), { id: null, title: 'Blank', artist: 'Band', duration: 240_000 }, { id: '', title: 'Empty', artist: 'Band', duration: 240_000 }])
+    assert.equal(added.ok, true)
+    assert.deepEqual(JSON.parse(readFileSync(originalPool, 'utf-8')).ids, [1, 0])
+    const removed = await call('activity-pool-remove', [null, ''])
+    assert.equal(removed.ok, true)
+    assert.deepEqual(JSON.parse(readFileSync(originalPool, 'utf-8')).ids, [1, 0])
+    const swapped = await call('activity-pool-swap', { oldId: null, newId: 2 })
+    assert.equal(swapped.ok, false)
+    assert.deepEqual(JSON.parse(readFileSync(originalPool, 'utf-8')).ids, [1, 0])
+  })
+
   it('the Original (and no iPod) still takes drops, removals and a clear', async () => {
     for (const plugged of [() => original, () => null]) {
       writePool(originalPool, [5])
