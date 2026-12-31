@@ -74,22 +74,6 @@
   display: block;
   overflow-wrap: anywhere; /* names wrap, never clip */
 }
-/* Daily AI tapes (2026-10-22, the phone's rail): the same card as a mix, with
-   the tape page's cassette badge on the art's corner and the title BELOW the
-   art, wrapped in full. Names never clip, so the title is not laid over the
-   art the way the mix card's is. */
-.home-tape-title {
-  margin-top: 8px;
-  padding: 0 2px;
-  text-align: left;
-  font-size: 13px;
-  line-height: 1.25;
-  font-weight: 600;
-  color: var(--text-primary, #1a1a1a);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* ── "Make me a vibe" sheet ── */
 .home-vibe-backdrop {
   position: fixed; inset: 0; z-index: 1000;

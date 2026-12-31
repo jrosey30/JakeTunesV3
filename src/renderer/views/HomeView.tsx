@@ -6,7 +6,7 @@
  * agreed to this list):
  *
  *   1. Tonight on JakeTunes       one album, ▶ Play and Shuffle (components/HomeHero.tsx)
- *   2. Mixtapes                   today's tapes, Make me a vibe (components/MadeForYou.tsx)
+ *   2. Daily Mixes                the day's mixes, Make me a vibe (components/MadeForYou.tsx)
  *   3. On Repeat                  (components/HomeShelves.tsx)
  *   4. New Music, Month by Month  the release months (components/HomeMonthRow.tsx)
  *   5. Recently Added             (components/HomeShelves.tsx)

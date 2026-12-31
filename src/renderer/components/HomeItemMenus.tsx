@@ -30,8 +30,6 @@ import { songMenuEntries, albumMenuEntries, artistMenuEntries, playlistMenuEntri
 import { withSongMenuExtras, type SongMenuExtras } from '../utils/songMenuExtras'
 import { groupTracksIntoAlbums } from '../utils/albumGroups'
 import { ensureLiveSetsLoaded } from '../liveSets'
-import { toggleAiTapeKept } from '../aiMixtapes'
-import type { AiMixtape } from '../../common/ai-mixtapes'
 import type { GetInfoTarget } from '../../common/get-info-target'
 import type { Track } from '../types'
 import type { FoundIn } from '../../common/listening-context'
@@ -44,9 +42,6 @@ export interface HomeItemMenusApi {
   openSongMenu: (e: React.MouseEvent, track: Track, play: () => void, row: Track[], index: number, extras?: SongMenuExtras) => void
   /** An album (any of its tracks; grouped the way the Albums view groups). */
   openAlbumMenu: (e: React.MouseEvent, tracks: Track[]) => void
-  /** A daily AI tape on the Mixtapes row (2026-10-22): Keep / Kept — the
-   *  phone rail's long-press menu (MixesSection.swift), nothing else. */
-  openTapeMenu: (e: React.MouseEvent, tape: AiMixtape) => void
   /** An artist card (V7): the Artists grid's artist menu. */
   openArtistMenu: (e: React.MouseEvent, name: string, tracks: Track[]) => void
   /** A mix or a row that opens a playlist (V7): the playlist menu. */
@@ -108,16 +103,6 @@ export function useHomeItemMenusHost(playTrack: PlayTrack, from?: FoundIn): { ap
     })
   }, [lib.tracks, lib.playlists, playTrack, libDispatch, pbDispatch, from])
 
-  const openTapeMenu = useCallback((e: React.MouseEvent, tape: AiMixtape) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setMenu({
-      x: e.clientX,
-      y: e.clientY,
-      items: [{ label: tape.kept ? 'Kept' : 'Keep', onClick: () => { void toggleAiTapeKept(tape, !tape.kept) } }],
-    })
-  }, [])
-
   const openArtistMenu = useCallback((e: React.MouseEvent, name: string, tracks: Track[]) => {
     e.preventDefault()
     e.stopPropagation()
@@ -130,7 +115,7 @@ export function useHomeItemMenusHost(playTrack: PlayTrack, from?: FoundIn): { ap
     setMenu({ x: e.clientX, y: e.clientY, items: playlistMenuEntries({ name, tracks, open, from, playlists: lib.playlists, playTrack, libDispatch, pbDispatch }) })
   }, [lib.playlists, playTrack, libDispatch, pbDispatch, from])
 
-  const api = useMemo(() => ({ openSongMenu, openAlbumMenu, openTapeMenu, openArtistMenu, openPlaylistMenu }), [openSongMenu, openAlbumMenu, openTapeMenu, openArtistMenu, openPlaylistMenu])
+  const api = useMemo(() => ({ openSongMenu, openAlbumMenu, openArtistMenu, openPlaylistMenu }), [openSongMenu, openAlbumMenu, openArtistMenu, openPlaylistMenu])
   const overlays = (
     <>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}

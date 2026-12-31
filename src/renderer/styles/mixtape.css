@@ -651,7 +651,6 @@
    mark, 11px glyph to 11.5px text, filled once kept (the phone's
    bookmark.fill). A daily tape's cover is homemini's mosaic, so it is not a
    button you can pick a picture with. */
-.mixtape-link--keep { display: inline-flex; align-items: center; gap: 4px; }
 .mixtape-cover--fixed { cursor: default; }
 /* REW / FF / STOP shapes */
 

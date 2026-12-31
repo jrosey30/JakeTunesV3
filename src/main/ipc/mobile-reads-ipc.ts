@@ -191,7 +191,6 @@ export function registerMobileReadsIpc(ipc: IpcRegistrar, host: MobileReadsIpcHo
   //      (RHCP in a Robson Jorge orbit). Same lesson as playlist-vibes SOAD floor.
   // Same origin as every other homemini read (MOBILE_BACKEND_URL defaults to
   // http://homemini:3000), so a scratch backend can stand in for it in tests.
-  // The AI tapes this call mints are read by ai-mixtapes-ipc.ts.
   const MOBILE_MIXES_BACKEND = MOBILE_BACKEND_URL.replace(/\/audio$/, '')
 
   async function applyOrbitQualityFloor(

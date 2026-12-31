@@ -33,7 +33,7 @@ import {
   playlistCoverSrc, pickPlaylistCover, clearPlaylistCover, refreshPlaylistCovers,
 } from '../playlistCovers'
 import { getMixtapeId, getMixtapes, getDeckState, subscribeMixtapes, refreshMixtapes, mixtapeShelfRead, pickInk, setTapeSession, setDeckState, liveTapeCounter, spoolTarget, setPendingTapeSeek, setWindDisplay } from '../mixtapes'
-import { getAiMixtapes, subscribeAiMixtapes, ensureAiMixtapesLoaded, aiTapeAsMixtape, toggleAiTapeKept } from '../aiMixtapes'
+import { getAiMixtapes, subscribeAiMixtapes, ensureAiMixtapesLoaded, aiTapeAsMixtape } from '../aiMixtapes'
 import { startWindSound, stopWindSound, mechanicalSound, tapeMotorPause } from '../tapeDeck'
 import { effectiveDurationFn, tapeTracks, tapeCutMs, tapePlayIds, dubTalkovers } from '../../common/tape-physics'
 import type { Track, Mixtape } from '../types'
@@ -533,17 +533,6 @@ export default function MixtapeView() {
           })()}
           {aiTape ? (
             <div className="mixtape-smallrow">
-              {/* Keep / Kept — the phone's tape page: a daily tape rolls over
-                  with tomorrow's batch unless kept. Kept tapes sit on the
-                  MIXTAPES shelf in the sidebar; Kept again puts it back. */}
-              <button
-                className="mixtape-link mixtape-link--keep"
-                aria-pressed={aiTape.kept}
-                onClick={() => { void toggleAiTapeKept(aiTape, !aiTape.kept) }}
-                title={aiTape.kept ? 'Kept — it won’t roll over. Click to put it back in the dailies.' : 'Keep this tape — it moves to your Mixtapes and won’t roll over.'}
-              >
-                <BookmarkShape filled={aiTape.kept} />{aiTape.kept ? 'Kept' : 'Keep'}
-              </button>
               <button className="mixtape-link" disabled={dubbing} onClick={() => { void dubToCassette() }}>{dubbing ? 'Exporting…' : 'Export as one file'}</button>
             </div>
           ) : (
@@ -589,16 +578,6 @@ export default function MixtapeView() {
         />
       )}
     </div>
-  )
-}
-
-
-/** Keep's mark — the phone's bookmark / bookmark.fill: 11×11 in an 11.5px link (≈1:1). */
-function BookmarkShape({ filled }: { filled: boolean }) {
-  return (
-    <svg width="11" height="11" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" aria-hidden>
-      <path d="M6 3h12v18l-6-4.5L6 21z" />
-    </svg>
   )
 }
 

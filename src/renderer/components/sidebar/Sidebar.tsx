@@ -468,6 +468,7 @@ export default function Sidebar() {
   const keptTapes = keptAiTapes(aiTapes)
   // Right-click on a shelf tape — the phone shelf's long-press menu.
   const [tapeCtxMenu, setTapeCtxMenu] = useState<{ x: number; y: number; own?: { id: string; title: string }; kept?: AiMixtape } | null>(null)
+  const [tapeRemoveConfirm, setTapeRemoveConfirm] = useState<AiMixtape | null>(null)
   const [tapeDeleteConfirm, setTapeDeleteConfirm] = useState<{ id: string; title: string } | null>(null)
 
   useEffect(() => { void refreshMixtapes() }, [])
@@ -1140,12 +1141,20 @@ export default function Sidebar() {
           x={tapeCtxMenu.x}
           y={tapeCtxMenu.y}
           items={tapeCtxMenu.kept
-            // A kept daily tape leaves the shelf by un-keeping: it rejoins
-            // the dailies and the next batch clears it — said plainly,
-            // never called "delete" (homemini refuses to delete daily tapes).
-            ? [{ label: 'Remove from Mixtapes', onClick: () => { const t = tapeCtxMenu.kept; if (t) void removeKeptAiTape(t) } }]
+            // A kept daily tape leaves the shelf by un-keeping. Nothing here can keep one again
+            // (Brief 281), so it asks first.
+            ? [{ label: 'Remove from Mixtapes…', onClick: () => { if (tapeCtxMenu.kept) setTapeRemoveConfirm(tapeCtxMenu.kept) } }]
             : [{ label: 'Delete Tape…', onClick: () => { if (tapeCtxMenu.own) setTapeDeleteConfirm(tapeCtxMenu.own) } }]}
           onClose={() => setTapeCtxMenu(null)}
+        />
+      )}
+      {tapeRemoveConfirm && (
+        <ConfirmDialog
+          message={`Remove “${tapeRemoveConfirm.title}” from Mixtapes?`}
+          detail="The songs stay in your library."
+          confirmLabel="Remove"
+          onConfirm={() => { setTapeRemoveConfirm(null); void removeKeptAiTape(tapeRemoveConfirm) }}
+          onCancel={() => setTapeRemoveConfirm(null)}
         />
       )}
       {tapeDeleteConfirm && (

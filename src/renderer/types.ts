@@ -1101,7 +1101,6 @@ declare global {
       saveMixtape?: (tape: Mixtape) => Promise<{ ok: boolean; error?: string }>
       deleteMixtape?: (id: string) => Promise<{ ok: boolean; error?: string }>
       aiMixtapesGet?: () => Promise<{ ok: boolean; state?: import('../common/ai-mixtapes').AiMixtapesState }>
-      aiMixtapesRefresh?: (force?: boolean) => Promise<{ ok: boolean; state?: import('../common/ai-mixtapes').AiMixtapesState }>
       aiMixtapesKeep?: (id: string, kept: boolean) => Promise<{ ok: boolean; error?: string }>
       onAiMixtapesUpdated?: (callback: (state: import('../common/ai-mixtapes').AiMixtapesState) => void) => () => void
       dubMixtape?: (payload: { title: string; sides: Array<{ label: 'A' | 'B'; songs: Array<{ absPath: string; cutMs?: number }>; talkovers: Array<{ atMs: number; path: string }>; introPath?: string }> }) => Promise<{ ok: boolean; outputs?: string[]; dir?: string; error?: string }>

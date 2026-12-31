@@ -50,7 +50,7 @@ export default async function homeOnePage(h) {
   await h.screenshot('month-open')
   const order = ['On Repeat', 'New Music, Month by Month', 'Recently Added']
   const at = order.map((t) => seen.titles.indexOf(t))
-  const mixAt = seen.titles.findIndex((t) => t === 'Your Mixes' || t === 'Mixtapes')
+  const mixAt = seen.titles.findIndex((t) => t === 'Daily Mixes')
   const pass = mixAt >= 0 && mixAt < at[0] && at[0] < at[1] && at[1] < at[2] && !seen.titles.includes('Listen More') &&
     seen.row.names[0] === 'January 2027' && seen.row.names[1] === 'December 2026' && seen.row.names.at(-1) === 'Earlier Years' &&
     seen.row.oneLine && seen.row.scrolls && seen.row.visible === 5 && seen.pageFits && seen.sidebarClean && seen.earlier && seen.opened
