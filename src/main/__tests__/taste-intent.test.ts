@@ -17,6 +17,7 @@ describe('homemini\'s answer', () => {
   test('good: the nudges. Off, old or odd in any part: not usable', () => {
     const good = { usable: true, w: 0.15, tracks: { 5: 1, 6: -0.4, 7: 0 } }
     assert.deepEqual(parseTasteIntent(good, NOW), { ok: true, usable: true, adj: { 5: 1, 6: -0.4, 7: 0 } })
+    assert.deepEqual(parseTasteIntent({ usable: true, tracks: { 0: 0.2, 5: 1 } }, NOW), { ok: true, usable: true, adj: { 0: 0.2, 5: 1 } })
     assert.equal(parseTasteIntent({ ...good, builtAt: new Date(NOW - 3600_000).toISOString() }, NOW).usable, true)
     for (const bad of [
       null, 'x', [], {}, { usable: false }, { ...good, usable: 'yes' }, { usable: true }, { usable: true, tracks: [] }, { usable: true, tracks: {} },

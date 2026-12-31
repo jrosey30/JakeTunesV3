@@ -528,6 +528,14 @@ describe('put back by the launch, and sittings', () => {
     p.runOut()
     assert.deepEqual(p.quit().map((r) => r.id), [2])
   })
+
+  test('song 0 is a song: it is recorded like any other', () => {
+    const p = new Player()
+    p.tap(0, list(0, 2), { sel: 'song' })
+    p.hear(5)
+    p.quit()
+    assert.deepEqual(p.got.map((r) => [r.id, r.cause]), [[0, 'tap']])
+  })
 })
 
 describe('what may be written down', () => {
@@ -551,9 +559,11 @@ describe('what may be written down', () => {
     for (const bad of [null, {}, { ...d, kind: 'play' }, { ...d, name: 'listen.other' }, { ...d, t: 'soon' }, { ...d, detail: { ...d.detail, occ: 'x' } }, { ...d, detail: { ...d.detail, id: -3 } }]) {
       assert.equal(cleanListenEvent(bad), null)
     }
+    assert.equal(cleanListenEvent({ ...d, detail: { ...d.detail, id: 0 } })!.detail['id'], 0)
   })
   test('what he did by hand', () => {
     assert.deepEqual(cleanListenEvent(actEvent('star', 5, 0, { from: 'songs' }))!.detail, { v: 1, act: 'star', id: 5, from: 'songs' })
+    assert.deepEqual(cleanListenEvent(actEvent('star', 0, 0, { from: 'songs' }))!.detail, { v: 1, act: 'star', id: 0, from: 'songs' })
     assert.deepEqual(cleanListenEvent(actEvent('remove', 7, 0, { from: 'playlist', undo: true }))!.detail, { v: 1, act: 'remove', id: 7, from: 'playlist', undo: true })
     // A store record's id is its artist and title: never written.
     assert.equal(cleanListenEvent({ t: new Date(0).toISOString(), kind: 'listen', name: 'listen.act', detail: { v: 1, act: 'save', id: 'song:nirvana:polly' } }), null)
