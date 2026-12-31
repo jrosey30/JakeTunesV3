@@ -24,6 +24,7 @@ import { artistProfilePath, parseArtistProfile, profileCacheFile, type ArtistPro
 import { albumCreditsKey, ALBUM_CREDITS_FILE } from './album-credits.ts'
 import { personnelCacheKey, PERSONNEL_CACHE_FILE } from './album-personnel.ts'
 import { albumNotesKey } from './album-notes.ts'
+import { toSongId } from '../common/song-id.ts'
 
 /** A library row, as much of it as this reads. */
 export interface GatherTrack {
@@ -164,8 +165,8 @@ export function createMusicManGather(deps: GatherDeps): MusicManGather {
       const out = new Map<number, number>()
       if (Array.isArray(list)) for (const row of list) {
         const r = record(row)
-        const id = Number(r.id) // homemini sends the id as a string
-        if (Number.isInteger(id) && typeof r.rank === 'number' && r.rank <= 1000) out.set(id, r.rank)
+        const id = toSongId(r.id) // homemini sends the id as a string; a blank is never song 0
+        if (id !== null && typeof r.rank === 'number' && r.rank <= 1000) out.set(id, r.rank)
       }
       return out
     })(), HUB_WAIT_MS, null)

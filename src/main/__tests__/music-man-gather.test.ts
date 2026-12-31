@@ -121,6 +121,23 @@ describe('gathering for the other pages', () => {
     assert.equal(input?.nowPlaying?.id, 12970)
     assert.equal(await g.gather({ kind: 'song', trackId: 999 }), null)
   })
+  test('song 0 keeps its Top 1000 rank; a blank id is never that song', async () => {
+    const tracks = [{ id: 0, title: 'First', artist: 'A', album: 'B', playCount: 1 }, ...TRACKS]
+    const { g } = rig({
+      tracks: async () => tracks,
+      fetchImpl: async (url) => {
+        if (url.endsWith('/api/top1000')) {
+          return { ok: true, status: 200, json: async () => ({ list: [{ id: '0', rank: 9 }, { id: null, rank: 1 }, { id: '', rank: 2 }, { id: '7', rank: 3 }] }) }
+        }
+        return { ok: false, status: 404, json: async () => ({}) }
+      },
+    })
+    const song0 = await g.gather({ kind: 'song', trackId: 0 })
+    assert.equal(song0?.songs[0]?.id, 0)
+    assert.equal(song0?.songs[0]?.top1000, 9)
+    const song7 = await g.gather({ kind: 'song', trackId: 7 })
+    assert.equal(song7?.songs[0]?.top1000, 3)
+  })
   test('a list: its songs in its own order, no artist lookups', async () => {
     const { g, asked } = rig({ press: async () => { throw new Error('a list has no one artist to search for') } })
     const input = await g.gather({ kind: 'list', what: 'playlist', name: 'Road', trackIds: [7, 12970] })
