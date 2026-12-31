@@ -147,11 +147,13 @@ def song_id(v):
     """A library id, or None. Never raises: ids come from many hands."""
     if isinstance(v, bool) or not isinstance(v, (int, float, str)):
         return None
+    if isinstance(v, float) and not v.is_integer():
+        return None
     try:
         n = int(v)
     except (ValueError, OverflowError):
         return None
-    return n if n > 0 else None
+    return n if n >= 0 else None
 
 
 def as_dict(v):
@@ -626,7 +628,7 @@ def session_of(w, now):
         devices[device] = {'active': now - ended <= C['sitting_gap_min'] * MIN_MS, 'last': iso(ended), 'chosen': list(dict.fromkeys(x['id'] for x in chosen)),
                            'byItself': sum(1 for x in xs if x['auto']), 'skipped': sum(1 for x in xs if x['skip'])}
         # Only his own next choice says two songs go together; an album's or a shuffle's order does not.
-        transitions += [{'device': device, 'after': x['prev'], 'chose': x['id']} for x in chosen if song_id(x.get('prev')) and x['prev'] != x['id']]
+        transitions += [{'device': device, 'after': x['prev'], 'chose': x['id']} for x in chosen if song_id(x.get('prev')) is not None and x['prev'] != x['id']]
     return {'devices': devices, 'transitions': transitions}
 
 

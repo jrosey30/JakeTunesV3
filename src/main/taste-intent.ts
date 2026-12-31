@@ -27,7 +27,7 @@ export function parseTasteIntent(o: unknown, nowMs: number): TasteIntent {
   }
   const adj: Record<string, number> = {}
   for (const [id, v] of Object.entries(s.tracks)) {
-    if (!/^[1-9]\d{0,14}$/.test(id) || typeof v !== 'number' || !(v >= -1 && v <= 1)) return NONE
+    if (!/^(0|[1-9]\d{0,14})$/.test(id) || typeof v !== 'number' || !(v >= -1 && v <= 1)) return NONE
     adj[id] = v
   }
   return Object.keys(adj).length ? { ok: true, usable: true, adj } : NONE

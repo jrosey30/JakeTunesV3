@@ -159,6 +159,15 @@ class Base(unittest.TestCase):
         return found
 
 
+class SongIdTest(unittest.TestCase):
+    def test_song_0_is_a_song_and_a_blank_is_not(self):
+        self.assertEqual(ti.song_id(0), 0)
+        self.assertEqual(ti.song_id('0'), 0)
+        self.assertEqual(ti.song_id(1), 1)
+        for blank in (None, '', ' ', -1, '-1', True, False, 0.5):
+            self.assertIsNone(ti.song_id(blank), blank)
+
+
 class ChoosingTest(Base):
     def test_the_one_rule(self):
         for cause in ('tap', 'queue-tap', 'replay'):

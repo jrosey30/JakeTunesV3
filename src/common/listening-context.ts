@@ -145,7 +145,7 @@ export function createListeningTracker(uuid: () => string): ListeningTracker {
   }
 
   const open = (s: PlayerStep, cause: Cause, ctx: Ctx | null, more: { startedAt?: number; hand?: boolean; heard?: number; settle?: boolean } = {}): void => {
-    if (s.id === null || !Number.isSafeInteger(s.id) || s.id <= 0) { cur = null; return }
+    if (s.id === null || !Number.isSafeInteger(s.id) || s.id < 0) { cur = null; return }
     cur = {
       startedAt: more.startedAt ?? s.at, occ: uuid(), id: s.id,
       ...(ctx ? originOf(ctx) : {}), cause, ...(ctx?.pick ? { pick: ctx.pick } : {}), ...(more.hand ? { hand: true as const } : {}),
@@ -398,7 +398,7 @@ const DAY_S = 86_400
 /** An id, never words: no spaces, at most 80 characters. */
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/
 const word = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find((w) => w === v)
-const songId = (v: unknown): number | undefined => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : undefined)
+const songId = (v: unknown): number | undefined => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined)
 const uuidOf = (v: unknown): string | undefined => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : undefined)
 const idOf = (v: unknown): string | undefined => (typeof v === 'string' && ID.test(v) ? v : undefined)
 const secs = (v: unknown): number | undefined => (typeof v === 'number' && v >= 0 && v <= DAY_S ? Math.round(v * 10) / 10 : undefined)
