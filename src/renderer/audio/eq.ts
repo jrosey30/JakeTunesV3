@@ -20,6 +20,7 @@
 import { Howl, Howler } from 'howler'
 import { logAudioEvent } from '../hooks/useAudio'
 import { buildAnnouncerFx } from './announcer-fx'
+import { eqRoomDb } from './eqRoom'
 
 // html5 Howls are captured into this context via createMediaElementSource
 // (attachHowlToEq — even with EQ off, so the visualizer has a tap). Howler's
@@ -411,15 +412,25 @@ export function snapHowlOutputVolume(howl: Howl | null | undefined, target: numb
   resumeEqContext()
 }
 
+/** A new setting over about a tenth of a second: in one step it jumps in the middle of a song. A chain
+ *  nothing has played through yet (its clock stands still) takes it at once. */
+function glide(param: AudioParam, to: number): void {
+  if (!audioContext || audioContext.state !== 'running') { param.value = to; return }
+  const now = audioContext.currentTime
+  param.cancelScheduledValues(now)
+  param.setTargetAtTime(to, now, 0.03)
+}
+
 function applySettings(): void {
   if (!audioContext || !preampNode || filterNodes.length === 0) return
   // Preamp: convert dB to linear gain (10^(dB/20)).
-  const preampDb = currentSettings.enabled ? currentSettings.preamp : 0
-  preampNode.gain.value = Math.pow(10, preampDb / 20)
+  // Less what the curve itself adds (eqRoom.ts): a boost with nowhere to go squared songs off.
+  const preampDb = currentSettings.enabled ? currentSettings.preamp - eqRoomDb(currentSettings, EQ_BAND_FREQUENCIES) : 0
+  glide(preampNode.gain, Math.pow(10, preampDb / 20))
   for (let i = 0; i < EQ_BAND_COUNT; i++) {
     const f = filterNodes[i]
     if (!f) continue
-    f.gain.value = currentSettings.enabled ? (currentSettings.bands[i] || 0) : 0
+    glide(f.gain, currentSettings.enabled ? (currentSettings.bands[i] || 0) : 0)
   }
 }
 

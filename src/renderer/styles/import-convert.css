@@ -81,7 +81,7 @@
   transition: border-color var(--motion-instant) var(--motion-ease), background var(--motion-instant) var(--motion-ease);
 }
 .imp-dropzone--active {
-  border-color: #4a90d9;
+  border-color: var(--brand-orange);
   background: #eef4fc;
 }
 .imp-pick-btn {
@@ -127,7 +127,7 @@
 .imp-clear {
   background: none;
   border: none;
-  color: #4a90d9;
+  color: var(--accent-text);
   font-size: 11px;
   cursor: pointer;
 }
@@ -176,13 +176,13 @@
 }
 .imp-progress-bar {
   height: 6px;
-  background: rgba(74, 144, 217, 0.15);
+  background: rgba(252, 85, 1, 0.15);
   border-radius: 3px;
   overflow: hidden;
 }
 .imp-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #4a90d9, #6aade8);
+  background: var(--brand-orange);
   transition: width var(--motion-normal) var(--motion-ease);
 }
 .imp-progress-text {

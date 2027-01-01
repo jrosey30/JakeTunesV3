@@ -87,4 +87,4 @@ export const parseTones = (body: unknown): Record<string, PhotoTone> => {
 }
 export const EVENT_COVER_WISH_LABEL = 'This month’s cover is…'
 export const EVENT_COVER_WISH_SENT = 'Noted. It’s checked against sources before anything is drawn.'
-export const EVENT_COVER_AWAY = 'homemini is away. Try again when it’s back.'
+export const EVENT_COVER_AWAY = 'Offline. Try again when you’re back online.'

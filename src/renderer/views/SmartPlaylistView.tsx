@@ -772,7 +772,7 @@ export default function SmartPlaylistView() {
                   onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setIpodColorAt({ x: r.left, y: r.bottom + 4 }) }}
                   title="Color"
                 >
-                  iPod color…
+                  iPod Color…
                 </button>
               )}
               <button
@@ -780,7 +780,7 @@ export default function SmartPlaylistView() {
                 onClick={() => { void chooseIpodPhoto(playlistId!, displayName).then((r) => { if (r.line) setNotice(r.line, { kind: r.ok ? 'info' : 'error', durationMs: 6000 }) }) }}
                 title={`A photo for ${displayName}'s cover, here and on the phone`}
               >
-                Use a photo…
+                Use a Photo…
               </button>
               {hasPhoto && (
                 <button
@@ -788,7 +788,7 @@ export default function SmartPlaylistView() {
                   onClick={() => { void backToIpodDrawing(playlistId!, displayName).then((r) => { if (r.line) setNotice(r.line, { kind: r.ok ? 'info' : 'error', durationMs: 6000 }) }) }}
                   title={`${displayName} wears its drawn iPod again`}
                 >
-                  Use the drawing
+                  Use the Drawing
                 </button>
               )}
             </div>
@@ -870,9 +870,9 @@ export default function SmartPlaylistView() {
                 setPicksLoading(true)
               }}
               disabled={picksLoading}
-              title="Force a fresh rotation now (overrides the weekly cache)"
+              title="Pick new songs"
             >
-              {picksLoading ? '…' : '↻ Regenerate'}
+              {picksLoading ? '…' : 'New Picks'}
             </button>
           )}
           {isPicksView && picks && (

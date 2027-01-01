@@ -73,7 +73,7 @@ function FriendShareDialog({ req, onClose }: { req: FriendShareRequest; onClose:
       const r = await window.electronAPI.friendShareInfo?.(t.id, req.kind)
       if (!live) return
       if (r?.ok) setInfo(r.value)
-      else setNote(r?.error ?? 'homemini isn’t answering.')
+      else setNote(r?.error ?? 'Offline')
       setLoading(false)
     })()
     return () => { live = false }

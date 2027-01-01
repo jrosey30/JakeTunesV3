@@ -178,7 +178,7 @@ export default function ContextMenu({ x, y, items, onClose }: ContextMenuProps) 
               ) : (
                 <div
                   key={j}
-                  className={`context-menu-item ${s.disabled ? 'context-menu-item--disabled' : ''}`}
+                  className={`context-menu-item ${s.disabled ? 'context-menu-item--disabled' : ''} ${s.checked !== undefined ? 'context-menu-item--checkable' : ''}`}
                   onMouseDown={(e) => {
                     e.stopPropagation()
                     if (s.disabled) return
@@ -186,6 +186,9 @@ export default function ContextMenu({ x, y, items, onClose }: ContextMenuProps) 
                     onClose()
                   }}
                 >
+                  {s.checked !== undefined && (
+                    <span className="context-menu-check">{s.checked ? '✓' : ''}</span>
+                  )}
                   {s.label}
                 </div>
               )

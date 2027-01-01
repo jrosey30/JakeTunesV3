@@ -166,7 +166,7 @@ export async function setHeadline(deps: SetHeadlineDeps, key: unknown, raw: unkn
     const last = settled.get(`${deps.stateDir}\0${key}`)
     flushed = last && last.headline === check.headline ? (last.out === 'drop' ? 'dropped' : 'sent') : 'sent'
   }
-  if (flushed === 'dropped') return { ok: false, error: 'homemini has no list for this iPod.' }
+  if (flushed === 'dropped') return { ok: false, error: 'This iPod has no list.' }
   if (flushed === 'sent' && key === TOP1000_HEADLINE_KEY) {
     // homemini's counts stay in the kept copy: a PUT answer never carries them.
     await withLocalLock(sendLock(deps.stateDir, key), async () => {

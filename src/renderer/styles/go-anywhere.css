@@ -1,6 +1,6 @@
 /* ⌘K Go Anywhere and the ⌘/ Keyboard Shortcuts sheet (V7). Same cream
  * card as the search dropdown (search-panel.css): #f7f3e6 → #ece6d1, a
- * #b8a87f hairline, the app's orange (#e0812e) on the row under the cursor. */
+ * #b8a87f hairline, the app's orange (--brand-orange) on the row under the cursor. */
 
 .go-anywhere-backdrop {
   position: fixed;
@@ -45,7 +45,7 @@
   color: #222;
   outline: none;
 }
-.go-anywhere-input:focus { border-color: #e0812e; box-shadow: 0 0 0 2px rgba(224, 129, 46, 0.25); }
+.go-anywhere-input:focus { border-color: var(--brand-orange); box-shadow: 0 0 0 2px rgba(252, 85, 1, 0.25); }
 
 .go-anywhere-list {
   list-style: none;
@@ -65,7 +65,7 @@
   font-size: 13px;
   color: #222;
 }
-.go-anywhere-row--on { background: #e0812e; color: #fff; }
+.go-anywhere-row--on { background: var(--brand-orange); color: #fff; }
 .go-anywhere-title { flex: 0 1 auto; overflow-wrap: anywhere; /* names wrap, never clip */ }
 .go-anywhere-detail { flex: 1 1 auto; font-size: 11px; color: #7a6f55; overflow-wrap: anywhere; /* names wrap, never clip */ }
 .go-anywhere-row--on .go-anywhere-detail { color: rgba(255, 255, 255, 0.85); }

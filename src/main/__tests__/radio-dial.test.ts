@@ -5,7 +5,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   dialPosition, dialNearest, dialStep, knobAngle, dialFromDrag, dialFromWheel, isOnStation,
-  dialSnap, dialPlace, sevenSegment, radioTransport, dialRow, dialTicks, DIAL_EDGE, DIAL_CAPTURE, DIAL_LAST,
+  dialSnap, dialPlace, sevenSegment, radioTransport, songOnAir, dialRow, dialTicks, DIAL_EDGE, DIAL_CAPTURE, DIAL_LAST,
 } from '../../common/radio-dial.ts'
 import { radioLineup } from '../../common/jaketunes-radio.ts'
 
@@ -134,4 +134,14 @@ it('the short ticks are even, from the first station to the last', () => {
   for (const g of gaps) assert.ok(Math.abs(g - gaps[0]) < 1e-9)
   assert.ok(Math.abs(ticks[0].pos - dialPosition(1)) < 1e-9)
   assert.ok(Math.abs(ticks[ticks.length - 1].pos - dialPosition(DIAL_LAST)) < 1e-9)
+})
+
+describe('Star Current Song while the radio is on', () => {
+  it('means the song on the air, never the paused one under it', () => {
+    assert.equal(songOnAir({ stationId: 'plaid', status: 'on', track: { id: 0 } }, 7), 0)
+    assert.equal(songOnAir({ stationId: 'plaid', status: 'tuning', track: { id: 3 } }, 7), null)
+    assert.equal(songOnAir({ stationId: 'wfan', status: 'on', track: null }, 7), null)
+    assert.equal(songOnAir({ stationId: null, status: 'off', track: null }, 7), 7)
+    assert.equal(songOnAir({ stationId: null, status: 'off', track: null }, undefined), null)
+  })
 })

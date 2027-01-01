@@ -228,12 +228,12 @@ export function deleteSongsWording(count: number, alsoLeaves?: string): { messag
   const also = alsoLeaves ? ` ${count === 1 ? 'It' : 'They'} also ${count === 1 ? 'leaves' : 'leave'} ${alsoLeaves}.` : ''
   return count === 1
     ? {
-        message: 'Are you sure you want to delete this song from your library?',
-        detail: `This will remove it from all playlists.${also} This cannot be undone.`,
+        message: 'Delete this song?',
+        detail: `It leaves your playlists too.${also} You can’t undo this.`,
       }
     : {
-        message: `Are you sure you want to delete ${count} songs from your library?`,
-        detail: `This will remove them from all playlists.${also} This cannot be undone.`,
+        message: `Delete ${count} songs?`,
+        detail: `They leave your playlists too.${also} You can’t undo this.`,
       }
 }
 

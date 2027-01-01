@@ -23,21 +23,21 @@ export function createFriendShareClient(opts: { baseUrl: string; fetchImpl?: Fet
       const url = `${base}/api/share/link?id=${encodeURIComponent(String(trackId))}&kind=${kind}`
       try {
         const res = await fetchImpl(url, withCompanionInit({ method: 'GET', signal: AbortSignal.timeout(timeoutMs) }) as Record<string, unknown>)
-        if (res.status === 404) return { ok: false, error: 'homemini doesn’t have this song yet.' }
+        if (res.status === 404) return { ok: false, error: 'This song isn’t ready to share yet.' }
         const doc = res.status === 200 ? parseShareInfo(await res.json().catch(() => null)) : null
-        return doc ? { ok: true, value: doc } : { ok: false, error: 'homemini sent back something unexpected.' }
+        return doc ? { ok: true, value: doc } : { ok: false, error: 'That didn’t work. Try again.' }
       } catch {
-        return { ok: false, error: 'homemini isn’t answering, so the links can’t be found right now.' }
+        return { ok: false, error: 'Offline' }
       }
     },
     /** Which app each of Jake's people listens on (homemini's friend-services.json). */
     async friends(): Promise<Result<FriendPerson[]>> {
       try {
         const res = await fetchImpl(`${base}/api/friend-services`, withCompanionInit({ method: 'GET', signal: AbortSignal.timeout(8000) }) as Record<string, unknown>)
-        if (res.status !== 200) return { ok: false, error: 'homemini didn’t send the list of people.' }
+        if (res.status !== 200) return { ok: false, error: 'Couldn’t load your people.' }
         return { ok: true, value: parseFriendServices(await res.json().catch(() => null)) }
       } catch {
-        return { ok: false, error: 'homemini isn’t answering.' }
+        return { ok: false, error: 'Offline' }
       }
     },
   }

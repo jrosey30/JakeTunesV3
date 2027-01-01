@@ -8,17 +8,36 @@
 // (src/common/plays-elsewhere.ts has the why; the test locks the wiring).
 
 import { useMemo, useSyncExternalStore } from 'react'
-import { overlayOf, withPlaysElsewhere, NO_PLAYS_ELSEWHERE, type ElsewhereOverlay, type PlaysElsewhereState } from '../common/plays-elsewhere.ts'
+import { overlayOf, withHeardHere, withPlaysElsewhere, NO_PLAYS_ELSEWHERE, type ElsewhereOverlay, type PlaysElsewhereState } from '../common/plays-elsewhere.ts'
+import { withHeard, type Heard } from '../common/recently-heard.ts'
 import type { Track } from './types'
 
+let elsewhere: ElsewhereOverlay = NO_PLAYS_ELSEWHERE
+/** Heard here without finishing (2027-01-01): a last-played time, never a play. */
+let heardHere: Heard = {}
 let overlay: ElsewhereOverlay = NO_PLAYS_ELSEWHERE
 let loaded = false
 const listeners = new Set<() => void>()
 
 function put(state: PlaysElsewhereState | undefined): void {
   if (!state || typeof state !== 'object' || !('source' in state)) return
-  overlay = overlayOf(state.doc)
+  elsewhere = overlayOf(state.doc)
+  redraw()
+}
+
+function redraw(): void {
+  overlay = withHeardHere(elsewhere, heardHere)
   for (const l of listeners) l()
+}
+
+/** A song has been listened to on this Mac (recentlyHeard.ts). */
+export function noteHeardHere(id: number): void {
+  ensureLoaded()
+  heardHere = withHeard(heardHere, id, Date.now())
+  redraw()
+  void window.electronAPI.recentlyHeardNote?.(id).catch((err: unknown) => {
+    console.warn('[recently-heard] not saved:', err instanceof Error ? err.message : err)
+  })
 }
 
 function ensureLoaded(): void {
@@ -28,6 +47,13 @@ function ensureLoaded(): void {
   api.onPlaysElsewhereUpdated?.((state) => put(state))
   void api.playsElsewhereGet?.().then((r) => { if (r?.ok) put(r.state) }).catch((err: unknown) => {
     console.warn('[plays-elsewhere] read failed:', err instanceof Error ? err.message : err)
+  })
+  void api.recentlyHeardGet?.().then((r) => {
+    if (!r?.ok) return
+    for (const [id, at] of Object.entries(r.heard)) heardHere = withHeard(heardHere, Number(id), at)
+    redraw()
+  }).catch((err: unknown) => {
+    console.warn('[recently-heard] read failed:', err instanceof Error ? err.message : err)
   })
 }
 

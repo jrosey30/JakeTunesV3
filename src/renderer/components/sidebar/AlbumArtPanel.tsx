@@ -233,10 +233,10 @@ export default function AlbumArtPanel({ onNewPlaylist }: { onNewPlaylist?: () =>
       {createPortal(songMenuOverlays, document.body)}
       {lockedRemoveConfirm && (
         <ConfirmDialog
-          message={`Remove the locked cover for "${lockedRemoveConfirm.album}"?`}
-          detail="You set this cover manually. Removing it will lose your hand-picked image. The backup copy will also be deleted."
-          confirmLabel="Remove anyway"
-          cancelLabel="Keep it"
+          message={`Remove the cover from “${lockedRemoveConfirm.album}”?`}
+          detail="You picked this cover. You can’t undo this."
+          confirmLabel="Remove Cover"
+          cancelLabel="Cancel"
           destructive={true}
           onConfirm={handleConfirmLockedRemove}
           onCancel={() => setLockedRemoveConfirm(null)}

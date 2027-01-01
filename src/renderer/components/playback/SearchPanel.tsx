@@ -297,7 +297,7 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
           <span className="search-panel-row-main">
             <span className="search-panel-row-title"><HighlightedText text={fr.row.album} query={query} /></span>
             <span className="search-panel-row-sub">
-              <HighlightedText text={fr.row.artist} query={query} /> · {fr.row.trackCount} track{fr.row.trackCount === 1 ? '' : 's'}
+              <HighlightedText text={fr.row.artist} query={query} /> · {fr.row.trackCount} song{fr.row.trackCount === 1 ? '' : 's'}
             </span>
           </span>
         </button>
@@ -318,7 +318,7 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
           {renderArtThumb(hash, '◐')}
           <span className="search-panel-row-main">
             <span className="search-panel-row-title"><HighlightedText text={fr.row.name} query={query} /></span>
-            <span className="search-panel-row-sub">{fr.row.trackCount} track{fr.row.trackCount === 1 ? '' : 's'}</span>
+            <span className="search-panel-row-sub">{fr.row.trackCount} song{fr.row.trackCount === 1 ? '' : 's'}</span>
           </span>
         </button>
       )
@@ -329,7 +329,7 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
         {renderArtThumb(undefined, '≡')}
         <span className="search-panel-row-main">
           <span className="search-panel-row-title"><HighlightedText text={fr.row.name} query={query} /></span>
-          <span className="search-panel-row-sub">{fr.row.trackCount} track{fr.row.trackCount === 1 ? '' : 's'}</span>
+          <span className="search-panel-row-sub">{fr.row.trackCount} song{fr.row.trackCount === 1 ? '' : 's'}</span>
         </span>
       </button>
     )

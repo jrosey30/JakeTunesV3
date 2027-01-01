@@ -376,7 +376,7 @@ export function registerWorkoutSyncIpc(host: WorkoutSyncHost): void {
       const split = splitForIpod(poolIds, target, listOnlyName !== null, pinnedIds)
       if (listOnlyName !== null && split.manualIds.length === 0) {
         return { ok: false, error: host.listOnlyPool
-          ? `${listOnlyName}’s list is empty. Only its list goes on ${listOnlyName}; songs are added by asking Claude, or by the brain.${listNote ? ` ${listNote}` : ''}`
+          ? `${listOnlyName}’s list is empty. Only its list goes on ${listOnlyName}; ask Claude to add some.${listNote ? ` ${listNote}` : ''}`
           : `${listOnlyName}’s Pool is empty. Only its Pool goes on ${listOnlyName}, so drop songs into it first.` }
       }
       const manualIds = split.manualIds

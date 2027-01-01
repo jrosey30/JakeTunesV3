@@ -31,6 +31,7 @@
  *    IPodTouchNowPlaying.swift `lyrics(track:)` (the flip side's states and
  *    wording). Rules: common/lyrics-rules.ts.
  */
+import { CloseIcon } from '../TransportIcons'
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, forwardRef } from 'react'
 import { usePlayback } from '../../context/PlaybackContext'
 import { useAudio } from '../../hooks/useAudio'
@@ -92,7 +93,7 @@ const LyricsPanel = forwardRef<LyricsPanelHandle, { onClose: () => void }>(funct
     <div className={`queue-panel lyrics-panel${exiting ? ' queue-panel--exiting' : ''}`}>
       <div className="queue-header">
         <span className="queue-title">Lyrics</span>
-        <button className="queue-close" onClick={requestClose} aria-label="Close Lyrics">&times;</button>
+        <button className="queue-close" onClick={requestClose} aria-label="Close Lyrics"><CloseIcon size={10} /></button>
       </div>
       <div className="lyrics-sheet">{body}</div>
     </div>

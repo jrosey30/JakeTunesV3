@@ -555,8 +555,8 @@ export default function MixtapeView() {
       )}
       {confirmDropCover && (
         <ConfirmDialog
-          message={`Remove the custom cover from “${tape.title}”?`}
-          detail="The tape goes back to the album mosaic. The picture file itself is not deleted."
+          message={`Remove the cover from “${tape.title}”?`}
+          detail="The album covers come back."
           confirmLabel="Remove Cover"
           onConfirm={() => { setConfirmDropCover(false); void clearPlaylistCover(tape.id) }}
           onCancel={() => setConfirmDropCover(false)}

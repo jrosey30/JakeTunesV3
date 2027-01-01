@@ -136,7 +136,7 @@ export default function MadeForYou() {
       <div className="home-section-header">
         <h2 className="home-section-title">Daily Mixes</h2>
         <button type="button" className="home-mixes-vibe-btn" onClick={() => { setVibeError(null); setSheetOpen(true) }} disabled={building}>
-          <span className="home-mixes-spark" aria-hidden="true">✦</span> Make me a vibe
+          Make a Vibe
         </button>
       </div>
 
@@ -176,7 +176,7 @@ export default function MadeForYou() {
 
       {sheetOpen && createPortal(
         <div className="home-vibe-backdrop" onClick={() => !building && setSheetOpen(false)}>
-          <div className="home-vibe-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-label="Make me a vibe">
+          <div className="home-vibe-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-label="Make a Vibe">
             <div className="home-vibe-title">What are you in the mood for?</div>
             <div className="home-vibe-chips">
               {VIBE_PRESETS.map(p => (

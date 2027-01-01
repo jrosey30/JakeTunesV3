@@ -390,7 +390,7 @@ export default function PlaylistView() {
         // Jake, 2026-08-09: "dont i have the option of turning into a
         // mixtape if i right click?" — the selection's way in; the header
         // button below takes the whole playlist.
-        label: songs.length > 1 ? `Make a Mixtape from ${songs.length} songs` : 'Make a Mixtape from this song',
+        label: 'Make a Mixtape…',
         onClick: () => setMixtapeFrom(songs),
       }]}
       coverFlow={coverFlow}
@@ -410,7 +410,7 @@ export default function PlaylistView() {
         <button
           type="button"
           className="playlist-view-cover"
-          title={customCover ? 'Click to replace this cover · right-click to go back to the album mosaic' : 'Click to choose a cover'}
+          title={'Change Cover'}
           onClick={() => { void chooseCover() }}
           onContextMenu={(e) => { e.preventDefault(); if (customCover) setConfirmDropCover(true) }}
         >
@@ -593,8 +593,8 @@ export default function PlaylistView() {
       )}
       {confirmDropCover && (
         <ConfirmDialog
-          message={`Remove the custom cover from "${playlist.name}"?`}
-          detail="The cover goes back to the album mosaic. The picture file itself is not deleted."
+          message={`Remove the cover from “${playlist.name}”?`}
+          detail="The album covers come back."
           confirmLabel="Remove Cover"
           onConfirm={() => { setConfirmDropCover(false); void dropCover() }}
           onCancel={() => setConfirmDropCover(false)}
@@ -602,8 +602,8 @@ export default function PlaylistView() {
       )}
       {confirmAction && confirmAction.type === 'delete-playlist' && (
         <ConfirmDialog
-          message={`Delete the playlist "${playlist.name}"?`}
-          detail={`This playlist has ${sortedTracks.length} song${sortedTracks.length !== 1 ? 's' : ''}. The songs will remain in your library.`}
+          message={`Delete “${playlist.name}”?`}
+          detail="The songs stay in your library."
           confirmLabel="Delete"
           onConfirm={executeRemove}
           onCancel={() => setConfirmAction(null)}

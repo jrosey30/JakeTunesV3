@@ -9,7 +9,7 @@
 /* The Genre Iceberg (v3): seven peaks above the waterline, four bands below,
    each umbrella's subgenres in its own column. Orange marks the selection. */
 .gi { height: 100%; overflow-y: auto; background: #e9f0f4; color: #10222e; padding: 18px 20px 40px; }
-.gi-title { margin: 0 0 3px; font-size: 22px; font-weight: 800; letter-spacing: -0.4px; }
+.gi-title { margin: 0 0 3px; font-size: 27px; font-weight: 700; letter-spacing: -0.01em; }
 .gi-sub { margin: 0 0 14px; font-size: 12.5px; color: #5b6b75; }
 .gi-berg { border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(16, 34, 46, 0.14); min-width: 760px; }
 .gi-row { display: grid; grid-template-columns: 30px repeat(7, minmax(0, 1fr)); }

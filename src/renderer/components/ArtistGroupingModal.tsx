@@ -1,3 +1,4 @@
+import { CloseIcon } from './TransportIcons'
 import { useState, useCallback, useEffect } from 'react'
 import { setUserAliases } from '../utils/artistAlias'
 import { setNotice } from '../activity'
@@ -74,7 +75,7 @@ export default function ArtistGroupingModal({ onClose }: { onClose: () => void }
             <h2 className="agm-title">Group Artists</h2>
             <p className="agm-sub">The Music Man classified your artist tags. Approve the merges you want — nothing changes until you apply.</p>
           </div>
-          <button className="agm-x" onClick={onClose} aria-label="Close">✕</button>
+          <button className="agm-x" onClick={onClose} aria-label="Close"><CloseIcon size={10} /></button>
         </div>
 
         {loading && (

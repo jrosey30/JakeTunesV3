@@ -18,8 +18,8 @@ import '../styles/ipod-proposals.css'
 import { noteStart } from '../listening'
 
 export const PROPOSALS_INTRO = (ipodName: string): string =>
-  `The brain’s picks for ${ipodName}. Nothing goes on the list until you approve it.`
-export const PROPOSALS_AWAY = 'homemini is away. Your choices are saved and go to homemini when it’s back.'
+  `New picks for ${ipodName}. Nothing goes on until you approve it.`
+export const PROPOSALS_AWAY = 'Saved. Your choices will send when you’re back online.'
 
 export default function IpodProposalsPanel({ deviceId, ipodName }: { deviceId: string; ipodName: string }) {
   const { state: libState } = useLibrary()

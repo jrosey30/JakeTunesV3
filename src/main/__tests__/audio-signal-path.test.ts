@@ -72,7 +72,7 @@ describe('the music signal path', () => {
   test('the EQ bands are flat until the user enables EQ', () => {
     // applySettings zeroes every band gain unless currentSettings.enabled.
     // Without this an unrelated default change could bake in a tone curve.
-    assert.match(eq, /f\.gain\.value = currentSettings\.enabled \? \(currentSettings\.bands\[i\] \|\| 0\) : 0/,
+    assert.match(eq, /glide\(f\.gain, currentSettings\.enabled \? \(currentSettings\.bands\[i\] \|\| 0\) : 0\)/,
       'EQ band gains are no longer gated on currentSettings.enabled.')
   })
 

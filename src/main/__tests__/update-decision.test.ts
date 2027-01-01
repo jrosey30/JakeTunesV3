@@ -345,12 +345,12 @@ describe('update decisions — the watcher carries them out', () => {
     const ready: UpdateReadyState = { sha: SHA, version: '6.1.0', note: 'x', label: 'x', kind: 'fix', notes: ['x'], offeredAt: new Date(T0).toISOString(), decides: false, phase: 'offered', at: null, waitingFor: null }
     const props = { installing: false, failed: false, afterSync: false, now: T0, onInstallNow: () => {}, onInstallAt: async () => true, onSkip: () => {}, onCancel: () => {} }
     const old = render({ ...props, ready })
-    assert.match(old, />Install now</)
-    assert.doesNotMatch(old, /Install at|Skip to next week|Update installs at|Change</)
+    assert.match(old, />Install Now</)
+    assert.doesNotMatch(old, /Install At|Skip to Next Week|Update installs at|Change</)
     // Even with an answer somehow on disk for it, an old-style offer never claims a time.
-    assert.doesNotMatch(render({ ...props, ready: { ...ready, phase: 'scheduled', at: new Date(T0 + HOUR).toISOString() } }), /Update installs at|Install at/)
+    assert.doesNotMatch(render({ ...props, ready: { ...ready, phase: 'scheduled', at: new Date(T0 + HOUR).toISOString() } }), /Update installs at|Install At/)
     const v2 = render({ ...props, ready: { ...ready, decides: true } })
-    for (const w of ['>Install now<', '>Install at…<', '>Skip to next week<']) assert.ok(v2.includes(w), w)
+    for (const w of ['>Install Now<', '>Install At…<', '>Skip to Next Week<']) assert.ok(v2.includes(w), w)
     rmSync(join(out, '..'), { recursive: true, force: true })
   })
 

@@ -58,7 +58,7 @@ function CorrelationMeter() {
   return (
     <div style={{ marginTop: 8 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#8d867a', marginBottom: 3 }}>
-        <span>L/R correlation</span>
+        <span>Left and right</span>
         <span style={{ color, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{corr.toFixed(2)}</span>
       </div>
       <div style={{ position: 'relative', height: 8, background: '#e8e4dc', borderRadius: 4, overflow: 'hidden' }}>
@@ -67,7 +67,7 @@ function CorrelationMeter() {
         <div style={{ position: 'absolute', left: `calc(${pct}% - 2px)`, top: 0, bottom: 0, width: 4, background: color, borderRadius: 2, transition: 'left var(--motion-instant) linear' }} />
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: '#b3ab9d', marginTop: 2 }}>
-        <span>−1 · out of phase</span><span>0.3</span><span>+1 · mono</span>
+        <span>Opposite</span><span>0.3</span><span>Mono</span>
       </div>
     </div>
   )
@@ -390,20 +390,6 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                 <span>Crossfade Songs</span>
               </label>
 
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-                <input
-                  type="checkbox"
-                  checked={radioCaptions}
-                  onChange={(e) => {
-                    const on = e.target.checked
-                    setRadioCaptions(on)
-                    setCaptionsOn(on)
-                    void window.electronAPI.saveUiState({ radioCC: on })
-                  }}
-                />
-                <span>Radio captions — show what the hosts are saying</span>
-              </label>
-
               <div style={{ opacity: draft.crossfade.enabled ? 1 : 0.4, transition: 'opacity var(--motion-instant) var(--motion-ease)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
                   <span style={{ fontSize: 12, color: '#555', minWidth: 30 }}>1 sec</span>
@@ -426,6 +412,19 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   {draft.crossfade.seconds} second{draft.crossfade.seconds === 1 ? '' : 's'}
                 </div>
               </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 16, marginBottom: 4 }}>
+                <input
+                  type="checkbox"
+                  checked={radioCaptions}
+                  onChange={(e) => {
+                    const on = e.target.checked
+                    setRadioCaptions(on)
+                    setCaptionsOn(on)
+                    void window.electronAPI.saveUiState({ radioCC: on })
+                  }}
+                />
+                <span>Radio Captions</span>
+              </label>
               {/* 2026-10-30 — pause for video calls. Main-side watcher
                   (native/micwatch: CoreAudio per-process mic state) pauses
                   music when another app starts using the microphone and
@@ -440,19 +439,16 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     calls: { ...DEFAULT_APP_SETTINGS.calls, ...draft.calls, pauseForCalls: e.target.checked },
                   })}
                 />
-                <span>Pause for video calls</span>
+                <span>Pause for Video Calls</span>
               </label>
               <p className="imp-help" style={{ marginTop: 0 }}>
                 Pauses when a call starts (FaceTime, Zoom, Teams, Webex, Meet…) and resumes when it's over.
               </p>
               {draft.audio.callRouteEnabled && draft.audio.callRouteDeviceLabel && (
                 <p className="imp-help" style={{ marginTop: 4, fontSize: 10, color: '#888' }}>
-                  Not used while music is set to move to {draft.audio.callRouteDeviceLabel} during calls (Audio tab) — that keeps the music going instead.
+                  Off while music moves to {draft.audio.callRouteDeviceLabel} during calls (Audio tab).
                 </p>
               )}
-              <p className="imp-help" style={{ marginTop: 16 }}>
-                Gapless playback (preload + instant start) is always on; no setting needed.
-              </p>
             </>
           )}
 
@@ -464,7 +460,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   tuned by ear against the meter, not blind until Save. */}
               <div style={{ marginBottom: 18, paddingBottom: 16, borderBottom: '1px solid #e0ded8' }}>
                 <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, fontWeight: 600 }}>
-                  <span>Stereo width</span>
+                  <span>Stereo Width</span>
                   <input
                     type="checkbox"
                     checked={draft.audio.widthOn}
@@ -509,10 +505,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                 })()}
                 <CorrelationMeter />
                 <p className="imp-help" style={{ marginTop: 6 }}>
-                  One knob, three registers underneath: as you push it, bass narrows to
-                  mono (stable low end), the vocal band takes a gentle nudge, and the
-                  air above 5 kHz opens wide — each register getting only what suits it.
-                  Watch the meter — under 0.3 and you've broken mono compatibility.
+                  Below 0.3, music can sound thin on a single speaker.
                 </p>
               </div>
 
@@ -521,7 +514,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   and ~260 µs late, the way a head does it for speakers. */}
               <div style={{ marginBottom: 18, paddingBottom: 16, borderBottom: '1px solid #e0ded8' }}>
                 <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, fontWeight: 600 }}>
-                  <span>Headphone crossfeed <span style={{ fontWeight: 400, color: '#8a857c' }}>— headphones only; on speakers it just narrows the image</span></span>
+                  <span>Headphone Crossfeed</span>
                   <input
                     type="checkbox"
                     checked={draft.audio.crossfeedOn}
@@ -550,10 +543,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   />
                 </div>
                 <p className="imp-help" style={{ marginTop: 6 }}>
-                  For headphones only — biggest win on hard-panned '60s/'70s mixes
-                  (drums all-left, vocals all-right stops being exhausting). 100% is
-                  the standard bs2b setting. Leave off on speakers; the room does this
-                  for free.
+                  For old recordings that put a whole instrument in one ear. Leave it off on speakers.
                 </p>
               </div>
 
@@ -566,7 +556,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     eq: { ...draft.eq, enabled: e.target.checked },
                   })}
                 />
-                <span>Equalizer enabled</span>
+                <span>Equalizer</span>
               </label>
 
               <div style={{ opacity: draft.eq.enabled ? 1 : 0.4, transition: 'opacity var(--motion-instant) var(--motion-ease)' }}>
@@ -628,7 +618,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                         margin: 0,
                       } as unknown as React.CSSProperties}
                     />
-                    <span style={{ fontSize: 9, color: '#777', marginTop: 2, fontWeight: 600 }}>Preamp</span>
+                    <span style={{ fontSize: 9, color: '#777', marginTop: 2, fontWeight: 600 }} title="The EQ turns itself down when a boost needs room.">Preamp</span>
                   </div>
 
                   {/* Divider */}
@@ -673,11 +663,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                 </div>
 
                 <p className="imp-help" style={{ marginTop: 14 }}>
-                  Range −12 dB to +12 dB. Toggling EQ on or off mid-track applies to the next song;
-                  preset and slider changes apply immediately.
-                </p>
-                <p className="imp-help" style={{ marginTop: 4, fontSize: 10, color: '#888' }}>
-                  Bands: 31, 62, 125, 250, 500 Hz · 1k, 2k, 4k, 8k, 16k Hz
+                  Turning the EQ on or off starts with the next song.
                 </p>
               </div>
             </>
@@ -699,7 +685,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   (Jake: "stats move to settings"). */}
               <LibraryStatsSection />
               <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: '#3a3a3a' }}>
-                Import format
+                Import Format
               </label>
               <select
                 value={draft.library.defaultImportFormat}
@@ -730,12 +716,12 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     inbox: { ...draft.inbox, enabled: e.target.checked },
                   })}
                 />
-                <span>Auto-import from inbox folder</span>
+                <span>Import From a Folder</span>
               </label>
 
               <div style={{ opacity: draft.inbox.enabled ? 1 : 0.4, transition: 'opacity var(--motion-instant) var(--motion-ease)' }}>
                 <label style={{ display: 'block', fontSize: 12, color: '#3a3a3a', marginBottom: 4 }}>
-                  Inbox folder
+                  Folder
                 </label>
                 <input
                   type="text"
@@ -749,10 +735,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   style={{ width: '100%', padding: 6, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
                 />
                 <p className="imp-help" style={{ marginTop: 8 }}>
-                  Any audio file dropped here (or downloaded into it by Qobuz Downloader) gets
-                  imported automatically using your default format above. The original is deleted
-                  after a successful import — the iPod_Control copy is the canonical one. Leave
-                  blank to use {defaultInboxPath || '~/Music2/_inbox'}.
+                  Songs put here are imported, then removed from the folder. Blank uses {defaultInboxPath || '~/Music2/_inbox'}.
                 </p>
               </div>
             </>
@@ -777,7 +760,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     }).catch(() => setOffloadMsg('Couldn’t check. Nothing was changed.')).finally(() => setOffloadBusy(false))
                   }}
                 />
-                <span>Keep songs on the home server</span>
+                <span>Keep Songs on the Home Server</span>
               </label>
               <p className="imp-help" style={{ marginTop: 8 }}>
                 Frees space on this Mac. A song leaves this Mac only once the home server has the exact same file, and it plays the same. Turning this off stops moving songs; the ones already moved keep playing.
@@ -787,7 +770,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   setOffloadBusy(true); setOffloadMsg('Checking…')
                   void window.electronAPI.offloadCheck().then((r) => setOffloadMsg(r.ok && r.counts ? countsLine(r.counts) : 'Couldn’t check. Try again later.'))
                     .catch(() => setOffloadMsg('Couldn’t check. Try again later.')).finally(() => setOffloadBusy(false))
-                }}>Check first</button>
+                }}>Check First</button>
                 {offloadMsg && <span style={{ color: '#555' }}>{offloadMsg}</span>}
               </div>
 
@@ -928,7 +911,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     disabled={backupBusy}
                     onClick={handleCreateBackup}
                     style={{ fontSize: 12, padding: '4px 12px', border: '1px solid #9bb0c2', borderRadius: 4, background: '#fff', cursor: backupBusy ? 'default' : 'pointer' }}
-                  >Back up now</button>
+                  >Back Up Now</button>
                 </div>
                 <p className="imp-help" style={{ marginTop: 0, marginBottom: 8, fontSize: 11 }}>
                   Your library is saved here as it changes (the newest 20). Restoring one saves today’s library first, so you can undo it.
@@ -981,12 +964,12 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     audio: { ...draft.audio, callRouteEnabled: e.target.checked },
                   })}
                 />
-                <span>Move music to another speaker during calls</span>
+                <span>Move Music to Another Speaker During Calls</span>
               </label>
 
               <div style={{ opacity: draft.audio.callRouteEnabled ? 1 : 0.4, transition: 'opacity var(--motion-instant) var(--motion-ease)' }}>
                 <label style={{ display: 'block', fontSize: 12, color: '#3a3a3a', marginBottom: 4 }}>
-                  Speaker to use during calls
+                  Speaker During Calls
                 </label>
                 <select
                   value={draft.audio.callRouteDeviceLabel}
@@ -997,7 +980,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   })}
                   style={{ width: '100%', padding: 6, fontSize: 13 }}
                 >
-                  <option value="">— Select a speaker —</option>
+                  <option value="">Choose a speaker</option>
                   {audioDevices
                     .filter(d => d.transport !== 'builtin')
                     .map(d => (
@@ -1013,13 +996,10 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     )}
                 </select>
                 <p className="imp-help" style={{ marginTop: 8 }}>
-                  When a call starts (your mic goes live), music jumps to this speaker so the
-                  call audio has your built-in output to itself. Music returns to your normal
-                  output when the call ends.
+                  Music comes back when the call ends.
                 </p>
                 <p className="imp-help" style={{ marginTop: 4, fontSize: 10, color: '#888' }}>
-                  AirPlay speakers have a built-in ~2-second delay — that's a property of AirPlay
-                  itself, not JakeTunes. Bluetooth or a wired/USB speaker switches instantly.
+                  AirPlay speakers take about 2 seconds to switch.
                 </p>
               </div>
             </>
@@ -1028,7 +1008,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
           {tab === 'AI' && (
             <>
               <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: '#3a3a3a' }}>
-                Default host
+                Host
               </label>
               <div style={{ display: 'flex', gap: 16, marginBottom: 6 }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1057,7 +1037,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                 </label>
               </div>
               <p className="imp-help" style={{ marginTop: 0, marginBottom: 16 }}>
-                Who talks to you in chat, picks and DJ sets. They disagree on almost everything. Radio Mode always has both.
+                Who talks to you in chat, picks and DJ sets.
               </p>
 
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -1069,10 +1049,10 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     ai: { ...draft.ai, musicManVoiceEnabled: e.target.checked },
                   })}
                 />
-                <span>Voice (ElevenLabs)</span>
+                <span>Voice</span>
               </label>
               <p className="imp-help" style={{ marginTop: 0, marginBottom: 16 }}>
-                When off, your selected host chats in text only. Saves ElevenLabs credits on quiet days.
+                Off means text only.
               </p>
 
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -1084,7 +1064,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     ai: { ...draft.ai, larryChimesIn: e.target.checked },
                   })}
                 />
-                <span>Larry chimes in</span>
+                <span>Larry Chimes In</span>
               </label>
               <p className="imp-help" style={{ marginTop: 0, marginBottom: 16 }}>
                 When you ask the Music Man with the mic, Larry may add one line after him. Only when he has something to say, and never every time.
@@ -1097,7 +1077,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   The raw key is never returned by load-app-settings;
                   exaConfigured tells us one is already stored in main. */}
               <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: '#3a3a3a' }}>
-                Exa.ai API key (optional — augments artist facts)
+                Exa.ai API Key (optional)
               </label>
               <input
                 type="password"
@@ -1130,7 +1110,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
               </p>
 
               <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: '#3a3a3a' }}>
-                Most questions to the hosts in a day
+                Questions per Day, at Most
               </label>
               <input
                 type="number"
@@ -1156,16 +1136,15 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   <>
                     <p className="imp-help" style={{ marginBottom: 8 }}>
                       Connected{spotify.connectedAt ? ` since ${new Date(spotify.connectedAt).toLocaleDateString()}` : ''}.
-                      {spotify.lastPullAt ? ` Last pull ${new Date(spotify.lastPullAt).toLocaleString()}.` : ' No pull yet.'}
-                      {' '}Weekly taste signal: your Spotify listening feeds the Record Shop's anchors.
+                      {spotify.lastPullAt ? ` Last updated ${new Date(spotify.lastPullAt).toLocaleString()}.` : ''}
                     </p>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button className="imp-btn" disabled={spotifyBusy} onClick={() => { void (async () => {
-                        setSpotifyBusy(true); setSpotifyMsg('Pulling…')
+                        setSpotifyBusy(true); setSpotifyMsg('Updating…')
                         const r = await window.electronAPI.spotifyPullNow()
-                        setSpotifyMsg(r.ok ? `Pulled ${r.tracks ?? 0} tracks · top: ${(r.topArtists ?? []).slice(0, 3).join(', ')}` : (r.error || 'Pull failed'))
+                        setSpotifyMsg(r.ok ? 'Updated.' : (r.error || 'Couldn’t update. Try again.'))
                         setSpotifyBusy(false)
-                      })() }}>Pull now</button>
+                      })() }}>Update Now</button>
                       <button className="imp-btn" disabled={spotifyBusy} onClick={() => { void (async () => {
                         await window.electronAPI.spotifyDisconnect()
                         setSpotify(await window.electronAPI.spotifyStatus())

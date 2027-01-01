@@ -415,15 +415,15 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
       }) as Record<string, unknown>)
     } catch (err) {
       warn('put', `[artist-profile] member photo for ${member} (${n}) not sent: ${err instanceof Error ? err.message : String(err)}`)
-      return { ok: false, error: 'homemini is unreachable, so the photo was not saved. Try again when it is back.' }
+      return { ok: false, error: 'Offline. Try again when you’re back online.' }
     }
     const reply = await res.json().catch(() => null) as { ok?: unknown; error?: unknown } | null
     const why = reply && typeof reply.error === 'string' && reply.error ? reply.error : ''
     if (!res.ok || (reply && reply.ok === false)) {
       warn('put', `[artist-profile] member photo for ${member} (${n}) refused: HTTP ${res.status}${why ? ` (${why})` : ''}`)
-      if (res.status === 404 && !why) return { ok: false, error: 'homemini does not take member photos yet. Nothing was changed.' }
+      if (res.status === 404 && !why) return { ok: false, error: 'Couldn’t save the photo.' }
       if (res.status === 413) return { ok: false, error: 'That picture is too big. Try a smaller one.' }
-      return { ok: false, error: `homemini could not save the photo (${why || `HTTP ${res.status}`}). Nothing was changed.` }
+      return { ok: false, error: why ? `Couldn’t save the photo: ${why}.` : 'Couldn’t save the photo. Try again.' }
     }
     return { ok: true, state: await refresh(n, { force: true, waitPhotos: true }) }
   }
@@ -444,16 +444,16 @@ export function createArtistProfileClient(opts: ArtistProfileClientOptions): Art
         : { method: 'DELETE', signal: AbortSignal.timeout(putTimeoutMs) }) as Record<string, unknown>)
     } catch (err) {
       warn('put', `[artist-profile] artist photo for ${n} not sent: ${err instanceof Error ? err.message : String(err)}`)
-      return { ok: false, error: 'homemini is away, so the photo was not changed.' }
+      return { ok: false, error: 'Offline. Try again when you’re back online.' }
     }
     const reply = await res.json().catch(() => null) as { ok?: unknown; error?: unknown } | null
     if (!res.ok || (reply && reply.ok === false)) {
       const why = reply && typeof reply.error === 'string' ? reply.error : ''
       warn('put', `[artist-profile] artist photo for ${n} refused: HTTP ${res.status}${why ? ` (${why})` : ''}`)
-      if (res.status === 404) return { ok: false, error: 'homemini does not know this artist yet.' }
+      if (res.status === 404) return { ok: false, error: 'This artist’s page isn’t ready yet.' }
       if (res.status === 413) return { ok: false, error: 'That picture is too big.' }
       if (res.status === 400 || res.status === 422) return { ok: false, error: 'That picture could not be used.' }
-      return { ok: false, error: 'homemini could not change the photo.' }
+      return { ok: false, error: 'Couldn’t change the photo. Try again.' }
     }
     return { ok: true, state: await refresh(n, { force: true, waitPhotos: true }) }
   }

@@ -216,7 +216,7 @@ export default function RadioView(): JSX.Element {
   const onAirLive = onAir && radio.live && shownStation?.id === radio.stationId ? radio.live : null
   let line: string | null = null
   if (radio.live && radio.status === 'unreachable') line = `Can’t reach ${radio.live.call}`
-  else if (radio.status === 'unreachable' || (away && stations === null && !radio.live)) line = 'Can’t reach homemini'
+  else if (radio.status === 'unreachable' || (away && stations === null && !radio.live)) line = 'Offline'
   else if (radio.status === 'nothing') line = 'Nothing on right now'
   const lit = powered || scanning || line !== null
   const digits = lit ? radioDigits(shownStation?.number) : [' ', ' ', ' ', ' ']

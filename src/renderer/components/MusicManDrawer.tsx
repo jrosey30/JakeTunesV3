@@ -8,6 +8,7 @@
  * The page (MusicManView) stays as the Brain — stats, analysis, the chat
  * archive. Same chat component underneath (MusicManChat), so nothing drifts.
  */
+import { CloseIcon } from './TransportIcons'
 import { useState, useCallback, useImperativeHandle, forwardRef, useMemo } from 'react'
 import { usePlayback } from '../context/PlaybackContext'
 import { useLibrary } from '../context/LibraryContext'
@@ -66,7 +67,7 @@ const MusicManDrawer = forwardRef<MusicManDrawerHandle, { onClose: () => void }>
       <div className="mm-drawer-head">
         <img src={musicmanAvatar} alt="" width="26" height="26" className="mm-drawer-avatar" />
         <span className="mm-drawer-title">The Music Man</span>
-        <button className="mm-drawer-close" onClick={requestClose} title="Close" aria-label="Close">×</button>
+        <button className="mm-drawer-close" onClick={requestClose} title="Close" aria-label="Close"><CloseIcon size={10} /></button>
       </div>
       <MusicManChat variant="drawer" contextLine={context || undefined} subject={subject} nowPlayingId={pb.nowPlaying?.id ?? null} />
     </div>

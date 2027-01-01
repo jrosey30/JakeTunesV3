@@ -91,6 +91,21 @@ export function overlayOf(doc: PlaysElsewhere | null): ElsewhereOverlay {
   return { counts, lastPlayedAt }
 }
 
+/**
+ * The overlay with the songs heard on this Mac without finishing (common/recently-heard.ts): a newer
+ * last-played time, never a play. The same object back when nothing is newer.
+ */
+export function withHeardHere(o: ElsewhereOverlay, heard: Readonly<Record<string, number>>): ElsewhereOverlay {
+  let lastPlayedAt: Map<number, number> | null = null
+  for (const [k, at] of Object.entries(heard)) {
+    const id = toSongId(k)
+    if (id === null || at <= (o.lastPlayedAt.get(id) ?? 0)) continue
+    lastPlayedAt ??= new Map(o.lastPlayedAt)
+    lastPlayedAt.set(id, at)
+  }
+  return lastPlayedAt ? { counts: o.counts, lastPlayedAt } : o
+}
+
 /** Plays heard elsewhere at or after `cutoff`, per track id — the shape of get-windowed-play-counts. */
 export function windowedElsewhere(doc: PlaysElsewhere | null, cutoff: number): Record<string, number> {
   const out: Record<string, number> = {}

@@ -146,8 +146,14 @@ export function buildAppMenu(d: AppMenuDeps): MenuItemConstructorOptions[] {
         i('go-albums'),
         i('go-artists'),
         i('go-concerts'),
-        i('go-qobuz'),
+        // The rest of the sidebar's pages, in its order; these have no keys.
+        { label: 'Radio', click: () => d.send('view-radio') },
+        { label: 'iPod', click: () => d.send('view-ipod-menu') },
         { label: 'Genres', click: () => d.send('view-genres') },
+        sep,
+        { label: 'Record Store', click: () => d.send('view-record-store') },
+        i('go-qobuz'),
+        { label: 'Bandcamp', click: () => d.send('view-bandcamp') },
         sep,
         i('go-anywhere'),
       ],
@@ -170,4 +176,16 @@ export function buildAppMenu(d: AppMenuDeps): MenuItemConstructorOptions[] {
       ],
     },
   ]
+}
+
+/**
+ * Right-click on the Dock icon (2027-01-01): the song that's on, without bringing the window
+ * forward. The same actions as the Controls menu. The keys stay on the menu bar only, where each
+ * one is wired once.
+ */
+export function buildDockMenu(send: (action: string) => void): MenuItemConstructorOptions[] {
+  return ['play-pause', 'next', 'previous', 'star-current-song'].map((id) => {
+    const { label, click } = item(id, send)
+    return { label, click }
+  })
 }

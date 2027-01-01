@@ -63,7 +63,7 @@ export default function BlankTapeSheet({ onClose }: Props) {
         <div className="activity-sheet-head">
           <h2 className="activity-sheet-title">Blank Tape</h2>
           <p className="activity-sheet-sub">
-            It goes straight into the deck. Press REC, play music — whatever plays lands on the tape, in order, until the tape is full. TALK puts your voice down with the music.
+            Press REC and play music: what plays goes on the tape. TALK records your voice.
           </p>
         </div>
         <div className="activity-q">

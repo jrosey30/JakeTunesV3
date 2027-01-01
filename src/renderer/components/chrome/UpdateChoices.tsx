@@ -132,11 +132,11 @@ export default function UpdateChoices(p: UpdateChoicesProps) {
               <span className="update-choices-note-text">{firstNote}</span>{ready.notes.length > 1 ? ` +${ready.notes.length - 1} more` : ''}
             </button>
           )}
-          <button type="button" className="update-choices-link" onClick={p.onInstallNow}>Install now</button>
+          <button type="button" className="update-choices-link" onClick={p.onInstallNow}>Install Now</button>
           {/* An old-style gate (no release file) never reads a chosen time or a skip, and installs
               by itself when the Mac is idle: offering either would be a promise it can't keep. */}
-          {ready.decides && <button type="button" className="update-choices-link" onClick={openAt}>Install at…</button>}
-          {ready.decides && <button type="button" className="update-choices-link" onClick={p.onSkip}>Skip to next week</button>}
+          {ready.decides && <button type="button" className="update-choices-link" onClick={openAt}>Install At…</button>}
+          {ready.decides && <button type="button" className="update-choices-link" onClick={p.onSkip}>Skip to Next Week</button>}
         </>
       )}
 

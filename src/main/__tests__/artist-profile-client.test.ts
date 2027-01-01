@@ -317,7 +317,7 @@ describe('artist profile client', () => {
   it('member photo failures come back as readable errors, never silently', async () => {
     const c = make()
     await c.refresh('Geese')
-    for (const [mode, re] of [['missing', /does not take member photos yet/], ['down', /unreachable/], ['refused', /no face found/]] as const) {
+    for (const [mode, re] of [['missing', /^Couldn’t save the photo\.$/], ['down', /^Offline\./], ['refused', /no face found/]] as const) {
       hub.postMode = mode
       const r = await c.putMemberPhoto('Geese', 'Emily Green', new Uint8Array([255, 216]))
       assert.equal(r.ok, false)
@@ -356,7 +356,7 @@ describe('artist profile client', () => {
   it('an artist photo that could not be sent says so in one plain line, and nothing is re-read', async () => {
     const c = make()
     await c.refresh('Geese')
-    for (const [mode, re] of [['missing', /^homemini does not know this artist yet\.$/], ['down', /^homemini is away, so the photo was not changed\.$/], ['refused', /^That picture could not be used\.$/]] as const) {
+    for (const [mode, re] of [['missing', /^This artist’s page isn’t ready yet\.$/], ['down', /^Offline\. Try again/], ['refused', /^That picture could not be used\.$/]] as const) {
       hub.postMode = mode
       hub.calls = []
       const r = await c.setArtistPhoto('Geese', new Uint8Array([255, 216]))
@@ -366,7 +366,7 @@ describe('artist profile client', () => {
     }
     hub.postMode = 'down'
     const away = await c.setArtistPhoto('Geese', null)
-    assert.match((away as { error: string }).error, /^homemini is away, so the photo was not changed\.$/)
+    assert.match((away as { error: string }).error, /^Offline\. Try again/)
     assert.equal((await c.setArtistPhoto('Geese', new Uint8Array())).ok, false, 'no bytes is not a picture')
     assert.equal((await c.setArtistPhoto('  ', new Uint8Array([1]))).ok, false, 'no artist')
   })

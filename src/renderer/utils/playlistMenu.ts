@@ -71,6 +71,8 @@ export function addToPlaylistEntry(
       const fresh = ids.filter(id => !have.has(id))
       return {
         label: pl.name,
+        // Already there, every one of them (2027-01-01): seen before the click, not after it.
+        checked: fresh.length === 0,
         onClick: () => {
           if (fresh.length === 0) {
             setNotice(

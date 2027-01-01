@@ -13,8 +13,7 @@ interface Props {
   query?: string
   /** The lowercase noun for "no <noun> found" messages: "tracks", "albums", "artists", "genres", "recommendations". */
   noun: string
-  /** Override the no-query sub-message (defaults to the library-import copy) — Listen to
-   *  the List uses this for "Jot down a song to start your list." instead. */
+  /** A second line when there is no query. */
   subMessage?: string
 }
 
@@ -31,9 +30,7 @@ export default function EmptyState({ query, noun, subMessage }: Props) {
       <div className="empty-state-title">
         {q ? <>No {noun} match "<strong>{q}</strong>"</> : <>No {noun} here yet</>}
       </div>
-      <div className="empty-state-sub">
-        {q ? 'Try a shorter or different search.' : (subMessage ?? 'Import some music to fill out this view.')}
-      </div>
+      {(q || subMessage) && <div className="empty-state-sub">{q ? 'Try a shorter search.' : subMessage}</div>}
     </div>
   )
 }

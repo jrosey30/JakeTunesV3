@@ -34,6 +34,6 @@ export async function renameIpodList(deps: RenameIpodListDeps, deviceId: unknown
   await queueHomeminiName(deps.stateDir, deviceId, check.name)
   let answer = 'retry' as 'done' | 'retry' | 'drop'
   await flushAllHomeminiNames(deps.stateDir, async (id, name) => (answer = await deps.send(id, name)), deviceId, deps.warn)
-  if (answer === 'drop') return { ok: false, error: 'homemini wouldn’t take that name (another list may have it).' }
+  if (answer === 'drop') return { ok: false, error: 'That name didn’t work. Another list may have it.' }
   return { ok: true, name: check.name, homemini: answer === 'done' ? 'saved' : 'later' }
 }

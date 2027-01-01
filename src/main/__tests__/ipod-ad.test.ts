@@ -329,7 +329,7 @@ describe('Headline…: the write (main/ipod-headlines.ts)', () => {
   it('a list homemini doesn\'t have: dropped and said so, never retried', async () => {
     const stateDir = tmp()
     const r = await setHeadline({ stateDir, send: async () => 'drop', warn: quiet }, PUNK_ID, 'Gone.')
-    assert.deepEqual(r, { ok: false, error: 'homemini has no list for this iPod.' })
+    assert.deepEqual(r, { ok: false, error: 'This iPod has no list.' })
     assert.deepEqual(await readPendingHeadlines(stateDir), {})
   })
   it('a headline that breaks the rules is refused before anything is written or sent', async () => {
