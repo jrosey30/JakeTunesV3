@@ -39,14 +39,19 @@ export function fsFromMountTable(table: string, mount: string): IpodFs | null {
   for (const line of table.split('\n')) {
     const m = / on (\/.+?) \(([a-z0-9_]+)[,)]/i.exec(line)
     if (!m || m[1].trim() !== at) continue
-    const t = m[2].toLowerCase()
-    if (t === 'msdos' || t === 'fat32' || t === 'vfat') return 'fat32'
-    if (t === 'hfs') return 'hfs'
-    if (t === 'exfat') return 'exfat'
-    if (t === 'apfs') return 'apfs'
-    return 'other'
+    return fsNamed(m[2])
   }
   return null
+}
+
+/** A filesystem by the name macOS gives it, in the mount table or from diskutil. */
+function fsNamed(name: string): IpodFs {
+  const t = name.toLowerCase()
+  if (t === 'msdos' || t === 'fat32' || t === 'vfat') return 'fat32'
+  if (t === 'hfs') return 'hfs'
+  if (t === 'exfat') return 'exfat'
+  if (t === 'apfs') return 'apfs'
+  return 'other'
 }
 
 /**
@@ -171,6 +176,8 @@ export function usbFactsFromHostProfile(raw: unknown, deviceTreePath: string | n
 export interface FactsDeps {
   /** The text of `/sbin/mount`. */
   mountTable: () => Promise<string>
+  /** The same from the disk tool, asked when the mount table doesn't name this drive; null = it won't say either. */
+  fsType?: (mount: string) => Promise<string | null>
   /** Every other mounted iPod (the hub's own detector), this one excluded by the caller. */
   otherIpods: () => Promise<number>
   /** USB facts for this mount; absent or null = couldn't read. */
@@ -243,7 +250,7 @@ export async function gatherIpodFacts(
 ): Promise<IpodDeviceFacts> {
   const itunes = join(mount, 'iPod_Control', 'iTunes')
   const [table, space, sysText, marker, dbBuf, music, usb, others, driveId] = await Promise.all([
-    deps.mountTable().catch(() => ''),
+    deps.mountTable().catch((err) => { warn('the mount table didn’t answer', err); return '' }),
     statfs(mount).then((s) => ({ total: Number(s.blocks) * Number(s.bsize), free: Number(s.bavail) * Number(s.bsize) }), () => null),
     readFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), 'utf-8').catch(() => null),
     readMarker(mount),
@@ -254,6 +261,8 @@ export async function gatherIpodFacts(
     deps.otherIpods().catch(() => 1),
     currentDriveId(mount, deps),
   ])
+  const inTable = fsFromMountTable(table, mount)
+  const named = inTable ? null : await (deps.fsType?.(mount).catch(() => null) ?? null)
   const summary = dbBuf ? readCatalogSummary(dbBuf) : null
   const firmwareFiles = (await exists(join(itunes, 'iTunesPrefs'))) || (await exists(join(itunes, 'iTunesControl')))
   const rockbox = (await exists(join(mount, '.rockbox'))) || /rockbox/i.test(usb?.vendor ?? '')
@@ -266,7 +275,7 @@ export async function gatherIpodFacts(
     driveId,
     originalEvidence,
     volumeLabel: mount.replace(/\/+$/, '').split('/').pop() || null,
-    fs: fsFromMountTable(table, mount),
+    fs: inTable ?? (named ? fsNamed(named) : null),
     totalBytes: space && space.total > 0 ? space.total : null,
     freeBytes: space && space.total > 0 ? space.free : null,
     sysInfo: sysText === null ? null : parseSysInfo(sysText),
@@ -569,10 +578,11 @@ export type PrepareResult =
  * lookup) and what its set-up record says it was. A lookup that fails counts as no answer.
  */
 export async function ipodModelRefusal(
-  mount: string, record: Pick<IpodOnboardingRecord, 'hardware' | 'lastSyncedAt' | 'serial' | 'serialSource' | 'usbSerial'> | null, name: string,
+  mount: string, record: Pick<IpodOnboardingRecord, 'listId' | 'released' | 'hardware' | 'lastSyncedAt' | 'serial' | 'serialSource' | 'usbSerial' | 'usbProductId' | 'volumeId' | 'capacityBytes'> | null, name: string,
   usb: ((mount: string) => Promise<IpodUsbFacts | null>) | null = null,
+  driveId: ((mount: string) => Promise<string | null>) | null = null,
 ): Promise<string | null> {
-  return (await ipodModelLook(mount, record, name, usb)).refusal
+  return (await ipodModelLook(mount, record, name, usb, null, driveId)).refusal
 }
 
 /**
@@ -582,16 +592,22 @@ export async function ipodModelRefusal(
  * let through as, from one read of the iPod.
  */
 export async function ipodModelLook(
-  mount: string, record: Pick<IpodOnboardingRecord, 'hardware' | 'lastSyncedAt' | 'serial' | 'serialSource' | 'usbSerial'> | null, name: string,
+  mount: string, record: Pick<IpodOnboardingRecord, 'listId' | 'released' | 'hardware' | 'lastSyncedAt' | 'serial' | 'serialSource' | 'usbSerial' | 'usbProductId' | 'volumeId' | 'capacityBytes'> | null, name: string,
   usb: ((mount: string) => Promise<IpodUsbFacts | null>) | null = null,
   /** The ID number of the one Classic being tried (ipod-classic-trial.ts), or null. */
   classicTrial: string | null = null,
+  /** The drive's own id: how an iPod JakeTunes has synced is known on a plug-in where its serial can't be read. */
+  driveId: ((mount: string) => Promise<string | null>) | null = null,
 ): Promise<{ refusal: string | null; hardware: IpodHardware; sysInfo: IpodSysInfo | null; usb: IpodUsbFacts | null; syncedBefore: boolean; classicOnTrial: boolean }> {
   const [sysInfo, usbFacts] = await Promise.all([
     readFile(join(mount, 'iPod_Control', 'Device', 'SysInfo'), 'utf-8').then(parseSysInfo, () => null),
     usb ? usb(mount).catch(() => null) : Promise.resolve(null),
   ])
-  const syncedBefore = syncedBeforeByRecord({ usb: usbFacts, sysInfo }, record)
+  // Asked only on a plug-in where the serial on record can't be read.
+  const [drive, totalBytes] = record?.usbSerial && !deviceSerials({ usb: usbFacts, sysInfo }).usb && driveId
+    ? await Promise.all([driveId(mount).catch(() => null), statfs(mount).then((s) => Number(s.blocks) * Number(s.bsize), () => null)])
+    : [null, null]
+  const syncedBefore = syncedBeforeByRecord({ usb: usbFacts, sysInfo, driveId: drive, totalBytes }, record)
   const onTrial = classicOnTrial({ sysInfo, usb: usbFacts }, classicTrial)
   const decision = ipodModelDecision({ sysInfo, usb: usbFacts, recorded: record?.hardware, name, provenBySync: syncedBefore, classicOnTrial: onTrial })
   return { refusal: decision.refusal, hardware: decision.hardware, sysInfo, usb: usbFacts, syncedBefore, classicOnTrial: onTrial && decision.hardware === 'classic' }

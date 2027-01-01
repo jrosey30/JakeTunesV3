@@ -121,11 +121,11 @@ async function world(full: boolean) {
     },
     roundTripHost: (stateDir: string) => ({ stateDir }),
     devicePlaylists: async () => { await once('atPlaylists'); return { playlists: [], notes: [], removed: [] } },
-    deviceProbe: { driveId: async (m: string) => { lookups.driveId++; return drive.get(await lstat(m).then((s) => s.ino, () => -1)) ?? null }, usb: async (m: string) => { lookups.usb++; const sn = body.get(await lstat(m).then((x) => x.ino, () => -1)); return sn ? { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1205, serial: sn } : null } },
+    deviceProbe: { driveId: async (m: string) => { lookups.driveId++; if (self.driveMisses > 0) { self.driveMisses--; return null } return drive.get(await lstat(m).then((s) => s.ino, () => -1)) ?? null }, usb: async (m: string) => { lookups.usb++; const sn = body.get(await lstat(m).then((x) => x.ino, () => -1)); return sn ? { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1205, serial: sn } : null } },
   } as Record<string, unknown>, {
     get: (t, k: string) => k in t ? t[k] : () => { throw new Error(`host.${k} was not expected`) },
   })
-  const self = { host, hooks, fired, seen, drive, body, lookups, plainDrive: false, cleanUps: [] as string[], setMount: (m: string | null) => { mount = m } }
+  const self = { host, hooks, fired, seen, drive, body, lookups, plainDrive: false, driveMisses: 0, cleanUps: [] as string[], setMount: (m: string | null) => { mount = m } }
   return self
 }
 
@@ -262,6 +262,24 @@ describe('Full Sync’s clean-up of songs the list doesn’t name (simulated): n
   test('control: with no swap the same sync does run the clean-up', async () => {
     const r = await run('full', () => {})
     assert.equal(r.w.cleanUps.length, 1)
+  })
+})
+
+describe('the size macOS states beside a drive’s id is not the drive', () => {
+  test('the same drive with another size stated mid-sync (seen once on a real iPod): the sync goes on', async () => {
+    const r = await run('activity', (w) => {
+      w.hooks.atPlaylists = async () => { w.drive.set(lstatSync(A).ino, 'SIM-DRIVE-A|999') }
+    })
+    assert.notEqual(r.result.error, IPOD_SWAPPED_LINE)
+    assert.ok(treeChanges(r.beforeA, await treeSnapshot(A)).some((c) => /Music\/F00/.test(c)))
+  })
+})
+
+describe('the drive’s id not answered once mid-sync', () => {
+  test('is asked again, and the sync goes on', async () => {
+    const r = await run('activity', (w) => { w.hooks.atPlaylists = async () => { w.driveMisses = 1 } })
+    assert.notEqual(r.result.error, IPOD_SWAPPED_LINE)
+    assert.ok(treeChanges(r.beforeA, await treeSnapshot(A)).some((c) => /Music\/F00/.test(c)))
   })
 })
 

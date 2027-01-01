@@ -63,7 +63,7 @@ import { applyDevicePlaylists, type ForSyncInput, type ForSyncResult } from '../
 import { promotePlannedPlaylists } from '../ipod-playlist-rule.ts'
 import { namesForIpodDatabase, readIpodNameTranslations } from '../ipod-hebrew-names.ts'
 import type { IpodDeviceMarker } from '../../common/ipod-identity.ts'
-import type { IpodUsbFacts } from '../../common/ipod-onboarding.ts'
+import { recordSerials, type IpodUsbFacts } from '../../common/ipod-onboarding.ts'
 import { CLASSIC_ON_TRIAL, type IpodCapabilities, type IpodHardware } from '../../common/ipod-capabilities.ts'
 import { IPOD_CHANGED_LINE, IPOD_GONE_LINE, IPOD_SWAPPED_LINE, IPOD_UNSURE_LINE, bindIpod, boundIpodRefusal, type BoundIpod } from '../ipod-sync-binding.ts'
 import {
@@ -488,10 +488,18 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
       const setupRecord = ipod.device
         ? (await readOnboardingRecords(STATE_DIR)).find((r) => r.listId === ipod.device!.id && !r.released) ?? null
         : null
+      // The checks above may have known this iPod by its drive because no serial could be read.
+      // A serial read since, here or at any later step, has to be the one on record.
+      const held = setupRecord && ipod.device && !ipod.device.primary ? recordSerials(setupRecord).usb : null
+      if (held && bound.usbSerial && bound.usbSerial !== held) {
+        console.error(`sync-to-ipod: REFUSED — ${IPOD_SWAPPED_LINE}`)
+        return { ok: false, copied: 0, error: IPOD_SWAPPED_LINE }
+      }
+      if (held && !bound.usbSerial && bound.driveId) bound = { ...bound, usbSerial: held }
       // The model, looked at again now (Brief 270): never a Classic or a kind never synced.
       // Read each sync; a reader that is absent or fails is "no trial".
       const classicTrial = (await Promise.resolve().then(() => host.classicTrial?.()).catch(() => null)) ?? null
-      const model = await (testing.modelLook ?? ipodModelLook)(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb, classicTrial)
+      const model = await (testing.modelLook ?? ipodModelLook)(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb, classicTrial, deviceProbe.driveId)
       const wrongModel = model.refusal
       if (wrongModel) {
         console.error(`sync-to-ipod: REFUSED — ${wrongModel}`)

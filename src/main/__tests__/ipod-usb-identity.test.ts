@@ -7,7 +7,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { usbFactsFromHostProfile, usbFactsFromIoreg, usbFactsFromProfile } from '../ipod-onboarding.ts'
 import {
-  detectHardware, deviceSerial, deviceSerials, sameBodyAsNoted, identityChange, ipodHealthCheck, sameIpodOffer, ipodModelDecision, ipodUsb, noteUsbIdentity, parseOnboardingDoc, recordForWipedIpod,
+  detectHardware, deviceSerial, deviceSerials, sameBodyAsNoted, healthBlindRefusal, identityChange, ipodHealthCheck, knownByItsDrive, sameIpodOffer, ipodModelDecision, ipodUsb, noteUsbIdentity, parseOnboardingDoc, recordForWipedIpod,
   serialOnRecord, type IpodDeviceFacts, type IpodOnboardingRecord,
 } from '../../common/ipod-onboarding.ts'
 
@@ -214,6 +214,39 @@ describe('the first USB answer must not stop an iPod that has been syncing', () 
     assert.notEqual(ipodModelDecision({ sysInfo: photoBySysInfo, usb: APPLE(0x1203, 'S'), recorded: 'unknown', provenBySync: true }).refusal, null)
     assert.notEqual(ipodModelDecision({ sysInfo: null, usb: APPLE(0x1204, 'S'), recorded: 'photo', provenBySync: true }).refusal, null)
     assert.notEqual(ipodModelDecision({ sysInfo: null, usb: APPLE(0x1204, 'S'), recorded: 'classic', provenBySync: true }).refusal, null)
+  })
+})
+
+describe('the body’s serial can’t be read today: known by its own drive instead (2027-01-01, a sync refused twice)', () => {
+  const VOL = '0A1B2C3D-0000-3000-8000-00000000261C'
+  const noted = () => rec({ usbSerial: 'B1', usbProductId: 0x1260, volumeId: VOL })
+  const f = (over: Partial<IpodDeviceFacts> = {}) => facts({ marker: marker('list-a', 'Sim A'), driveId: `${VOL}|100000000000`, usb: APPLE(0x1260, null), ...over })
+  test('the drive’s id is noted beside the serial, and survives the file', () => {
+    const next = noteUsbIdentity(rec({ usbSerial: 'B1', usbProductId: 0x1260 }), f({ usb: APPLE(0x1260, 'B1') }))
+    assert.equal(next?.volumeId, VOL)
+    assert.equal(parseOnboardingDoc(JSON.parse(JSON.stringify({ version: 1, devices: [next] })))[0].volumeId, VOL)
+    assert.equal(noteUsbIdentity(next!, f({ usb: APPLE(0x1260, 'B1') })), null, 'nothing new the second time')
+  })
+  test('a drive id that is really the serial, or none, is never noted and never clears the one there', () => {
+    for (const driveId of ['usb:B1|100000000000|', null]) assert.equal(noteUsbIdentity(noted(), f({ usb: APPLE(0x1260, 'B1'), driveId })), null)
+  })
+  test('same drive, same size, same kind of iPod: it is that iPod', () => {
+    assert.equal(knownByItsDrive(f(), noted()), true)
+    assert.equal(sameBodyAsNoted(f(), noted()), true)
+    assert.equal(healthBlindRefusal(f(), { ...noted(), serial: 'B1', serialSource: 'usb' }), null)
+  })
+  test('anything that differs or can’t be read: not known', () => {
+    const no: Array<[string, Partial<IpodDeviceFacts>]> = [
+      ['another drive', { driveId: 'FFFF2C3D-0000-3000-8000-00000000261C|100000000000' }], ['no drive id', { driveId: null }],
+      ['another size', { totalBytes: 2e11 }], ['another kind', { usb: APPLE(0x1262, null) }], ['USB silent', { usb: null }],
+      ['not an iPod', { usb: { vendor: 'Generic', vendorId: 0x090c, productId: 0x1260, serial: null } }],
+      ['another ID file', { marker: marker('list-b', 'Other') }], ['a serial was read and it is another body', { usb: APPLE(0x1260, 'B2') }],
+    ]
+    for (const [why, over] of no) assert.equal(knownByItsDrive(f(over), noted()), false, why)
+    assert.equal(knownByItsDrive(f(), rec({ usbSerial: 'B1', usbProductId: 0x1260 })), false, 'no drive on record')
+    assert.equal(knownByItsDrive(f(), { ...noted(), released: true }), false)
+    // The one Classic being tried is tried by its number: without it, unplug and plug in again.
+    assert.equal(knownByItsDrive(f(), { ...noted(), hardware: 'classic' }), false)
   })
 })
 

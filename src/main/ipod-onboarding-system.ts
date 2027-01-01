@@ -17,6 +17,8 @@ const execP = promisify(execFile)
 export interface IpodSetupSystem {
   /** The text of `/sbin/mount`. */
   mountTable: () => Promise<string>
+  /** The drive's format as diskutil names it ("hfs", "msdos"). null = it wouldn't say. */
+  fsType?: (mount: string) => Promise<string | null>
   /** The volume's own identity: its UUID and size as diskutil reports them. null = it wouldn't say. */
   driveId: (mount: string) => Promise<string | null>
   usb: (mount: string) => Promise<IpodUsbFacts | null>
@@ -54,6 +56,7 @@ function diskInfo(mount: string): Promise<string> {
 
 export const realIpodSetupSystem: IpodSetupSystem = {
   mountTable: async () => (IS_MAC ? (await execP('/sbin/mount', [], { timeout: 5000 })).stdout : ''),
+  fsType: async (mount) => (IS_MAC ? plist(await diskInfo(mount), 'FilesystemType', 'string') : null),
   driveId: async (mount) => {
     if (!IS_MAC) return null
     return driveIdFromDiskutil(await diskInfo(mount))
