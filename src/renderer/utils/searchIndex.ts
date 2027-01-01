@@ -197,6 +197,8 @@ export interface SearchResults {
   playlists: RankedRow[]
   /** Single best hit across all sections, for the "top hit" hero row. */
   topHit: RankedRow | null
+  /** The words searched instead, when the ones typed found nothing. */
+  corrected?: string
 }
 
 /**
@@ -250,7 +252,9 @@ export function search(idx: SearchIndex, rawQuery: string, opts?: { perSectionCa
     wordsOfIndex.set(idx, words)
   }
   const fixed = correctQuery(q, words)
-  return fixed ? searchAsTyped(idx, fixed, opts) : first
+  if (!fixed) return first
+  const second = searchAsTyped(idx, fixed, opts)
+  return second.topHit ? { ...second, corrected: fixed } : first
 }
 
 function searchAsTyped(idx: SearchIndex, rawQuery: string, opts?: { perSectionCap?: number }): SearchResults {

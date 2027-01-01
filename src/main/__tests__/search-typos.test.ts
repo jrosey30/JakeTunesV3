@@ -76,3 +76,27 @@ test('the box at the top of the window: a misspelled artist comes up, a right on
   assert.equal(search(idx, 'radiohed').tracks.length, 2)
   assert.equal(search(idx, 'zzqxv').topHit, null)
 })
+
+test('punctuation keeps its meaning: "r&b" and "o’" never turn into loose letters', () => {
+  const rows = [song(1, 'Harder Better', 'Duo', 'X'), song(2, 'Slow', 'Some R&B', 'Y'), song(3, 'Back', "The O'Jays", 'Z'), song(4, 'Oh', 'Otto', 'J J')]
+  const f = (q: string) => filterSongs(rows as never, q).map((s) => (s as { id: number }).id)
+  assert.deepEqual(f('r&b'), [2])
+  assert.deepEqual(f("o'"), [3])
+  assert.deepEqual(f('o’j'), [3])
+  assert.deepEqual(f('j.'), [])
+  assert.deepEqual(f('ojays'), [3])
+})
+
+test('a band he doesn’t own is not turned into one he does', () => {
+  const w = buildWords(['morissette megalithic lizzy nirvana alanis came mama fast kershaw'])
+  for (const q of ['morrissey', 'megadeth', 'lizzo', 'camel', 'magma', 'faust', 'kesha']) assert.equal(closestWord(q, w), null, q)
+  assert.equal(closestWord('nirvanna', w), 'nirvana')
+})
+
+test('a correction is said, and only when it found something', () => {
+  const idx = buildIndex(songs as never, [])
+  assert.equal(search(idx, 'radiohed').corrected, 'radiohead')
+  assert.equal(search(idx, 'radiohead').corrected, undefined)
+  assert.equal(search(idx, 'zzqxv').corrected, undefined)
+  assert.equal(search(idx, 'one two three four five six radiohed').corrected, undefined)
+})
