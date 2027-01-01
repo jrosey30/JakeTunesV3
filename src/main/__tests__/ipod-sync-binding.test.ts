@@ -265,6 +265,16 @@ describe('Full Sync’s clean-up of songs the list doesn’t name (simulated): n
   })
 })
 
+describe('the size macOS states beside a drive’s id is not the drive', () => {
+  test('the same drive with another size stated mid-sync (seen once on a real iPod): the sync goes on', async () => {
+    const r = await run('activity', (w) => {
+      w.hooks.atPlaylists = async () => { w.drive.set(lstatSync(A).ino, 'SIM-DRIVE-A|999') }
+    })
+    assert.notEqual(r.result.error, IPOD_SWAPPED_LINE)
+    assert.ok(treeChanges(r.beforeA, await treeSnapshot(A)).some((c) => /Music\/F00/.test(c)))
+  })
+})
+
 describe('a hardware lookup that fails mid-sync is never taken as "still the same iPod" (simulated)', () => {
   for (const mode of ['activity', 'full'] as const) {
     test(`${mode === 'activity' ? 'Activity Sync' : 'Full Sync'}: no drive id, and the body’s serial stops answering: the sync stops, nothing more is written`, async () => {

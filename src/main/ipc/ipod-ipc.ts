@@ -180,7 +180,7 @@ export function registerIpodIpc(ipc: IpcRegistrar, host: IpodIpcHost): void {
         refusal: async (mount) => {
           const marker = await readDeviceMarker(mount)
           const record = marker ? (await readOnboardingRecords(STATE_DIR)).find((x) => x.listId === marker.id && !x.released) ?? null : null
-          return ipodModelRefusal(mount, record, marker?.name ?? 'This iPod', realIpodSetupSystem.usb)
+          return ipodModelRefusal(mount, record, marker?.name ?? 'This iPod', realIpodSetupSystem.usb, realIpodSetupSystem.driveId)
         },
       }, name)
       if (r.ok) host.onDeviceChanged?.()

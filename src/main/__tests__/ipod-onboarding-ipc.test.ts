@@ -69,7 +69,7 @@ async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?:
   await mkdir(stateDir)
   await card(mount)
   const drive: Drive = { id: 'AAAA1111-0000-0000-0000-000000000001|249500000000', usb: { vendor: 'Apple Inc.', productId: 0x1205, serial: '000A27001234ABCD' }, fs: 'msdos' }
-  const state = { mounted: true as boolean, others: 0, sync: false, noTable: false, driveIdCalls: 0, driveIdAfter: null as { calls: number; id: string } | null, patches: [] as unknown[], changed: 0 }
+  const state = { mounted: true as boolean, others: 0, sync: false, noTable: false, diskFormat: null as string | null, tableAsked: null as (() => void) | null, driveIdCalls: 0, driveIdAfter: null as { calls: number; id: string } | null, patches: [] as unknown[], changed: 0 }
   const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>()
   const ipc = { handle: (ch: string, fn: (e: unknown, ...a: unknown[]) => unknown) => { handlers.set(ch, fn) } } as unknown as IpcRegistrar
   const host: IpodOnboardingHost = {
@@ -86,7 +86,8 @@ async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?:
     ...(over.classicTrial ? { classicTrial: over.classicTrial } : {}),
     ...(over.songListSigning ? { songListSigning: over.songListSigning } : {}),
     system: {
-      mountTable: async () => (state.noTable ? '' : `/dev/disk9s2 on ${mount} (${drive.fs}, local, nodev)\n`),
+      mountTable: async () => { const silent = state.noTable; state.tableAsked?.(); return silent ? '' : `/dev/disk9s2 on ${mount} (${drive.fs}, local, nodev)\n` },
+      fsType: async () => state.diskFormat,
       driveId: async () => {
         state.driveIdCalls++
         if (state.driveIdAfter && state.driveIdCalls > state.driveIdAfter.calls) return state.driveIdAfter.id
@@ -616,6 +617,20 @@ describe('finding 5: a health stop stops the sync', () => {
     const blindTable = await warnings(() => forSync(table))
     assert.equal(blindTable.value.refusal, 'Unplug the iPod, plug it back in, and sync again.')
     assert.match(blindTable.logged, /couldn’t read how the drive is formatted for 80sPod/)
+  })
+  test('the Mac’s mount list doesn’t name the drive’s format (2027-01-01, a real iPod refused): the disk tool is asked, then everything once more', async () => {
+    const other = await setUp()
+    other.state.noTable = true
+    other.state.diskFormat = 'hfs'
+    assert.equal((await forSync(other)).refusal, null, 'the disk tool named it')
+    const wrong = await setUp()
+    wrong.state.noTable = true
+    wrong.state.diskFormat = 'apfs'
+    assert.notEqual((await forSync(wrong)).refusal, null, 'a format an iPod can’t use is still a stop')
+    const once = await setUp()
+    once.state.noTable = true
+    once.state.tableAsked = () => { once.state.noTable = false }   // silent once, then it answers
+    assert.equal((await forSync(once)).refusal, null, 'one miss is asked again')
   })
   test('the same iPod with a new body or a new card: old and new shown, the typed words, then the record follows; never by itself', async () => {
     for (const change of ['body', 'card'] as const) {

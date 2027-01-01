@@ -491,7 +491,7 @@ export function createSyncEngine(host: SyncEngineHost, testing: SyncEngineTestin
       // The model, looked at again now (Brief 270): never a Classic or a kind never synced.
       // Read each sync; a reader that is absent or fails is "no trial".
       const classicTrial = (await Promise.resolve().then(() => host.classicTrial?.()).catch(() => null)) ?? null
-      const model = await (testing.modelLook ?? ipodModelLook)(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb, classicTrial)
+      const model = await (testing.modelLook ?? ipodModelLook)(gateMount, setupRecord, ipod.device?.name ?? 'This iPod', deviceProbe.usb, classicTrial, deviceProbe.driveId)
       const wrongModel = model.refusal
       if (wrongModel) {
         console.error(`sync-to-ipod: REFUSED — ${wrongModel}`)

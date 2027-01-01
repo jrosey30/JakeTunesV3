@@ -58,7 +58,7 @@ import { LISTEN_TEST_SONGS, isTestSync, listenTestState, lossyFormatName } from 
 import { planSync, type SyncPlan } from '../../common/sync-time-left.ts'
 import { answerListenTest, readListenTest } from '../ipod-listen-test-store.ts'
 import {
-  STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, USB_ONLY_COVER_FAMILIES, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, healthSyncRefusal, ipodHealthCheck, ipodModelDecision, noteUsbIdentity,
+  STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, USB_ONLY_COVER_FAMILIES, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, knownByItsDrive, healthSyncRefusal, ipodHealthCheck, ipodModelDecision, noteUsbIdentity,
   onboardingActionRefusal, onboardingStep, rebindRecord, replacedLabel, sameIpodOffer,
   type IpodDeviceFacts, type OnboardingAction, type OnboardingProgress, type OnboardingStep, type OnboardingTarget,
   deviceSerials,
@@ -123,6 +123,7 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
   async function readFacts(mount: string, recheck: boolean): Promise<IpodDeviceFacts> {
     const deps = {
       mountTable: host.system.mountTable,
+      fsType: host.system.fsType,
       otherIpods: () => host.system.otherIpods(mount),
       usb: host.system.usb,
       driveId: host.system.driveId,
@@ -548,14 +549,19 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
   // A health "stop" stops a sync (ipod-identity.ts resolveIpodState, forSync). The check is the
   // plug-in check, on fresh facts. On a Mac that isn't the hub nothing syncs an iPod anyway.
   setIpodSyncHealthGate(async (mount, device) => {
-    const facts = await gatherIpodFacts(mount, {
+    const ask = () => gatherIpodFacts(mount, {
       mountTable: host.system.mountTable,
+      fsType: host.system.fsType,
       otherIpods: () => host.system.otherIpods(mount),
       usb: host.system.usb,
       driveId: host.system.driveId,
       syncInFlight: host.isSyncInFlight,
       role: 'hub',
     })
+    let facts = await ask()
+    // The Mac not answering a question about the drive is not an answer: everything is asked once
+    // more before a sync is refused for it (an old iPod's drive can be slow to wake).
+    if (facts.fs === null || facts.totalBytes === null) facts = await ask()
     if (!facts.marker || facts.marker.id !== device.id) return 'The iPod changed. Press Sync again.'
     // The Original has no set-up, so this is where its record is made and its body's USB serial
     // noted (this Mac's file only). Without them a copy of its card in another iPod, which
@@ -572,8 +578,14 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
     // file alone can be copied onto another iPod, so a failed lookup is never taken as a yes.
     // Not the Original: it is stopped by a different body the Mac READS, never by a lookup that
     // says nothing, or a silent USB lookup would leave Jake's everyday iPod with no way to sync.
+    // Its own drive, size and kind, read now and equal to what was noted with that serial, do say
+    // yes (`knownByItsDrive`): macOS can go a whole plug-in without getting the serial.
     if (record?.usbSerial && !record.released && !facts.marker.primary && !deviceSerials(facts).usb
-      && !deviceSerials({ sysInfo: null, usb: await host.system.usb(mount).catch(() => null) }).usb) return IPOD_UNSURE_LINE
+      && !deviceSerials({ sysInfo: null, usb: await host.system.usb(mount).catch(() => null) }).usb) {
+      const known = knownByItsDrive(facts, record)
+      console.warn(`[ipod-health] ${device.name}: no USB serial on this plug-in (USB ${facts.usb ? 'answered' : 'silent'}, drive id ${facts.driveId ? 'read' : 'missing'}); ${known ? 'known by its drive, syncing' : 'not confirmed, sync refused'}`)
+      if (!known) return IPOD_UNSURE_LINE
+    }
     const last = await readLastSync(ipodStateDirFor(host.stateDir, device))
     const report = ipodHealthCheck({ facts, record, list: null, lastSync: last })
     // What the sync is about to repair is said, not hidden.

@@ -270,10 +270,37 @@ export function deviceSerials(f: Pick<IpodDeviceFacts, 'usb' | 'sysInfo'>): { us
   return { usb, card }
 }
 
-/** No USB serial noted on the record yet, or the connected iPod shows that very one. */
-export function sameBodyAsNoted(f: Pick<IpodDeviceFacts, 'usb' | 'sysInfo'>, r: Pick<IpodOnboardingRecord, 'serial' | 'serialSource' | 'usbSerial'>): boolean {
+/** The volume's own id out of a drive id ("uuid|size"); null for none, or for one made from the serial ("usb:…"). */
+export function volumeIdOf(driveId: string | null | undefined): string | null {
+  const id = driveId?.split('|')[0].trim().toUpperCase()
+  return id && !id.startsWith('USB:') ? id : null
+}
+
+/** What `knownByItsDrive` looks at. `marker` left out = the caller already tied the iPod to the record. */
+type DriveFacts = Pick<IpodDeviceFacts, 'usb'> & Partial<Pick<IpodDeviceFacts, 'driveId' | 'totalBytes' | 'marker'>>
+type DriveRecord = Pick<IpodOnboardingRecord, 'listId' | 'released' | 'volumeId' | 'usbProductId' | 'capacityBytes'>
+
+/**
+ * The body's serial can't be read today, and everything else noted beside it is this iPod's:
+ * the drive's own id, its size, the kind of iPod USB names, and its ID file. macOS can see an
+ * iPod and its disk on one plug-in and never get its serial (2027-01-01: a sync refused twice,
+ * fine after a replug). Not a failed lookup taken as a yes: each of these has to be read and
+ * equal, and a serial that WAS read decides by itself.
+ */
+export function knownByItsDrive(f: DriveFacts, r: DriveRecord): boolean {
+  const usb = ipodUsb(f.usb)
+  const volume = volumeIdOf(f.driveId)
+  if (r.released || usb?.serial?.trim() || !volume) return false
+  if (f.marker !== undefined && f.marker?.id !== r.listId) return false
+  return volume === volumeIdOf(r.volumeId)
+    && r.capacityBytes != null && r.capacityBytes === f.totalBytes
+    && r.usbProductId != null && r.usbProductId === usb?.productId
+}
+
+/** No USB serial noted on the record yet, or the connected iPod shows that very one (or is known by its drive). */
+export function sameBodyAsNoted(f: DriveFacts & Pick<IpodDeviceFacts, 'sysInfo'>, r: DriveRecord & Pick<IpodOnboardingRecord, 'serial' | 'serialSource' | 'usbSerial'>): boolean {
   const had = recordSerials(r).usb
-  return !had || had === deviceSerials(f).usb
+  return !had || had === deviceSerials(f).usb || knownByItsDrive(f, r)
 }
 
 /** The same two, as a set-up record holds them. */
@@ -307,8 +334,10 @@ export function noteUsbIdentity(record: IpodOnboardingRecord, facts: IpodDeviceF
   // A record that knows the SysInfo serial takes a USB serial only from an iPod showing that one.
   if (rec.card && deviceSerials(facts).card !== rec.card) return null
   const productId = usb?.productId ?? null
-  if (record.usbSerial === serial && (record.usbProductId ?? null) === productId) return null
-  return { ...record, usbSerial: serial, usbProductId: productId }
+  // The drive's id is noted while the serial vouches for it, for the day the serial can't be read.
+  const volumeId = volumeIdOf(facts.driveId) ?? record.volumeId ?? null
+  if (record.usbSerial === serial && (record.usbProductId ?? null) === productId && (record.volumeId ?? null) === volumeId) return null
+  return { ...record, usbSerial: serial, usbProductId: productId, volumeId }
 }
 
 // ── The record: which physical iPod carries which list ───────────────────────
@@ -332,6 +361,8 @@ export interface IpodOnboardingRecord {
    */
   usbSerial?: string | null
   usbProductId?: number | null
+  /** The drive's own id, noted while that serial was being read (`knownByItsDrive`). */
+  volumeId?: string | null
   capacityBytes: number | null
   onboardedAt: string
   /** The card check passed after a sealed sync (main/ipod-card-proof.ts): what was copied is really on the card. */
@@ -381,6 +412,7 @@ export function parseOnboardingRecord(raw: unknown): IpodOnboardingRecord | null
     serialSource: r.serialSource === 'usb' || r.serialSource === 'card' ? r.serialSource : null,
     usbSerial: str(r.usbSerial, 64),
     usbProductId: num(r.usbProductId),
+    volumeId: str(r.volumeId, 64),
     capacityBytes: num(r.capacityBytes),
     onboardedAt,
     sealedAt: str(r.sealedAt, 40),
@@ -396,7 +428,7 @@ export function parseOnboardingRecord(raw: unknown): IpodOnboardingRecord | null
  * Has JakeTunes finished a sync on this very iPod, by its record? Under this list, or under the
  * one it carried before it was moved here; and only while the body is the one the record noted.
  */
-export function syncedBeforeByRecord(facts: Pick<IpodDeviceFacts, 'usb' | 'sysInfo'>, record: Pick<IpodOnboardingRecord, 'lastSyncedAt' | 'provenAt' | 'serial' | 'serialSource' | 'usbSerial'> | null | undefined): boolean {
+export function syncedBeforeByRecord(facts: DriveFacts & Pick<IpodDeviceFacts, 'sysInfo'>, record: DriveRecord & Pick<IpodOnboardingRecord, 'lastSyncedAt' | 'provenAt' | 'serial' | 'serialSource' | 'usbSerial'> | null | undefined): boolean {
   return !!record && !!(record.lastSyncedAt || record.provenAt) && sameBodyAsNoted(facts, record)
 }
 
@@ -431,6 +463,7 @@ export function buildOnboardingRecord(input: {
     serialSource: ser?.source ?? null,
     usbSerial: deviceSerials(input.facts).usb,
     usbProductId: ipodUsb(input.facts.usb)?.productId ?? null,
+    volumeId: deviceSerials(input.facts).usb ? volumeIdOf(input.facts.driveId) : null,
     capacityBytes: input.facts.totalBytes,
     onboardedAt: input.now,
     sealedAt: null,
@@ -993,6 +1026,7 @@ export function rebindRecord(record: IpodOnboardingRecord, facts: IpodDeviceFact
     serialSource: ser?.source ?? null,
     usbSerial: deviceSerials(facts).usb,
     usbProductId: ipodUsb(facts.usb)?.productId ?? null,
+    volumeId: deviceSerials(facts).usb ? volumeIdOf(facts.driveId) : null,
     capacityBytes: facts.totalBytes,
     history: [...record.history, { at: now, event: 'new-card-or-body' as const, note: `was serial ${record.serial ?? '?'}, ${record.capacityBytes ?? '?'} bytes` }].slice(-50),
   }
@@ -1091,13 +1125,14 @@ export function healthSyncRefusal(report: HealthReport): string | null {
 /**
  * A health check that couldn't see what it checks is not a pass. null = it saw enough.
  * The format and the size must be readable; and when the iPod is on record by its USB
- * serial, the USB serial must be readable now (the Original has no such hold on it).
+ * serial, the USB serial must be readable now, or its drive must answer for it
+ * (`knownByItsDrive`; the Original has no such hold on it).
  */
 export function healthBlindRefusal(facts: IpodDeviceFacts, record: IpodOnboardingRecord | null): string | null {
   const name = facts.marker?.name ?? 'the iPod'
   const blind = facts.fs === null ? 'how the drive is formatted'
     : facts.totalBytes === null ? 'the drive’s size'
-      : record?.serialSource === 'usb' && !facts.marker?.primary && !facts.usb?.serial ? 'which iPod body this is'
+      : record?.serialSource === 'usb' && !facts.marker?.primary && !facts.usb?.serial && !knownByItsDrive(facts, record) ? 'which iPod body this is'
         : null
   if (blind) console.warn(`[ipod-health] couldn’t read ${blind} for ${name}`)
   return blind ? 'Unplug the iPod, plug it back in, and sync again.' : null

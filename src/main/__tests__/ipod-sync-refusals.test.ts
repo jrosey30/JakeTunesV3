@@ -14,7 +14,7 @@ import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { join } from 'node:path'
-import { cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, stat, writeFile, statfs } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tempDir } from './temp-dirs.ts'
@@ -387,13 +387,13 @@ describe('the six shapes through the real health gate and the real sync gate, wi
     },
   } as never)
   /** The record as a USB-reading build leaves it after a sync. */
-  async function synced(sim: Sim, body: string | null) {
+  async function synced(sim: Sim, body: string | null, more: Record<string, unknown> = {}) {
     const file = join(userData, 'ipod-onboarding.json')
     const doc = JSON.parse(await readFile(file, 'utf-8').catch(() => '{"version":1,"devices":[]}')) as { devices: Array<Record<string, unknown>> }
     const marker = JSON.parse(await readFile(join(sim.mount, 'iPod_Control', 'jaketunes-device.json'), 'utf-8')) as { id?: string }
     const rec = doc.devices.find((d) => d.listId === marker.id)
     if (!rec) return false
-    { rec.lastSyncedAt = '2026-11-24T15:00:00.000Z'; rec.lastSyncSongs = 3; if (body) rec.usbSerial = body }
+    { rec.lastSyncedAt = '2026-11-24T15:00:00.000Z'; rec.lastSyncSongs = 3; if (body) rec.usbSerial = body; Object.assign(rec, more) }
     await writeFile(file, JSON.stringify(doc))
     return true
   }
@@ -435,6 +435,33 @@ describe('the six shapes through the real health gate and the real sync gate, wi
         }
       } finally { setIpodSyncHealthGate(null); now = null }
     })
+    // 2027-01-01, a real iPod: macOS saw it and its disk on one plug-in and never got its serial.
+    // Both presses of Sync were refused until it was unplugged and plugged back in.
+    if (d.name !== 'Original') for (const [what, volumeId, product, goes] of [
+      ['its own drive and kind answer', 'SIM-DRIVE', d.product, true],
+      ['another drive', 'OTHER-DRIVE', d.product, false],
+      ['its drive in another kind of iPod', 'SIM-DRIVE', d.product + 1, false],
+    ] as const) {
+      test(`${d.name}: the serial can’t be read, ${what}: ${goes ? 'it syncs' : 'stopped, nothing written'}`, async () => {
+        gateOn()
+        try {
+          const sim = await marked(`Drive ${d.name} ${what}`, d.ipod, { ...body(product, '')!, serial: null }, d.recorded, d.serial)
+          const { blocks, bsize } = await statfs(sim.mount)
+          await synced(sim, `SIMBODY${d.name}`.toUpperCase(), { volumeId, usbProductId: d.product, capacityBytes: Number(blocks) * Number(bsize) })
+          now = sim
+          const before = await treeSnapshot(sim.mount)
+          const r = await sync(sim, 'activity')
+          const changes = treeChanges(before, await treeSnapshot(sim.mount))
+          if (goes) {
+            for (const t of TRACKS) assert.ok(changes.includes(`created iPod_Control/Music/F00/t${t.id}.m4a`), `song ${t.id} copied (${r.error})`)
+            assert.doesNotMatch(r.error ?? '', NOT_A_REFUSAL)
+          } else {
+            assert.equal(r.error, 'Couldn’t confirm which iPod this is. Unplug it, plug it back in, and sync again.')
+            assert.deepEqual(changes, [])
+          }
+        } finally { setIpodSyncHealthGate(null); now = null }
+      })
+    }
     test(`${d.name}: another body under its ID file is stopped, nothing written`, async () => {
       gateOn()
       try {
@@ -449,6 +476,19 @@ describe('the six shapes through the real health gate and the real sync gate, wi
       } finally { setIpodSyncHealthGate(null); now = null }
     })
   }
+})
+
+describe('a kind allowed only because JakeTunes has synced this very iPod, on a plug-in with no serial', () => {
+  test('its own drive answers: let through; another drive, or none: refused as an untested kind', async () => {
+    const { ipodModelRefusal } = await import('../ipod-onboarding.ts')
+    const sim = await marked('Sim Photo', { sysInfo: null }, null, 'unknown', null, true)
+    const { blocks, bsize } = await statfs(sim.mount)
+    const record = { listId: `sim-list-${n}`, released: false, hardware: 'unknown' as const, lastSyncedAt: '2026-12-01T00:00:00.000Z', serial: null, serialSource: null,
+      usbSerial: 'BODY1', usbProductId: 0x1204, volumeId: 'SIM-DRIVE', capacityBytes: Number(blocks) * Number(bsize) }
+    const usb = async () => ({ vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1204, serial: null })
+    assert.equal(await ipodModelRefusal(sim.mount, record, 'Sim Photo', usb, async () => 'SIM-DRIVE|1'), null)
+    for (const drive of [async () => 'OTHER|1', async () => null, null]) assert.match(await ipodModelRefusal(sim.mount, record, 'Sim Photo', usb, drive) ?? '', /hasn’t been tested|can’t sync/)
+  })
 })
 
 describe('the two old write routes are closed (simulated iPod)', () => {
