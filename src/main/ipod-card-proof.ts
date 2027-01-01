@@ -41,6 +41,8 @@ let wanted: (markerId: string) => Promise<boolean> = async () => false
 const live = new Map<string, Proof>()
 const markerOf = new Map<string, { id: string | null; at: number }>()
 let timer: ReturnType<typeof setTimeout> | null = null
+/** The save running now, if any: two at once would share one staging file. */
+let saving: Promise<void> = Promise.resolve()
 
 /** Turn the collector on (the hub, at start-up). `want`: is this iPod's set-up still unsealed? */
 export function startCardProof(dir: string, want: (markerId: string) => Promise<boolean>): void {
@@ -85,9 +87,14 @@ async function readAll(): Promise<Record<string, Proof>> {
   }
 }
 
-/** Put what was collected on disk now (it is also written a few seconds after each copy). */
-export async function flushCardProof(): Promise<void> {
+/** Put what was collected on disk now (it is also written a few seconds after each copy). Ends once nothing is being written. */
+export function flushCardProof(): Promise<void> {
   if (timer) { clearTimeout(timer); timer = null }
+  const run = saving.then(save)
+  saving = run.catch(() => undefined)
+  return run
+}
+async function save(): Promise<void> {
   if (!persistDir || live.size === 0) return
   const all = await readAll()
   for (const p of live.values()) all[p.markerId] = p
