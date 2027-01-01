@@ -166,6 +166,19 @@ describe('Stereo Width', () => {
     assert.ok(!ctx.nodes.some(n => n !== out && n.wires.some(w => w.from === source)))
   })
 
+  it('switched off, it unplugs itself once the sound has glided back; switched on again first, it stays', async () => {
+    const ctx = new Ctx(), source = new Node(ctx, () => [[0, 0]]), out = ctx.createGain()
+    source.connect(out)
+    const stage = buildStereoWidth(ctx as unknown as AudioContext, source as unknown as AudioNode, out as unknown as AudioNode)
+    const plugged = () => out.wires.length > 1 && ctx.nodes.some(n => n !== out && n.wires.some(w => w.from === source))
+    const wait = () => new Promise(r => setTimeout(r, 750))
+    stage.set({ ...WIDTH_DEFAULTS, widthOn: true }); stage.set(WIDTH_DEFAULTS); stage.set({ ...WIDTH_DEFAULTS, widthOn: true })
+    await wait(); assert.ok(plugged())
+    stage.set(WIDTH_DEFAULTS); assert.ok(plugged(), 'cut off with no glide')
+    await wait(); assert.ok(!plugged()); assert.equal(out.wires.length, 1)
+    stage.dispose()
+  })
+
   it('turned on and off in the middle of a song it glides, with no step in the sound', () => {
     const song: Stereo = t => { const m = 0.5 * tone(110, t), s = 0.1 * tone(70, t); return [m + s, m - s] }
     const { L } = play(song, 3, (w, s) => { if (s === 1) w.set({ ...WIDTH_DEFAULTS, widthOn: true }); if (s === 2) w.set(WIDTH_DEFAULTS) })
