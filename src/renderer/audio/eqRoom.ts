@@ -3,7 +3,8 @@
  *
  * Measured on 22 of Jake's songs through his own curve at full volume: 12 went past the top, by up
  * to 1.6 dB, the worst 2,500 samples a minute squared off. The boost of a curve is known, so the
- * preamp gives that much back, plus what a loud master already sits above its own samples. One
+ * preamp gives that much back, plus what a loud master already sits above its own samples. A preamp
+ * turned down counts toward it; one turned UP is asking for louder, and gets it. One
  * level for the whole song, no compressor and no limiter: nothing else may touch the music
  * (audio-signal-path.test.ts). The phone does the same (MusicEQ.swift, EQHeadroom).
  *
@@ -42,5 +43,6 @@ export function curvePeakDb(frequencies: readonly number[], gainsDb: readonly nu
 /** dB to take off in the preamp. 0 with the EQ off: off means off. */
 export function eqRoomDb(eq: { enabled: boolean; preamp: number; bands: readonly number[] }, frequencies: readonly number[]): number {
   if (!eq.enabled) return 0
-  return Math.max(0, curvePeakDb(frequencies, eq.bands) + eq.preamp + MASTER_OVER_DB)
+  const peak = curvePeakDb(frequencies, eq.bands)
+  return Math.max(0, peak + Math.min(MASTER_OVER_DB, peak) + Math.min(0, eq.preamp))
 }

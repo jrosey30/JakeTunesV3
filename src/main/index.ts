@@ -1293,12 +1293,12 @@ registerIpodIpc(ipc, {
   onDeviceChanged: () => sendToRenderer('ipod-device-changed', null),
   setup: { stateDir: STATE_DIR, baseUrl: () => MOBILE_BACKEND_URL.replace(/\/audio$/, ''), libraryTracks: async () => (await libraryCache.get()).tracks, isReplica: isHomeminiPlaybackClientCached, artworkModelsFile: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_artwork_models.json'), songListSigning: { python: PYTHON_CMD ?? 'python3', signerScript: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_hash58.py') }, classicTrial: () => readClassicTrial() },
 })
-// iPod plays a launch undid, put back once (Brief 283): once the window has the library, and again to see them land.
-for (const afterMs of [45_000, 6 * 60_000]) setTimeout(() => void restoreIpodPlays({
-  stateDir: STATE_DIR, overrides: () => overridesCache.getStrict(), blocked: () => suppressListeningWrites() || !!isSaveLocked(),
+// iPod plays a launch undid, put back once (Brief 283): worked out before a song can finish, sent once the window has the library, and looked at again to see them land.
+for (const afterMs of [5_000, 45_000, 6 * 60_000]) setTimeout(() => void restoreIpodPlays({
+  stateDir: STATE_DIR, overrides: () => overridesCache.getStrict(), blocked: () => suppressListeningWrites() || !!isSaveLocked() || syncEngine.isSyncInFlight(),
   library: async () => ((await libraryCache.get()) as { tracks?: Array<{ id: number }> }).tracks ?? [],
   send: (updates, s) => sendToRenderer('ipod-roundtrip', { updates, summary: { ...s, otgLists: 0, restored: true } }),
-}).then((o) => console.log(`[ipod-plays] restore: ${o}`)).catch((err) => console.warn('[ipod-plays] restore failed:', err instanceof Error ? err.message : err)), afterMs).unref()
+}, afterMs === 5_000).then((o) => console.log(`[ipod-plays] restore: ${o}`)).catch((err) => console.warn('[ipod-plays] restore failed:', err instanceof Error ? err.message : err)), afterMs).unref()
 // The per-iPod sync's time left (Brief 269): wired around the engine, never inside it.
 const syncClock = createSyncClockKeeper({ stateDir: STATE_DIR })
 registerSyncIpc(ipc, {

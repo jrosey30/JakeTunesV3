@@ -13,7 +13,7 @@ import { CynthiaProvider } from './context/CynthiaContext'
 import { NavigationProvider, useNavigation } from './context/NavigationContext'
 import { ViewModeProvider } from './context/ViewModeContext'
 import { useAudio } from './hooks/useAudio'
-import { radioTransportNow } from './jtRadio'
+import { radioTransportNow, songPlayingNow } from './jtRadio'
 import { stepVolume } from './audio/volumeModel'
 import Toolbar from './components/playback/Toolbar'
 import Sidebar from './components/sidebar/Sidebar'
@@ -690,7 +690,7 @@ function AppInner() {
   // is stamped identically. Reads the LIBRARY row — nowPlaying is a copy
   // whose rating can be stale.
   const starNowPlaying = useCallback(() => {
-    const id = pbStateRef.current.nowPlaying?.id
+    const id = songPlayingNow(pbStateRef.current.nowPlaying?.id)
     if (id == null) return
     const track = libStateRef.current.tracks.find((t) => t.id === id)
     if (!track) return
@@ -1682,7 +1682,9 @@ function AppInner() {
       if (payload.updates.length > 0) {
         // Reducer's action type carries string values; NUMERIC_FIELDS
         // coerces playCount/lastPlayedAt back to numbers on apply.
-        dispatch({ type: 'UPDATE_TRACKS', updates: payload.updates.map(u => ({ ...u, value: String(u.value) })) })
+        // The one-time repair (Brief 283) read the saved library: a play this window hasn't saved yet stays.
+        const held = payload.summary.restored ? new Map(libStateRef.current.tracks.map(t => [t.id, t as unknown as Record<string, unknown>])) : null
+        dispatch({ type: 'UPDATE_TRACKS', updates: payload.updates.map(u => ({ ...u, value: String(held ? keepCounter(u.field, held.get(u.id)?.[u.field], u.value) : u.value) })) })
       }
       import('./activity').then(a => {
         const s = payload.summary

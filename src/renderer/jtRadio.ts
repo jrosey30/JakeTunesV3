@@ -16,7 +16,7 @@ import { useSyncExternalStore } from 'react'
 import { createRadioEngine, type RadioAudio, type RadioSnapshot } from './jtRadioEngine.ts'
 import { createLiveRadio, type LiveAudio, type LiveSnapshot } from './jtLiveRadio.ts'
 import { radioLineup, liveStation, type RadioPreset, type RadioStationInfo } from '../common/jaketunes-radio.ts'
-import { radioTransport, type RadioTransportAction } from '../common/radio-dial.ts'
+import { radioTransport, songOnAir, type RadioTransportAction } from '../common/radio-dial.ts'
 
 let musicRoot: string | null = null
 
@@ -143,6 +143,11 @@ export function useRadioStations(): { stations: RadioStationInfo[] | null; away:
 /** The presets in the dial's order, the real stations among them, with homemini's own names where it serves them. */
 export function radioPresetsNow(): RadioPreset[] {
   return radioLineup(stations ?? [])
+}
+
+/** The song "this song" means: the one on the air while the radio is on (none on a real station), else the library's. */
+export function songPlayingNow(library: number | undefined): number | null {
+  return songOnAir(jtRadio.snapshot(), library)
 }
 
 /**

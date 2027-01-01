@@ -19,10 +19,28 @@ describe('the room the EQ needs', () => {
   })
 
   it('a full-scale tone at that point, with a loud master’s overs, lands on the top and not past it', () => {
-    for (const bands of [[5, 3, 2, 1, 3, 2, 1, 0, -2, -4], [0, 0, 0, 0, 0, 2, 4, 5, 6, 6]]) for (const preamp of [0, -2, 3]) {
+    for (const bands of [[5, 3, 2, 1, 3, 2, 1, 0, -2, -4], [0, 0, 0, 0, 0, 2, 4, 5, 6, 6]]) for (const preamp of [0, -2]) {
       const eq = { enabled: true, preamp, bands }
       near(curvePeakDb(F, bands) + preamp - eqRoomDb(eq, F) + MASTER_OVER_DB, 0, 1e-9)
     }
+  })
+
+  it('a preamp turned up is asking for louder, and is louder by that much', () => {
+    const level = (preamp: number): number => preamp - eqRoomDb({ enabled: true, preamp, bands: [1, 1, 0, -1, 0, 1, 2, 1, 0, 2] }, F)
+    near(level(3) - level(0), 3, 1e-9)
+    near(level(-2), level(0), 1e-9)
+  })
+
+  it('a flat curve takes nothing, and a hair of boost only a hair', () => {
+    assert.equal(eqRoomDb({ enabled: true, preamp: 0, bands: flat }, F), 0)
+    assert.ok(eqRoomDb({ enabled: true, preamp: 0, bands: flat.map((_, i) => (i === 5 ? 0.2 : 0)) }, F) < 0.5)
+  })
+
+  it('a change glides, so it never jumps in the middle of a song', () => {
+    const eq = readFileSync(join(import.meta.dirname, '../../renderer/audio/eq.ts'), 'utf-8')
+    const apply = eq.slice(eq.indexOf('function applySettings'), eq.indexOf('export function setEqSettings'))
+    assert.equal(apply.match(/glide\(/g)?.length, 2)
+    assert.doesNotMatch(apply, /gain\.value =/)
   })
 
   it('takes nothing when there is room already, and nothing at all with the EQ off', () => {
@@ -33,6 +51,6 @@ describe('the room the EQ needs', () => {
   it('is part of the preamp, the one place the level is set', () => {
     const eq = readFileSync(join(import.meta.dirname, '../../renderer/audio/eq.ts'), 'utf-8')
     assert.match(eq, /currentSettings\.preamp - eqRoomDb\(currentSettings, EQ_BAND_FREQUENCIES\)/)
-    assert.equal(eq.match(/preampNode\.gain\.value = /g)?.length, 2)
+    assert.match(eq, /glide\(preampNode\.gain, Math\.pow\(10, preampDb \/ 20\)\)/)
   })
 })

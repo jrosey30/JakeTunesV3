@@ -618,7 +618,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                         margin: 0,
                       } as unknown as React.CSSProperties}
                     />
-                    <span style={{ fontSize: 9, color: '#777', marginTop: 2, fontWeight: 600 }}>Preamp</span>
+                    <span style={{ fontSize: 9, color: '#777', marginTop: 2, fontWeight: 600 }} title="The EQ turns itself down when a boost needs room.">Preamp</span>
                   </div>
 
                   {/* Divider */}

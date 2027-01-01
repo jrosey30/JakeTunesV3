@@ -8,7 +8,9 @@
  * have kept them, and is left alone.
  *
  * Absolute numbers, written down before they are sent (RESTORE_FILE, with what stood before), so a
- * quit halfway sends the same numbers again and never adds twice. Done once the library holds them.
+ * quit halfway sends the same numbers again and never adds twice. Written down seconds after launch,
+ * before a song can finish here and hide what its iPod brought; a song that finishes after that
+ * counts on top. Done once the library holds them. A ledger that won't read is not an empty one.
  */
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -68,13 +70,19 @@ export function planRestore(runs: readonly LedgerRun[], library: readonly Librar
   return plan
 }
 
+/** Not there is empty. Any other failure is not known, and is thrown. */
+const orNone = <T>(none: T) => (err: NodeJS.ErrnoException): T => {
+  if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return none
+  throw err
+}
+
 /** Every iPod's read-backs on this Mac. A torn line is skipped. */
 export async function readLedgers(stateDir: string): Promise<LedgerRun[]> {
-  const pools = await readdir(join(stateDir, 'ipod-pools')).catch(() => [] as string[])
+  const pools = await readdir(join(stateDir, 'ipod-pools')).catch(orNone([] as string[]))
   const files = [join(stateDir, LEDGER), ...pools.map((p) => join(stateDir, 'ipod-pools', p, LEDGER))]
   const runs: LedgerRun[] = []
   for (const file of files) {
-    for (const line of (await readFile(file, 'utf-8').catch(() => '')).split('\n')) {
+    for (const line of (await readFile(file, 'utf-8').catch(orNone(''))).split('\n')) {
       if (!line) continue
       try {
         const r = JSON.parse(line) as { when?: string; plays?: LedgerRun['plays'] }
@@ -98,9 +106,10 @@ async function readRecord(path: string): Promise<RestoreRecord | null> {
   return r
 }
 
-export type RestoreOutcome = 'already' | 'done' | 'sent' | 'nothing' | 'waiting'
+export type RestoreOutcome = 'already' | 'done' | 'sent' | 'planned' | 'nothing' | 'waiting'
 
-export async function restoreIpodPlays(host: RestoreHost): Promise<RestoreOutcome> {
+/** `planOnly`: write down what to put back and send nothing (the window may not be up yet). */
+export async function restoreIpodPlays(host: RestoreHost, planOnly = false): Promise<RestoreOutcome> {
   if (host.blocked()) return 'waiting'
   const path = join(host.stateDir, RESTORE_FILE)
   let record: RestoreRecord | null
@@ -113,19 +122,24 @@ export async function restoreIpodPlays(host: RestoreHost): Promise<RestoreOutcom
   if (library.length === 0) return 'waiting'
   const at = new Date().toISOString()
   if (!record) {
-    const plan = planRestore(await readLedgers(host.stateDir), library, await host.overrides())
+    const [runs, overrides] = [await readLedgers(host.stateDir), await host.overrides()]
+    if (runs.length === 0 || Object.keys(overrides).length === 0) return 'nothing'
+    const plan = planRestore(runs, library, overrides)
     const empty = Object.keys(plan.targets).length === 0
     record = { version: 1, at, state: empty ? 'done' : 'pending', ...plan }
     await writeJsonAtomic(path, record)
     if (empty) return 'nothing'
   }
+  if (planOnly) return 'planned'
   const byId = new Map(library.map((t) => [String(t.id), countsOf(t)]))
   const updates: Array<{ id: number; field: string; value: number }> = []
   const songs = new Set<string>()
   for (const [id, t] of Object.entries(record.targets)) {
     const now = byId.get(id)
     if (!now) continue
-    if (now.playCount < t.playCount) { updates.push({ id: Number(id), field: 'playCount', value: t.playCount }); songs.add(id) }
+    // Still short of it, so not there yet: whatever it gained since is a play of its own.
+    const since = Math.max(0, now.playCount - (record.before[id]?.playCount ?? now.playCount))
+    if (now.playCount < t.playCount) { updates.push({ id: Number(id), field: 'playCount', value: t.playCount + since }); songs.add(id) }
     if (now.lastPlayedAt < t.lastPlayedAt) { updates.push({ id: Number(id), field: 'lastPlayedAt', value: t.lastPlayedAt }); songs.add(id) }
   }
   if (updates.length === 0) {

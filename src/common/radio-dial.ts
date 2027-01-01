@@ -140,3 +140,9 @@ export function radioTransport(radioOn: boolean, served: readonly number[], plac
   const next = step !== null && step !== place ? step : dir > 0 ? order[0] : order[order.length - 1]
   return next === place ? { to: 'stay' } : { to: 'tune', place: next }
 }
+
+/** The song Star means: the one on the air while the radio is on (none on a real station), else the library's. */
+export function songOnAir(radio: { stationId: string | null; status: string; track: { id: number } | null }, library: number | undefined): number | null {
+  if (radio.stationId === null) return library ?? null
+  return radio.status === 'on' ? radio.track?.id ?? null : null
+}

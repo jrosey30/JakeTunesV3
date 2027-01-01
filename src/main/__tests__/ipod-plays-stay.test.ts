@@ -124,6 +124,23 @@ describe('restoreIpodPlays', () => {
     assert.equal(sent.length, 0)
     assert.throws(() => readFileSync(join(dir, RESTORE_FILE)))
   })
+  it('planned at launch: a song that finishes here before they are sent keeps its own play too', async () => {
+    const { lib, sent, host } = setup()
+    assert.equal(await restoreIpodPlays(host, true), 'planned')
+    assert.equal(sent.length, 0)
+    lib[0] = { id: 1, playCount: 4, lastPlayedAt: day(9) }
+    assert.equal(await restoreIpodPlays({ ...host, overrides: async () => ({ 1: ov(4, day(9)) }) }), 'sent')
+    assert.deepEqual((sent[0] as { updates: unknown }).updates, [{ id: 1, field: 'playCount', value: 6 }])
+  })
+  it('no ledger, no saved counts, or a ledger that won\'t read: not finished, it looks again next time', async () => {
+    const { dir, host } = setup()
+    assert.equal(await restoreIpodPlays({ ...host, stateDir: mkdtempSync(join(tmpdir(), 'plays-none-')) }), 'nothing')
+    assert.equal(await restoreIpodPlays({ ...host, overrides: async () => ({}) }), 'nothing')
+    mkdirSync(join(dir, 'ipod-pools', 'b', 'ipod-roundtrip-ledger.jsonl'), { recursive: true })
+    await assert.rejects(restoreIpodPlays(host))
+    assert.throws(() => readFileSync(join(dir, RESTORE_FILE)))
+    assert.equal(await restoreIpodPlays({ ...host, stateDir: setup().dir }), 'sent')
+  })
   it('a record that can\'t be read stops it: twice is worse than late', async () => {
     const { dir, sent, host } = setup()
     writeFileSync(join(dir, RESTORE_FILE), '{"torn')
