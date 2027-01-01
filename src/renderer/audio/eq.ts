@@ -21,6 +21,8 @@ import { Howl, Howler } from 'howler'
 import { logAudioEvent } from '../hooks/useAudio'
 import { buildAnnouncerFx } from './announcer-fx'
 import { eqRoomDb } from './eqRoom'
+import { buildStereoWidth, widthRoomDb, WIDTH_DEFAULTS, type StereoWidth, type WidthSettings } from './stereoWidth'
+import { buildStereoMeter, type StereoMeter } from './stereoMeter'
 
 // html5 Howls are captured into this context via createMediaElementSource
 // (attachHowlToEq — even with EQ off, so the visualizer has a tap). Howler's
@@ -84,7 +86,7 @@ let preampNode: GainNode | null = null
 /** The EQ chain's input node, for OTHER audio paths that must sound
  *  IDENTICAL to element playback (2026-08-23: the sample-accurate album
  *  seam buffers were routing straight to ctx.destination — bypassing
- *  preamp → EQ → width/crossfeed — so every seam carried an audible
+ *  preamp → EQ → width — so every seam carried an audible
  *  character jump. Null until the chain is built; callers fall back to
  *  ctx.destination). */
 export function getEqInputNode(): AudioNode | null { return preampNode }
@@ -109,6 +111,10 @@ let currentSettings: EqSettings = { ...DEFAULT_EQ }
 // the user clicks Record mid-playback).
 let chainTail: AudioNode | null = null
 let enhanceOutput: GainNode | null = null
+// Stereo Width and the left/right meter (stereoWidth.ts, stereoMeter.ts).
+let stereoWidth: StereoWidth | null = null
+let stereoMeter: StereoMeter | null = null
+let widthSettings: WidthSettings = { ...WIDTH_DEFAULTS }
 
 // 4.2.20: recording infrastructure. The tail of the chain is connected
 // to a MediaStreamAudioDestinationNode whose stream feeds a MediaRecorder.
@@ -172,7 +178,8 @@ function buildChain(): void {
   // riding in on its back was not.
   //
   // So: bypass. `false` here reproduces the exact signal path Jake's library
-  // has had for its whole life — preamp → EQ bands → speakers. If Enhance is
+  // has had for its whole life — preamp → EQ bands → speakers (and Stereo
+  // Width, when he has it on). If Enhance is
   // ever wanted, it needs to be a control Jake can hear himself turn on, not
   // a default that arrives as a side effect of an unrelated bug fix.
   const ENHANCE_IN_PATH = false
@@ -180,8 +187,16 @@ function buildChain(): void {
     tail.connect(buildEnhanceChain(audioContext))
     chainTail = enhanceOutput
   } else {
-    tail.connect(audioContext.destination)
-    chainTail = tail
+    // The song goes straight to `out`. Stereo Width, when it's on, adds its
+    // difference beside it there; off, nothing else is connected.
+    const out = audioContext.createGain()
+    tail.connect(out)
+    out.connect(audioContext.destination)
+    chainTail = out
+    stereoWidth = buildStereoWidth(audioContext, tail, out)
+    stereoMeter = buildStereoMeter(audioContext, out)
+    applySettings()
+    stereoWidth.set(widthSettings)
   }
   // If recording was started before the chain existed, wire it up now.
   if (recordStreamDest && chainTail) {
@@ -424,14 +439,26 @@ function glide(param: AudioParam, to: number): void {
 function applySettings(): void {
   if (!audioContext || !preampNode || filterNodes.length === 0) return
   // Preamp: convert dB to linear gain (10^(dB/20)).
-  // Less what the curve itself adds (eqRoom.ts): a boost with nowhere to go squared songs off.
-  const preampDb = currentSettings.enabled ? currentSettings.preamp - eqRoomDb(currentSettings, EQ_BAND_FREQUENCIES) : 0
+  // Less what the curve and Stereo Width add (eqRoom.ts): a boost with nowhere to go squared songs off.
+  const preampDb = (currentSettings.enabled ? currentSettings.preamp : 0) - eqRoomDb(currentSettings, EQ_BAND_FREQUENCIES, widthRoomDb(widthSettings))
   glide(preampNode.gain, Math.pow(10, preampDb / 20))
   for (let i = 0; i < EQ_BAND_COUNT; i++) {
     const f = filterNodes[i]
     if (!f) continue
     glide(f.gain, currentSettings.enabled ? (currentSettings.bands[i] || 0) : 0)
   }
+}
+
+/** Stereo Width, from Preferences. Heard at once; kept for later if nothing has played yet. */
+export function setStereoWidth(next: WidthSettings): void {
+  widthSettings = { ...next }
+  applySettings()
+  stereoWidth?.set(widthSettings)
+}
+
+/** How alike left and right are in what's playing now, -1 to +1 (the meter in Preferences). */
+export function getCorrelation(): number {
+  return stereoMeter?.correlation() ?? 1
 }
 
 /** Push new EQ settings; values take effect immediately on tracks
@@ -851,6 +878,9 @@ export function resetBroadcastChain(): void {
   try { preampNode?.disconnect() } catch { /* ignore */ }
   try { analyserNode?.disconnect() } catch { /* ignore */ }
   try { enhanceOutput?.disconnect() } catch { /* ignore */ }
+  stereoWidth?.dispose()
+  stereoMeter?.dispose()
+  try { chainTail?.disconnect() } catch { /* ignore */ }
   for (const f of filterNodes) {
     try { f.disconnect() } catch { /* ignore */ }
   }
@@ -861,6 +891,8 @@ export function resetBroadcastChain(): void {
   broadcastFxInput = null
   broadcastFxOutput = null
   enhanceOutput = null
+  stereoWidth = null
+  stereoMeter = null
   chainTail = null
   masterTapped = false
   console.log('[broadcast] chain reset — next attach will rebuild')

@@ -58,8 +58,7 @@ import {
 import { setImport } from './activity'
 import { setCrossfadeSettings, fadeAllForQuit } from './hooks/useAudio'
 import { lookupArtworkOneShot, queueArtworkResolutions } from './utils/artworkLookup'
-import { setEqSettings, setAudioOutputSink, getAudioOutputSink } from './audio/eq'
-import { setEnhanceConfig } from './audio/audioEnhance'
+import { setEqSettings, setStereoWidth, setAudioOutputSink, getAudioOutputSink } from './audio/eq'
 import { setUserAliases } from './utils/artistAlias'
 import { initDownloads } from './utils/downloadStore'
 import { ensureLiveSetsLoaded, reloadLiveSets } from './liveSets'
@@ -301,7 +300,7 @@ function AppInner() {
       setAppSettings(merged)
       setCrossfadeSettings(merged.crossfade)
       setEqSettings(merged.eq)
-      setEnhanceConfig(merged.audio)
+      setStereoWidth(merged.audio)
     })
   }, [])
 
@@ -2213,7 +2212,7 @@ function AppInner() {
               setAppSettings(next)
               setCrossfadeSettings(next.crossfade)
               setEqSettings(next.eq)
-              setEnhanceConfig(next.audio)
+              setStereoWidth(next.audio)
               setSettingsOpen(false)
             }}
           />

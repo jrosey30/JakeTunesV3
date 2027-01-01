@@ -306,7 +306,7 @@ export function scheduleAbsoluteStart(
   source.buffer = buffer
   const gain = ctx.createGain()
   source.connect(gain)
-  // Through the SAME preamp → EQ → width/crossfeed chain as element
+  // Through the SAME preamp → EQ → width chain as element
   // playback — a seam that changes the sound's character is not a seam
   // (2026-08-23; house rule: never a bare disconnect, and never a second
   // signal path that only "mostly" matches the first).

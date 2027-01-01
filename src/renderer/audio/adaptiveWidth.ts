@@ -1,6 +1,6 @@
 /**
- * adaptiveWidth — the pure decision behind audioEnhance's adaptive pass
- * (2026-09-02). Kept howler-free so it can be unit-tested under node.
+ * adaptiveWidth — the pure decision behind Stereo Width (stereoWidth.ts;
+ * 2026-09-02). Kept howler-free so it can be unit-tested under node.
  *
  * The configured mid/high widths are CEILINGS. Per band, the source's own
  * L/R correlation decides how much of the ceiling applies: a band that
@@ -16,4 +16,19 @@ export function adaptiveWidthFor(ceiling: number, corr: number): number {
   const c = Number.isFinite(corr) ? corr : 1
   const k = Math.max(0, Math.min(1, (c - ADAPT_WIDE_CORR) / (ADAPT_NARROW_CORR - ADAPT_WIDE_CORR)))
   return 1 + (ceiling - 1) * k
+}
+
+/** How alike left and right are: +1 the same, 0 unrelated, -1 opposite. Null for silence. */
+export function correlationOf(left: ArrayLike<number>, right: ArrayLike<number>): number | null {
+  const n = left.length
+  let sl = 0, sr = 0
+  for (let i = 0; i < n; i++) { sl += left[i]; sr += right[i] }
+  const ml = sl / n, mr = sr / n
+  let both = 0, l = 0, r = 0
+  for (let i = 0; i < n; i++) {
+    const a = left[i] - ml, b = right[i] - mr
+    both += a * b; l += a * a; r += b * b
+  }
+  const size = Math.sqrt(l * r)
+  return size < 1e-9 ? null : both / size
 }
