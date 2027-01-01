@@ -18,6 +18,7 @@
  */
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { toSongId } from '../common/song-id.ts'
 import { aacMirrorCacheName, ipodAlacMirrorCacheName, mp3MirrorCacheName } from './aac-mirror-recipe.ts'
 
 const KBPS = [128, 192, 256, 320]
@@ -65,8 +66,8 @@ async function manifestIds(file: string): Promise<number[]> {
   }
   if (!Array.isArray(m.tracks)) throw new ProtectionUnknownError(`a sync record has no song list (${file})`, RECORD_UNREADABLE)
   return (m.tracks as Array<{ id?: unknown }>).map((t) => {
-    const id = Number(t?.id)
-    if (!Number.isInteger(id) || id < 0) throw new ProtectionUnknownError(`a sync record names a song it can't (${file})`, RECORD_UNREADABLE)
+    const id = toSongId(t?.id)
+    if (id === null) throw new ProtectionUnknownError(`a sync record names a song it can't (${file})`, RECORD_UNREADABLE)
     return id
   })
 }
@@ -91,7 +92,10 @@ export async function protectedMirrorNames(opts: {
   }
   for (const p of pools) files.push(join(opts.stateDir, 'ipod-pools', p, 'last-sync-manifest.json'))
   const pathById = new Map<number, string>()
-  for (const t of opts.tracks) if (typeof t.path === 'string' && t.path) pathById.set(Number(t.id), t.path)
+  for (const t of opts.tracks) {
+    const id = toSongId(t.id)
+    if (id !== null && typeof t.path === 'string' && t.path) pathById.set(id, t.path)
+  }
   const out = new Set<string>()
   for (const f of files) {
     for (const id of await manifestIds(f)) {

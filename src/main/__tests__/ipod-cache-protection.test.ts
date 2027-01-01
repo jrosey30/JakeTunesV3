@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, readFile, readdir, writeFile, truncate } from 'node:fs/
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { clearCache, pruneToCap, writeCapGb, CACHE_SETTINGS_FILE, SYNC_CONVERT_CACHE_SUBDIR } from '../sync-convert-cache.ts'
-import { DELETED_SONG_ON_IPOD, protectedMirrorNames } from '../sync-convert-cache-protect.ts'
+import { DELETED_SONG_ON_IPOD, mirrorNamesFor, protectedMirrorNames } from '../sync-convert-cache-protect.ts'
 import { aacMirrorCacheName } from '../aac-mirror-recipe.ts'
 import { startSyncConvertCache } from '../ipc/sync-cache-ipc.ts'
 import { registerIpodProfileIpc } from '../ipc/ipod-profile-ipc.ts'
@@ -20,7 +20,7 @@ const idle = { syncInFlight: () => false }
 const SONG = ':iPod_Control:Music:F01:A.m4a'
 
 /** A state folder whose Nano holds song 1, a library, and a cache with that song's AAC copy + one spare copy. */
-async function world(opts: { manifest?: string; tracks?: Array<{ id: number; path: string }> } = {}) {
+async function world(opts: { manifest?: string; tracks?: Array<{ id: unknown; path: string }> } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'b265-protect-'))
   const state = join(root, 'state')
   const cache = join(root, 'cache')
@@ -175,6 +175,35 @@ describe('what the page says when nothing could be taken: plain words, never an 
       const before = await handlers.get('sync-convert-cache:clear')!({}) as { ok: boolean; error?: string }
       plainOnly(String(before.error))
     } finally { up.stop() }
+  })
+})
+
+describe('song 0 on an iPod keeps its converted copies when a blank library id arrives', () => {
+  const ZERO = ':iPod_Control:Music:F00:zero.m4a'
+  const BLANK = ':iPod_Control:Music:F00:blank.m4a'
+
+  it('song 0 stays protected; a blank row is never that song', async () => {
+    const w = await world({
+      manifest: JSON.stringify({ tracks: [{ id: 0 }] }),
+      tracks: [
+        { id: 0, path: ZERO },
+        { id: '', path: BLANK },
+        { id: null, path: ':iPod_Control:Music:F00:none.m4a' },
+      ],
+    })
+    const names = await w.protect()
+    const song0 = mirrorNamesFor(join(w.libraryRoot, 'iPod_Control', 'Music', 'F00', 'zero.m4a'))
+    const blank = mirrorNamesFor(join(w.libraryRoot, 'iPod_Control', 'Music', 'F00', 'blank.m4a'))
+    assert.ok(song0.every((n) => names.has(n)), 'song 0 copies stay protected')
+    assert.ok(blank.every((n) => !names.has(n)), 'a blank row is not protected as song 0')
+  })
+
+  it('a blank id in the sync record is not song 0', async () => {
+    const w = await world({
+      manifest: JSON.stringify({ tracks: [{ id: '' }] }),
+      tracks: [{ id: 0, path: ZERO }],
+    })
+    await assert.rejects(() => w.protect(), /names a song it can't/)
   })
 })
 
