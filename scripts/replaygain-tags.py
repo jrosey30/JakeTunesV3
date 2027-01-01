@@ -27,7 +27,7 @@ import argparse
 import json
 import math
 import os
-import shutil
+import stat
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -64,6 +64,8 @@ def album_key(tags):
     """Songs of one album, or None: a song with no album is on its own."""
     album = (tags.get("album") or "").strip().casefold()
     artist = (tags.get("albumartist") or tags.get("artist") or "").strip().casefold()
+    if album and tags.get("compilation"):
+        return ("a compilation", album)
     return (artist, album) if album and artist else None
 
 
@@ -76,15 +78,39 @@ def wanted_tags(song, album):
     return out
 
 
-def already_done(present, in_album):
-    need = TRACK_KEYS + (ALBUM_KEYS if in_album else ())
-    return all(k in present for k in need)
+def already_done(songs):
+    """Songs of one album (or one song on its own), each {name: value}: all tagged, and as one album."""
+    need = TRACK_KEYS + (ALBUM_KEYS if len(songs) > 1 or any(k in songs[0] for k in ALBUM_KEYS) else ())
+    return (all(k in s for s in songs for k in need)
+            and all(len({s.get(k) for s in songs}) == 1 for k in ALBUM_KEYS))
+
+
+def guarded_roots(home):
+    """The real library and every mount, as the disk knows them (any spelling, any link)."""
+    roots = [f"{home}/Music2", f"{home}/Music/JakeTunesLibrary"]
+    return {(s.st_dev, s.st_ino) for s in (_stat(r) for r in roots) if s}
+
+
+def _stat(p):
+    try:
+        return os.stat(p)
+    except OSError:
+        return None
 
 
 def needs_library_ok(path, home):
-    real = os.path.realpath(path)
-    return any(p == root or p.startswith(root + "/") for p in (path, real)
-               for root in (f"{home}/Music2", f"{home}/Music/JakeTunesLibrary", "/Volumes"))
+    """Is it in the real library, or on another disk than the home folder?"""
+    roots, here, p = guarded_roots(home), _stat(home), os.path.realpath(path)
+    at = _stat(p) or _stat(os.path.dirname(p))
+    if at is None or here is None or at.st_dev != here.st_dev:
+        return True
+    while True:
+        st = _stat(p)
+        if st and (st.st_dev, st.st_ino) in roots:
+            return True
+        if os.path.dirname(p) == p:
+            return False
+        p = os.path.dirname(p)
 
 
 # ── Files ──
@@ -93,41 +119,81 @@ def read_song(path):
     from mutagen import File
     easy, raw = File(path, easy=True), File(path)
     first = lambda k: ((easy.tags or {}).get(k) or [None])[0]
-    return {"path": path, "seconds": raw.info.length, "present": set(rg_values(raw)),
-            "tags": {k: first(k) for k in ("album", "albumartist", "artist")}}
+    return {"path": path, "seconds": raw.info.length, "present": rg_values(raw),
+            "tags": {**{k: first(k) for k in ("album", "albumartist", "artist")}, "compilation": is_compilation(raw)}}
+
+
+def is_compilation(raw):
+    v = (raw.tags or {}).get("cpil") or getattr((raw.tags or {}).get("TCMP"), "text", None)
+    return str(v[0] if isinstance(v, list) and v else v) in ("True", "1")
+
+
+def open_tags(path):
+    """The file as it is written: an MP3's frames are not translated to a newer ID3."""
+    from mutagen.id3 import ID3, ID3NoHeaderError
+    from mutagen.mp4 import MP4
+    if not path.lower().endswith(".mp3"):
+        return MP4(path)
+    try:
+        return ID3(path, translate=False)
+    except ID3NoHeaderError:
+        return None
 
 
 def rg_values(raw):
     """{REPLAYGAIN_…: value} in an open mutagen file, whatever the capitals."""
-    out = {}
-    for key in list(raw.tags or {}):
+    out, tags = {}, tags_of(raw)
+    for key in list(tags):
         name = key.split(":")[-1].upper()
         if name in TRACK_KEYS + ALBUM_KEYS:
-            v = raw.tags[key]
+            v = tags[key]
             v = v[0] if isinstance(v, list) else v.text[0]
             out[name] = v.decode() if isinstance(v, bytes) else str(v)
     return out
 
 
+def tags_of(raw):
+    return {} if raw is None else raw if not hasattr(raw, "tags") else raw.tags or {}
+
+
 def other_tags(raw):
-    return {k: repr(raw.tags[k]) for k in (raw.tags or {}) if k.split(":")[-1].upper() not in TRACK_KEYS + ALBUM_KEYS}
+    return {k: repr(tags_of(raw)[k]) for k in tags_of(raw) if k.split(":")[-1].upper() not in TRACK_KEYS + ALBUM_KEYS}
 
 
 def write_tags(path, values):
-    from mutagen.id3 import TXXX
-    from mutagen.mp3 import MP3
-    from mutagen.mp4 import MP4
-    f = MP3(path) if path.lower().endswith(".mp3") else MP4(path)
+    from mutagen.id3 import ID3, TXXX
+    f = open_tags(path)
+    if path.lower().endswith(".mp3"):
+        if f is not None and f.version[:2] == (2, 2):
+            raise ValueError("its ID3 2.2 tag can't be kept as it is; left alone")
+        f, minor, old = f if f is not None else ID3(), 3 if f is None else f.version[1], id3v1(path)
+        for key in [k for k in f if k.split(":")[-1].upper() in TRACK_KEYS + ALBUM_KEYS]:
+            del f[key]
+        for name, v in values.items():
+            f.add(TXXX(encoding=0, desc=name, text=[v]))
+        f.save(path, v2_version=minor)
+        if old and id3v1(path):   # mutagen writes the old tag at the end again from the new one
+            with open(path, "r+b") as out:
+                out.seek(-128, os.SEEK_END)
+                out.write(old)
+        return
     if f.tags is None:
         f.add_tags()
     for key in [k for k in f.tags if k.split(":")[-1].upper() in TRACK_KEYS + ALBUM_KEYS]:
         del f.tags[key]
     for name, v in values.items():
-        if isinstance(f, MP3):
-            f.tags.add(TXXX(encoding=3, desc=name, text=[v]))
-        else:
-            f.tags[f"----:com.apple.iTunes:{name}"] = [v.encode()]
+        f.tags[f"----:com.apple.iTunes:{name}"] = [v.encode()]
     f.save()
+
+
+def id3v1(path):
+    with open(path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        if f.tell() < 128:
+            return None
+        f.seek(-128, os.SEEK_END)
+        end = f.read()
+    return end if end.startswith(b"TAG") else None
 
 
 def audio_md5(path):
@@ -146,25 +212,28 @@ def measure(song):
     return {**song, "lufs": lufs, "peak": peak}
 
 
+def same_file(a, b):
+    return (a.st_size, a.st_mtime_ns, a.st_ino) == (b.st_size, b.st_mtime_ns, b.st_ino)
+
+
 def tag(path, values):
     """Tag a copy, prove the audio and every other tag are the same, then swap it in."""
-    from mutagen import File
     base, ext = os.path.splitext(path)
     copy, before = f"{base}{PARTIAL}{ext}", os.stat(path)
     try:
-        shutil.copy2(path, copy)
+        # cp keeps what Python's copy drops on a Mac: Finder tags, other attributes, permissions.
+        subprocess.run(["cp", "-p", path, copy], check=True, capture_output=True)
         write_tags(copy, values)
-        was, now = File(path), File(copy)
+        was, now = open_tags(path), open_tags(copy)
         if audio_md5(path) != audio_md5(copy):
             raise ValueError("the audio of the tagged copy differs; the song was left alone")
         if other_tags(was) != other_tags(now) or rg_values(now) != values:
             raise ValueError("another tag moved in the tagged copy; the song was left alone")
-        after = os.stat(path)
-        if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-            raise ValueError("the song changed meanwhile; left alone")
         os.utime(copy)
         with open(copy, "rb") as f:
             os.fsync(f.fileno())
+        if not same_file(before, os.stat(path)):
+            raise ValueError("the song changed meanwhile; left alone")
         os.replace(copy, path)
     finally:
         if os.path.exists(copy):
@@ -202,6 +271,8 @@ def main():
             skipped.append((f, f"ffmpeg-normalize has no tag-only mode for {ext or 'this'} files"))
         elif os.path.islink(f) or not os.path.isfile(f):
             skipped.append((f, "not a file here"))
+        elif getattr(os.stat(f), "st_flags", 0) & (stat.UF_IMMUTABLE | stat.SF_IMMUTABLE):
+            skipped.append((f, "locked in the Finder"))
         else:
             try:
                 songs.append(read_song(f))
@@ -213,10 +284,10 @@ def main():
         s["album"] = album_key(s["tags"])
         if s["album"]:
             albums.setdefault(s["album"], []).append(s)
-    def done(s):
-        return not a.force and already_done(s["present"], s["album"] is not None)
     # One new song changes its whole album's number, so an album is done only when all of it is.
-    todo = [s for s in songs if not (all(map(done, albums[s["album"]])) if s["album"] else done(s))]
+    def done(s):
+        return not a.force and already_done([x["present"] for x in (albums[s["album"]] if s["album"] else [s])])
+    todo = [s for s in songs if not done(s)]
     skipped += [(s["path"], "tagged already") for s in songs if s not in todo]
 
     def try_measure(s):
@@ -238,6 +309,9 @@ def main():
             failed.append((s["path"], s["error"]))
             continue
         values = wanted_tags(s, by_album.get(s["album"]))
+        if values == s["present"]:   # an album with a song that can't be measured is looked at every time, never rewritten
+            skipped.append((s["path"], "the same tags already"))
+            continue
         print(f"{'tag' if a.apply else 'would tag'}  {s['path']}\n    measured {s['lufs']:.1f} LUFS, peak {s['peak']:.1f} dB"
               f"  ->  song {values[TRACK_KEYS[0]]}" + (f", album {values[ALBUM_KEYS[0]]}" if ALBUM_KEYS[0] in values else ""))
         if a.apply:

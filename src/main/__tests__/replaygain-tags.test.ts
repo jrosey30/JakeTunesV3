@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // The rules of scripts/replaygain-tags.py. They import nothing but Python's own library.
@@ -33,19 +35,30 @@ test('a song with no album is on its own; an album is named by its album artist'
   assert.equal('REPLAYGAIN_ALBUM_GAIN' in (py('r.wanted_tags(dict(lufs=-10, peak=-1), None)') as object), false)
 })
 
-test('tagged already means every tag it would write', () => {
-  assert.deepEqual(py('[r.already_done(set(r.TRACK_KEYS), False), r.already_done(set(r.TRACK_KEYS), True), r.already_done(set(r.TRACK_KEYS + r.ALBUM_KEYS), True)]'), [true, false, true])
+test('tagged already: every tag it would write, and one album number for the whole album', () => {
+  const song = 'dict.fromkeys(r.TRACK_KEYS, "-1")', on = (v: string) => `{**${song}, **dict.fromkeys(r.ALBUM_KEYS, "${v}")}`
+  assert.deepEqual(py(`[r.already_done([${song}]), r.already_done([${song}, ${song}]), r.already_done([${on('-7')}, ${on('-7')}]), r.already_done([${on('-7')}, ${on('-6')}]), r.already_done([${on('-7')}, ${song}])]`),
+    [true, false, true, false, false])
 })
 
 test('silence has no loudness to write', () => {
   assert.deepEqual(py('[r.measurable(-99, -99), r.measurable(float("-inf"), 0), r.measurable(None, 0), r.measurable(-14.2, -0.3)]'), [false, false, false, true])
 })
 
-test('the real library and every mount need a second yes', () => {
-  assert.deepEqual(py('[r.needs_library_ok(p, "/Users/x") for p in ("/Users/x/Music2/JakeTunesLibrary/a.m4a", "/Volumes/iPod/a.m4a", "/Users/x/Music/JakeTunesLibrary/a.m4a", "/Users/x/Desktop/a.m4a", "/Users/x/Music2-copy/a.m4a")]'), [true, true, true, false, false])
+test('the real library, by any spelling or link, and every other disk need a second yes', () => {
+  const home = mkdtempSync(join(tmpdir(), 'loud-'))
+  try {
+    mkdirSync(join(home, 'Music2', 'Lib'), { recursive: true }); mkdirSync(join(home, 'Desktop')); mkdirSync(join(home, 'Music2-copy'))
+    for (const d of ['Music2/Lib', 'Desktop', 'Music2-copy']) writeFileSync(join(home, d, 'a.m4a'), 'x')
+    symlinkSync(join(home, 'Music2', 'Lib'), join(home, 'Desktop', 'link'))
+    const ask = (...p: string[]) => py(`[r.needs_library_ok(p, ${JSON.stringify(home)}) for p in ${JSON.stringify(p.map((x) => x.startsWith('/') ? x : join(home, x)))}]`)
+    assert.deepEqual(ask('Music2/Lib/a.m4a', 'Desktop/link/a.m4a', '/Volumes/none/a.m4a'), [true, true, true])
+    assert.deepEqual(ask('Desktop/a.m4a', 'Music2-copy/a.m4a'), [false, false])
+    if (existsSync(join(home, 'music2'))) assert.deepEqual(ask('music2/lib/A.M4A'), [true])   // a disk that ignores capitals
+  } finally { rmSync(home, { recursive: true, force: true }) }
 })
 
-test('changing anything takes --apply', () => {
+test('changing anything there takes more than --apply', () => {
   const r = spawnSync('python3', [join(SCRIPTS, 'replaygain-tags.py'), '/Volumes/none/a.m4a', '--apply'], { encoding: 'utf8' })
   assert.equal(r.status, 1)
   assert.match(r.stderr, /Nothing was changed/)
