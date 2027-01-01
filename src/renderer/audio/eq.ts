@@ -555,8 +555,8 @@ export function detachHowlFromEq(howl: Howl | null | undefined): void {
 /** Route a Howl's HTMLAudio element through the EQ + analyser chain.
  *  Always attempts to bind (even when EQ is disabled) because the
  *  visualizer's analyser taps off the same chain. With EQ off the
- *  preamp is at unity and filters are at 0 dB, so the signal passes
- *  through transparently. Safe to call repeatedly — duplicate binds
+ *  filters are at 0 dB and the preamp only makes the room Stereo Width
+ *  asks for (none when it is off). Safe to call repeatedly — duplicate binds
  *  on the same element are guarded by the WeakMap.
  *
  *  4.4.9: handle the Howler-pool reuse case. When detachHowlFromEq

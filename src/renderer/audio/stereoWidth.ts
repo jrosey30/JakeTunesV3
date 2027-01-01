@@ -3,7 +3,7 @@
  *
  * From August until now this switch did nothing: the old chain sat on Howler's own output, and the
  * music stopped going that way when playback moved to <audio> elements. It now sits after the EQ
- * (eq.ts), where every song passes.
+ * (eq.ts), where every song from the library passes (the radio and DJ Mode have their own way out).
  *
  * ⚠️ TWIN of the phone's `bandSplitWiden` (MusicEQ.swift). Only the side moves, left minus right:
  * the bass's side comes in, the middle's goes out a little, the air's more. What is added to the left

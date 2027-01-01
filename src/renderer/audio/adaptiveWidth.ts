@@ -18,7 +18,8 @@ export function adaptiveWidthFor(ceiling: number, corr: number): number {
   return 1 + (ceiling - 1) * k
 }
 
-/** How alike left and right are: +1 the same, 0 unrelated, -1 opposite. Null for silence. */
+/** How alike left and right are: +1 the same, 0 unrelated, -1 opposite. Sound on one side only is
+ *  unrelated to silence: 0. Null when both sides are silent. */
 export function correlationOf(left: ArrayLike<number>, right: ArrayLike<number>): number | null {
   const n = left.length
   let sl = 0, sr = 0
@@ -29,6 +30,7 @@ export function correlationOf(left: ArrayLike<number>, right: ArrayLike<number>)
     const a = left[i] - ml, b = right[i] - mr
     both += a * b; l += a * a; r += b * b
   }
+  if (l < 1e-9 && r < 1e-9) return null
   const size = Math.sqrt(l * r)
-  return size < 1e-9 ? null : both / size
+  return size < 1e-9 ? 0 : both / size
 }

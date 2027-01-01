@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildStereoWidth, clampWidth, widthRoomDb, WIDTH_DEFAULTS } from '../../renderer/audio/stereoWidth.ts'
 import { eqRoomDb } from '../../renderer/audio/eqRoom.ts'
+import { correlationOf } from '../../renderer/audio/adaptiveWidth.ts'
 
 const SR = 48_000
 const near = (a: number, b: number, by: number, what = '') => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not ${b}`)
@@ -223,5 +224,16 @@ describe('the room width needs', () => {
   it('is there with the EQ off too', () => {
     assert.equal(eqRoomDb({ ...his, enabled: false }, F, 1.75), 1.75)
     assert.equal(eqRoomDb({ ...his, enabled: false }, F), 0)
+  })
+})
+
+describe('how alike the two sides are', () => {
+  const wave = Array.from({ length: 512 }, (_, i) => Math.sin(i / 5)), none = new Array(512).fill(0)
+  it('silence says nothing; a song on one side only is as wide as it gets, not "no answer"', () => {
+    assert.equal(correlationOf(none, none), null)
+    assert.equal(correlationOf(wave, none), 0)
+    assert.equal(correlationOf(none, wave), 0)
+    assert.ok(Math.abs(correlationOf(wave, wave)! - 1) < 1e-9)
+    assert.ok(Math.abs(correlationOf(wave, wave.map((v) => -v))! + 1) < 1e-9)
   })
 })
