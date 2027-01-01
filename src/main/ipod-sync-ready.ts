@@ -312,6 +312,16 @@ export function createIpodSyncReady(deps: IpodSyncReadyDeps): IpodSyncReadyRunne
   return runner
 }
 
+/** Library rows by song id. A blank id is never song 0. */
+export function syncReadyTracksById<T extends { id?: unknown }>(tracks: readonly T[]): Map<number, T> {
+  const byId = new Map<number, T>()
+  for (const t of tracks) {
+    const id = toSongId(t?.id)
+    if (id !== null) byId.set(id, t)
+  }
+  return byId
+}
+
 /** The ids in a last-sync-manifest.json; null when there is none. Throws when it exists but can't be read. */
 export async function readManifestIds(manifestPath: string): Promise<number[] | null> {
   let raw: string

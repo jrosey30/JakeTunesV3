@@ -15,8 +15,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   SYNC_READY_ORIGINAL_QUIET_MS, SYNC_READY_QUIET_MS, createIpodSyncReady, quietMsFor, decideNotice, diffIpodTarget, diffKey, noticeText, readManifestIds,
+  syncReadyTracksById,
   type IpodSyncReadyDeps,
 } from '../ipod-sync-ready.ts'
+import { activityTrackCanBoard, listTrackCanBoard } from '../activity-fill.ts'
 import { pushNtfy, ntfyTitle, type NtfyFetch } from '../ntfy-push.ts'
 import { buildDeviceMarker, type IpodDeviceMarker } from '../../common/ipod-identity.ts'
 
@@ -485,6 +487,35 @@ describe('pushNtfy', () => {
   })
 })
 
+describe('song 0 stays boardable when a blank library id arrives', () => {
+  const song0 = { id: 0, title: 'Song Zero', artist: 'A', path: ':F00:zero.m4a' }
+  const blank = { id: '', title: '', artist: '', path: '' }
+  const none = { id: null, title: 'None', artist: 'C', path: ':F00:none.m4a' }
+
+  it('a later blank row does not overwrite song 0', () => {
+    const byId = syncReadyTracksById([song0, blank, none])
+    assert.equal(byId.get(0), song0)
+    assert.equal(byId.size, 1)
+    assert.equal(activityTrackCanBoard(song0), true)
+  })
+
+  it('song 0 on a list stays in the ready target after a blank library id', async () => {
+    const byId = syncReadyTracksById([song0, blank])
+    const { w, runner } = world({
+      boarding: async () => ({
+        canBoard: (id) => { const t = byId.get(id); return !!t && activityTrackCanBoard(t) },
+        canBoardList: (id) => { const t = byId.get(id); return !!t && listTrackCanBoard(t) },
+        fill: () => [],
+      }),
+    })
+    w.lists[punk.id] = [0]
+    w.manifests[punk.id] = []
+    await runner.check({ lists: true })
+    assert.equal(w.notices.length, 1, 'song 0 is still a song to sync')
+    assert.equal(w.notices[0].body, 'punkPod: 1 new song ready to sync.')
+  })
+})
+
 describe('wiring (source locks)', () => {
   const read = (p: string) => readFileSync(join(import.meta.dirname, '..', '..', p), 'utf-8')
   it('the standings tick and every list read reach the check; a click opens the Device page', () => {
@@ -505,5 +536,11 @@ describe('wiring (source locks)', () => {
     assert.match(read('renderer/App.tsx'), /const pickedIpod = parseOpenIpodListAction\(action\)/)
     assert.match(read('renderer/views/SmartPlaylistView.tsx'), /<IpodProposalsPanel deviceId=\{ipodListDevice\}/)
     assert.match(read('renderer/App.tsx'), /case 'view-device': dispatch\(\{ type: 'SET_VIEW', view: 'device' \}\)/)
+  })
+  it('ready-sync boarding keeps song 0 when a blank library id arrives', () => {
+    const start = read('main/ipod-sync-ready-start.ts')
+    assert.match(start, /syncReadyTracksById\(tracks\)/)
+    assert.doesNotMatch(start, /Number\(t\?\.id\)/)
+    assert.doesNotMatch(start, /Number\(t\.id\)/)
   })
 })

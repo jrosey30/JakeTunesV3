@@ -14,10 +14,11 @@ import { join } from 'node:path'
 import { activityTrackCanBoard, listTrackCanBoard, pickReplacementTracks } from './activity-fill.ts'
 import { ipodStateDirFor, loadIpodRegistry } from './ipod-identity.ts'
 import { createIpodListClient } from './ipod-list-client.ts'
-import { createIpodSyncReady, readManifestIds, type IpodSyncReadyRunner, type SyncBoarding } from './ipod-sync-ready.ts'
+import { createIpodSyncReady, readManifestIds, syncReadyTracksById, type IpodSyncReadyRunner, type SyncBoarding } from './ipod-sync-ready.ts'
 import { pushNtfy } from './ntfy-push.ts'
 import { createProposalNotice } from './ipod-list-proposals.ts'
 import { openIpodListAction } from '../common/ipod-list-proposals.ts'
+import { songIdsFrom } from '../common/song-id.ts'
 import { createTop1000Client } from './top1000-client.ts'
 
 export interface IpodSyncReadyHost {
@@ -86,12 +87,11 @@ export function startIpodSyncReady(host: IpodSyncReadyHost): IpodSyncReadyRunner
       const tracks = ((await host.libraryTracks()) ?? []) as Array<Record<string, unknown>>
       if (tracks.length === 0) return null
       const ineligible = await host.ineligible().catch(() => new Set<number>())
-      const byId = new Map<number, Record<string, unknown>>()
-      for (const t of tracks) { const id = Number(t?.id); if (Number.isInteger(id)) byId.set(id, t) }
+      const byId = syncReadyTracksById(tracks)
       return {
         canBoard: (id) => { const t = byId.get(id); return !!t && !ineligible.has(id) && activityTrackCanBoard(t) },
         canBoardList: (id) => { const t = byId.get(id); return !!t && !ineligible.has(id) && listTrackCanBoard(t) },
-        fill: (taken, needed) => pickReplacementTracks(tracks, taken, needed, ineligible).map((t) => Number(t.id)),
+        fill: (taken, needed) => songIdsFrom(pickReplacementTracks(tracks, taken, needed, ineligible).map((t) => t.id)),
       }
     },
     notify: ({ title, body }) => showNotice(host, title, body, 'view-device'),
