@@ -7,6 +7,7 @@
  * the ONLY place that shows progress and failures: the old Download page and
  * its queue bar are gone.
  */
+import { CloseIcon } from './TransportIcons'
 import { useState, useCallback, useEffect, useImperativeHandle, useRef, forwardRef, useSyncExternalStore } from 'react'
 import { useLibrary } from '../context/LibraryContext'
 import { openQobuzSearch } from '../views/QobuzStore/qobuzOpen'
@@ -156,7 +157,7 @@ const DownloadsPanel = forwardRef<DownloadsPanelHandle, { onClose: () => void }>
       <div className="dlp-header">
         <span className="dlp-title">Downloads</span>
         <button className="dlp-clear" onClick={clearFinished} disabled={settled === 0} title="Remove finished, failed and canceled jobs from the list">Clear finished</button>
-        <button className="dlp-close" onClick={requestClose} aria-label="Close Downloads">×</button>
+        <button className="dlp-close" onClick={requestClose} aria-label="Close Downloads"><CloseIcon size={10} /></button>
       </div>
       <div className="dlp-summary">{summaryLine}</div>
       <ul className="dlp-list" ref={listRef}>

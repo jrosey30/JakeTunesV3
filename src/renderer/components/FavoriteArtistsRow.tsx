@@ -137,7 +137,7 @@ export default function FavoriteArtistsRow({ artists, onOpenArtist }: Props): JS
   return (
     <section className="fav" aria-label="Favorite artists">
       <div className="fav-head">
-        <h2 className="ag-lab">Your {countWord(FAVORITE_ARTIST_SLOT_COUNT)} <small>the same {countWord(FAVORITE_ARTIST_SLOT_COUNT)} as on your phone</small></h2>
+        <h2 className="ag-lab">Favorite Artists</h2>
         {status && <span className={`picks-status picks-status--${status.tone}`}>{status.text}</span>}
       </div>
       <div className="fav-wall-box">

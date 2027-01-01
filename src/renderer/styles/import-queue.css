@@ -50,7 +50,7 @@
   justify-content: center;
   width: 18px; height: 18px;
   border-radius: 50%;
-  background: #4a90e2;
+  background: var(--brand-orange);
   color: white;
   font-size: 11px;
   font-weight: bold;
@@ -99,7 +99,7 @@
 }
 .iq-current-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #4a90e2 0%, #6ab0ff 100%);
+  background: var(--brand-orange);
   transition: width var(--motion-normal) var(--motion-ease);
 }
 
@@ -131,7 +131,7 @@
 }
 
 .iq-item--pending .iq-item-status { color: #666; }
-.iq-item--running .iq-item-status { color: #4a90e2; }
+.iq-item--running .iq-item-status { color: var(--accent-text); }
 .iq-item--done .iq-item-status { color: #5cb85c; }
 .iq-item--dupe .iq-item-status { color: #999; }
 .iq-item--failed .iq-item-status { color: #e36464; font-weight: bold; }
@@ -168,7 +168,7 @@
   padding: 1px 6px;
   cursor: pointer;
 }
-.iq-item-btn:hover { background: #4a90e2; border-color: #4a90e2; color: white; }
+.iq-item-btn:hover { background: var(--brand-orange); border-color: var(--brand-orange); color: white; }
 
 .iq-item-btn--remove {
   background: transparent;
@@ -196,15 +196,15 @@
   padding: 4px 10px;
   cursor: pointer;
 }
-.iq-action:hover { background: #4a90e2; border-color: #4a90e2; color: white; }
-.iq-action--retry { background: #4a90e2; color: white; border-color: #4a90e2; }
+.iq-action:hover { background: var(--brand-orange); border-color: var(--brand-orange); color: white; }
+.iq-action--retry { background: var(--brand-orange); color: white; border-color: var(--brand-orange); }
 .iq-action--retry:hover { background: #5aa0f2; }
 .iq-action--close { margin-left: auto; }
 
 .iq-show-all {
   background: transparent;
   border: none;
-  color: #4a90e2;
+  color: var(--accent-text);
   font-size: 11px;
   padding: 6px 12px;
   cursor: pointer;
@@ -216,8 +216,8 @@
 .iq-spinner {
   display: inline-block;
   width: 10px; height: 10px;
-  border: 2px solid rgba(74, 144, 226, 0.3);
-  border-top-color: #4a90e2;
+  border: 2px solid rgba(252, 85, 1, 0.3);
+  border-top-color: var(--brand-orange);
   border-radius: 50%;
   animation: iq-spin var(--motion-spin) linear infinite;
 }

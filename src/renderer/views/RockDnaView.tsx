@@ -135,7 +135,7 @@ export default function RockDnaView(): JSX.Element {
         <div className="dna-intro">
           <div className="dna-eyebrow">Rocksurgence</div>
           <h1 className="dna-title">Rock DNA</h1>
-          <p className="dna-lede">Not trivia. There are no right answers. Your answers about the bands that made rock teach JakeTunes <em>why</em> you love what you love, so the Record Shop can dig for the new bands that will hit the same way.</p>
+          <p className="dna-lede">Not trivia. There are no right answers. Your answers about the bands that made rock teach JakeTunes <em>why</em> you love what you love, so the Record Store can dig for the new bands that will hit the same way.</p>
           <ul className="dna-facts">
             <li>About {screens.length} questions, one at a time, 10 to 15 minutes.</li>
             <li>Skip anything. Stop anywhere. Every answer saves as you go.</li>
@@ -274,7 +274,7 @@ export default function RockDnaView(): JSX.Element {
             {p.philosophy.map((l) => <p key={l} className="dna-line">{l}</p>)}
             {promptLine && (
               <details className="dna-details">
-                <summary>What the Record Shop reads</summary>
+                <summary>What the Record Store reads</summary>
                 <p className="dna-mono">{promptLine}</p>
               </details>
             )}

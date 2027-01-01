@@ -204,7 +204,7 @@ export function listOrderFromPool(poolIdsOldestFirst: readonly number[]): number
 
 /** The plain line that says no one adds to this list by hand. */
 export function ipodListHowSongsArrive(ipodName: string): string {
-  return `Songs are added to ${ipodName} by asking Claude, or by the brain. Nothing here can be added or removed by hand.`
+  return `Songs go on ${ipodName} by asking Claude, or by themselves. You can’t add or remove them here.`
 }
 
 /**
@@ -213,7 +213,7 @@ export function ipodListHowSongsArrive(ipodName: string): string {
  */
 export function poolEditRefusal(owner: { name: string; primary: boolean } | null): string | null {
   if (!owner || owner.primary) return null
-  return `${owner.name}’s list is kept on homemini. ${ipodListHowSongsArrive(owner.name)}`
+  return ipodListHowSongsArrive(owner.name)
 }
 
 /** The sidebar playlist of a non-Original iPod's list ('ipod-list-<marker id>'). Sidebar only,

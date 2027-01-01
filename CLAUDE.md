@@ -454,6 +454,25 @@ and search. Be surgical when editing it.
 
 ---
 
+## Plays that stay, and Recently Played (Brief 283, 2027-01-01)
+
+- **Counters only go up at launch.** `common/play-counters.ts` `keepCounter`: playCount, lastPlayedAt
+  and skipCount take the higher of the library's and the override's. The overrides hold the count as of
+  the song's last finish on this Mac; laid over the library as they were, they undid every play an iPod
+  had brought home since. Every other field is Jake's edit and the override stands.
+- **The lost ones are put back once** (`main/ipod-plays-restore.ts`, 45 s and 6 min after start): read
+  from the iPods' ledgers, only plays that came home after the override's last Mac play, absolute numbers
+  written to `ipod-plays-restored.json` (with what stood before) before they are sent, so a quit halfway
+  can't add twice. A record that won't read stops it.
+- **Recently Played shows what was listened to, finished or not.** `common/recently-heard.ts`: 30 s, or
+  half of a short song (⚠️ TWIN of the phone's `playCountThreshold`), counted in seconds that
+  sounded. It is a time, never a play: nothing in those files may write a count, a play event or the
+  library (`recently-heard.test.ts`).
+- **Last Played is a column on Recently Played always, and anywhere else only if he turns it on**
+  (`columnState.ts` `LIST_COLUMN`, colsV 6).
+- **No machine names on screen.** The one network word is "Offline" (`plain-words.test.ts`).
+  DeviceView is exempt until Jake says it may be touched.
+
 ## The Music Man answers when asked, from facts (2026-11-13)
 
 Jake, on an album page that read "I don't know Twisted Teens…": "music man

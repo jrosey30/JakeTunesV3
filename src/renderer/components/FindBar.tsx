@@ -1,3 +1,4 @@
+import { CloseIcon } from './TransportIcons'
 import { useEffect, useRef } from 'react'
 
 /**
@@ -40,7 +41,7 @@ export default function FindBar({ query, onQuery, current, total, onNext, onPrev
       <span className="find-bar-count">{query ? `${total === 0 ? 0 : current + 1} of ${total}` : ''}</span>
       <button type="button" className="find-bar-nav" onClick={onPrev} disabled={total === 0} title="Previous (⇧↩)" aria-label="Previous match">‹</button>
       <button type="button" className="find-bar-nav" onClick={onNext} disabled={total === 0} title="Next (↩)" aria-label="Next match">›</button>
-      <button type="button" className="find-bar-close" onClick={onClose} title="Close (Esc)" aria-label="Close find">×</button>
+      <button type="button" className="find-bar-close" onClick={onClose} title="Close (Esc)" aria-label="Close find"><CloseIcon size={10} /></button>
     </div>
   )
 }

@@ -178,7 +178,7 @@ export function songMenuEntries(o: SongMenuOptions): MenuEntry[] {
       }] : []),
       ...artworkItems.filter((m) => !m.separator),
       {
-        label: 'Cynthia',
+        label: 'Ask Cynthia…',
         onClick: () => {
           o.openCynthia({
             x: o.at.x, y: o.at.y,
@@ -245,14 +245,10 @@ export function albumMenuEntries(o: AlbumMenuOptions): MenuEntry[] {
               .catch((err) => setNotice(`Full set failed: ${err instanceof Error ? err.message : String(err)}`))
           },
         }]
-  const compCtx = verifyLiveSetCompleteness(ordered)
   // Read at menu-open time (the menu is rebuilt on every right-click).
   const islandEntry = islandMenuEntry(album, getSyncedPicksSnapshot().island)
   return [
-    ...(compCtx.complete && compCtx.verifiedTotal
-      ? [{ label: 'Play Album — front to back', onClick: () => { if (ordered.length) { noteStart(ordered[0], origin); playTrack(ordered[0], ordered, 0, undefined, true, true) } } }]
-      : []),
-    { label: `Play "${album.name}"`, onClick: () => { if (ordered.length) { noteStart(ordered[0], origin); playTrack(ordered[0], ordered, 0, undefined, true, /* running order is the record */ true) } } },
+    { label: `Play “${album.name}”`, onClick: () => { if (ordered.length) { noteStart(ordered[0], origin); playTrack(ordered[0], ordered, 0, undefined, true, /* running order is the record */ true) } } },
     { label: 'Shuffle', onClick: () => { const s = shuffle(ordered); if (s.length) { noteStart(s[0], { ...origin, cause: 'shuffle' }); playTrack(s[0], s, 0, undefined, true) } } },
     ...(liveEntries.length ? [{ separator: true as const }, ...liveEntries] : []),
     { separator: true as const },

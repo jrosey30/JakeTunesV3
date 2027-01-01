@@ -46,7 +46,7 @@ test('client: asks /api/share/link with id + kind, maps 404 and transport errors
   assert.ok(r.ok)
   assert.equal(seen[0], 'http://homemini:3000/api/share/link?id=42&kind=album')
   const nf = createFriendShareClient({ baseUrl: 'http://h', fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }) })
-  assert.deepEqual(await nf.info(1, 'song'), { ok: false, error: 'homemini doesn’t have this song yet.' })
+  assert.deepEqual(await nf.info(1, 'song'), { ok: false, error: 'This song isn’t ready to share yet.' })
   const down = createFriendShareClient({ baseUrl: 'http://h', fetchImpl: async () => { throw new Error('ECONNREFUSED') } })
   assert.equal((await down.info(1, 'song')).ok, false)
 })

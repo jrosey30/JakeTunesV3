@@ -65,8 +65,8 @@
 
 .queue-shuffle:hover:not(:disabled) { color: #333; background: rgba(0,0,0,0.06); }
 .queue-shuffle:disabled { opacity: 0.3; cursor: default; }
-.queue-shuffle--active { color: #4a90d9; background: rgba(74,144,217,0.12); }
-.queue-shuffle--active:hover { color: #2a70b9; background: rgba(74,144,217,0.2); }
+.queue-shuffle--active { color: var(--accent-text); background: rgba(252,85,1,0.12); }
+.queue-shuffle--active:hover { color: var(--accent-text); background: rgba(252,85,1,0.2); }
 
 /* Repeat toggle sits left of shuffle; it carries the auto-margin that
    right-aligns the whole control cluster (title | … | repeat shuffle
@@ -83,8 +83,8 @@
 }
 
 .queue-repeat:hover:not(:disabled) { color: #333; background: rgba(0,0,0,0.06); }
-.queue-repeat--active { color: #4a90d9; background: rgba(74,144,217,0.12); }
-.queue-repeat--active:hover { color: #2a70b9; background: rgba(74,144,217,0.2); }
+.queue-repeat--active { color: var(--accent-text); background: rgba(252,85,1,0.12); }
+.queue-repeat--active:hover { color: var(--accent-text); background: rgba(252,85,1,0.2); }
 
 .queue-repeat-badge {
   position: absolute;
@@ -93,7 +93,7 @@
   font-size: 8px;
   font-weight: 700;
   line-height: 1;
-  background: #4a90d9;
+  background: var(--brand-orange);
   color: #fff;
   border-radius: 6px;
   padding: 1px 2px;
@@ -108,8 +108,8 @@
   margin: 2px 0;
   font-size: 10px;
   color: #4a6a8a;
-  background: rgba(74,144,217,0.08);
-  border-left: 2px solid #4a90d9;
+  background: rgba(252,85,1,0.08);
+  border-left: 2px solid var(--brand-orange);
   line-height: 1.35;
 }
 
@@ -164,7 +164,7 @@
 }
 
 .queue-item:hover {
-  background: rgba(74, 144, 217, 0.08);
+  background: rgba(252, 85, 1, 0.08);
 }
 
 .queue-item--playing {
@@ -241,5 +241,5 @@
   background: var(--selection-top);
   margin: 0 8px;
   border-radius: 1px;
-  box-shadow: 0 0 4px rgba(74, 144, 217, 0.5);
+  box-shadow: 0 0 4px rgba(252, 85, 1, 0.5);
 }

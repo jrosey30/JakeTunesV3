@@ -10,7 +10,7 @@ import {
   SHORTCUTS, routeKey, layerOrder, shortcutSheet, displayAccelerator, eventMatches, eventKeyName, parseAccelerator, menuKeys,
   type KeyEventLike, type RouteContext, type FocusState,
 } from '../../common/keymap.ts'
-import { buildAppMenu } from '../app-menu.ts'
+import { buildAppMenu, buildDockMenu } from '../app-menu.ts'
 import type { MenuItemConstructorOptions } from 'electron'
 
 const CODE: Record<string, string> = {
@@ -306,5 +306,18 @@ describe('the Mac menu bar — one wiring per shortcut', () => {
     const index = readFileSync(join(import.meta.dirname, '..', 'index.ts'), 'utf8')
     assert.match(index, /const menuTemplate: Electron\.MenuItemConstructorOptions\[\] = buildAppMenu\(\{/)
     assert.doesNotMatch(index, /accelerator:/)
+  })
+})
+
+describe('the Dock menu', () => {
+  it('play, skip and star, each sending what the Controls menu sends, and no keys of its own', () => {
+    const sent: string[] = []
+    const menu = buildDockMenu((a) => sent.push(a))
+    for (const it of menu) (it.click as unknown as () => void)()
+    assert.deepEqual(sent, ['play-pause', 'next-track', 'prev-track', 'star-current-song'])
+    assert.ok(menu.every((m) => m.label && m.accelerator === undefined))
+  })
+  it('the app puts it on the Dock', () => {
+    assert.match(readFileSync(join(import.meta.dirname, '../index.ts'), 'utf-8'), /app\.dock\?\.setMenu\(Menu\.buildFromTemplate\(buildDockMenu\(sendMenuAction\)\)\)/)
   })
 })

@@ -35,8 +35,26 @@ export interface ColumnState {
 /** Fits the longest Date Added or Last Played, 12/28/2026 12:59:59 PM, with no "…". */
 export const DATE_TIME_COLUMN_WIDTH = 165
 
-/** Opt-in columns start hidden; the header right-click picker reveals them. */
-export const DEFAULT_HIDDEN = ['channelMode', 'subgenre', 'bpm', 'camelotKey']
+/**
+ * Opt-in columns start hidden; the header right-click picker reveals them. Last Played joined them
+ * on 2027-01-01 (Jake: "it doesnt need to be a column on any other page. it can be if i so choose").
+ */
+export const DEFAULT_HIDDEN = ['channelMode', 'subgenre', 'bpm', 'camelotKey', 'lastPlayedAt']
+
+/** The save shape's version (primeColumnCacheFromUiState). */
+export const COLS_V = 6
+
+/**
+ * A column one list is about: always there, whatever is hidden elsewhere, and the picker can't take
+ * it away (Jake, 2027-01-01: "in recently played, the column for recently played needs to be there").
+ * It sits after `after` until he drags it somewhere on that list.
+ */
+const LIST_COLUMN: Readonly<Record<string, { key: string; after: string }>> = {
+  'smart-playlist:recently-played': { key: 'lastPlayedAt', after: 'album' },
+}
+export function requiredColumn(screen: string | undefined): string | null {
+  return (screen && LIST_COLUMN[screen]?.key) || null
+}
 
 let cache: ColumnState | null = null
 
@@ -70,7 +88,27 @@ export function setScreenColumns(next: Record<string, ColumnState>): void {
 
 /** The layout a list shows. Pure. */
 export function layoutForScreen(base: ColumnState, saved: Record<string, ColumnState>, screen: string | undefined): ColumnState {
-  return (screen && saved[screen]) || base
+  const own = screen ? saved[screen] : undefined
+  const layout = own ?? base
+  const need = screen ? LIST_COLUMN[screen] : undefined
+  return need ? withListColumn(layout, need, !own) : layout
+}
+
+// One answer per layout: a fresh object each time would draw the table again at every look.
+const listed = new WeakMap<ColumnState, ColumnState>()
+function withListColumn(layout: ColumnState, need: { key: string; after: string }, place: boolean): ColumnState {
+  const known = listed.get(layout)
+  if (known) return known
+  let order = layout.order
+  if (place && order.length > 0) {
+    order = order.filter((k) => k !== need.key)
+    order.splice(order.indexOf(need.after) + 1 || order.length, 0, need.key)
+  } else if (place) {
+    order = ['playing', 'title', 'time', 'artist', need.after, need.key]
+  }
+  const next = { ...layout, hidden: layout.hidden.filter((k) => k !== need.key), order }
+  listed.set(layout, next)
+  return next
 }
 
 /** `saved` with `change` applied to one list, starting from what that list shows now. Pure. */
@@ -123,6 +161,7 @@ interface UiColumnDetail {
  * colsV 5 = Date Added grew a time and a Last Played joined it (2026-11-05): Jake
  * asked for that one, so it is NOT hidden, and a saved width too narrow for the
  * stamp is widened once.
+ * colsV 6 = Last Played is opt-in (2027-01-01), hidden once; Recently Played always has it.
  */
 export function primeColumnCacheFromUiState(detail: UiColumnDetail): void {
   const v = typeof detail.colsV === 'number' ? detail.colsV : 0
@@ -133,6 +172,7 @@ export function primeColumnCacheFromUiState(detail: UiColumnDetail): void {
     if (v < 2) hidden.push('channelMode')
     if (v < 3) hidden.push('subgenre')
     if (v < 4) { hidden.push('bpm'); hidden.push('camelotKey') }
+    if (v < 6 && !hidden.includes('lastPlayedAt')) hidden.push('lastPlayedAt')
   }
 
   const widths = detail.colWidthMap && typeof detail.colWidthMap === 'object'

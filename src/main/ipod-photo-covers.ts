@@ -207,7 +207,7 @@ export function createPhotoCovers(deps: {
         delete state.versions[key]
         await writeState(state)
         const r = await flushOne(key)
-        if (typeof r === 'object') return { ok: false as const, error: `homemini couldn’t use that photo: ${r.refused}` }
+        if (typeof r === 'object') return { ok: false as const, error: `Couldn’t use that photo: ${r.refused}` }
         return { ok: true as const, homemini: r === 'later' ? 'later' as const : 'saved' as const }
       })
     },

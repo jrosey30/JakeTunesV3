@@ -154,11 +154,11 @@ describe('delete and remove: the words fit one or many', () => {
   test('one song is "it", many are "them"', () => {
     const one = deleteSongsWording(1)
     assert.match(one.message, /this song/)
-    assert.match(one.detail, /remove it from/)
-    assert.doesNotMatch(one.detail, /them/)
+    assert.match(one.detail, /It leaves/)
+    assert.doesNotMatch(one.detail, /They/)
     const many = deleteSongsWording(12)
     assert.match(many.message, /12 songs/)
-    assert.match(many.detail, /remove them from/)
+    assert.match(many.detail, /They leave/)
   })
   test('the Undo line', () => {
     assert.equal(removedFromListNotice(1, 'Gym'), 'Removed 1 song from “Gym”')

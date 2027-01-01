@@ -26,6 +26,7 @@ import { safeIpcError } from '../safe-ipc-error'
 import { VIBE_WAIT_MS, vibeFailureCode } from '../../common/vibe-failure.ts'
 import { withCompanionInit } from '../hub-companion.ts'
 import { registerPlaysElsewhereIpc } from './plays-elsewhere-ipc.ts'
+import { registerRecentlyHeardIpc } from './recently-heard-ipc.ts'
 import { registerAiMixtapesIpc } from './ai-mixtapes-ipc.ts'
 import { registerJakeTunesRadioIpc } from './jaketunes-radio-ipc.ts'
 import { addWindowed } from '../../common/plays-elsewhere.ts'
@@ -62,6 +63,8 @@ export interface MobileStarsApi {
 export function registerMobileReadsIpc(ipc: IpcRegistrar, host: MobileReadsIpcHost): MobileStarsApi {
   // 2026-10-20 — the phone's and workmini's plays count here too (display only).
   const elsewhere = registerPlaysElsewhereIpc(ipc, { isReplica: host.isReplica })
+  // 2027-01-01 — when a song was last heard here, finished or not.
+  registerRecentlyHeardIpc(ipc, STATE_DIR)
   // 2026-10-22 — the phone's daily AI tapes (Home rail + Keep + the shelf).
   registerAiMixtapesIpc(ipc)
   // 2026-12-13 — JakeTunes Radio: homemini's stations and their live plans.

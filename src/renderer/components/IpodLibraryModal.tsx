@@ -170,22 +170,18 @@ export default function IpodLibraryModal({ onClose }: Props) {
 
           {!loading && !error && (
             <>
-              <p className="imp-help" style={{ marginBottom: 4 }}>
-                What the iPod's own database reports as present — independent of your local library.
-              </p>
-
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12 }}>
                 <div style={{ padding: '6px 10px', background: '#fff', border: '1px solid #d8d8d8', borderRadius: 4 }}>
-                  <div style={{ color: '#666' }}>On iPod (iTunesDB)</div>
+                  <div style={{ color: '#666' }}>On the iPod</div>
                   <div style={{ fontSize: 20, fontWeight: 600 }}>{ipodTracks.length.toLocaleString()} songs</div>
                   <div style={{ color: '#888', fontSize: 11 }}>{ipodPlaylists.length} playlists</div>
                 </div>
                 <div style={{ padding: '6px 10px', background: '#fff', border: '1px solid #d8d8d8', borderRadius: 4 }}>
-                  <div style={{ color: '#666' }}>In local library</div>
+                  <div style={{ color: '#666' }}>In your library</div>
                   <div style={{ fontSize: 20, fontWeight: 600 }}>{lib.tracks.length.toLocaleString()} songs</div>
                   <div style={{ color: '#888', fontSize: 11 }}>
                     {lib.tracks.length === ipodTracks.length
-                      ? 'matches iPod count'
+                      ? 'The same as the iPod'
                       : `${Math.abs(lib.tracks.length - ipodTracks.length)} ${lib.tracks.length > ipodTracks.length ? 'more than' : 'fewer than'} iPod`}
                   </div>
                 </div>
@@ -194,9 +190,8 @@ export default function IpodLibraryModal({ onClose }: Props) {
               {(recon.onlyOnIpod.length > 0 || recon.onlyInLibrary.length > 0) && (
                 <div className="imp-result imp-result--error" style={{ fontSize: 11, lineHeight: 1.5, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <span style={{ flex: 1, minWidth: 240 }}>
-                    <strong>Drift detected.</strong>&nbsp;
-                    {recon.onlyOnIpod.length > 0 && <>{recon.onlyOnIpod.length} on iPod but not in library. </>}
-                    {recon.onlyInLibrary.length > 0 && <>{recon.onlyInLibrary.length} in library but not on iPod (Sync to copy). </>}
+                    {recon.onlyOnIpod.length > 0 && <>{recon.onlyOnIpod.length.toLocaleString()} only on the iPod. </>}
+                    {recon.onlyInLibrary.length > 0 && <>{recon.onlyInLibrary.length.toLocaleString()} only in your library. </>}
                   </span>
                   {recon.onlyOnIpod.length > 0 && !importDone && (
                     <button
@@ -211,7 +206,7 @@ export default function IpodLibraryModal({ onClose }: Props) {
                   )}
                   {importDone && (
                     <span style={{ color: '#2c662d', fontWeight: 600, flexShrink: 0 }}>
-                      ✓ Added {importDone.added} track{importDone.added === 1 ? '' : 's'}
+                      ✓ Added {importDone.added} song{importDone.added === 1 ? '' : 's'}
                       {importDone.playlists > 0 ? ` and ${importDone.playlists} playlist${importDone.playlists === 1 ? '' : 's'}` : ''} to library.
                     </span>
                   )}

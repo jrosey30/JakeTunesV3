@@ -445,7 +445,7 @@ export default function ListenToTheListView() {
         <div className="ltl-header-titles">
           <h1 className="ltl-title">Listening List</h1>
           <span className="ltl-progress">
-            {inboxFlat.length > 0 ? `${inboxFlat.length} to decide` : recs.length > 0 ? 'Inbox zero ✓' : ''}
+            {inboxFlat.length > 0 ? `${inboxFlat.length} to decide` : ''}
           </span>
         </div>
         <div className="ltl-header-tools">
@@ -462,9 +462,9 @@ export default function ListenToTheListView() {
             type="button"
             className={`ltl-tool ltl-tool--add${showAdd ? ' is-on' : ''}`}
             onClick={() => { setShowAdd((v) => !v); if (!showAdd) setTimeout(() => omniRef.current?.focus(), 30) }}
-            title="Jot something down"
+            title="Add to the list"
           >
-            {showAdd ? 'Close' : '+ Add'}
+            {showAdd ? 'Close' : 'Add'}
           </button>
         </div>
       </div>
@@ -480,14 +480,14 @@ export default function ListenToTheListView() {
       {showAdd && (
       <div className="ltl-add-wrap">
         <form className="ltl-capture" onSubmit={handleSubmit}>
-          <input ref={omniRef} className="ltl-omni" placeholder="Drop a song, a Spotify/YouTube/TikTok link, or a hunch…"
+          <input ref={omniRef} className="ltl-omni" placeholder="Song, artist or link"
             value={omni} onChange={(e) => void handleOmni(e.target.value)} spellCheck={false} />
           <input className="ltl-from" placeholder="From…" title="Who sent you this?" value={fromWho}
             onChange={(e) => setFromWho(e.target.value)} list="ltl-friends-list" spellCheck={false} />
           <datalist id="ltl-friends-list">
             {[...new Set([...friends.map((f) => f.name), ...contacts])].map((n) => <option key={n} value={n} />)}
           </datalist>
-          <button className="ltl-add-btn" type="submit" disabled={!omni.trim() || adding}>{adding ? 'Adding…' : 'Jot it'}</button>
+          <button className="ltl-add-btn" type="submit" disabled={!omni.trim() || adding}>{adding ? 'Adding…' : 'Add'}</button>
         </form>
         {linkInfo && (
           <div className="ltl-linkinfo">
@@ -520,7 +520,7 @@ export default function ListenToTheListView() {
             <span className="ltl-standings-col-name">Friend</span>
             <span className="ltl-standings-col-pts">Points</span>
           </div>
-          {standings.length === 0 && <div className="ltl-standings-empty">No standings yet — points land when a friend's send gets imported.</div>}
+          {standings.length === 0 && <div className="ltl-standings-empty">No points yet.</div>}
           {standings.map((f, i) => (
             <div key={f.name} className="ltl-standing">
               <button
@@ -563,10 +563,8 @@ export default function ListenToTheListView() {
       ) : inboxEmpty ? (
         <div className="ltl-inboxzero">
           <div className="ltl-inboxzero-mark" aria-hidden="true">✓</div>
-          <div className="ltl-inboxzero-title">{recs.length === 0 ? 'Nothing on the list yet' : 'You’re at the bottom.'}</div>
-          <div className="ltl-inboxzero-sub">
-            {recs.length === 0 ? 'Drop a song, a link, or a hunch above — friends’ picks get tracked too.' : 'Everything’s decided. Jot the next one when it hits you.'}
-          </div>
+          <div className="ltl-inboxzero-title">{recs.length === 0 ? 'Nothing on the list yet' : 'Nothing to decide.'}</div>
+          {recs.length === 0 && <div className="ltl-inboxzero-sub">Add a song, an artist or a link.</div>}
         </div>
       ) : (
         <div className="ltl-tri-list">

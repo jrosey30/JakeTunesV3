@@ -5,6 +5,8 @@ import { useEscape } from './hooks/useKeyboard'
 import GoAnywhere from './components/GoAnywhere'
 import KeyboardShortcutsSheet from './components/KeyboardShortcutsSheet'
 import { primeColumnCacheFromUiState, primeScreenColumns } from './utils/columnState'
+import { keepCounter } from '../common/play-counters'
+import { useRecentlyHeard } from './recentlyHeard'
 import { savedSongsSort } from './utils/songTableRules'
 import { PlaybackProvider, usePlayback } from './context/PlaybackContext'
 import { CynthiaProvider } from './context/CynthiaContext'
@@ -239,6 +241,7 @@ function AppInner() {
   }, [])
   const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS)
   useListeningContext(appSettings.crossfade)
+  useRecentlyHeard()
   // Bug #1 data-loss guard: shown when NAS reconnects mid-session while
   // we're in local-fallback mode. Saves get refused in main until restart.
   const [saveLockReason, setSaveLockReason] = useState<string | null>(null)
@@ -497,7 +500,7 @@ function AppInner() {
             routed = true
             setNotice(`On a call — music moved to ${cfg.callRouteDeviceLabel}.`, { kind: 'info', durationMs: 4000 })
           } else {
-            setNotice("Call started — couldn't move music (this runtime can't per-app route).", { kind: 'error', durationMs: 6000 })
+            setNotice('Couldn’t move the music to the other speaker.', { kind: 'error', durationMs: 6000 })
           }
         } else if (!onCall && routed) {
           await setAudioOutputSink(savedSink)
@@ -628,10 +631,8 @@ function AppInner() {
       if (status.deferred && status.reason !== 'manual') return
       setNotice(
         status.deferred
-          ? 'Sync is waiting — the NAS isn’t answering right now (away from home?). It catches up on its own.'
-          : status.error
-            ? `Couldn't sync to homemini: ${status.error}`
-            : "Couldn't sync to homemini.",
+          ? 'Sync is waiting. It catches up when you’re home.'
+          : 'Couldn’t sync.',
         { kind: status.deferred ? 'info' : 'error', durationMs: 6000 },
       )
     })
@@ -763,9 +764,10 @@ function AppInner() {
       try {
         const r = await window.electronAPI.inspectIpodTsaSeal?.()
         if (!r?.ok || !r.sealed || r.unmounted) return
-        if (r.drifted) {
+        const missing = (r.target ?? 0) - (r.present ?? 0)
+        if (r.drifted && missing > 0) {
           setNotice(
-            `iPod TSA: ${r.present} of ${r.target} songs from the last sync are still on the Mini. Will not auto-repair — press Sync on the Device page when you want them back.`,
+            missing === 1 ? '1 song is missing from the iPod. Sync to put it back.' : `${missing.toLocaleString()} songs are missing from the iPod. Sync to put them back.`,
             { kind: 'error', durationMs: 12000 },
           )
         }
@@ -999,7 +1001,7 @@ function AppInner() {
             const coerced = NUMERIC_OVERRIDE_FIELDS.has(field) && typeof value === 'string'
               ? (Number(value) || 0)
               : value
-            tr[field] = coerced
+            tr[field] = keepCounter(field, tr[field], coerced)
           }
           appliedCount++
         }
@@ -1684,6 +1686,10 @@ function AppInner() {
       }
       import('./activity').then(a => {
         const s = payload.summary
+        if (s.restored) {
+          a.setNotice(`Put back ${s.plays.toLocaleString()} iPod play${s.plays === 1 ? '' : 's'} that had gone missing.`, { kind: 'success', durationMs: 8000 })
+          return
+        }
         a.setNotice(`iPod brought home ${s.plays} play${s.plays === 1 ? '' : 's'} across ${s.tracks} song${s.tracks === 1 ? '' : 's'}`,
           { kind: 'success', durationMs: 6000 })
       }).catch(() => {})
@@ -1757,6 +1763,10 @@ function AppInner() {
         case 'view-concerts': dispatch({ type: 'SET_VIEW', view: 'concerts' }); break
         case 'view-qobuz': dispatch({ type: 'SET_VIEW', view: 'qobuz' }); break
         case 'view-genres': dispatch({ type: 'SET_VIEW', view: 'genres' }); break
+        case 'view-radio': dispatch({ type: 'SET_VIEW', view: 'radio' }); break
+        case 'view-ipod-menu': dispatch({ type: 'SET_VIEW', view: 'ipod-menu' }); break
+        case 'view-record-store': dispatch({ type: 'SET_VIEW', view: 'record-store' }); break
+        case 'view-bandcamp': dispatch({ type: 'SET_VIEW', view: 'bandcamp' }); break
         // Edit → Find… (⌘F, the menu's key): offered to the page's own find bar
         // first, as a key through the host; if none takes it, Search.
         case 'find': {
@@ -1929,7 +1939,6 @@ function AppInner() {
     }
     const unsubExt = window.electronAPI.onLibraryExternalChange(() => {
       console.log('library.json changed externally, reloading in-memory state')
-      setNotice('Library updated on disk — reloaded.', { durationMs: 4000 })
       reloadHandler()
     })
     return () => {
@@ -2149,8 +2158,8 @@ function AppInner() {
     >
       {saveLockReason && (
         <div className="state-save-locked-banner" role="alert">
-          <strong>Library writes paused.</strong> {saveLockReason}
-          <button onClick={() => window.location.reload()}>Reload (restart this window)</button>
+          <strong>Changes aren’t being saved.</strong> {saveLockReason}
+          <button onClick={() => window.location.reload()}>Reload</button>
         </div>
       )}
       {preservedOrphanBanner != null && preservedOrphanBanner > 0 && (

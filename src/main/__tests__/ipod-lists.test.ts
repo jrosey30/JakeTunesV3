@@ -131,7 +131,7 @@ describe('the iPod list parser', () => {
   it('only the Original’s pool takes edits by hand', () => {
     assert.equal(poolEditRefusal(null), null)
     assert.equal(poolEditRefusal(original), null)
-    assert.match(poolEditRefusal(evil) || '', /iPod EVIL’s list is kept on homemini.*asking Claude, or by the brain/)
+    assert.match(poolEditRefusal(evil) || '', /Songs go on iPod EVIL by asking Claude/)
   })
 })
 
@@ -325,7 +325,7 @@ describe('pool edits by hand: the Original only', () => {
     ] as const) {
       const r = await call(ch, ...(args as unknown[]))
       assert.equal(r.ok, false, ch)
-      assert.match(String(r.error), /iPod EVIL’s list is kept on homemini/, ch)
+      assert.match(String(r.error), /Songs go on iPod EVIL by asking Claude/, ch)
     }
     assert.equal(readFileSync(evilPool, 'utf-8'), before)
   })

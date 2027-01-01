@@ -1,3 +1,4 @@
+import { CloseIcon } from './TransportIcons'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLibrary } from '../context/LibraryContext'
 import { CynthiaScope, CynthiaFix, CynthiaMissingTrack, CynthiaAlbumFindings, CynthiaSweepFinding, CynthiaLedgerEntry } from '../types'
@@ -349,7 +350,7 @@ export default function CynthiaPopover({ x, y, scope, onClose }: Props) {
           {sweepLine && <div className="cynthia-sweepline">{sweepLine}</div>}
         </div>
         {!busy && (
-          <button className="cynthia-close" onClick={onClose} title="Close">×</button>
+          <button className="cynthia-close" onClick={onClose} title="Close" aria-label="Close"><CloseIcon size={10} /></button>
         )}
       </div>
 

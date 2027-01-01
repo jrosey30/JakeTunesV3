@@ -174,7 +174,7 @@ export default function IpodPlaylistView() {
           {renameError && <div className="album-page-creditline ipod-playlist-error" role="alert">{renameError}</div>}
           <div className="album-page-facts">{tracks.length.toLocaleString()} song{tracks.length === 1 ? '' : 's'}{minutes ? `, ${minutes.toLocaleString()} min` : ''}</div>
           {kindLine && <div className="album-page-creditline">{kindLine}</div>}
-          {own?.waiting && !hold && <div className="album-page-creditline ipod-playlist-waiting">Waiting for homemini. Saved on this Mac; it goes when homemini answers.</div>}
+          {own?.waiting && !hold && <div className="album-page-creditline ipod-playlist-waiting">Saved. It will send when you’re back online.</div>}
           <div className="album-page-actions">
             <PlayButton className="album-page-play" name={name} disabled={!tracks.length} onPlay={() => {
               if (!tracks.length) return
@@ -195,7 +195,7 @@ export default function IpodPlaylistView() {
               <span className="ipod-playlist-question-text">
                 {(() => {
                   const q = notOnIpodQuestion(device, ipodName, holdTitles)
-                  return q.canAdd ? `homemini says: ${q.message}` : q.message
+                  return q.message
                 })()}
               </span>
               {device !== 'top1000' && (

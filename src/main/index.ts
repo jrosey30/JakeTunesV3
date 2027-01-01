@@ -20,7 +20,7 @@ import { atomicPublishToNas } from './atomic-publish.ts'
 import { createLibrarySaver } from './library-save.ts'
 import { createSaveWorker } from './library-save-worker-client.ts'
 import { startLibrarySaveThread } from './library-save-thread.ts'
-import { buildAppMenu } from './app-menu.ts'
+import { buildAppMenu, buildDockMenu } from './app-menu.ts'
 import { parseHubAdoptAck, startHubCatalogPoll } from './hub-catalog'
 import { forTheScreen } from './claude-screen-text.ts'
 import { ensureCompanionTokenFromEnvFile, withCompanionInit } from './hub-companion.ts'
@@ -153,6 +153,7 @@ import { toSongId } from '../common/song-id.ts'
 import { deadLibraryRows, deadTrackVerifyInputs, keepLiveLibraryRows } from './dead-track-ids.ts'
 import { SHOP_CHECK_EVERY_MS, SHOP_STUCK_MS, SHOP_UNSEEN_TTL_MS, shopRefreshCall } from '../common/shop-refresh.ts'
 import { ingestIpodRoundTrip, type RoundTripHost } from './sync-engine/roundtrip.ts'
+import { restoreIpodPlays } from './ipod-plays-restore.ts'
 import { identifyIpod, resolveIpodState } from './ipod-identity.ts'
 import { readClassicTrial } from './ipod-classic-trial.ts'
 import { manifestForCatalog } from './ipod-plays-archive.ts'
@@ -1292,6 +1293,12 @@ registerIpodIpc(ipc, {
   onDeviceChanged: () => sendToRenderer('ipod-device-changed', null),
   setup: { stateDir: STATE_DIR, baseUrl: () => MOBILE_BACKEND_URL.replace(/\/audio$/, ''), libraryTracks: async () => (await libraryCache.get()).tracks, isReplica: isHomeminiPlaybackClientCached, artworkModelsFile: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_artwork_models.json'), songListSigning: { python: PYTHON_CMD ?? 'python3', signerScript: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'core/ipod_hash58.py') }, classicTrial: () => readClassicTrial() },
 })
+// iPod plays a launch undid, put back once (Brief 283): once the window has the library, and again to see them land.
+for (const afterMs of [45_000, 6 * 60_000]) setTimeout(() => void restoreIpodPlays({
+  stateDir: STATE_DIR, overrides: () => overridesCache.getStrict(), blocked: () => suppressListeningWrites() || !!isSaveLocked(),
+  library: async () => ((await libraryCache.get()) as { tracks?: Array<{ id: number }> }).tracks ?? [],
+  send: (updates, s) => sendToRenderer('ipod-roundtrip', { updates, summary: { ...s, otgLists: 0, restored: true } }),
+}).then((o) => console.log(`[ipod-plays] restore: ${o}`)).catch((err) => console.warn('[ipod-plays] restore failed:', err instanceof Error ? err.message : err)), afterMs).unref()
 // The per-iPod sync's time left (Brief 269): wired around the engine, never inside it.
 const syncClock = createSyncClockKeeper({ stateDir: STATE_DIR })
 registerSyncIpc(ipc, {
@@ -10409,6 +10416,7 @@ app.whenReady().then(async () => {
 
   const menu = Menu.buildFromTemplate(menuTemplate)
   Menu.setApplicationMenu(menu)
+  app.dock?.setMenu(Menu.buildFromTemplate(buildDockMenu(sendMenuAction)))
   // Start watching library.json for external modifications so any
   // Python-script edits or out-of-band rewrites propagate into the
   // running UI instead of getting silently overwritten. Fire after

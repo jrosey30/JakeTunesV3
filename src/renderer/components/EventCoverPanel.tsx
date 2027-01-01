@@ -60,14 +60,14 @@ export default function EventCoverPanel({ playlistId, name }: { playlistId: stri
     const r = await window.electronAPI.ipodPhotoChoose?.(remoteId).catch(() => null)
     if (!r) { setNote('Photos need a newer JakeTunes.'); return }
     if (!r.ok) { if (!r.cancelled) setNote(r.error ?? 'couldn’t use that photo'); return }
-    setNote(r.homemini === 'saved' ? `${name} wears your photo, here and on the phone.` : `Your photo is kept. ${name} wears it when homemini answers.`)
+    setNote(r.homemini === 'saved' ? `${name} wears your photo, here and on the phone.` : 'Saved. It will show when you’re back online.')
     changed()
   }, [remoteId, name, changed])
 
   const useDrawing = useCallback(async () => {
     if (!remoteId) return
     const r = await window.electronAPI.ipodPhotoDrawing?.(remoteId).catch(() => null)
-    setNote(!r ? 'Photos need a newer JakeTunes.' : !r.ok ? r.error : r.homemini === 'saved' ? `${name} wears its drawn cover again.` : `${name} wears its drawn cover again when homemini answers.`)
+    setNote(!r ? 'Photos need a newer JakeTunes.' : !r.ok ? r.error : r.homemini === 'saved' ? `${name} wears its drawn cover again.` : 'Saved. It will show when you’re back online.')
     changed()
   }, [remoteId, name, changed])
 
@@ -129,8 +129,8 @@ export default function EventCoverPanel({ playlistId, name }: { playlistId: stri
         </div>
       )}
       <div className="event-cover-tools">
-        <button className="event-cover-link" onClick={() => void usePhoto()}>Use a photo…</button>
-        {hasPhoto && <button className="event-cover-link" onClick={() => void useDrawing()}>Use the drawing</button>}
+        <button className="event-cover-link" onClick={() => void usePhoto()}>Use a Photo…</button>
+        {hasPhoto && <button className="event-cover-link" onClick={() => void useDrawing()}>Use the Drawing</button>}
         {(hasPhoto || (p?.status === 'approved' && p.photo)) && (
           <button className="event-cover-link" onClick={() => void flipTone()}>{tone === 'colour' ? 'Print it in the month’s ink' : 'Show it in full colour'}</button>
         )}

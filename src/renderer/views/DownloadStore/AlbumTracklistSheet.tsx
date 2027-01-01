@@ -8,6 +8,7 @@
  * edition's row; "Save album" saves the whole record. Songs already in the
  * library say so and can't be ticked.
  */
+import { CloseIcon } from '../../components/TransportIcons'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useLibrary } from '../../context/LibraryContext'
 import { enqueue, getQueue, itemFor, subscribeQueue, type QueueOrigin } from './downloadQueue'
@@ -75,7 +76,7 @@ export default function AlbumTracklistSheet({ artist, album, origin, onSaveAlbum
             <span className="tl-sheet-title">{album}</span>
             <span className="tl-sheet-artist">{artist}</span>
           </div>
-          <button type="button" className="tl-sheet-close" onClick={onClose} title="Close (Esc)">✕</button>
+          <button type="button" className="tl-sheet-close" onClick={onClose} title="Close (Esc)" aria-label="Close"><CloseIcon size={10} /></button>
         </div>
         <EditionMenu artist={artist} album={album} onMore={onMore} />
         {tracks.loading && <div className="tl-sheet-note">Loading songs…</div>}

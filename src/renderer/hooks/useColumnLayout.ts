@@ -13,7 +13,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import {
   getColumnCache, setColumnCache, subscribeColumnCache, primeColumnCacheFromUiState,
   widenedForDateTime, orderColumnKeys, DEFAULT_HIDDEN, type ColumnState,
-  getScreenColumns, setScreenColumns, layoutForScreen, screensWithChange,
+  getScreenColumns, setScreenColumns, layoutForScreen, screensWithChange, requiredColumn, COLS_V,
 } from '../utils/columnState'
 import { SONG_COLUMNS, SONG_COLUMN_KEYS, columnsOffered, type SongColumn } from '../utils/songTableRules'
 
@@ -25,7 +25,7 @@ function saveSoon(next: ColumnState): void {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     window.dispatchEvent(new CustomEvent('jaketunes-save-columns', {
-      detail: { colWidthMap: next.widths, hiddenCols: next.hidden, columnOrder: next.order, colsV: 5 },
+      detail: { colWidthMap: next.widths, hiddenCols: next.hidden, columnOrder: next.order, colsV: COLS_V },
     }))
   }, 500)
 }
@@ -77,6 +77,8 @@ export interface ColumnLayout {
   visible: SongColumn[]
   widths: number[]
   hidden: ReadonlySet<string>
+  /** The column this list is about, which the picker leaves out (Recently Played's Last Played). */
+  required: string | null
   toggle: (key: string) => void
   setWidth: (key: string, width: number) => void
   /** Header drag: `source` lands after `target` when moving right, before it moving left. */
@@ -122,5 +124,5 @@ export function useColumnLayout(fixed?: readonly string[], screen?: string, hasE
     return { ...cur, order: next }
   }, screen), [screen])
 
-  return { ...layout, toggle, setWidth, move, fixed: !!fixedKey }
+  return { ...layout, required: requiredColumn(screen), toggle, setWidth, move, fixed: !!fixedKey }
 }

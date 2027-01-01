@@ -333,7 +333,7 @@
 }
 
 .album-art-square.album-art-drop-active {
-  outline: 2px dashed rgba(74, 144, 217, 0.8);
+  outline: 2px dashed rgba(252, 85, 1, 0.8);
   outline-offset: -2px;
 }
 
@@ -343,7 +343,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(74, 144, 217, 0.4);
+  background: rgba(252, 85, 1, 0.35);
   border-radius: 2px;
 }
 

@@ -45,7 +45,7 @@ export default function GenreIcebergView(): JSX.Element {
   return (
     <div className="gi">
       <h1 className="gi-title">Genre Iceberg</h1>
-      <p className="gi-sub">The genres everyone knows on top, the ones only diggers know at the bottom. Click a genre for your artists in it.</p>
+      <p className="gi-sub">The genres everyone knows on top, the ones only diggers know at the bottom.</p>
       <div className="gi-berg" role="table" aria-label="Genre iceberg">
         <div className="gi-row gi-tip" role="row">
           <div className="gi-lab" role="rowheader">The tip</div>

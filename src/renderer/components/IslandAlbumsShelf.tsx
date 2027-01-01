@@ -163,7 +163,7 @@ export default function IslandAlbumsShelf({ albums, findArtHash, lookupArt, requ
     return {
       key,
       title: a.name,
-      subtitle: [a.artist, a.year ? String(a.year) : '', `${a.tracks.length} tracks`].filter(Boolean).join(' · '),
+      subtitle: [a.artist, a.year ? String(a.year) : '', `${a.tracks.length} songs`].filter(Boolean).join(' · '),
       art: hash ? <AlbumArtImage hash={hash} alt="" size={96} /> : <DiscGlyph />,
     }
   }), [candidates, findArtHash])
@@ -223,7 +223,7 @@ export default function IslandAlbumsShelf({ albums, findArtHash, lookupArt, requ
       {picking !== null && (
         <PicksPicker
           title={`Island slot ${picking + 1}`}
-          sub="Complete albums only — the whole record has to be in your library, not a partial rip."
+          sub="Complete albums only."
           placeholder="Search complete albums"
           items={pickerItems}
           emptyText="No complete albums to choose from."

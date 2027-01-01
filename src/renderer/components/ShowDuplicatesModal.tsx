@@ -115,7 +115,7 @@ export default function ShowDuplicatesModal({ tracks, onClose, onDelete }: Props
       }
       setDismissed(next)
     }).catch(() => {
-      setNotice("Couldn't load duplicate-dismiss preferences.", { kind: 'error', durationMs: 4000 })
+      setNotice('Couldn’t load your hidden duplicates.', { kind: 'error', durationMs: 4000 })
     }).finally(() => {
       if (!cancelled) setDismissedLoaded(true)
     })
@@ -127,9 +127,9 @@ export default function ShowDuplicatesModal({ tracks, onClose, onDelete }: Props
     let cancelled = false
     window.electronAPI.patchUiState({ set: { [DISMISSED_KEY]: Object.fromEntries(dismissed) } }).then((r) => {
       if (cancelled || r.ok) return
-      setNotice("Couldn't save duplicate-dismiss preferences.", { kind: 'error', durationMs: 4000 })
+      setNotice('Couldn’t save that. Try again.', { kind: 'error', durationMs: 4000 })
     }).catch(() => {
-      setNotice("Couldn't save duplicate-dismiss preferences.", { kind: 'error', durationMs: 4000 })
+      setNotice('Couldn’t save that. Try again.', { kind: 'error', durationMs: 4000 })
     })
     return () => { cancelled = true }
   }, [dismissed, dismissedLoaded])
@@ -206,11 +206,7 @@ export default function ShowDuplicatesModal({ tracks, onClose, onDelete }: Props
 
         <div className="imp-body">
           <p className="imp-help">
-            Songs in your library that share the same <strong>artist + title + album</strong>. Some may be
-            intentional — different versions, AAC vs ALAC, album cut vs bonus track, full song vs clip. Review
-            each before deleting. Per-row delete only — there is no bulk action. Use{' '}
-            <strong>Not a duplicate</strong> to permanently hide a group you've already vetted; it
-            re-surfaces if a new track later joins.
+            Songs with the same title, artist and album.
           </p>
 
           {allGroups.length === 0 ? (
@@ -228,7 +224,7 @@ export default function ShowDuplicatesModal({ tracks, onClose, onDelete }: Props
               {hiddenCount > 0 && (
                 <>
                   {' · '}
-                  {hiddenCount} marked not-a-duplicate
+                  {hiddenCount} hidden
                 </>
               )}
             </div>
@@ -251,7 +247,7 @@ export default function ShowDuplicatesModal({ tracks, onClose, onDelete }: Props
                       <button
                         className="dup-group-dismiss-btn dup-group-dismiss-btn--restore"
                         onClick={() => handleRestore(g)}
-                        title="Restore — un-mark this group as not-a-duplicate"
+                        title="Show this group again"
                       >
                         Restore
                       </button>

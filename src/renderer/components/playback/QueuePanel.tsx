@@ -1,3 +1,4 @@
+import { CloseIcon } from '../TransportIcons'
 import { useState, useCallback, useImperativeHandle, forwardRef } from 'react'
 import { usePlayback } from '../../context/PlaybackContext'
 import { useLibrary } from '../../context/LibraryContext'
@@ -178,9 +179,9 @@ const QueuePanel = forwardRef<QueuePanelHandle, { onClose: () => void }>(functio
         <button
           className={`queue-repeat ${state.repeat !== 'off' ? 'queue-repeat--active' : ''}`}
           title={
-            state.repeat === 'one' ? 'Repeat One — current track replays (click to turn off)'
-            : state.repeat === 'all' ? 'Repeat All — queue loops (click for Repeat One)'
-            : 'Repeat is OFF — click to loop the queue'
+            state.repeat === 'one' ? 'Repeat: One'
+            : state.repeat === 'all' ? 'Repeat: All'
+            : 'Repeat: Off'
           }
           onClick={cycleRepeat}
         >
@@ -194,7 +195,7 @@ const QueuePanel = forwardRef<QueuePanelHandle, { onClose: () => void }>(functio
         </button>
         <button
           className={`queue-shuffle ${state.shuffle ? 'queue-shuffle--active' : ''}`}
-          title={state.shuffle ? 'Shuffle is ON — click to turn off' : 'Shuffle is OFF — click to turn on'}
+          title={state.shuffle ? 'Shuffle: On' : 'Shuffle: Off'}
           onClick={() => dispatch({ type: 'TOGGLE_SHUFFLE' })}
         >
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -207,7 +208,7 @@ const QueuePanel = forwardRef<QueuePanelHandle, { onClose: () => void }>(functio
           </svg>
         </button>
         <button className="queue-clear" onClick={() => dispatch({ type: 'CLEAR_QUEUE' })}>Clear</button>
-        <button className="queue-close" onClick={requestClose}>&times;</button>
+        <button className="queue-close" onClick={requestClose} aria-label="Close Up Next"><CloseIcon size={10} /></button>
       </div>
       {/* The Now Playing block is a DROP TARGET meaning "play this next".
           It used to have no drag handlers at all, so dropping on it — the
@@ -230,10 +231,10 @@ const QueuePanel = forwardRef<QueuePanelHandle, { onClose: () => void }>(functio
         </div>
       )}
       <div className="queue-section" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <div className="queue-section-label">Up Next ({upcoming.length})</div>
+        <div className="queue-section-label">{upcoming.length.toLocaleString()} song{upcoming.length === 1 ? '' : 's'}</div>
         <div className="queue-list" style={{ flex: 1, overflowY: 'auto' }}>
           {repeatOne && state.nowPlaying && (
-            <div className="queue-repeat-note">↻ Repeat One — “{state.nowPlaying.title}” keeps replaying until you skip.</div>
+            <div className="queue-repeat-note">Repeat One</div>
           )}
           {upcoming.length === 0 && dropIndex === null && state.repeat === 'off' && (
             <div className="queue-empty">No upcoming songs</div>
@@ -274,7 +275,7 @@ const QueuePanel = forwardRef<QueuePanelHandle, { onClose: () => void }>(functio
             <div className="queue-drop-indicator" />
           )}
           {repeatAll && state.queue.length > 0 && (
-            <div className="queue-repeat-note queue-repeat-note--loop">↻ Repeat All — loops back to the top after the last song.</div>
+            <div className="queue-repeat-note queue-repeat-note--loop">Repeat All</div>
           )}
         </div>
       </div>

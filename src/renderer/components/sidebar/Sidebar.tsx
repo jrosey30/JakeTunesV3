@@ -115,8 +115,9 @@ const libraryItems: { label: string; view: ViewName; highlight?: string }[] = [
   // future ships add Listening Stats / Picks / Music News / Bandsintown.
   { label: 'Home', view: 'home' },
   { label: 'Songs', view: 'songs' },
-  { label: 'Artists', view: 'artists' },
+  // Albums first, as in the Go menu, its keys (⌘3, ⌘4) and the phone's tabs.
   { label: 'Albums', view: 'albums' },
+  { label: 'Artists', view: 'artists' },
   { label: 'Full Sets', view: 'concerts' },
   // Radio (2026-12-13, Jake: "jaketunes radio enters jaketunes under full sets in side bar";
   // then "'jaketunes radio' should just say 'Radio'").
@@ -1091,20 +1092,20 @@ export default function Sidebar() {
             ...(photoKeyForPlaylist(plCtxMenu.playlistId) ? [
               { separator: true as const },
               ...(parseIpodListPlaylistId(plCtxMenu.playlistId) ? [
-                { label: 'iPod color…', onClick: () => {
+                { label: 'iPod Color…', onClick: () => {
                   const deviceId = parseIpodListPlaylistId(plCtxMenu.playlistId)
                   if (deviceId) setIpodColorAt({ x: plCtxMenu.x, y: plCtxMenu.y, deviceId })
                   setPlCtxMenu(null)
                 } },
               ] : []),
-              { label: 'Use a photo…', onClick: () => {
+              { label: 'Use a Photo…', onClick: () => {
                 const { playlistId, playlistName } = plCtxMenu
                 setPlCtxMenu(null)
                 void chooseIpodPhoto(playlistId, playlistName.split(' · ')[0]).then((r) => {
                   if (r.line) setNotice(r.line, { kind: r.ok ? 'info' : 'error', durationMs: 6000 })
                 })
               } },
-              { label: 'Use the drawing', disabled: !ctxHasPhoto, onClick: () => {
+              { label: 'Use the Drawing', disabled: !ctxHasPhoto, onClick: () => {
                 const { playlistId, playlistName } = plCtxMenu
                 setPlCtxMenu(null)
                 void backToIpodDrawing(playlistId, playlistName.split(' · ')[0]).then((r) => {
@@ -1181,8 +1182,8 @@ export default function Sidebar() {
       <IpodPlaylistQuestion />
       {deleteConfirm && (
         <ConfirmDialog
-          message={`Delete the playlist "${deleteConfirm.name}"?`}
-          detail="The songs will remain in your library."
+          message={`Delete “${deleteConfirm.name}”?`}
+          detail="The songs stay in your library."
           confirmLabel="Delete"
           onConfirm={() => {
             dispatch({ type: 'REMOVE_PLAYLIST', id: deleteConfirm.id })

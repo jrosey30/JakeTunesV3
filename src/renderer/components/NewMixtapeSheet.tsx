@@ -46,7 +46,6 @@ export default function NewMixtapeSheet({ onClose }: Props) {
           <>
             <div className="activity-sheet-head">
               <h2 className="activity-sheet-title">New Mixtape</h2>
-              <p className="activity-sheet-sub">Two ways to make a tape. Both end up on the same shelf.</p>
             </div>
             <div className="newmix-doors">
               <button type="button" className="newmix-door" onClick={() => setStage('blank')}>
@@ -91,7 +90,7 @@ export default function NewMixtapeSheet({ onClose }: Props) {
                 )
               })}
               {selectedTracks.length < 2 && pickablePlaylists.length === 0 && (
-                <p className="mixsheet-error">No playlists with 2+ songs and nothing selected — select some songs first.</p>
+                <p className="mixsheet-error">Select some songs first.</p>
               )}
             </div>
             <div className="activity-sheet-actions">

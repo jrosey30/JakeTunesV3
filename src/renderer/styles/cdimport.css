@@ -70,7 +70,7 @@
 }
 
 .cd-header-album:focus {
-  border-bottom: 1px solid #4a90d9;
+  border-bottom: 1px solid var(--brand-orange);
 }
 
 .cd-header-album--static {
@@ -91,7 +91,7 @@
 }
 
 .cd-header-artist:focus {
-  border-bottom: 1px solid #4a90d9;
+  border-bottom: 1px solid var(--brand-orange);
 }
 
 .cd-header-artist--static {
@@ -124,7 +124,7 @@
 }
 
 .cd-meta-input:focus {
-  border-color: #4a90d9;
+  border-color: var(--brand-orange);
 }
 
 .cd-meta-input--year {
@@ -150,7 +150,7 @@
 }
 
 .cd-format-select:focus {
-  border-color: #4a90d9;
+  border-color: var(--brand-orange);
 }
 
 .cd-format-select:disabled {
@@ -235,7 +235,7 @@
 
 .cd-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #4a90d9, #3a7dc8);
+  background: var(--brand-orange);
   transition: width var(--motion-normal) var(--motion-ease);
   border-radius: 0 2px 2px 0;
 }
@@ -364,7 +364,7 @@
 
 .cd-track-title-input:focus {
   background: #fff;
-  border-bottom: 1px solid #4a90d9;
+  border-bottom: 1px solid var(--brand-orange);
 }
 
 .cd-track-duration {

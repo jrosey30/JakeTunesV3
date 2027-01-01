@@ -829,8 +829,8 @@ const electronAPI = {
     ipcRenderer.invoke('ipod-artwork-remember', family),
   refreshDeezerPreview: (artist: string, title: string): Promise<{ ok: boolean; previewUrl?: string }> =>
     ipcRenderer.invoke('refresh-deezer-preview', artist, title),
-  onIpodRoundTrip: (callback: (payload: { updates: Array<{ id: number; field: string; value: number }>; summary: { plays: number; tracks: number; otgLists: number } }) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, payload: { updates: Array<{ id: number; field: string; value: number }>; summary: { plays: number; tracks: number; otgLists: number } }) => callback(payload)
+  onIpodRoundTrip: (callback: (payload: { updates: Array<{ id: number; field: string; value: number }>; summary: { plays: number; tracks: number; otgLists: number; restored?: boolean } }) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: { updates: Array<{ id: number; field: string; value: number }>; summary: { plays: number; tracks: number; otgLists: number; restored?: boolean } }) => callback(payload)
     ipcRenderer.on('ipod-roundtrip', handler)
     return () => { ipcRenderer.removeListener('ipod-roundtrip', handler) }
   },
@@ -1403,6 +1403,9 @@ const electronAPI = {
     ipcRenderer.on('plays-elsewhere-updated', handler)
     return () => { ipcRenderer.removeListener('plays-elsewhere-updated', handler) }
   },
+  // 2027-01-01: when a song was last heard here, finished or not (src/common/recently-heard.ts).
+  recentlyHeardGet: (): Promise<unknown> => ipcRenderer.invoke('recently-heard:get'),
+  recentlyHeardNote: (id: number): Promise<unknown> => ipcRenderer.invoke('recently-heard:note', id),
   // 2026-10-20 — Listen More Weekly: homemini's weekly playlist (song ids in
   // order), cached in main (src/main/listen-more-weekly-client.ts).
   listenMoreWeeklyGet: (): Promise<unknown> => ipcRenderer.invoke('listen-more-weekly:get'),

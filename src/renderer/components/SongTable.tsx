@@ -252,7 +252,7 @@ const SongRow = memo(function SongRow(p: RowProps) {
                 {track.audioMissing && (
                   <span
                     className="songs-cell-missing-badge"
-                    title="JakeTunes can't find this song's audio file. The library entry is kept — re-import the file to play it again."
+                    title="The file is missing. Import it again to play it."
                     aria-label="Audio file missing"
                   >!</span>
                 )}
@@ -261,7 +261,7 @@ const SongRow = memo(function SongRow(p: RowProps) {
                 {(p.downloaded || p.downloading) && (
                   <span
                     className={p.downloading ? 'title-row-dl title-row-dl--loading' : 'title-row-dl'}
-                    title={p.downloading ? 'Downloading…' : 'Downloaded for offline — plays instantly'}
+                    title={p.downloading ? 'Downloading…' : 'Downloaded'}
                     aria-label={p.downloading ? 'Downloading' : 'Downloaded'}
                   >
                     <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
@@ -926,7 +926,7 @@ export default function SongTable(props: SongTableProps): JSX.Element {
             ...(columns.fixed ? [] : [{ separator: true as const }]),
             // A page's own short set has no picker: only the shared layout is Jake's to edit.
             ...(columns.fixed ? [] : columns.ordered)
-              .filter((c) => !ALWAYS_VISIBLE.has(c.key))
+              .filter((c) => !ALWAYS_VISIBLE.has(c.key) && c.key !== columns.required)
               .map((c) => ({
                 label: c.label,
                 checked: !columns.hidden.has(c.key),

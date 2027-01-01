@@ -17,10 +17,10 @@ test('a timeout, an answer from the hub, and no answer at all are told apart', (
 
 test('each reason is said in words, never silence', () => {
   assert.match(vibeFailureLine('timeout'), /took too long/)
-  assert.match(vibeFailureLine('unreachable'), /reach the hub/)
+  assert.match(vibeFailureLine('unreachable'), /^Offline\./)
   assert.match(vibeFailureLine('none-here'), /on this Mac/)
-  assert.match(vibeFailureLine('http-401'), /recognize this Mac/)
+  assert.match(vibeFailureLine('http-401'), /Try again/)
   assert.match(vibeFailureLine('http-422'), /Nothing in your library/)
-  assert.match(vibeFailureLine('http-500'), /answered 500/)
+  assert.match(vibeFailureLine('http-500'), /Try again/)
   for (const odd of [undefined, null, '', 'backend exploded']) assert.ok(vibeFailureLine(odd).length > 10)
 })

@@ -53,7 +53,7 @@ export function IpodColorPicker({ deviceId, ipodName, current, x, y, onClose, on
       if (!r.ok) { setError(r.error); return }
       onSaved?.(r.homemini === 'saved'
         ? `${ipodName} is ${color.startsWith('#') ? 'a custom colour' : color} now.`
-        : `${ipodName} is ${color.startsWith('#') ? 'a custom colour' : color} now. The phone gets it when homemini answers.`)
+        : `${ipodName} is ${color.startsWith('#') ? 'a custom colour' : color} now. Your phone gets it when you’re back online.`)
       onClose()
     })
   }

@@ -33,17 +33,17 @@ export function vibeFailureCode(o: { status?: number; error?: unknown }): string
 /** The line the vibe sheet shows for a reason code. */
 export function vibeFailureLine(code: string | undefined | null): string {
   switch (code) {
-    case 'timeout': return 'The hub took too long. Try again.'
-    case 'unreachable': return 'Can’t reach the hub right now.'
+    case 'timeout': return 'That took too long. Try again.'
+    case 'unreachable': return 'Offline. Try again when you’re back online.'
     case 'none-here': return 'None of those songs are on this Mac.'
   }
   const m = /^http-(\d+)$/.exec(code ?? '')
   if (m) {
     const status = Number(m[1])
-    if (status === 401) return 'The hub didn’t recognize this Mac.'
+    if (status === 401) return 'That didn’t work. Try again.'
     if (status === 422) return 'Nothing in your library matched that vibe.'
-    if (status === 503) return 'The hub can’t make vibes right now.'
-    return `The hub answered ${status}. Try again.`
+    if (status === 503) return 'No vibes right now. Try again later.'
+    return 'That didn’t work. Try again.'
   }
   return 'Couldn’t build that vibe. Try a different mood.'
 }

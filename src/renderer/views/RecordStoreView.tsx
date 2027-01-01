@@ -317,7 +317,7 @@ export default function RecordStoreView(): JSX.Element {
         </>
       )}
       {!inBack && left === 0 && answered && (
-        <p className="rs-empty">{!page ? 'homemini isn’t answering, so the store can’t open right now.' : page.week ? 'That’s all of them. New records come every morning.' : 'The first records come in the morning.'}</p>
+        <p className="rs-empty">{!page ? 'Offline' : page.week ? 'That’s all of them. New records come every morning.' : 'The first records come in the morning.'}</p>
       )}
       {open && <RecordSheet record={open} here={here.get(open.id) ?? 0} onNotForMe={notForMe} onClose={() => setOpen(null)} />}
       {/* Outside the page: a scrolling container holds a "fixed" child to itself, a page away. */}

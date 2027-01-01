@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  layoutForScreen, screensWithChange, parseScreenColumns, type ColumnState,
+  layoutForScreen, screensWithChange, parseScreenColumns, primeColumnCacheFromUiState, getColumnCache, requiredColumn, DEFAULT_HIDDEN, type ColumnState,
 } from '../../renderer/utils/columnState.ts'
 
 const read = (p: string): string => readFileSync(join(import.meta.dirname, '../..', p), 'utf8')
@@ -45,5 +45,44 @@ describe('columns per screen', () => {
     assert.match(read('renderer/components/SongTable.tsx'), /useColumnLayout\(fixedColumns, scrollKey\b/)
     assert.match(read('renderer/hooks/useColumnLayout.ts'), /entries: \{ columnsByScreen: \{ \[screen\]: next \} \}/)
     assert.match(read('renderer/App.tsx'), /primeScreenColumns\(ui\.columnsByScreen\)/)
+  })
+})
+
+/** Jake (2027-01-01): "in recently played, the column for recently played needs to be there, it doesnt need to be a column on any other page. it can be if i so choose". */
+describe('Last Played', () => {
+  const RP = 'smart-playlist:recently-played'
+  const his: ColumnState = { hidden: ['bpm', 'lastPlayedAt'], widths: {}, order: ['playing', 'title', 'time', 'artist', 'album', 'genre', 'lastPlayedAt'] }
+  it('is always on Recently Played, next to the album', () => {
+    const got = layoutForScreen(his, {}, RP)
+    assert.deepEqual(got.hidden, ['bpm'])
+    assert.deepEqual(got.order, ['playing', 'title', 'time', 'artist', 'album', 'lastPlayedAt', 'genre'])
+    assert.equal(requiredColumn(RP), 'lastPlayedAt')
+  })
+  it('even when that list was saved without it, and then where he put it', () => {
+    const own: ColumnState = { hidden: ['lastPlayedAt'], widths: {}, order: ['title', 'lastPlayedAt', 'artist'] }
+    const got = layoutForScreen(his, { [RP]: own }, RP)
+    assert.deepEqual(got.hidden, [])
+    assert.deepEqual(got.order, own.order)
+  })
+  it('the same answer twice is the same object (a new one each look would redraw the table for ever)', () => {
+    assert.equal(layoutForScreen(his, {}, RP), layoutForScreen(his, {}, RP))
+  })
+  it('is off on every other list until he turns it on there', () => {
+    assert.ok(DEFAULT_HIDDEN.includes('lastPlayedAt'))
+    for (const s of ['songs', 'smart-playlist:recently-added', 'playlist:7', undefined]) {
+      assert.ok(layoutForScreen(his, {}, s).hidden.includes('lastPlayedAt'))
+      assert.equal(requiredColumn(s), null)
+    }
+    const on = screensWithChange(his, {}, 'songs', show('lastPlayedAt'))
+    assert.ok(!layoutForScreen(his, on, 'songs').hidden.includes('lastPlayedAt'))
+  })
+  it('an older save hides it once; turned on after that, it stays on', () => {
+    primeColumnCacheFromUiState({ hiddenCols: ['bpm'], colsV: 5 })
+    assert.ok(getColumnCache()!.hidden.includes('lastPlayedAt'))
+    primeColumnCacheFromUiState({ hiddenCols: ['bpm'], colsV: 6 })
+    assert.ok(!getColumnCache()!.hidden.includes('lastPlayedAt'))
+  })
+  it('the picker on Recently Played does not offer to remove it', () => {
+    assert.match(read('renderer/components/SongTable.tsx'), /c\.key !== columns\.required/)
   })
 })

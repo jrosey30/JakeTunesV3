@@ -1060,7 +1060,7 @@ declare global {
       /** Remember which iPod the plugged-in one is ('none' = no colour screen). */
       rememberIpodArtworkFamily?: (family: string) => Promise<{ ok: boolean; error?: string }>
   refreshDeezerPreview: (artist: string, title: string) => Promise<{ ok: boolean; previewUrl?: string }>
-  onIpodRoundTrip: (callback: (payload: { updates: Array<{ id: number; field: string; value: number }>; summary: { plays: number; tracks: number; otgLists: number } }) => void) => () => void
+  onIpodRoundTrip: (callback: (payload: { updates: Array<{ id: number; field: string; value: number }>; summary: { plays: number; tracks: number; otgLists: number; restored?: boolean } }) => void) => () => void
   onSyncProgress: (callback: (progress: { phase: 'copy' | 'preflight' | 'db' | 'verify' | 'cancelled' | 'error'; current: number; total: number; title: string; mode?: 'swap' | 'full'; summary?: string; leftEnds?: [number, number] }) => void) => () => void
       onStateSaveLocked: (callback: (info: { reason: string }) => void) => () => void
       planIpodSync?: (tracks: Array<{
@@ -1403,6 +1403,8 @@ declare global {
       homeShelvesLocalPlays?: () => Promise<{ ok: boolean; plays?: Array<{ id: number | string; ts: number }> }>
       onHomeShelvesUpdated?: (callback: (state: import('../common/home-shelves-doc').HomeShelvesState) => void) => () => void
       // 2026-10-20 — the phone's and workmini's plays, display only; see src/common/plays-elsewhere.ts.
+      recentlyHeardGet?: () => Promise<{ ok: boolean; heard: Record<string, number> }>
+      recentlyHeardNote?: (id: number) => Promise<{ ok: boolean }>
       playsElsewhereGet?: () => Promise<{ ok: boolean; state?: import('../common/plays-elsewhere').PlaysElsewhereState }>
       onPlaysElsewhereUpdated?: (callback: (state: import('../common/plays-elsewhere').PlaysElsewhereState) => void) => () => void
       // 2026-10-20 — Listen More Weekly (homemini's weekly playlist); see src/main/listen-more-weekly-client.ts.

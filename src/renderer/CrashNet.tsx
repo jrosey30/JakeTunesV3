@@ -58,9 +58,9 @@ export class CrashNet extends React.Component<{ children: React.ReactNode }, Sta
     return (
       <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f4f2ed', fontFamily: 'system-ui' }}>
         <div style={{ textAlign: 'center', maxWidth: 420 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: '#1a1a1a', marginBottom: 6 }}>JakeTunes hit a wall.</div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: '#1a1a1a', marginBottom: 6 }}>Something went wrong.</div>
           <div style={{ fontSize: 12, color: '#8a8275', marginBottom: 14 }}>
-            The crash is recorded in the flight log. Your library is untouched.
+            Your library is safe.
           </div>
           <button
             onClick={() => window.location.reload()}
