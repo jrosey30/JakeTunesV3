@@ -135,6 +135,51 @@ describe('a rename made while a read is still out', () => {
     assert.deepEqual(await read, { name: 'New Name', custom: 'New Name', pending: false })
     assert.deepEqual(await localTop1000NameView(stateDir), { name: 'New Name', custom: 'New Name', pending: false })
   })
+
+  // 2026-12-17, CI: the rename was already counted but not on disk yet when the read looked
+  // for a waiting one, so the read took homemini's older answer for a newer one and kept it.
+  // homemini here answers as the real one does: the name it had when it was asked.
+  it('a read that starts while the rename is being written down doesn\'t bring the old name back', async () => {
+    for (let round = 0; round < 25; round++) {
+      const stateDir = join(tmp(), 'not', 'made', 'yet')
+      let homemini = 'Old Name'
+      let release!: () => void
+      const gate = new Promise<void>((r) => { release = r })
+      const deps: Top1000NameDeps = {
+        stateDir,
+        warn: () => {},
+        get: async () => { const had = homemini; await gate; return { custom: had } },
+        put: async (custom) => { homemini = custom ?? 'Top 1000'; return 'done' },
+      }
+      const renamed = setTop1000Name(deps, 'New Name', [])
+      const read = readTop1000Name(deps)
+      await renamed
+      release()
+      assert.equal((await read).name, 'New Name', `shown, round ${round}`)
+      assert.equal((await localTop1000NameView(stateDir)).name, 'New Name', `kept, round ${round}`)
+    }
+  })
+
+  it('an older rename still on its way to homemini is not kept over a newer one', async () => {
+    const stateDir = tmp()
+    writeFileSync(join(stateDir, PENDING_FILE), JSON.stringify({ name: 'First Name' }))
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    let sending!: () => void
+    const out = new Promise<void>((r) => { sending = r })
+    const deps: Top1000NameDeps = {
+      stateDir,
+      warn: () => {},
+      get: async () => undefined,
+      put: async (custom) => { if (custom === 'First Name') { sending(); await gate } return 'done' },
+    }
+    const read = readTop1000Name(deps)          // sends the waiting rename first
+    await out
+    assert.equal((await setTop1000Name(deps, 'Second Name', [])).ok, true)
+    release()
+    assert.deepEqual(await read, { name: 'Second Name', custom: 'Second Name', pending: false })
+    assert.deepEqual(await localTop1000NameView(stateDir), { name: 'Second Name', custom: 'Second Name', pending: false })
+  })
 })
 
 describe('the Top 1000\'s name from this Mac\'s disk', () => {
