@@ -87,24 +87,24 @@ export function setScreenColumns(next: Record<string, ColumnState>): void {
 }
 
 /** The layout a list shows. Pure. */
-export function layoutForScreen(base: ColumnState, saved: Record<string, ColumnState>, screen: string | undefined): ColumnState {
+export function layoutForScreen(base: ColumnState, saved: Record<string, ColumnState>, screen: string | undefined, defaults: readonly string[] = []): ColumnState {
   const own = screen ? saved[screen] : undefined
   const layout = own ?? base
   const need = screen ? LIST_COLUMN[screen] : undefined
-  return need ? withListColumn(layout, need, !own) : layout
+  return need ? withListColumn(layout, need, !own, defaults) : layout
 }
 
 // One answer per layout: a fresh object each time would draw the table again at every look.
 const listed = new WeakMap<ColumnState, ColumnState>()
-function withListColumn(layout: ColumnState, need: { key: string; after: string }, place: boolean): ColumnState {
+function withListColumn(layout: ColumnState, need: { key: string; after: string }, place: boolean, defaults: readonly string[]): ColumnState {
   const known = listed.get(layout)
   if (known) return known
   let order = layout.order
-  if (place && order.length > 0) {
+  // Never arranged (a new Mac): the app's own order, or the column would land at the far end.
+  if (place && order.length === 0) order = [...defaults]
+  if (place) {
     order = order.filter((k) => k !== need.key)
     order.splice(order.indexOf(need.after) + 1 || order.length, 0, need.key)
-  } else if (place) {
-    order = ['playing', 'title', 'time', 'artist', need.after, need.key]
   }
   const next = { ...layout, hidden: layout.hidden.filter((k) => k !== need.key), order }
   listed.set(layout, next)
@@ -114,8 +114,9 @@ function withListColumn(layout: ColumnState, need: { key: string; after: string 
 /** `saved` with `change` applied to one list, starting from what that list shows now. Pure. */
 export function screensWithChange(
   base: ColumnState, saved: Record<string, ColumnState>, screen: string, change: (cur: ColumnState) => ColumnState,
+  defaults: readonly string[] = [],
 ): Record<string, ColumnState> {
-  return { ...saved, [screen]: change(layoutForScreen(base, saved, screen)) }
+  return { ...saved, [screen]: change(layoutForScreen(base, saved, screen, defaults)) }
 }
 
 const strings = (v: unknown): string[] | null =>

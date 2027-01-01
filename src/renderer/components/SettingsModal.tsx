@@ -58,7 +58,7 @@ function CorrelationMeter() {
   return (
     <div style={{ marginTop: 8 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#8d867a', marginBottom: 3 }}>
-        <span>L/R correlation</span>
+        <span>Left and right</span>
         <span style={{ color, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{corr.toFixed(2)}</span>
       </div>
       <div style={{ position: 'relative', height: 8, background: '#e8e4dc', borderRadius: 4, overflow: 'hidden' }}>
@@ -67,7 +67,7 @@ function CorrelationMeter() {
         <div style={{ position: 'absolute', left: `calc(${pct}% - 2px)`, top: 0, bottom: 0, width: 4, background: color, borderRadius: 2, transition: 'left var(--motion-instant) linear' }} />
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: '#b3ab9d', marginTop: 2 }}>
-        <span>−1 · out of phase</span><span>0.3</span><span>+1 · mono</span>
+        <span>Opposite</span><span>0.3</span><span>Mono</span>
       </div>
     </div>
   )
@@ -505,7 +505,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                 })()}
                 <CorrelationMeter />
                 <p className="imp-help" style={{ marginTop: 6 }}>
-                  Keep the meter above 0.3.
+                  Below 0.3, music can sound thin on a single speaker.
                 </p>
               </div>
 
@@ -514,7 +514,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   and ~260 µs late, the way a head does it for speakers. */}
               <div style={{ marginBottom: 18, paddingBottom: 16, borderBottom: '1px solid #e0ded8' }}>
                 <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, fontWeight: 600 }}>
-                  <span>Headphone crossfeed <span style={{ fontWeight: 400, color: '#8a857c' }}>— headphones only; on speakers it just narrows the image</span></span>
+                  <span>Headphone Crossfeed</span>
                   <input
                     type="checkbox"
                     checked={draft.audio.crossfeedOn}
@@ -543,10 +543,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   />
                 </div>
                 <p className="imp-help" style={{ marginTop: 6 }}>
-                  For headphones only — biggest win on hard-panned '60s/'70s mixes
-                  (drums all-left, vocals all-right stops being exhausting). 100% is
-                  the standard bs2b setting. Leave off on speakers; the room does this
-                  for free.
+                  For old recordings that put a whole instrument in one ear. Leave it off on speakers.
                 </p>
               </div>
 
@@ -559,7 +556,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     eq: { ...draft.eq, enabled: e.target.checked },
                   })}
                 />
-                <span>Equalizer enabled</span>
+                <span>Equalizer</span>
               </label>
 
               <div style={{ opacity: draft.eq.enabled ? 1 : 0.4, transition: 'opacity var(--motion-instant) var(--motion-ease)' }}>
@@ -688,7 +685,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   (Jake: "stats move to settings"). */}
               <LibraryStatsSection />
               <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: '#3a3a3a' }}>
-                Import format
+                Import Format
               </label>
               <select
                 value={draft.library.defaultImportFormat}
@@ -719,12 +716,12 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     inbox: { ...draft.inbox, enabled: e.target.checked },
                   })}
                 />
-                <span>Auto-import from inbox folder</span>
+                <span>Import From a Folder</span>
               </label>
 
               <div style={{ opacity: draft.inbox.enabled ? 1 : 0.4, transition: 'opacity var(--motion-instant) var(--motion-ease)' }}>
                 <label style={{ display: 'block', fontSize: 12, color: '#3a3a3a', marginBottom: 4 }}>
-                  Inbox folder
+                  Folder
                 </label>
                 <input
                   type="text"
@@ -763,7 +760,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     }).catch(() => setOffloadMsg('Couldn’t check. Nothing was changed.')).finally(() => setOffloadBusy(false))
                   }}
                 />
-                <span>Keep songs on the home server</span>
+                <span>Keep Songs on the Home Server</span>
               </label>
               <p className="imp-help" style={{ marginTop: 8 }}>
                 Frees space on this Mac. A song leaves this Mac only once the home server has the exact same file, and it plays the same. Turning this off stops moving songs; the ones already moved keep playing.
@@ -773,7 +770,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   setOffloadBusy(true); setOffloadMsg('Checking…')
                   void window.electronAPI.offloadCheck().then((r) => setOffloadMsg(r.ok && r.counts ? countsLine(r.counts) : 'Couldn’t check. Try again later.'))
                     .catch(() => setOffloadMsg('Couldn’t check. Try again later.')).finally(() => setOffloadBusy(false))
-                }}>Check first</button>
+                }}>Check First</button>
                 {offloadMsg && <span style={{ color: '#555' }}>{offloadMsg}</span>}
               </div>
 
@@ -914,7 +911,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     disabled={backupBusy}
                     onClick={handleCreateBackup}
                     style={{ fontSize: 12, padding: '4px 12px', border: '1px solid #9bb0c2', borderRadius: 4, background: '#fff', cursor: backupBusy ? 'default' : 'pointer' }}
-                  >Back up now</button>
+                  >Back Up Now</button>
                 </div>
                 <p className="imp-help" style={{ marginTop: 0, marginBottom: 8, fontSize: 11 }}>
                   Your library is saved here as it changes (the newest 20). Restoring one saves today’s library first, so you can undo it.
@@ -972,7 +969,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
 
               <div style={{ opacity: draft.audio.callRouteEnabled ? 1 : 0.4, transition: 'opacity var(--motion-instant) var(--motion-ease)' }}>
                 <label style={{ display: 'block', fontSize: 12, color: '#3a3a3a', marginBottom: 4 }}>
-                  Speaker to use during calls
+                  Speaker During Calls
                 </label>
                 <select
                   value={draft.audio.callRouteDeviceLabel}
@@ -983,7 +980,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   })}
                   style={{ width: '100%', padding: 6, fontSize: 13 }}
                 >
-                  <option value="">— Select a speaker —</option>
+                  <option value="">Choose a speaker</option>
                   {audioDevices
                     .filter(d => d.transport !== 'builtin')
                     .map(d => (
@@ -1011,7 +1008,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
           {tab === 'AI' && (
             <>
               <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: '#3a3a3a' }}>
-                Default host
+                Host
               </label>
               <div style={{ display: 'flex', gap: 16, marginBottom: 6 }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1052,10 +1049,10 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     ai: { ...draft.ai, musicManVoiceEnabled: e.target.checked },
                   })}
                 />
-                <span>Voice (ElevenLabs)</span>
+                <span>Voice</span>
               </label>
               <p className="imp-help" style={{ marginTop: 0, marginBottom: 16 }}>
-                When off, your selected host chats in text only. Saves ElevenLabs credits on quiet days.
+                Off means text only.
               </p>
 
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -1067,7 +1064,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     ai: { ...draft.ai, larryChimesIn: e.target.checked },
                   })}
                 />
-                <span>Larry chimes in</span>
+                <span>Larry Chimes In</span>
               </label>
               <p className="imp-help" style={{ marginTop: 0, marginBottom: 16 }}>
                 When you ask the Music Man with the mic, Larry may add one line after him. Only when he has something to say, and never every time.
@@ -1080,7 +1077,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   The raw key is never returned by load-app-settings;
                   exaConfigured tells us one is already stored in main. */}
               <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: '#3a3a3a' }}>
-                Exa.ai API key (optional — augments artist facts)
+                Exa.ai API Key (optional)
               </label>
               <input
                 type="password"
@@ -1113,7 +1110,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
               </p>
 
               <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: '#3a3a3a' }}>
-                Most questions to the hosts in a day
+                Questions per Day, at Most
               </label>
               <input
                 type="number"

@@ -151,7 +151,7 @@ describe('offload keeps its rules', () => {
   const ipc = read('main/ipc/offload-ipc.ts')
   const settings = read('renderer/components/SettingsModal.tsx')
   test('a dry run is reachable ("Check first") and turning the switch on counts, then asks natively with the count (2)', async () => {
-    assert.match(settings, />Check first<\/button>/)
+    assert.match(settings, />Check First<\/button>/)
     assert.match(settings, /window\.electronAPI\.offloadCheck\(\)/)
     assert.match(settings, /window\.electronAPI\.offloadConfirm\(\)\.then\(\(r\) => \{[\s\S]*?if \(r\.ok\) setDraft/, 'only a yes turns the switch on')
     const confirm = ipc.slice(ipc.indexOf("ipc.handle('offload-audio-confirm'"), ipc.indexOf("ipc.handle('offload-audio-start'"))

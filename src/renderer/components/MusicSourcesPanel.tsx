@@ -107,7 +107,7 @@ export default function MusicSourcesPanel({ onQobuzChange, onStatusChange }: {
           </>
         )}
         {qMsg && <div className={`download-result ${qMsg.ok ? 'download-result--ok' : 'download-result--err'}`}>{qMsg.msg}</div>}
-        <div className="download-hint download-hint--sub">Saved to streamrip’s config on this Mac — your credentials never leave your machine or go through chat.</div>
+        <div className="download-hint download-hint--sub">Your sign-in stays on this Mac.</div>
       </section>
 
       {/* ── The tool the downloads run on ── */}
@@ -125,7 +125,7 @@ export default function MusicSourcesPanel({ onQobuzChange, onStatusChange }: {
                 from "installed but can't start" — those need different fixes,
                 and the old blanket message sent Jake to `pipx install
                 streamrip` for a broken Homebrew dependency (2026-08-08). */}
-            {status.reason || <>streamrip (the <code>rip</code> command) wasn’t found. Install it with <code>pipx install streamrip</code>, then reopen this view.</>}
+            {status.reason || <>streamrip (the <code>rip</code> command) wasn’t found. Install it with <code>pipx install streamrip</code>, then open Preferences again.</>}
           </div>
         )}
       </section>

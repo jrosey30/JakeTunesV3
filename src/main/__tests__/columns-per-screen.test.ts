@@ -58,6 +58,11 @@ describe('Last Played', () => {
     assert.deepEqual(got.order, ['playing', 'title', 'time', 'artist', 'album', 'lastPlayedAt', 'genre'])
     assert.equal(requiredColumn(RP), 'lastPlayedAt')
   })
+  it('next to the album on a Mac where no column was ever moved', () => {
+    const fresh: ColumnState = { hidden: [...DEFAULT_HIDDEN], widths: {}, order: [] }
+    const got = layoutForScreen(fresh, {}, RP, ['title', 'artist', 'album', 'genre', 'dateAdded', 'lastPlayedAt', 'playCount'])
+    assert.deepEqual(got.order, ['title', 'artist', 'album', 'lastPlayedAt', 'genre', 'dateAdded', 'playCount'])
+  })
   it('even when that list was saved without it, and then where he put it', () => {
     const own: ColumnState = { hidden: ['lastPlayedAt'], widths: {}, order: ['title', 'lastPlayedAt', 'artist'] }
     const got = layoutForScreen(his, { [RP]: own }, RP)

@@ -33,7 +33,7 @@ function saveSoon(next: ColumnState): void {
 function update(change: (cur: ColumnState) => ColumnState, screen?: string): void {
   if (screen) {
     // This list's own layout (2026-12-13): every other list is left as it is.
-    const screens = screensWithChange(read(), getScreenColumns(), screen, change)
+    const screens = screensWithChange(read(), getScreenColumns(), screen, change, SONG_COLUMN_KEYS)
     setScreenColumns(screens)
     saveScreenSoon(screen, screens[screen])
     return
@@ -93,7 +93,7 @@ export interface ColumnLayout {
  * `hasEditions`: the list's songs came from editions, so it has that column (Justification).
  */
 export function useColumnLayout(fixed?: readonly string[], screen?: string, hasEditions = false): ColumnLayout & { fixed: boolean } {
-  const readScreen = useCallback(() => layoutForScreen(read(), getScreenColumns(), screen), [screen])
+  const readScreen = useCallback(() => layoutForScreen(read(), getScreenColumns(), screen, SONG_COLUMN_KEYS), [screen])
   const state = useSyncExternalStore(subscribeColumnCache, readScreen)
   const fixedKey = (fixed ?? []).join(',')
   const layout = useMemo(() => {

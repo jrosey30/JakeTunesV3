@@ -915,7 +915,8 @@
    the two cards stack. */
 .music-sources { display: grid; gap: 10px; }
 .dl-setup-grid > .music-sources { display: contents; }
-.settings-music-sources .dl-setup-card { margin: 0; }
+.settings-music-sources .music-sources { grid-template-columns: minmax(0, 1fr); }
+.settings-music-sources .dl-setup-card { margin: 0; width: auto; max-width: 100%; box-sizing: border-box; }
 
 /* Record Shop → Browse (step 5 slice 4): the search field shares its row
    with "Add by link"; no page heading, the tab is the heading. */
