@@ -21,6 +21,7 @@ import { groupTracksIntoAlbums, type Album } from '../utils/albumGroups'
 // V5 Live Concert Mode — declared-set lookups for the context menu.
 import { useSyncExternalStore } from 'react'
 import { getPageFilter, setPageFilter, subscribePageFilter } from '../utils/pageFilter'
+import { filterRows } from '../utils/closeWords'
 import { subscribeLiveSets, getLiveSetsSnapshot, ensureLiveSetsLoaded } from '../liveSets'
 import { verifyLiveSetCompleteness } from '../utils/liveSetCompleteness'
 import '../styles/albums.css'
@@ -85,13 +86,8 @@ export default function AlbumsView() {
   const effectiveQuery = albFilter.trim().toLowerCase()
   const filteredAlbums = useMemo(() => {
     if (!effectiveQuery) return albums
-    const q = effectiveQuery
-    return albums.filter(a =>
-      a.name.toLowerCase().includes(q) ||
-      a.artist.toLowerCase().includes(q) ||
-      a.artists.some(art => art.toLowerCase().includes(q)) ||
-      a.tracks.some(t => (t.title || '').toLowerCase().includes(q)),
-    )
+    // One field a line, so words never match across two of them.
+    return filterRows(albums, [effectiveQuery], a => [a.name, a.artist, ...a.artists, ...a.tracks.map(t => t.title || '')].join('\n'))
   }, [albums, effectiveQuery])
 
   // ⌘F find-in-view: jump to an album card + flash it (cards carry

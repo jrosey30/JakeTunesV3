@@ -52,6 +52,7 @@ import {
 import { playShare } from '../../common/album-page-plan'
 import { usePlaysElsewhere } from '../playsElsewhere'
 import { getPageFilter, setPageFilter, subscribePageFilter } from '../utils/pageFilter'
+import { filterRows } from '../utils/closeWords'
 import { addKeyLayer } from '../keyboard'
 import {
   allLive, isAllLive, nextFill, noneLive, parseAnchorId, rangesLive, remapLiveness, totalCards, windowAround, withLive,
@@ -425,9 +426,8 @@ export default function ArtistsView(): JSX.Element {
   // The one filter: name, genre, family, country, or one of their albums or songs
   // (what the toolbar pill and the box each matched before Brief 254).
   const q = listFilter.trim().toLowerCase()
-  const visible = useMemo(() => !q ? artists : artists.filter((a) =>
-    a.name.toLowerCase().includes(q) || a.genre.toLowerCase().includes(q) || a.family.toLowerCase().includes(q) || a.origin.toLowerCase().includes(q) ||
-    a.tracks.some((t) => (t.album || '').toLowerCase().includes(q) || (t.title || '').toLowerCase().includes(q))
+  const visible = useMemo(() => !q ? artists : filterRows(artists, [q], (a) =>
+    [a.name, a.genre, a.family, a.origin, ...a.tracks.flatMap((t) => [t.album || '', t.title || ''])].join('\n')
   ), [artists, q])
 
   // Heavy rotation: the last 30 days of plays (listening memory), mapped onto cards.

@@ -122,6 +122,7 @@
     "chokidar": "^3.6.0",
     "dotenv": "^17.4.2",
     "electron-updater": "^6.8.3",
+    "fuse.js": "^7.5.0",
     "howler": "^2.2.4",
     "music-metadata": "^11.12.3",
     "qrcode-generator": "1.4.4",
