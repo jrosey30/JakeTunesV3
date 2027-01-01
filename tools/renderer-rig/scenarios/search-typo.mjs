@@ -10,15 +10,15 @@ export default async function searchTypo(h) {
   const typo = process.env.RIG_TYPO || artist.replace(long, long.slice(0, 4) + long.slice(5)).toLowerCase()
   h.note('typed', { artist, typo })
   await h.step('Songs', () => h.clickText('Songs', { within: '.sidebar', exact: true }))
-  for (const [scope, words, name] of [['JakeTunes', typo, '1-box-typo'], ['JakeTunes', artist, '2-box-right'], ['page', typo, '3-page-typo']]) {
+  for (const [scope, words, name] of [['JakeTunes', typo, '1-box-typo'], ['JakeTunes', artist, '2-box-right'], ['Songs', typo, '3-page-typo']]) {
+    if (await h.page(`!!document.querySelector('.search-clear')`)) await h.click({ selector: '.search-clear' })
+    await h.settle(200, 2000)
     await h.focus({ selector: '.search-input' })
-    await h.key('a', ['meta']); await h.key('Backspace')
-    await h.page(`[...document.querySelectorAll('.search-scope-btn')].find((b) => (b.textContent.trim() === 'JakeTunes') === ${scope === 'JakeTunes'})?.click()`)
-    await h.focus({ selector: '.search-input' })
+    await h.click({ selector: '.search-scope-btn', text: scope })
     await h.type(words, { gapMs: 30 })
     await h.settle(400, 3000)
     await h.screenshot(name)
-    h.note(name, scope === 'page'
+    h.note(name, scope === 'Songs'
       ? await h.page(`[...document.querySelectorAll('.songs-row')].slice(0, 5).map((e) => e.textContent.trim().slice(0, 90))`)
       : (await h.page(ROWS)).slice(0, 8))
   }
