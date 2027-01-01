@@ -169,4 +169,39 @@ describe('ipod-sync-tsa — every boarded song clears or the set is held', () =>
     assert.equal(drifted.missing.length, 1)
     assert.equal(drifted.missing[0].reason, 'missing-file')
   })
+
+  it('song 0 boards as song 0; a blank id is never that song', () => {
+    const song0 = tsaBoardPassenger({
+      id: 0, path: ':F00:a.m4a', destPath: ':F00:a.m4a', fileSize: 10, title: 'First', artist: 'A',
+    })
+    assert.equal(song0.id, 0)
+    for (const blank of ['', null, undefined, [], false]) {
+      const boarded = tsaBoardPassenger({
+        id: blank, path: ':F00:b.m4a', destPath: ':F00:b.m4a', fileSize: 10, title: 'Broken', artist: 'B',
+      })
+      assert.notEqual(boarded.id, 0, `${JSON.stringify(blank) ?? String(blank)} boarded as song 0`)
+    }
+  })
+
+  it('a blank with no path is not identified as song 0', () => {
+    assert.equal(tsaPassengerIdentity({ id: 0 }), 'id:0')
+    for (const blank of ['', null, undefined, [], false]) {
+      assert.notEqual(tsaPassengerIdentity({ id: blank }), 'id:0', `${JSON.stringify(blank) ?? String(blank)} identified as song 0`)
+    }
+  })
+
+  it('a seal keeps song 0; a blank passenger id is not that song', () => {
+    const song0 = parseTsaSeal({
+      version: 1, sealedAt: 't', target: 1,
+      passengers: [{ id: 0, destPath: ':F00:a.m4a', identity: 'path::F00:a.m4a', expectedSize: 10 }],
+    })
+    assert.equal(song0?.passengers[0]?.id, 0)
+    const blank = parseTsaSeal({
+      version: 1, sealedAt: 't', target: 1,
+      passengers: [{ id: '', destPath: ':F00:b.m4a', identity: 'path::F00:b.m4a', expectedSize: 10 }],
+    })
+    assert.equal(blank, null)
+    const missing = tsaInspectSeal(song0!, new Map())
+    assert.equal(missing.missing[0]?.id, 0)
+  })
 })

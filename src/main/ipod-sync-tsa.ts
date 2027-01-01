@@ -14,6 +14,7 @@
  * the card and in the catalog, then seal that set so plug-in is inspect-only.
  */
 
+import { toSongId } from '../common/song-id.ts'
 import { ipodFirmwareWillList } from './ipod-reconcile.ts'
 
 export type TsaHoldReason = 'missing-file' | 'size-mismatch' | 'not-in-catalog' | 'unlistable'
@@ -61,7 +62,8 @@ export function tsaPassengerIdentity(t: {
   if (fp) return `fp:${fp}`
   const path = tsaNormalizeColonPath(String(t.path ?? ''))
   if (path) return `path:${path}`
-  return `id:${Number(t.id) || 0}`
+  const id = toSongId(t.id)
+  return id === null ? '' : `id:${id}`
 }
 
 /** Colon path the catalog and the card share. Filesystem slashes become colons. */
@@ -113,7 +115,7 @@ export function tsaBoardPassenger(t: {
 }): TsaPassenger {
   const destPath = tsaNormalizeColonPath(String(t.destPath ?? t.path ?? ''))
   return {
-    id: Number(t.id) || 0,
+    id: toSongId(t.id) ?? -1,
     identity: tsaPassengerIdentity(t),
     destPath,
     expectedSize: Math.max(0, Math.floor(Number(t.fileSize) || 0)),
@@ -228,9 +230,10 @@ export function parseTsaSeal(raw: unknown): TsaSeal | null {
     const p = row as Record<string, unknown>
     const destPath = tsaNormalizeColonPath(String(p.destPath ?? ''))
     const identity = String(p.identity ?? '')
-    if (!destPath || !identity) return null
+    const id = toSongId(p.id)
+    if (!destPath || !identity || id === null) return null
     passengers.push({
-      id: Number(p.id) || 0,
+      id,
       identity,
       destPath,
       expectedSize: Math.max(0, Math.floor(Number(p.expectedSize) || 0)),
