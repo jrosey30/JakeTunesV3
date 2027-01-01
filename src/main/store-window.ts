@@ -18,6 +18,7 @@
 import { WebContentsView, BrowserWindow, shell } from 'electron'
 import type { IpcRegistrar } from './ipc-register.ts'
 import { REFUSED_SENDER } from './ipc-register.ts'
+import { guardStorePermissions } from './store-permissions'
 import { storePopup, storeNavigation, signInWindowNavigation } from './store-sign-in'
 
 /** A page the store can't show opens in the browser; a failure is said, never swallowed. */
@@ -93,6 +94,7 @@ export function registerStoreWindow(opts: StoreWindowOptions): void {
     view = v
     const wc = v.webContents
     wc.setUserAgent(REAL_BROWSER_UA)
+    guardStorePermissions(wc.session)   // the sign-in windows share this session
 
     // Every time the store's page itself starts to move (a load, a redirect,
     // an in-page move; not its frames: reCAPTCHA, the sign-in scripts' own).
