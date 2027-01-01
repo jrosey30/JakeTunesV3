@@ -150,8 +150,11 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
     return rows
   }, [results])
 
-  // Reset selection on query change.
-  useEffect(() => { setSelectedFlatIdx(0) }, [debouncedQuery])
+  // Reset selection on query change. After a correction Enter still means what it did when nothing
+  // was found, the last row (Qobuz): he may have typed a band he doesn't own.
+  const firstPick = results.corrected ? flatRows.length : 0
+  useEffect(() => { setSelectedFlatIdx(firstPick) }, [debouncedQuery, firstPick])
+  const shown = results.corrected ?? query
 
   const activate = useCallback((row: SearchRow) => {
     if (row.kind === 'track') {
@@ -280,10 +283,10 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
         <button key={`t-${fr.row.id}`} className={baseClass} onClick={onClick}>
           {renderArtThumb(hash, '♪')}
           <span className="search-panel-row-main">
-            <span className="search-panel-row-title"><HighlightedText text={fr.row.title} query={query} /></span>
+            <span className="search-panel-row-title"><HighlightedText text={fr.row.title} query={shown} /></span>
             <span className="search-panel-row-sub">
-              <HighlightedText text={fr.row.artist} query={query} />
-              {fr.row.album ? <> · <HighlightedText text={fr.row.album} query={query} /></> : null}
+              <HighlightedText text={fr.row.artist} query={shown} />
+              {fr.row.album ? <> · <HighlightedText text={fr.row.album} query={shown} /></> : null}
             </span>
           </span>
         </button>
@@ -295,9 +298,9 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
         <button key={`al-${fr.row.key}`} className={baseClass} onClick={onClick}>
           {renderArtThumb(hash, '◙')}
           <span className="search-panel-row-main">
-            <span className="search-panel-row-title"><HighlightedText text={fr.row.album} query={query} /></span>
+            <span className="search-panel-row-title"><HighlightedText text={fr.row.album} query={shown} /></span>
             <span className="search-panel-row-sub">
-              <HighlightedText text={fr.row.artist} query={query} /> · {fr.row.trackCount} song{fr.row.trackCount === 1 ? '' : 's'}
+              <HighlightedText text={fr.row.artist} query={shown} /> · {fr.row.trackCount} song{fr.row.trackCount === 1 ? '' : 's'}
             </span>
           </span>
         </button>
@@ -317,7 +320,7 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
         <button key={`ar-${fr.row.name}`} className={baseClass} onClick={onClick}>
           {renderArtThumb(hash, '◐')}
           <span className="search-panel-row-main">
-            <span className="search-panel-row-title"><HighlightedText text={fr.row.name} query={query} /></span>
+            <span className="search-panel-row-title"><HighlightedText text={fr.row.name} query={shown} /></span>
             <span className="search-panel-row-sub">{fr.row.trackCount} song{fr.row.trackCount === 1 ? '' : 's'}</span>
           </span>
         </button>
@@ -328,7 +331,7 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
       <button key={`pl-${fr.row.id}`} className={baseClass} onClick={onClick}>
         {renderArtThumb(undefined, '≡')}
         <span className="search-panel-row-main">
-          <span className="search-panel-row-title"><HighlightedText text={fr.row.name} query={query} /></span>
+          <span className="search-panel-row-title"><HighlightedText text={fr.row.name} query={shown} /></span>
           <span className="search-panel-row-sub">{fr.row.trackCount} song{fr.row.trackCount === 1 ? '' : 's'}</span>
         </span>
       </button>
@@ -345,6 +348,11 @@ export default function SearchPanel({ query, inputEl, onClose, header }: Props) 
   return (
     <div className="search-panel" ref={panelRef}>
       {header}
+      {results.corrected && (
+        <div className="search-panel-empty-msg">
+          Showing results for “<strong>{results.corrected}</strong>”
+        </div>
+      )}
       {topRows.length > 0 && (
         <div className="search-panel-section search-panel-section--top">
           <div className="search-panel-section-header">Top Hit</div>

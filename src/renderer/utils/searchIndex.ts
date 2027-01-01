@@ -24,6 +24,7 @@ import type { Track, Playlist } from '../types'
 import { albumKeyOf } from './albumKey.ts'
 import { artistIdentityKey } from './artistAlias.ts'
 import { nameKey } from '../../common/fold-text.ts'
+import { buildWords, correctQuery } from './closeWords.ts'
 
 // ── Normalization ───────────────────────────────────────────────────
 /**
@@ -38,7 +39,7 @@ import { nameKey } from '../../common/fold-text.ts'
  */
 export function normalize(s: string | null | undefined): string {
   if (!s) return ''
-  return nameKey(s.replace(/['''‛`]/g, ''))   // apostrophes vanish first (don't → dont)
+  return nameKey(s.replace(/['‘’‛`]/g, ''))   // apostrophes vanish first (don't → dont)
 }
 
 /** Cheap token split — splits on whitespace after normalize. */
@@ -196,6 +197,8 @@ export interface SearchResults {
   playlists: RankedRow[]
   /** Single best hit across all sections, for the "top hit" hero row. */
   topHit: RankedRow | null
+  /** The words searched instead, when the ones typed found nothing. */
+  corrected?: string
 }
 
 /**
@@ -236,7 +239,25 @@ function searchBySymbol(idx: SearchIndex, symbol: string, cap: number): SearchRe
   }
 }
 
+const wordsOfIndex = new WeakMap<SearchIndex, ReturnType<typeof buildWords>>()
+
+/** The search; when it finds nothing, once more with the misspelled words put right (utils/closeWords.ts). */
 export function search(idx: SearchIndex, rawQuery: string, opts?: { perSectionCap?: number }): SearchResults {
+  const first = searchAsTyped(idx, rawQuery, opts)
+  const q = normalize(rawQuery)
+  if (first.topHit || !q) return first
+  let words = wordsOfIndex.get(idx)
+  if (!words) {
+    words = buildWords([...idx.tracks.map((t) => `${t.nTitle} ${t.nArtist} ${t.nAlbum}`), ...idx.playlists.map((p) => p.nName)])
+    wordsOfIndex.set(idx, words)
+  }
+  const fixed = correctQuery(q, words)
+  if (!fixed) return first
+  const second = searchAsTyped(idx, fixed, opts)
+  return second.topHit ? { ...second, corrected: fixed } : first
+}
+
+function searchAsTyped(idx: SearchIndex, rawQuery: string, opts?: { perSectionCap?: number }): SearchResults {
   const q = normalize(rawQuery)
   if (!q) {
     const symbol = symbolQuery(rawQuery)

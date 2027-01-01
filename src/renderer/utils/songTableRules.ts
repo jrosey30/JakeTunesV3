@@ -18,6 +18,7 @@
 import type { MenuEntry } from '../components/ContextMenu'
 import type { SortColumn, SortDirection } from '../types'
 import { sortTracksByName } from './artistSort.ts'
+import { filterRows } from './closeWords.ts'
 import { DATE_TIME_COLUMN_WIDTH } from './columnState.ts'
 import {
   lastPlayedEverywhere, NO_PLAYS_ELSEWHERE, playsEverywhere, type ElsewhereOverlay,
@@ -210,14 +211,11 @@ export function sortSongs<T extends SortableSong>(
     .map((x) => x.t)
 }
 
-/** The "This page" filter: every word typed appears somewhere in the row. */
+/** The "This page" filter: every word typed appears somewhere in the row (utils/closeWords.ts: accents and typos). */
 export function filterSongs<T extends SortableSong>(tracks: readonly T[], query: string): T[] {
-  const words = (query || '').toLowerCase().split(/\s+/).filter((w) => w.length > 0)
+  const words = (query || '').split(/\s+/).filter((w) => w.length > 0)
   if (words.length === 0) return tracks as T[]
-  return tracks.filter((t) => {
-    const hay = `${t.title || ''} ${t.artist || ''} ${t.album || ''} ${t.genre || ''} ${t.subgenre || ''} ${t.origin || ''} ${t.year || ''}`.toLowerCase()
-    return words.every((w) => hay.includes(w))
-  })
+  return filterRows(tracks, words, (t) => `${t.title || ''} ${t.artist || ''} ${t.album || ''} ${t.genre || ''} ${t.subgenre || ''} ${t.origin || ''} ${t.year || ''}`)
 }
 
 // ── Delete, remove, drag ─────────────────────────────────────────────────
