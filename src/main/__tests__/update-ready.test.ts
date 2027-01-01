@@ -417,7 +417,7 @@ describe('update-ready wiring — the tested code is the live code', () => {
     const choices = readFileSync(join(SRC, 'renderer/components/chrome/UpdateChoices.tsx'), 'utf-8')
     assert.match(statusBar, /useUpdateReady\(\)/)
     assert.match(statusBar, /<UpdateChoices/)
-    for (const words of ['Update ready: ', '>Install now<', '>Install at…<', '>Skip to next week<', 'Update installs at ', '>Change<', '>Cancel<', 'Installing — back in a moment', "p.afterSync ? 'Install after the iPod sync'"]) {
+    for (const words of ['Update ready: ', '>Install Now<', '>Install At…<', '>Skip to Next Week<', 'Update installs at ', '>Change<', '>Cancel<', 'Installing — back in a moment', "p.afterSync ? 'Install after the iPod sync'"]) {
       assert.ok(choices.includes(words), `UpdateChoices says ${words}`)
     }
     assert.match(statusBar, /message="Skip this update\?"/)

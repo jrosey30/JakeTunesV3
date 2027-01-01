@@ -84,7 +84,7 @@ describe('columns: one set to choose from on every page', () => {
   test('the shared layout is saved once; each list starts from it (useColumnLayout over columnState)', () => {
     const hook = read('hooks', 'useColumnLayout.ts')
     assert.match(hook, /useSyncExternalStore\(subscribeColumnCache, readScreen\)/)
-    assert.match(hook, /layoutForScreen\(read\(\), getScreenColumns\(\), screen\)/)
+    assert.match(hook, /layoutForScreen\(read\(\), getScreenColumns\(\), screen, SONG_COLUMN_KEYS\)/)
     assert.match(hook, /'jaketunes-save-columns'/)
     assert.match(hook, /'jaketunes-restore-columns'/)
     assert.match(read('components', 'SongTable.tsx'), /useColumnLayout\(fixedColumns, scrollKey\b/)

@@ -470,6 +470,11 @@ and search. Be surgical when editing it.
   library (`recently-heard.test.ts`).
 - **Last Played is a column on Recently Played always, and anywhere else only if he turns it on**
   (`columnState.ts` `LIST_COLUMN`, colsV 6).
+- **The EQ makes its own room** (`renderer/audio/eqRoom.ts`): the preamp gives back the curve's loudest
+  point plus 1.5 dB, so a boost can't square a song off at full volume. One level, no limiter; EQ off
+  takes nothing. Stereo Width and Headphone Crossfeed still don't reach the music (`audioEnhance.ts`
+  splices into Howler's master, which html5 playback never passes): don't reconnect them as they are,
+  their filters read Q as dB and add 7 dB at 250 Hz and 5 kHz.
 - **No machine names on screen.** The one network word is "Offline" (`plain-words.test.ts`).
   DeviceView is exempt until Jake says it may be touched.
 

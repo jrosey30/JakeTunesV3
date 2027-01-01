@@ -20,6 +20,7 @@
 import { Howl, Howler } from 'howler'
 import { logAudioEvent } from '../hooks/useAudio'
 import { buildAnnouncerFx } from './announcer-fx'
+import { eqRoomDb } from './eqRoom'
 
 // html5 Howls are captured into this context via createMediaElementSource
 // (attachHowlToEq — even with EQ off, so the visualizer has a tap). Howler's
@@ -414,7 +415,8 @@ export function snapHowlOutputVolume(howl: Howl | null | undefined, target: numb
 function applySettings(): void {
   if (!audioContext || !preampNode || filterNodes.length === 0) return
   // Preamp: convert dB to linear gain (10^(dB/20)).
-  const preampDb = currentSettings.enabled ? currentSettings.preamp : 0
+  // Less what the curve itself adds (eqRoom.ts): a boost with nowhere to go squared songs off.
+  const preampDb = currentSettings.enabled ? currentSettings.preamp - eqRoomDb(currentSettings, EQ_BAND_FREQUENCIES) : 0
   preampNode.gain.value = Math.pow(10, preampDb / 20)
   for (let i = 0; i < EQ_BAND_COUNT; i++) {
     const f = filterNodes[i]
