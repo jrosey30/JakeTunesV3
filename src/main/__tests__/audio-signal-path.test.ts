@@ -33,7 +33,7 @@ import { join } from 'node:path'
 
 const SRC = join(import.meta.dirname, '../../renderer/audio')
 const eq = readFileSync(join(SRC, 'eq.ts'), 'utf-8')
-const enhance = readFileSync(join(SRC, 'audioEnhance.ts'), 'utf-8')
+const width = readFileSync(join(SRC, 'stereoWidth.ts'), 'utf-8')
 
 /** The body of a top-level `function name(...)` declaration, brace-matched. */
 function bodyOf(source: string, name: string): string {
@@ -113,51 +113,38 @@ describe('the music signal path', () => {
   })
 })
 
-describe('width and crossfeed are opt-in', () => {
-  test('both default to off', () => {
-    // These are genuinely nice and Jake can switch them on in Settings. What
-    // matters is that they are off until he does — widthLow 0.0 collapses all
-    // bass to mono and widthHigh 1.6 is a large widening, so silently-on
-    // would be very audible.
-    const defaults = enhance.slice(enhance.indexOf('ENHANCE_DEFAULTS'), enhance.indexOf('XOVER_LOW_HZ'))
-    assert.match(defaults, /widthOn: false/, 'stereo width now defaults ON')
-    assert.match(defaults, /crossfeedOn: false/, 'crossfeed now defaults ON')
+// 2027-01-01, Jake: "make stereo width work and take crossfeed out". Width now sits after the EQ, on
+// purpose. What it does to the sound is rendered in stereo-width.test.ts; this is the shape.
+describe('Stereo Width, the one thing after the EQ', () => {
+  test('the song goes straight to the speakers, and width only adds beside it', () => {
+    const body = bodyOf(eq, 'buildChain')
+    assert.match(body, /tail\.connect\(out\)\s+out\.connect\(audioContext\.destination\)/, 'something sits between the EQ and the speakers')
+    assert.match(body, /buildStereoWidth\(audioContext, tail, out\)/)
+    assert.match(body, /chainTail = out/, 'a recording no longer gets what is heard')
   })
 
-  test('the graph splices in only when one of them is on', () => {
-    // This is the pattern eq.ts's Enhance stage should have followed and
-    // didn't: the processing is not merely neutral when disabled, it is not
-    // in the graph at all.
-    assert.match(enhance, /const wantInsert = cfg\.widthOn \|\| cfg\.crossfeedOn/,
-      'audioEnhance no longer gates insertion on width/crossfeed being enabled.')
+  test('it is off until a setting says so, and off is not connected', () => {
+    assert.match(width, /WIDTH_DEFAULTS: WidthSettings = \{ widthOn: false/)
+    assert.equal(width.match(/from\.connect\(/g)?.length, 1)
+    assert.match(width, /if \(want\.widthOn\) \{[^}]*\}\s+if \(!connected\) \{ from\.connect\(input\)/)
   })
 
-  test('only the user can turn them on', () => {
-    // setEnhanceConfig must stay reachable from settings restore + the
-    // Settings modal only. A persona, a mixtape or a per-track rule calling
-    // it would change Jake's sound without him touching anything.
-    const ALLOWED_CALLERS = ['App.tsx', 'SettingsModal.tsx', 'audioEnhance.ts']
+  test('only the user can change it', () => {
+    // A persona, a mixtape or a per-track rule calling it would change Jake's sound by itself.
     const root = join(import.meta.dirname, '../../renderer')
-    const hits: string[] = []
-    const walk = (dir: string) => {
-      for (const e of readdirSync(dir, { withFileTypes: true })) {
-        const p = join(dir, e.name)
-        if (e.isDirectory()) walk(p)
-        else if (/\.tsx?$/.test(e.name) && readFileSync(p, 'utf-8').includes('setEnhanceConfig(')) hits.push(e.name)
-      }
-    }
-    walk(root)
-    const rogue = hits.filter(f => !ALLOWED_CALLERS.includes(f))
-    assert.deepEqual(rogue, [], `setEnhanceConfig() called from ${rogue.join(', ')} — Jake's sound can now change without him asking.`)
+    const callers = readdirSync(root, { recursive: true, encoding: 'utf-8' })
+      .filter(f => /\.tsx?$/.test(f) && readFileSync(join(root, f), 'utf-8').includes('setStereoWidth('))
+      .map(f => f.split('/').pop()).sort()
+    assert.deepEqual(callers, ['App.tsx', 'SettingsModal.tsx', 'eq.ts'])
   })
-})
 
+  test('the level it needs comes off in the preamp, with the EQ on or off', () => {
+    assert.match(eq, /\(currentSettings\.enabled \? currentSettings\.preamp : 0\) - eqRoomDb\(currentSettings, EQ_BAND_FREQUENCIES, widthRoomDb\(widthSettings\)\)/)
+  })
 
-describe('width is adaptive and can never clip (2026-09-02)', () => {
-  test('ends in a safety limiter and measures the SOURCE per band', () => {
-    assert.match(enhance, /limiter = c\.createDynamicsCompressor\(\)/, 'the safety limiter is gone')
-    assert.match(enhance, /limiter\.connect\(c\.destination\)/, 'the limiter is no longer the last node before the destination')
-    assert.match(enhance, /adaptiveWidth: true/, 'adaptive width no longer defaults on')
-    assert.match(enhance, /splitter\.connect\(probeL, 0\); splitter\.connect\(probeR, 1\)/, 'the adaptive probes must read the band BEFORE widening')
+  test('crossfeed is gone', () => {
+    const root = join(import.meta.dirname, '../../renderer')
+    const left = readdirSync(root, { recursive: true, encoding: 'utf-8' }).filter(f => /\.tsx?$/.test(f) && /crossfeed/i.test(readFileSync(join(root, f), 'utf-8')))
+    assert.deepEqual(left, [])
   })
 })

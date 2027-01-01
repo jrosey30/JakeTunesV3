@@ -40,9 +40,10 @@ export function curvePeakDb(frequencies: readonly number[], gainsDb: readonly nu
   return peak
 }
 
-/** dB to take off in the preamp. 0 with the EQ off: off means off. */
-export function eqRoomDb(eq: { enabled: boolean; preamp: number; bands: readonly number[] }, frequencies: readonly number[]): number {
-  if (!eq.enabled) return 0
+/** dB to take off in the preamp, for the EQ and for Stereo Width (`widthDb`, stereoWidth.ts). Both
+ *  need the space above the curve's own peak, so they share it. 0 with both off: off means off. */
+export function eqRoomDb(eq: { enabled: boolean; preamp: number; bands: readonly number[] }, frequencies: readonly number[], widthDb = 0): number {
+  if (!eq.enabled) return widthDb
   const peak = curvePeakDb(frequencies, eq.bands)
-  return Math.max(0, peak + Math.min(MASTER_OVER_DB, peak) + Math.min(0, eq.preamp))
+  return Math.max(0, peak + Math.max(widthDb, Math.min(MASTER_OVER_DB, peak)) + Math.min(0, eq.preamp))
 }

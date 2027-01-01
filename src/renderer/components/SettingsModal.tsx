@@ -2,8 +2,7 @@ import { useEscape } from '../hooks/useKeyboard'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { AppSettings, DEFAULT_APP_SETTINGS, ImportFormatChoice } from '../types'
 import { IMPORT_FORMATS, IMPORT_FORMAT_LABELS } from '../../common/import-format'
-import { EQ_BAND_FREQUENCIES, EQ_PRESETS } from '../audio/eq'
-import { getCorrelation, setEnhanceConfig } from '../audio/audioEnhance'
+import { EQ_BAND_FREQUENCIES, EQ_PRESETS, getCorrelation, setStereoWidth } from '../audio/eq'
 import { getCaptionsOn, setCaptionsOn, setNotice } from '../activity'
 import '../styles/import-convert.css'
 import MusicSourcesPanel from './MusicSourcesPanel'
@@ -143,12 +142,12 @@ interface LastSync {
 }
 
 export default function SettingsModal({ initial, onClose, onSaved, onApplied, initialTab }: Props) {
-  // The width/crossfeed sliders apply LIVE while dragging (tuning by ear needs
+  // The width slider applies LIVE while dragging (tuning by ear needs
   // to be audible), so Cancel must put the sound back the way it was. Wrap
   // onClose: revert the audio chain to the settings the modal OPENED with.
   // Save overwrites `initial` upstream, so the saved path stays live.
   const closeAndRevertAudio = () => {
-    setEnhanceConfig(initial.audio)
+    setStereoWidth(initial.audio)
     onClose()
   }
   // Escape is Cancel: the sound goes back the way it was.
@@ -454,10 +453,8 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
 
           {tab === 'EQ' && (
             <>
-              {/* Band-split stereo width — inserted at the master output, so unlike
-                  the EQ below it DOES affect normal (Web Audio) playback.
-                  Changes apply LIVE (setEnhanceConfig on every drag) — width is
-                  tuned by ear against the meter, not blind until Save. */}
+              {/* Stereo Width is heard while dragging: it is tuned by ear
+                  against the meter, not blind until Save. */}
               <div style={{ marginBottom: 18, paddingBottom: 16, borderBottom: '1px solid #e0ded8' }}>
                 <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, fontWeight: 600 }}>
                   <span>Stereo Width</span>
@@ -467,7 +464,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                     onChange={(e) => {
                       const audio = { ...draft.audio, widthOn: e.target.checked }
                       setDraft({ ...draft, audio })
-                      setEnhanceConfig(audio)
+                      setStereoWidth(audio)
                     }}
                   />
                 </label>
@@ -475,7 +472,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                   // ONE slider (Jake: "can we simplify it?"). The three-band
                   // engine stays underneath; this morphs all three along the
                   // tuned curve: bass slides toward mono, body takes up to
-                  // +15%, air up to +60%. 100% = the tuned preset.
+                  // +15%, air up to +60%. The phone's slider has the same shape.
                   const x = Math.max(0, Math.min(1, (draft.audio.widthHigh - 1) / 0.6))
                   const setAmount = (nx: number) => {
                     const audio = {
@@ -485,7 +482,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                       widthHigh: Math.round((1 + 0.6 * nx) * 100) / 100,
                     }
                     setDraft({ ...draft, audio })
-                    setEnhanceConfig(audio)
+                    setStereoWidth(audio)
                   }
                   return (
                     <div style={{ opacity: draft.audio.widthOn ? 1 : 0.45, marginBottom: 6 }}>
@@ -506,44 +503,6 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
                 <CorrelationMeter />
                 <p className="imp-help" style={{ marginTop: 6 }}>
                   Below 0.3, music can sound thin on a single speaker.
-                </p>
-              </div>
-
-              {/* Headphone crossfeed — separate toggle so it can be A/B'd against
-                  width. Feeds each ear a little of the other channel, low-passed
-                  and ~260 µs late, the way a head does it for speakers. */}
-              <div style={{ marginBottom: 18, paddingBottom: 16, borderBottom: '1px solid #e0ded8' }}>
-                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, fontWeight: 600 }}>
-                  <span>Headphone Crossfeed</span>
-                  <input
-                    type="checkbox"
-                    checked={draft.audio.crossfeedOn}
-                    onChange={(e) => {
-                      const audio = { ...draft.audio, crossfeedOn: e.target.checked }
-                      setDraft({ ...draft, audio })
-                      setEnhanceConfig(audio)
-                    }}
-                  />
-                </label>
-                <div style={{ opacity: draft.audio.crossfeedOn ? 1 : 0.45 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#6b665e' }}>
-                    <span>Amount</span>
-                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round(draft.audio.crossfeedAmount * 100)}%</span>
-                  </div>
-                  <input
-                    type="range" min={0} max={1} step={0.05}
-                    value={draft.audio.crossfeedAmount}
-                    disabled={!draft.audio.crossfeedOn}
-                    onChange={(e) => {
-                      const audio = { ...draft.audio, crossfeedAmount: Number(e.target.value) }
-                      setDraft({ ...draft, audio })
-                      setEnhanceConfig(audio)
-                    }}
-                    style={{ width: '100%' }}
-                  />
-                </div>
-                <p className="imp-help" style={{ marginTop: 6 }}>
-                  For old recordings that put a whole instrument in one ear. Leave it off on speakers.
                 </p>
               </div>
 

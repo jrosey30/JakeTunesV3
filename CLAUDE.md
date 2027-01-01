@@ -472,9 +472,13 @@ and search. Be surgical when editing it.
   (`columnState.ts` `LIST_COLUMN`, colsV 6).
 - **The EQ makes its own room** (`renderer/audio/eqRoom.ts`): the preamp gives back the curve's loudest
   point plus 1.5 dB, so a boost can't square a song off at full volume. One level, no limiter; EQ off
-  takes nothing. Stereo Width and Headphone Crossfeed still don't reach the music (`audioEnhance.ts`
-  splices into Howler's master, which html5 playback never passes): don't reconnect them as they are,
-  their filters read Q as dB and add 7 dB at 250 Hz and 5 kHz.
+  takes nothing.
+- **Stereo Width is after the EQ and moves only the side** (`renderer/audio/stereoWidth.ts`, 2027-01-01;
+  ⚠️ TWIN of the phone's `bandSplitWiden`). It did nothing from August to here. The song goes straight
+  through and width adds its difference beside it, left plus and right minus, so the middle and a mono
+  speaker get the song sample for sample. Never add split bands back into the song. Off, it isn't
+  connected. Its room (up to 2.5 dB at a full slider) is shared with the EQ's, never added to it.
+  Headphone Crossfeed is gone (Jake: "take crossfeed out").
 - **No machine names on screen.** The one network word is "Offline" (`plain-words.test.ts`).
   DeviceView is exempt until Jake says it may be touched.
 

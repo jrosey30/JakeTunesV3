@@ -50,7 +50,7 @@ describe('the room the EQ needs', () => {
 
   it('is part of the preamp, the one place the level is set', () => {
     const eq = readFileSync(join(import.meta.dirname, '../../renderer/audio/eq.ts'), 'utf-8')
-    assert.match(eq, /currentSettings\.preamp - eqRoomDb\(currentSettings, EQ_BAND_FREQUENCIES\)/)
+    assert.match(eq, /currentSettings\.preamp : 0\) - eqRoomDb\(currentSettings, EQ_BAND_FREQUENCIES, /)
     assert.match(eq, /glide\(preampNode\.gain, Math\.pow\(10, preampDb \/ 20\)\)/)
   })
 })
