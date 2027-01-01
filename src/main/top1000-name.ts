@@ -64,40 +64,55 @@ async function readCustom(path: string): Promise<Custom | undefined> {
 
 const view = (custom: Custom, pending: boolean): Top1000NameView => ({ name: custom ?? TOP_1000_DEFAULT_NAME, custom, pending })
 
+/**
+ * Renames made on this Mac, per state dir, counted once each is on disk. Whoever asks homemini
+ * takes the count BEFORE looking for a waiting rename: so a rename is either seen waiting, or
+ * it moves the count, and an answer older than it is never kept.
+ */
+const renameCount = new Map<string, number>()
+const renames = (stateDir: string): number => renameCount.get(stateDir) ?? 0
+
+/** The last write of homemini's answer, per state dir: one at a time, so an older one never lands on a newer one. */
+const keeping = new Map<string, Promise<boolean>>()
+
+/** Keep homemini's answer, unless a rename was made since `asked`. false = there was one: the answer is older than it. */
+function keepAnswer(deps: Top1000NameDeps, custom: Custom, asked: number): Promise<boolean> {
+  const { stateDir } = deps
+  const turn = (keeping.get(stateDir) ?? Promise.resolve(true)).then(async () => {
+    if (renames(stateDir) !== asked) return false
+    await writeJson(join(stateDir, CACHE_FILE), { name: custom, savedAt: new Date().toISOString() })
+      .catch((err) => deps.warn?.(`[top1000-name] cache write: ${(err as Error)?.message ?? err}`))
+    return renames(stateDir) === asked
+  })
+  keeping.set(stateDir, turn)
+  return turn
+}
+
 /** Send a waiting rename. A rename made again while one was in flight stays waiting. */
 export async function flushTop1000Name(deps: Top1000NameDeps): Promise<'none' | 'sent' | 'still-waiting'> {
+  const asked = renames(deps.stateDir)
   const path = join(deps.stateDir, PENDING_FILE)
   const waiting = await readCustom(path)
   if (waiting === undefined) return 'none'
   const out = await deps.put(waiting).catch(() => 'retry' as const)
   if (out === 'retry') return 'still-waiting'
   if (out === 'drop') deps.warn?.(`[top1000-name] homemini won't take "${waiting ?? TOP_1000_DEFAULT_NAME}"; dropped`)
-  else await writeJson(join(deps.stateDir, CACHE_FILE), { name: waiting, savedAt: new Date().toISOString() }).catch(() => undefined)
+  else if (!(await keepAnswer(deps, waiting, asked))) return 'sent'   // renamed again meanwhile: that one sends and keeps itself
   if ((await readCustom(path)) === waiting) await writeJson(path, {}).catch(() => undefined)
   return 'sent'
 }
 
-/** Renames made on this Mac, per state dir: a read that started before one never keeps homemini's older answer. */
-const renameCount = new Map<string, number>()
-const renames = (stateDir: string): number => renameCount.get(stateDir) ?? 0
-
 /** The name now: a rename homemini hasn't heard yet, else homemini's, else its last answer, else "Top 1000". */
 export async function readTop1000Name(deps: Top1000NameDeps): Promise<Top1000NameView> {
+  const asked = renames(deps.stateDir)
   await flushTop1000Name(deps).catch((err) => deps.warn?.(`[top1000-name] flush: ${(err as Error)?.message ?? err}`))
   const waiting = await readCustom(join(deps.stateDir, PENDING_FILE))
   if (waiting !== undefined) return view(waiting, true)
-  const asked = renames(deps.stateDir)
   const fresh = await deps.get().catch(() => undefined)
-  // A rename made while homemini was being asked (the read can run on past its 2 s budget,
-  // main/answer-within.ts): this answer is older than it, so it is neither kept nor shown.
-  if (renames(deps.stateDir) !== asked) return localTop1000NameView(deps.stateDir)
-  if (fresh) {
-    await writeJson(join(deps.stateDir, CACHE_FILE), { name: fresh.custom, savedAt: new Date().toISOString() })
-      .catch((err) => deps.warn?.(`[top1000-name] cache write: ${(err as Error)?.message ?? err}`))
-    return view(fresh.custom, false)
-  }
-  const kept = await readCustom(join(deps.stateDir, CACHE_FILE))
-  return view(kept ?? null, false)
+  if (fresh && await keepAnswer(deps, fresh.custom, asked)) return view(fresh.custom, false)
+  // No answer, or Jake renamed it since this read began (it can run on past its 2 s budget,
+  // main/answer-within.ts): what this Mac has.
+  return localTop1000NameView(deps.stateDir)
 }
 
 /** The name this Mac shows, without asking homemini: a waiting rename, else homemini's last answer, else "Top 1000". */
@@ -128,9 +143,9 @@ export async function setTop1000Name(deps: Top1000NameDeps, raw: unknown, others
     if (!check.ok) return check
     custom = check.name === TOP_1000_DEFAULT_NAME ? null : check.name
   }
-  renameCount.set(deps.stateDir, renames(deps.stateDir) + 1)
-  // On disk before homemini is asked: a crash mid-send can't lose it.
+  // On disk before homemini is asked: a crash mid-send can't lose it. Counted only then (see renameCount).
   await writeJson(join(deps.stateDir, PENDING_FILE), { name: custom, at: new Date().toISOString() })
+  renameCount.set(deps.stateDir, renames(deps.stateDir) + 1)
   const sent = await flushTop1000Name(deps)
   const still = await readCustom(join(deps.stateDir, PENDING_FILE))
   return { ok: true, name: custom ?? TOP_1000_DEFAULT_NAME, custom, homemini: sent === 'sent' && still === undefined ? 'saved' : 'later' }
