@@ -10,7 +10,7 @@
  * (size, sha256, mtime, inode). The "six working iPods" tests are the controls: the same entry
  * point on a supported shape does copy songs, and the same comparison sees it.
  */
-import { describe, test } from 'node:test'
+import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { join } from 'node:path'
@@ -21,6 +21,7 @@ import { tempDir } from './temp-dirs.ts'
 import { SYSINFO, makeSimIpod, treeChanges, treeSnapshot, type SimIpodOpts } from './sim-ipod.ts'
 import type { IpodHardware, IpodUsbFacts } from '../../common/ipod-onboarding.ts'
 import { checkSongListSignature } from '../ipod-hash58.ts'
+import { flushCardProof, resetCardProof } from '../ipod-card-proof.ts'
 
 const userData = await tempDir('sync-refusals-')
 process.env.JT_USER_DATA = userData
@@ -373,6 +374,9 @@ describe('the six shapes through the real health gate and the real sync gate, wi
     { name: 'iBANDCAMP', ipod: { sysInfo: null, fixture: 'ibandcamp' }, recorded: 'unknown', serial: null, product: 0x1209 },
     { name: 'Gen 1', ipod: { sysInfo: SYSINFO.first, fixture: 'gen1' }, recorded: '1g', serial: '000A27001A2B3C50', product: null },
   ]
+  // The health gate also turns the card check on, and that saves its notes in userData 3 s after
+  // a copy: on CI just as the folder was being removed (ENOTEMPTY, 2026-12-17 and 12-19).
+  after(async () => { await flushCardProof(); resetCardProof() })
   let now: Sim | null = null
   const gateOn = () => registerIpodOnboardingIpc({ handle: () => undefined } as never, {
     stateDir: userData, getMount: () => now?.mount ?? null, followMount: () => undefined, isSyncInFlight: () => false, onDeviceChanged: () => undefined,
