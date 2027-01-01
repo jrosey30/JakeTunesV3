@@ -462,6 +462,19 @@ describe('the six shapes through the real health gate and the real sync gate, wi
         } finally { setIpodSyncHealthGate(null); now = null }
       })
     }
+    if (d.name === 'IndieSleaze') test('the serial missing for the checks, then another body’s as the sync starts: stopped, nothing written', async () => {
+      gateOn()
+      try {
+        const sim = await marked('Late body', d.ipod, body(d.product, 'ANOTHERBODY'), d.recorded, d.serial)
+        const { blocks, bsize } = await statfs(sim.mount)
+        await synced(sim, 'SIMBODYLATE', { volumeId: 'SIM-DRIVE', usbProductId: d.product, capacityBytes: Number(blocks) * Number(bsize) })
+        now = { ...sim, usb: { ...body(d.product!, '')!, serial: null } }
+        const before = await treeSnapshot(sim.mount)
+        const r = await sync(sim, 'activity')
+        assert.equal(r.error, 'This isn’t the iPod JakeTunes checked. Nothing was changed.')
+        assert.deepEqual(treeChanges(before, await treeSnapshot(sim.mount)), [])
+      } finally { setIpodSyncHealthGate(null); now = null }
+    })
     test(`${d.name}: another body under its ID file is stopped, nothing written`, async () => {
       gateOn()
       try {

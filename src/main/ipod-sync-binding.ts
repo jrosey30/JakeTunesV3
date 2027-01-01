@@ -45,7 +45,10 @@ export const IPOD_UNSURE_LINE = 'Couldn’t confirm which iPod this is. Unplug i
 
 /** The volume's id alone. The size macOS states beside it read differently once on the same iPod
  *  (2027-01-01), and the size is held to on its own, from the drive itself (`totalBytes`). */
-const driveOf = (mount: string, deps: BindDeps): Promise<string | null> => deps.driveId(mount).then(volumeIdOf, () => null)
+const driveOnce = (mount: string, deps: BindDeps): Promise<string | null> => deps.driveId(mount).then(volumeIdOf, () => null)
+/** As with the serial: when one was expected and none came back, asked once more. */
+const driveOf = async (mount: string, deps: BindDeps, expected: boolean): Promise<string | null> =>
+  (await driveOnce(mount, deps)) ?? (expected ? driveOnce(mount, deps) : null)
 
 const usbSerialOnce = (mount: string, deps: BindDeps): Promise<string | null> =>
   deps.usb ? deps.usb(mount).then((u) => ipodUsb(u)?.serial?.trim().toUpperCase() || null, () => null) : Promise.resolve(null)
@@ -64,7 +67,7 @@ const totalBytesOf = (mount: string): Promise<number> =>
 /** Note the iPod at `mount`. A refusal when it can't be told apart from another one. */
 export async function bindIpod(mount: string, deps: BindDeps): Promise<{ ok: true; bound: BoundIpod } | { ok: false; refusal: string }> {
   const [marker, totalBytes, driveId, card, usbSerial] = await Promise.all([
-    readDeviceMarker(mount), totalBytesOf(mount), driveOf(mount, deps), readCardIdentity(mount), usbSerialOf(mount, deps, true),
+    readDeviceMarker(mount), totalBytesOf(mount), driveOf(mount, deps, true), readCardIdentity(mount), usbSerialOf(mount, deps, true),
   ])
   if (!marker) return { ok: false, refusal: IPOD_GONE_LINE }
   // Nothing physical to hold it to: no USB serial, no drive id, no serial in its SysInfo. An ID
@@ -83,7 +86,7 @@ export async function boundIpodRefusal(bound: BoundIpod, mount: string | null, d
   // `quick` is asked before every song: three small reads of the iPod, and not macOS's drive
   // id, which costs a diskutil run. The full question is asked at every step boundary.
   const [marker, totalBytes, driveId, card, usbSerial] = await Promise.all([
-    readDeviceMarker(mount), totalBytesOf(mount), quick ? Promise.resolve(bound.driveId) : driveOf(mount, deps), readCardIdentity(mount),
+    readDeviceMarker(mount), totalBytesOf(mount), quick ? Promise.resolve(bound.driveId) : driveOf(mount, deps, bound.driveId !== null), readCardIdentity(mount),
     quick ? Promise.resolve(bound.usbSerial) : usbSerialOf(mount, deps, bound.usbSerial !== null),
   ])
   if (!marker) return IPOD_SWAPPED_LINE

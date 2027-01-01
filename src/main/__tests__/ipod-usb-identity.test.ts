@@ -245,6 +245,8 @@ describe('the body’s serial can’t be read today: known by its own drive inst
     for (const [why, over] of no) assert.equal(knownByItsDrive(f(over), noted()), false, why)
     assert.equal(knownByItsDrive(f(), rec({ usbSerial: 'B1', usbProductId: 0x1260 })), false, 'no drive on record')
     assert.equal(knownByItsDrive(f(), { ...noted(), released: true }), false)
+    // The one Classic being tried is tried by its number: without it, unplug and plug in again.
+    assert.equal(knownByItsDrive(f(), { ...noted(), hardware: 'classic' }), false)
   })
 })
 

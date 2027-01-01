@@ -69,7 +69,7 @@ async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?:
   await mkdir(stateDir)
   await card(mount)
   const drive: Drive = { id: 'AAAA1111-0000-0000-0000-000000000001|249500000000', usb: { vendor: 'Apple Inc.', productId: 0x1205, serial: '000A27001234ABCD' }, fs: 'msdos' }
-  const state = { mounted: true as boolean, others: 0, sync: false, noTable: false, diskFormat: null as string | null, tableAsked: null as (() => void) | null, driveIdCalls: 0, driveIdAfter: null as { calls: number; id: string } | null, patches: [] as unknown[], changed: 0 }
+  const state = { mounted: true as boolean, others: 0, sync: false, noTable: false, diskFormat: null as string | null, tableAsked: null as (() => void) | null, usbAnswers: [] as IpodUsbFacts[], driveIdCalls: 0, driveIdAfter: null as { calls: number; id: string } | null, patches: [] as unknown[], changed: 0 }
   const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>()
   const ipc = { handle: (ch: string, fn: (e: unknown, ...a: unknown[]) => unknown) => { handlers.set(ch, fn) } } as unknown as IpcRegistrar
   const host: IpodOnboardingHost = {
@@ -93,7 +93,7 @@ async function rig(over: { replica?: () => Promise<boolean>; artworkModelsFile?:
         if (state.driveIdAfter && state.driveIdCalls > state.driveIdAfter.calls) return state.driveIdAfter.id
         return drive.id
       },
-      usb: async () => drive.usb,
+      usb: async () => (state.usbAnswers.length ? state.usbAnswers.shift()! : drive.usb),
       otherIpods: async () => state.others,
       renameVolume: async () => null,
     },
@@ -631,6 +631,24 @@ describe('finding 5: a health stop stops the sync', () => {
     once.state.noTable = true
     once.state.tableAsked = () => { once.state.noTable = false }   // silent once, then it answers
     assert.equal((await forSync(once)).refusal, null, 'one miss is asked again')
+  })
+  test('the serial missing once: the second answer is the one that counts, whoever it names', async () => {
+    const mine = { vendor: 'Apple Inc.', vendorId: 0x05ac, productId: 0x1205, serial: '000A27001234ABCD' }
+    const quiet = { ...mine, serial: null }, other = { ...mine, serial: 'FFFF0000EEEE1111' }
+    const t = await setUp()
+    // A record from before the drive's id was kept, as every one of Jake's iPods has today.
+    const [old] = await readOnboardingRecords(t.stateDir)
+    await writeFile(join(t.stateDir, 'ipod-onboarding.json'), JSON.stringify({ version: 1, devices: [{ ...old, volumeId: undefined }] }))
+    assert.equal((await forSync(t)).refusal, null)
+    assert.ok((await readOnboardingRecords(t.stateDir))[0].volumeId, 'the drive’s id is on the record once a sync was let through')
+    // gatherIpodFacts asks USB once itself; the gate asks again when no serial came.
+    for (const [second, stopped] of [[mine, false], [quiet, false], [other, true]] as const) {
+      t.state.usbAnswers = [quiet, second]
+      const r = await forSync(t)
+      assert.equal(r.refusal !== null, stopped, `${second.serial}: ${r.refusal}`)
+      if (stopped) assert.equal(r.refusal, 'The card for 80sPod is in a different iPod. Confirm below if that’s right.')
+      t.state.usbAnswers = []
+    }
   })
   test('the same iPod with a new body or a new card: old and new shown, the typed words, then the record follows; never by itself', async () => {
     for (const change of ['body', 'card'] as const) {

@@ -58,7 +58,7 @@ import { LISTEN_TEST_SONGS, isTestSync, listenTestState, lossyFormatName } from 
 import { planSync, type SyncPlan } from '../../common/sync-time-left.ts'
 import { answerListenTest, readListenTest } from '../ipod-listen-test-store.ts'
 import {
-  STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, USB_ONLY_COVER_FAMILIES, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, knownByItsDrive, healthSyncRefusal, ipodHealthCheck, ipodModelDecision, noteUsbIdentity,
+  STABLE_READS_NEEDED, UNNAMED_IPOD_LINE, USB_ONLY_COVER_FAMILIES, artworkFamilyFor, confirmationMatches, detectHardware, deviceSerial, coverMismatch, healthBlindRefusal, knownByItsDrive, recordSerials, healthSyncRefusal, ipodHealthCheck, ipodModelDecision, noteUsbIdentity,
   onboardingActionRefusal, onboardingStep, rebindRecord, replacedLabel, sameIpodOffer,
   type IpodDeviceFacts, type OnboardingAction, type OnboardingProgress, type OnboardingStep, type OnboardingTarget,
   deviceSerials,
@@ -572,6 +572,13 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
         .catch((err) => console.warn('[ipod-health] the Original’s record:', message(err)))
     }
     const record = (await readOnboardingRecords(host.stateDir)).find((r) => r.listId === device.id) ?? null
+    const held = record && !record.released && !facts.marker.primary ? recordSerials(record).usb : null
+    if (held && !deviceSerials(facts).usb) {
+      // Asked once more, and that answer is the one every check below sees: another body's serial
+      // counts as much as its own.
+      const usb = await host.system.usb(mount).catch(() => null)
+      facts = { ...facts, usb: usb ?? facts.usb, driveId: facts.driveId ?? await currentDriveId(mount, host.system) }
+    }
     const blind = healthBlindRefusal(facts, record)
     if (blind) return blind
     // This iPod's body serial is on record and the Mac can't read one now (asked twice). The ID
@@ -580,8 +587,7 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
     // says nothing, or a silent USB lookup would leave Jake's everyday iPod with no way to sync.
     // Its own drive, size and kind, read now and equal to what was noted with that serial, do say
     // yes (`knownByItsDrive`): macOS can go a whole plug-in without getting the serial.
-    if (record?.usbSerial && !record.released && !facts.marker.primary && !deviceSerials(facts).usb
-      && !deviceSerials({ sysInfo: null, usb: await host.system.usb(mount).catch(() => null) }).usb) {
+    if (record && held && !deviceSerials(facts).usb) {
       const known = knownByItsDrive(facts, record)
       console.warn(`[ipod-health] ${device.name}: no USB serial on this plug-in (USB ${facts.usb ? 'answered' : 'silent'}, drive id ${facts.driveId ? 'read' : 'missing'}); ${known ? 'known by its drive, syncing' : 'not confirmed, sync refused'}`)
       if (!known) return IPOD_UNSURE_LINE
@@ -590,7 +596,14 @@ export function registerIpodOnboardingIpc(ipc: IpcRegistrar, host: IpodOnboardin
     const report = ipodHealthCheck({ facts, record, list: null, lastSync: last })
     // What the sync is about to repair is said, not hidden.
     for (const c of report.checks) if (c.status === 'warn') console.warn(`[ipod-health] ${device.name}: ${c.line}`)
-    return healthSyncRefusal(report)
+    const refusal = healthSyncRefusal(report)
+    // What the drive is called is noted here too, while the serial vouches for it, not only when
+    // the iPod's page is opened: it is how the next plug-in with no serial is known.
+    if (!refusal && held) {
+      await updateOnboardingRecord(host.stateDir, device.id, (cur) => (cur ? noteUsbIdentity(cur, facts) : null))
+        .catch((err) => console.warn('[ipod-health] the drive’s id:', message(err)))
+    }
+    return refusal
   })
 
   // The card check samples the copy of any iPod whose set-up isn't sealed yet.

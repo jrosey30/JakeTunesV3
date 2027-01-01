@@ -278,19 +278,19 @@ export function volumeIdOf(driveId: string | null | undefined): string | null {
 
 /** What `knownByItsDrive` looks at. `marker` left out = the caller already tied the iPod to the record. */
 type DriveFacts = Pick<IpodDeviceFacts, 'usb'> & Partial<Pick<IpodDeviceFacts, 'driveId' | 'totalBytes' | 'marker'>>
-type DriveRecord = Pick<IpodOnboardingRecord, 'listId' | 'released' | 'volumeId' | 'usbProductId' | 'capacityBytes'>
+type DriveRecord = Pick<IpodOnboardingRecord, 'listId' | 'hardware' | 'released' | 'volumeId' | 'usbProductId' | 'capacityBytes'>
 
 /**
  * The body's serial can't be read today, and everything else noted beside it is this iPod's:
  * the drive's own id, its size, the kind of iPod USB names, and its ID file. macOS can see an
  * iPod and its disk on one plug-in and never get its serial (2027-01-01: a sync refused twice,
  * fine after a replug). Not a failed lookup taken as a yes: each of these has to be read and
- * equal, and a serial that WAS read decides by itself.
+ * equal, and a serial that WAS read decides by itself. Never the Classic: it is tried by its number.
  */
 export function knownByItsDrive(f: DriveFacts, r: DriveRecord): boolean {
   const usb = ipodUsb(f.usb)
   const volume = volumeIdOf(f.driveId)
-  if (r.released || usb?.serial?.trim() || !volume) return false
+  if (r.released || r.hardware === 'classic' || usb?.serial?.trim() || !volume) return false
   if (f.marker !== undefined && f.marker?.id !== r.listId) return false
   return volume === volumeIdOf(r.volumeId)
     && r.capacityBytes != null && r.capacityBytes === f.totalBytes
