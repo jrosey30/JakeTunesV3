@@ -29,6 +29,7 @@ describe('the list', () => {
   })
   it('says how it stands in one line', () => {
     assert.equal(aiMusicStatus(0, { checked: 5676, toCheck: 0 }), 'Nothing suspicious in 5,676 songs.')
+    assert.equal(aiMusicStatus(0, { checked: 5676, toCheck: 2 }, 1), '5,676 songs checked. 2 left to check.')
     assert.equal(aiMusicStatus(1, { checked: 10, toCheck: 0 }), '1 song to review.')
     assert.equal(aiMusicStatus(13, { checked: 10, toCheck: 1412 }), '13 songs to review. 1,412 left to check.')
     assert.equal(aiMusicStatus(0, { checked: 0, toCheck: 5676 }), 'The first check hasn’t finished yet.')

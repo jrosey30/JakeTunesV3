@@ -55,11 +55,15 @@ export function aiMusicWhyLine(f: Omit<AiMusicFlag, 'id'>): string {
   return f.live ? 'Sounds AI-made, but the artist plays live.' : 'Sounds AI-made'
 }
 
-/** "Nothing suspicious in 5,676 songs." / "13 songs to review. 412 left to check." */
-export function aiMusicStatus(toReview: number, list: Pick<AiMusicList, 'checked' | 'toCheck'>): string {
+/**
+ * "Nothing suspicious in 5,676 songs." / "13 songs to review. 412 left to check."
+ * `notHere`: flagged songs this Mac doesn't have (yet); with one, "nothing suspicious" isn't ours to say.
+ */
+export function aiMusicStatus(toReview: number, list: Pick<AiMusicList, 'checked' | 'toCheck'>, notHere = 0): string {
   const left = list.toCheck > 0 ? ` ${list.toCheck.toLocaleString('en-US')} left to check.` : ''
   if (toReview > 0) return `${toReview === 1 ? '1 song' : `${toReview.toLocaleString('en-US')} songs`} to review.${left}`
   if (list.checked === 0) return 'The first check hasn’t finished yet.'
-  return `Nothing suspicious in ${list.checked === 1 ? '1 song' : `${list.checked.toLocaleString('en-US')} songs`}.${left}`
+  const songs = list.checked === 1 ? '1 song' : `${list.checked.toLocaleString('en-US')} songs`
+  return notHere > 0 ? `${songs} checked.${left}` : `Nothing suspicious in ${songs}.${left}`
 }
 export const aiMusicKeptLine = (n: number): string => (n === 1 ? '1 song you kept' : `${n.toLocaleString('en-US')} songs you kept`)
