@@ -7,6 +7,7 @@ import { getCaptionsOn, setCaptionsOn, setNotice } from '../activity'
 import '../styles/import-convert.css'
 import MusicSourcesPanel from './MusicSourcesPanel'
 import ConfirmDialog from './ConfirmDialog'
+import AiMusicSection from './AiMusicSection'
 import LibraryStatsSection from './LibraryStatsSection'
 import CloseButton from './CloseButton'
 
@@ -966,6 +967,7 @@ export default function SettingsModal({ initial, onClose, onSaved, onApplied, in
 
           {tab === 'AI' && (
             <>
+              <AiMusicSection />
               <label style={{ display: 'block', marginBottom: 6, fontSize: 13, color: '#3a3a3a' }}>
                 Host
               </label>

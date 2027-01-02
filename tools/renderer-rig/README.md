@@ -125,6 +125,7 @@ the first render needs). The driver `h`:
 | `search-over-store.mjs` | The Bandcamp page is hidden while the search results are open, and back when they close |
 | `search-typo.mjs` | A misspelled artist comes up in the box at the top and in "This page"; the right spelling shows what it always did |
 | `home-one-page.mjs` | the Home as one page: the rows in order, the month row (one line, scrolls sideways, opens its playlist), no Made for You and no month sections in the sidebar |
+| `ai-music.mjs` | AI Music (2027-01-01): Preferences › AI, the songs that sound AI-made: the list and its words, Keep, the songs kept and Put Back, Delete asked first, and homemini not answering. `AI_MUSIC_LIST=<json>` shows a real answer. |
 
 Main-process repros live with the unit tests (they need no renderer): e.g.
 `src/main/__tests__/stream-alac-cache-identity.test.ts` (P0-3, wrong song after an id is reused),

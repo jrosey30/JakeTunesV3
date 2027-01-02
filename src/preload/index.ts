@@ -1403,6 +1403,9 @@ const electronAPI = {
     ipcRenderer.on('plays-elsewhere-updated', handler)
     return () => { ipcRenderer.removeListener('plays-elsewhere-updated', handler) }
   },
+  // 2027-01-01: songs that sound AI-made, for Preferences (src/common/ai-music.ts).
+  aiMusicGet: (): Promise<unknown> => ipcRenderer.invoke('ai-music:get'),
+  aiMusicKeep: (input: { id: number; keep: boolean }): Promise<unknown> => ipcRenderer.invoke('ai-music:keep', input),
   // 2027-01-01: when a song was last heard here, finished or not (src/common/recently-heard.ts).
   recentlyHeardGet: (): Promise<unknown> => ipcRenderer.invoke('recently-heard:get'),
   recentlyHeardNote: (id: number): Promise<unknown> => ipcRenderer.invoke('recently-heard:note', id),
