@@ -4,13 +4,13 @@
 import { readFileSync } from 'node:fs'
 
 const real = process.env.AI_MUSIC_LIST ? JSON.parse(readFileSync(process.env.AI_MUSIC_LIST, 'utf-8')) : null
-const list = real ?? { flagged: [{ id: 3, why: 'confirmed' }, { id: 40, why: 'sure' }, { id: 77, why: 'sure', since: 2009 }, { id: 120, why: 'trace' }], kept: [], checked: 5676, toCheck: 0 }
+const list = real ?? { flagged: [{ id: 3, why: 'confirmed', says: 'made with suno' }, { id: 40, why: 'probable', isrc: 'QT8CK2600001', year: 2026, deezer: 1, since: 2026 }, { id: 77, why: 'probable', isrc: 'QT8CK2600002', year: 2026, deezer: 2, since: 2016, listed: true }], kept: [], checked: 5676, toCheck: 0 }
 let away = false
 export function setup(backend) {
   backend.override('aiMusicGet', () => (away ? { ok: false } : { ok: true, list: structuredClone(list) }))
   backend.override('aiMusicKeep', ({ id, keep }) => {
     if (away) return { ok: false }
-    if (keep) { list.flagged = list.flagged.filter((f) => f.id !== id); list.kept.push(id) } else { list.kept = list.kept.filter((k) => k !== id); list.flagged.push({ id, why: 'sure' }) }
+    if (keep) { list.flagged = list.flagged.filter((f) => f.id !== id); list.kept.push(id) } else { list.kept = list.kept.filter((k) => k !== id); list.flagged.push({ id, why: 'probable' }) }
     return { ok: true }
   })
 }
@@ -27,6 +27,11 @@ export default async function aiMusic(h) {
   const note = async (name) => { h.note(name, { rows: await h.page(ROWS), says: await h.page(SAYS) }); await h.screenshot(name) }
   await open()
   await note('1-list')
+  await h.clickText('Why?', { within: '.ai-music-row:nth-child(3)', exact: true })
+  await h.settle(300, 2000)
+  await note('1b-why')
+  await h.clickText('Hide', { within: '.ai-music-row:nth-child(3)', exact: true })
+  await h.settle(200, 2000)
   await h.clickText('Keep', { within: '.ai-music-row', exact: true })
   await h.settle(300, 3000)
   await h.clickText('Show', { within: '.ai-music', exact: true })
