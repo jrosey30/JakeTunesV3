@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { subscribeMixtapes, getDeckState } from '../../mixtapes'
+import { STORE_OVERLAYS } from '../../utils/storeOverlays'
 
 // One embedded store (Bandcamp, Qobuz): the page is a placeholder rectangle the
 // native WebContentsView paints over on the main side (main/store-window.ts).
@@ -18,13 +19,6 @@ export interface EmbeddedStoreApi {
   onUrlChanged?: (cb: (p: { url: string; title?: string }) => void) => (() => void) | undefined
 }
 interface Bounds { x: number; y: number; width: number; height: number }
-
-// A native WebContentsView composites ABOVE every piece of renderer DOM, so
-// menus, sheets and dialogs would appear BEHIND the store (Jake: "options for
-// everything appear behind bandcamp always"). While any of these is in the
-// document the store is hidden. The side drawers (Downloads, Up Next, Lyrics,
-// the Music Man) open over the content area too.
-const OVERLAYS = '.context-menu, .confirm-overlay, .activity-sheet-overlay, [class*="-overlay"], [class*="modal"], .dlp-panel, .queue-panel, .mm-drawer'
 
 export interface EmbeddedStore {
   ref: RefObject<HTMLDivElement>
@@ -60,7 +54,7 @@ export function useEmbeddedStore(api: EmbeddedStoreApi): EmbeddedStore {
 
     let hidden = false
     const checkOverlays = (): void => {
-      const anyOpen = !!document.querySelector(OVERLAYS)
+      const anyOpen = !!document.querySelector(STORE_OVERLAYS)
       if (anyOpen !== hidden) {
         hidden = anyOpen
         void a.setVisible?.(!anyOpen)
