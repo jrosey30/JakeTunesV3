@@ -17,12 +17,12 @@ describe('the list', () => {
     assert.deepEqual(parseAiMusicList({ ...ANSWER, flagged: rows })?.flagged, [{ id: 1, why: 'confirmed' }, { id: 2, why: 'sure', since: 2009, live: true }, { id: 3, why: 'sure' }])
   })
   it('each answer in plain words', () => {
-    assert.equal(aiMusicWhyLine({ why: 'confirmed' }), 'AI-made. It sounds like it, and a public list of AI acts has the name.')
-    assert.equal(aiMusicWhyLine({ why: 'sure' }), 'Sounds AI-made')
-    assert.equal(aiMusicWhyLine({ why: 'sure', since: 2009, live: true }), 'Sounds AI-made, but the artist has music from 2009.')
-    assert.equal(aiMusicWhyLine({ why: 'sure', live: true }), 'Sounds AI-made, but the artist plays live.')
-    assert.equal(aiMusicWhyLine({ why: 'trace' }), 'Might be AI-made')
-    assert.equal(aiMusicWhyLine({ why: 'listed' }), 'Might be AI-made. A public list of AI acts has the name.')
+    assert.equal(aiMusicWhyLine({ why: 'confirmed' }), 'AI-made. It has the pattern, and a public list of AI acts has the name.')
+    assert.equal(aiMusicWhyLine({ why: 'sure' }), 'Clear AI pattern')
+    assert.equal(aiMusicWhyLine({ why: 'sure', since: 2009, live: true }), 'Clear AI pattern, but the artist has music from 2009.')
+    assert.equal(aiMusicWhyLine({ why: 'sure', live: true }), 'Clear AI pattern, but the artist plays live.')
+    assert.equal(aiMusicWhyLine({ why: 'trace' }), 'Faint AI pattern')
+    assert.equal(aiMusicWhyLine({ why: 'listed' }), 'Faint AI pattern, and a public list of AI acts has the name.')
   })
   it('anything else is no list, never an empty one', () => {
     for (const bad of [null, [], {}, { ok: false }, { ok: true, flagged: [] }, '<html>']) assert.equal(parseAiMusicList(bad), null)

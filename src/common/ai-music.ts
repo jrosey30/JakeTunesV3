@@ -8,7 +8,8 @@
  */
 import { isSongId } from './song-id.ts'
 
-/** confirmed: the sound and a public list agree. sure: the sound alone. listed, trace: a maybe. */
+/** confirmed: the pattern and a public list agree. sure: the pattern alone, which a remix or a
+ *  restored tape can have too, so its words never say the song is AI. listed, trace: a maybe. */
 export const AI_MUSIC_WHYS = ['confirmed', 'sure', 'listed', 'trace'] as const
 export type AiMusicWhy = (typeof AI_MUSIC_WHYS)[number]
 export interface AiMusicFlag {
@@ -48,11 +49,11 @@ export const AI_MUSIC_NOT_SAVED = 'Couldn’t save that. Try again when you’re
 
 /** Why it's on the list, and what speaks against it. */
 export function aiMusicWhyLine(f: Omit<AiMusicFlag, 'id'>): string {
-  if (f.why === 'confirmed') return 'AI-made. It sounds like it, and a public list of AI acts has the name.'
-  if (f.why === 'listed') return 'Might be AI-made. A public list of AI acts has the name.'
-  if (f.why === 'trace') return 'Might be AI-made'
-  if (f.since) return `Sounds AI-made, but the artist has music from ${f.since}.`
-  return f.live ? 'Sounds AI-made, but the artist plays live.' : 'Sounds AI-made'
+  if (f.why === 'confirmed') return 'AI-made. It has the pattern, and a public list of AI acts has the name.'
+  if (f.why === 'listed') return 'Faint AI pattern, and a public list of AI acts has the name.'
+  if (f.why === 'trace') return 'Faint AI pattern'
+  if (f.since) return `Clear AI pattern, but the artist has music from ${f.since}.`
+  return f.live ? 'Clear AI pattern, but the artist plays live.' : 'Clear AI pattern'
 }
 
 /**
