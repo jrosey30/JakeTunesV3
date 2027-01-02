@@ -122,6 +122,7 @@ the first render needs). The driver `h`:
 | `full-set-pause.mjs` | A Full Set's button, on its card and on its page: play starts it and turns to the pause bars, pause pauses it and turns back |
 | `ranked-playing-row.mjs` | The Top 1000 and Top 25 row that is playing keeps its rank and movement, with the speaker before them |
 | `listening-context.mjs` | what keeping why songs start costs while a song plays (Brief 278), its queue the whole library. `RIG_LISTENING=on` is this Mac's switch on; without it, off, as it ships |
+| `search-over-store.mjs` | The Bandcamp page is hidden while the search results are open, and back when they close |
 | `search-typo.mjs` | A misspelled artist comes up in the box at the top and in "This page"; the right spelling shows what it always did |
 | `home-one-page.mjs` | the Home as one page: the rows in order, the month row (one line, scrolls sideways, opens its playlist), no Made for You and no month sections in the sidebar |
 
