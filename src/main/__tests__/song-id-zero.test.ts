@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isSongId, songIdsFrom, songIdsFromMixTracks, toSongId } from '../../common/song-id.ts'
+import { isSongId, songIdsFrom, songIdsFromMixTracks, toSongId, tracksBySongId } from '../../common/song-id.ts'
 import { parseIpodList } from '../../common/ipod-list-doc.ts'
 import { parseDecisionQueue, parseProposalSet, queueDecision } from '../../common/ipod-list-proposals.ts'
 import { parseListenTest, pickListenTestSongs } from '../../common/ipod-listen-test.ts'
@@ -156,6 +156,24 @@ describe('the Top 1000 and an iPod’s playlists', () => {
   })
 })
 
+describe('a season mixtape keeps song 0 when a blank library id arrives', () => {
+  const song0 = { id: 0, title: 'Song Zero', artist: 'A' }
+  const blank = { id: '', title: 'Blank', artist: 'B' }
+  const none = { id: null, title: 'None', artist: 'C' }
+
+  it('a later blank row does not overwrite song 0', () => {
+    const byId = tracksBySongId([song0, blank, none])
+    assert.equal(byId.get(0), song0)
+    assert.equal(byId.size, 1)
+  })
+
+  it('plays of song 0 still name song 0 after a blank library id', () => {
+    const byId = tracksBySongId([song0, blank])
+    const ranked = [0].map((id) => byId.get(id)).filter((t): t is typeof song0 => !!t)
+    assert.deepEqual(ranked, [song0])
+  })
+})
+
 describe('one rule, in one place', () => {
   it('import analysis and a shelf save keep song 0, and a blank is not that song', () => {
     const src = join(import.meta.dirname, '..', '..')
@@ -179,6 +197,13 @@ describe('one rule, in one place', () => {
     assert.ok(reconnect.includes('listAudioDevices'), 'the reconnect effect was found')
     assert.doesNotMatch(reconnect, /if \(!pb\.nowPlaying\?\.id\) return/, 'song 0 is treated as no song playing')
     assert.match(reconnect, /if \(pb\.nowPlaying\?\.id == null\) return/, 'reconnect still runs when song 0 starts')
+  })
+  it('a season mixtape looks songs up by the song-id rule', () => {
+    const src = join(import.meta.dirname, '..', '..')
+    const tapes = readFileSync(join(src, 'main/mixtapes.ts'), 'utf-8')
+    assert.match(tapes, /tracksBySongId\(/, 'mixtapes still map library ids with Number')
+    assert.doesNotMatch(tapes, /Number\(t\.id\)/, 'a mixtape still turns a blank library id into song 0')
+    assert.doesNotMatch(tapes, /const id = Number\(v\)/, 'a tape sequence still turns a blank id into song 0')
   })
   it('no iPod file asks for an id above 0 by itself', () => {
     const src = join(import.meta.dirname, '..', '..')
