@@ -9,7 +9,7 @@
  */
 import { isSongId } from './song-id.ts'
 
-/** confirmed: the file itself says so. probable: the pattern in every part of it, in a recording registered since 2023. */
+/** confirmed: the file carries a generator's own stamp. probable: its pattern in every part, in a recording with no registration from before 2023. */
 export const AI_MUSIC_WHYS = ['confirmed', 'probable'] as const
 export type AiMusicWhy = (typeof AI_MUSIC_WHYS)[number]
 export interface AiMusicFlag {
@@ -62,9 +62,9 @@ export interface AiMusicReason { text: string; url?: string; source?: string }
 export function aiMusicReasons(f: AiMusicFlag): AiMusicReason[] {
   const out: AiMusicReason[] = []
   if (f.says) out.push({ text: `The file’s own notes say “${f.says}”.` })
-  if (f.why === 'probable') out.push({ text: 'Every part of the song has the pattern AI music generators leave.', source: 'The research', url: 'https://github.com/thomas0barand/robust-deepfake-detector' })
+  if (f.why === 'probable') out.push({ text: 'Every part of the song has the pattern AI music generators leave.', source: 'The research', url: 'https://github.com/thomas0barand/robust-deepfake-detector' }, { text: 'A real recording that was restored or remastered with AI tools can have it too.' })
   if (f.year) out.push({ text: `This recording was registered in ${f.year}.`, ...(f.deezer ? { source: 'Deezer', url: `https://www.deezer.com/track/${f.deezer}` } : {}) })
-  if (f.listed) out.push({ text: 'The name is on a public list of AI acts.', source: 'The list', url: 'https://github.com/CennoxX/spotify-ai-blocker' })
+  if (f.listed) out.push({ text: 'The name is also on a public list of AI acts. That alone is never enough to flag a song.', source: 'The list', url: 'https://github.com/CennoxX/spotify-ai-blocker' })
   if (f.since && f.year && f.since < f.year) out.push({ text: `The artist’s page goes back to ${f.since}, so this could be a real musician using AI, or someone else with the same name.` })
   return out
 }
