@@ -27,3 +27,13 @@ export function songIdsFromMixTracks(tracks: unknown): number[] {
   if (!Array.isArray(tracks)) return []
   return songIdsFrom(tracks.map((t) => (t && typeof t === 'object' ? (t as { id?: unknown }).id : undefined)))
 }
+
+/** Library rows by song id. A blank id is never song 0. */
+export function tracksBySongId<T extends { id?: unknown }>(tracks: readonly T[]): Map<number, T> {
+  const byId = new Map<number, T>()
+  for (const t of tracks) {
+    const id = toSongId(t?.id)
+    if (id !== null) byId.set(id, t)
+  }
+  return byId
+}

@@ -42,6 +42,7 @@ import { scheduleMixtapeHubConverge } from './mixtape-hub-sync.ts'
 // sync request can no longer be undone by the older answer.
 import { upsertMixtape, removeMixtape, mutateMixtapeStore } from './mixtape-store-writes.ts'
 import { MODEL_SMART } from '../common/ai-models.ts'
+import { toSongId, tracksBySongId } from '../common/song-id.ts'
 import { pitchShiftMp3, pitchSemitonesFromEnv, speedFromEnv } from './voice-pitch'
 
 /** Hub accessors — the mixtape hub client converges through these. */
@@ -197,8 +198,8 @@ function enforceTape(
     if (!Array.isArray(raw)) return []
     const out: number[] = []
     for (const v of raw) {
-      const id = Number(v)
-      if (!byId.has(id) || seen.has(id)) continue
+      const id = toSongId(v)
+      if (id === null || !byId.has(id) || seen.has(id)) continue
       seen.add(id)
       out.push(id)
     }
@@ -221,8 +222,8 @@ function cleanSequence(raw: unknown, byId: Map<number, MixtapeInputTrack>): numb
   const seen = new Set<number>()
   const out: number[] = []
   for (const v of raw) {
-    const id = Number(v)
-    if (!byId.has(id) || seen.has(id)) continue
+    const id = toSongId(v)
+    if (id === null || !byId.has(id) || seen.has(id)) continue
     seen.add(id)
     out.push(id)
     if (out.length >= MAX_TAPE_SONGS) break
@@ -242,7 +243,7 @@ function fallbackTape(
     // Side B gets whatever Side A's fit() didn't consume — enforceTape's
     // seen-set dedupe makes passing the full list here safe.
     tracks.map((t) => t.id),
-    new Map(tracks.map((t) => [Number(t.id), t])),
+    tracksBySongId(tracks),
     sideBudgetMs,
   )
 }
@@ -289,7 +290,7 @@ async function buildMixtapeProposal(
   if (tracks.length > MAX_INPUT_SONGS) {
     return { ok: false, error: `That's ${tracks.length} songs — narrow it down (${MAX_INPUT_SONGS} max).` }
   }
-  const byId = new Map(tracks.map((t) => [Number(t.id), t]))
+  const byId = tracksBySongId(tracks)
 
   const list = tracks.map((t) =>
     `${t.id} | ${t.title || '?'} | ${t.artist || '?'} | ${t.album || ''} | ${t.genre || ''} | ${t.bpm || ''} | ${fmtDur(Number(t.duration) || 0)}`
@@ -336,7 +337,10 @@ async function buildMixtapeProposal(
       seq = cleanSequence(parsed.tracks, byId)
       if (Array.isArray(parsed.linerNotes)) {
         linerNotes = (parsed.linerNotes as Array<Record<string, unknown>>)
-          .map((n) => ({ id: Number(n?.id), note: String(n?.note || '').trim() }))
+          .flatMap((n) => {
+            const id = toSongId(n?.id)
+            return id === null ? [] : [{ id, note: String(n?.note || '').trim() }]
+          })
           .filter((n) => byId.has(n.id) && n.note)
       }
     }
@@ -352,7 +356,10 @@ async function buildMixtapeProposal(
   if (!commentary) commentary = 'Dubbed with love. Play loud, rewind with a pencil.'
 
   const onTape = new Set(seq)
-  const leftovers = tracks.map((t) => Number(t.id)).filter((id) => !onTape.has(id))
+  const leftovers = tracks.flatMap((t) => {
+    const id = toSongId(t.id)
+    return id === null || onTape.has(id) ? [] : [id]
+  })
   linerNotes = linerNotes.filter((n) => onTape.has(n.id))
 
   return { ok: true, title, commentary, tracks: seq, linerNotes, leftovers }
@@ -512,19 +519,22 @@ async function maybeDubSeasonTape(host: MixtapesHost): Promise<void> {
     return
   }
   const lib = await host.loadLibraryTracks()
-  const byId = new Map(lib.map((t) => [Number(t.id), t]))
+  const byId = tracksBySongId(lib)
   const ranked = [...counts.entries()]
     .sort((x, y) => y[1] - x[1])
     .map(([id]) => byId.get(id))
     .filter((t): t is Record<string, unknown> => !!t)
-    .map((t) => ({
-      id: Number(t.id), title: String(t.title || ''), artist: String(t.artist || ''),
-      album: String(t.album || ''), genre: String(t.genre || ''),
-      bpm: typeof t.bpm === 'number' ? t.bpm : null,
-      duration: typeof t.duration === 'number' ? t.duration : undefined,
-      playCount: typeof t.playCount === 'number' ? t.playCount : undefined,
-      rating: typeof t.rating === 'number' ? t.rating : undefined,
-    }))
+    .flatMap((t) => {
+      const id = toSongId(t.id)
+      return id === null ? [] : [{
+        id, title: String(t.title || ''), artist: String(t.artist || ''),
+        album: String(t.album || ''), genre: String(t.genre || ''),
+        bpm: typeof t.bpm === 'number' ? t.bpm : null,
+        duration: typeof t.duration === 'number' ? t.duration : undefined,
+        playCount: typeof t.playCount === 'number' ? t.playCount : undefined,
+        rating: typeof t.rating === 'number' ? t.rating : undefined,
+      }]
+    })
     .filter((t) => !isSkitOrIntro(t))
     .slice(0, 30)
   if (ranked.length < 12) return
