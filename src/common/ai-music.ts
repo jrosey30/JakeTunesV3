@@ -1,27 +1,32 @@
 /**
  * Preferences › AI › AI Music (2027-01-01). Jake: "i also want a silent AI music detector that
  * flags any suspicious AI music for me to review and either keep or delete. should be in settings
- * somewhere."
+ * somewhere." And: accuracy before volume, with the reason and the source when he asks.
  *
- * homemini listens to each new song once, in the background, and keeps the list; this is its shape
- * and the words on it. ⚠️ CONTRACT: JakeTunesMobile backend/src/routes/aiMusic.ts.
+ * homemini listens to each new song once, in the background, and decides; this is the shape of its
+ * list and the words on it. It is about one recording, never an artist.
+ * ⚠️ CONTRACT: JakeTunesMobile backend/src/routes/aiMusic.ts.
  */
 import { isSongId } from './song-id.ts'
 
-/** confirmed: the pattern and a public list agree. sure: the pattern alone, which a remix or a
- *  restored tape can have too, so its words never say the song is AI. listed, trace: a maybe. */
-export const AI_MUSIC_WHYS = ['confirmed', 'sure', 'listed', 'trace'] as const
+/** confirmed: the file carries a generator's own stamp. probable: its pattern in every part, in a recording with no registration from before 2023. */
+export const AI_MUSIC_WHYS = ['confirmed', 'probable'] as const
 export type AiMusicWhy = (typeof AI_MUSIC_WHYS)[number]
 export interface AiMusicFlag {
   id: number
   why: AiMusicWhy
-  /** The year of the artist's oldest music, from before AI could make a song. */
+  /** What the file's own notes say. */
+  says?: string
+  /** The name is on a public list of AI acts. */
+  listed?: true
+  /** The recording's registration code and its year. */
+  isrc?: string
+  year?: number
+  /** The recording on Deezer, and the oldest release on that artist's page. */
+  deezer?: number
   since?: number
-  /** The artist is on a show's bill. */
-  live?: true
 }
 export interface AiMusicList {
-  /** Most certain first. */
   flagged: AiMusicFlag[]
   kept: number[]
   checked: number
@@ -34,26 +39,34 @@ const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(
 export function parseAiMusicList(raw: unknown): AiMusicList | null {
   const r = raw as { ok?: unknown; flagged?: unknown; kept?: unknown; checked?: unknown; toCheck?: unknown } | null
   if (!r || r.ok !== true || !Array.isArray(r.flagged) || !Array.isArray(r.kept)) return null
-  const flagged = (r.flagged as Array<Record<keyof AiMusicFlag, unknown> | null>)
-    .filter((f): f is NonNullable<typeof f> => !!f && isSongId(f.id) && AI_MUSIC_WHYS.includes(f.why as AiMusicWhy))
-    .map((f): AiMusicFlag => ({
-      id: f.id as number, why: f.why as AiMusicWhy, ...(count(f.since) ? { since: count(f.since) } : {}), ...(f.live === true ? { live: true as const } : {}),
-    }))
+  const flagged = (r.flagged as Array<Record<keyof AiMusicFlag, unknown> | null>).flatMap((f): AiMusicFlag[] => {
+    if (!f || !isSongId(f.id) || !AI_MUSIC_WHYS.includes(f.why as AiMusicWhy)) return []
+    const out: AiMusicFlag = { id: f.id, why: f.why as AiMusicWhy }
+    if (typeof f.says === 'string' && f.says.trim()) out.says = f.says.trim().slice(0, 200)
+    if (f.listed === true) out.listed = true
+    if (typeof f.isrc === 'string' && /^[A-Za-z0-9-]{12,15}$/.test(f.isrc)) out.isrc = f.isrc
+    for (const k of ['year', 'deezer', 'since'] as const) if (count(f[k])) out[k] = count(f[k])
+    return [out]
+  })
   return { flagged, kept: r.kept.filter(isSongId), checked: count(r.checked), toCheck: count(r.toCheck) }
 }
 
 export const AI_MUSIC_HEADING = 'AI Music'
-export const AI_MUSIC_INTRO = 'New songs are checked in the background for a pattern AI music tools leave behind. A remix or remaster made with those tools can have it too, so listen first.'
+export const AI_MUSIC_INTRO = 'New songs are checked quietly in the background. One shows up here only when there’s real evidence.'
 export const AI_MUSIC_AWAY = 'Can’t get the list right now.'
 export const AI_MUSIC_NOT_SAVED = 'Couldn’t save that. Try again when you’re back online.'
+export const AI_MUSIC_WHY_WORDS: Record<AiMusicWhy, string> = { confirmed: 'Made with AI', probable: 'Probably made with AI' }
 
-/** Why it's on the list, and what speaks against it. */
-export function aiMusicWhyLine(f: Omit<AiMusicFlag, 'id'>): string {
-  if (f.why === 'confirmed') return 'AI-made. It has the pattern, and a public list of AI acts has the name.'
-  if (f.why === 'listed') return 'Faint AI pattern, and a public list of AI acts has the name.'
-  if (f.why === 'trace') return 'Faint AI pattern'
-  if (f.since) return `Clear AI pattern, but the artist has music from ${f.since}.`
-  return f.live ? 'Clear AI pattern, but the artist plays live.' : 'Clear AI pattern'
+export interface AiMusicReason { text: string; url?: string; source?: string }
+/** Every reason behind a flag, and what speaks against it, each with where it comes from. */
+export function aiMusicReasons(f: AiMusicFlag): AiMusicReason[] {
+  const out: AiMusicReason[] = []
+  if (f.says) out.push({ text: `The file’s own notes say “${f.says}”.` })
+  if (f.why === 'probable') out.push({ text: 'Every part of the song has the pattern AI music generators leave.', source: 'The research', url: 'https://github.com/thomas0barand/robust-deepfake-detector' }, { text: 'A real recording that was restored or remastered with AI tools can have it too.' })
+  if (f.year) out.push({ text: `This recording was registered in ${f.year}.`, ...(f.deezer ? { source: 'Deezer', url: `https://www.deezer.com/track/${f.deezer}` } : {}) })
+  if (f.listed) out.push({ text: 'The name is also on a public list of AI acts. That alone is never enough to flag a song.', source: 'The list', url: 'https://github.com/CennoxX/spotify-ai-blocker' })
+  if (f.since && f.year && f.since < f.year) out.push({ text: `The artist’s page goes back to ${f.since}, so this could be a real musician using AI, or someone else with the same name.` })
+  return out
 }
 
 /**

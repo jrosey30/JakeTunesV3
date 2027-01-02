@@ -1,28 +1,32 @@
 // Preferences › AI › AI Music: what homemini's list becomes, its words, and what Keep sends.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { aiMusicKeptLine, aiMusicStatus, aiMusicWhyLine, parseAiMusicList } from '../../common/ai-music.ts'
+import { aiMusicKeptLine, aiMusicStatus, aiMusicReasons, parseAiMusicList } from '../../common/ai-music.ts'
 import { createAiMusicClient } from '../ai-music-client.ts'
 
-const ANSWER = { ok: true, flagged: [{ id: 7, why: 'sure' }, { id: 9, why: 'trace' }], kept: [3], checked: 5676, toCheck: 12, lastAt: 1 }
+const ANSWER = { ok: true, flagged: [{ id: 7, why: 'confirmed', says: 'Suno' }, { id: 9, why: 'probable', isrc: 'QT8CK2600001', year: 2026 }], kept: [3], checked: 5676, toCheck: 12, lastAt: 1 }
 const reply = (status: number, body: unknown) => ({ ok: status === 200, status, json: async () => body, text: async () => JSON.stringify(body) })
 
 describe('the list', () => {
   it('keeps its order; a row this build doesn’t know is left out', () => {
-    assert.deepEqual(parseAiMusicList({ ...ANSWER, flagged: [...ANSWER.flagged, { id: 11, why: 'hum' }, { id: '12', why: 'sure' }, null] }),
-      { flagged: [{ id: 7, why: 'sure' }, { id: 9, why: 'trace' }], kept: [3], checked: 5676, toCheck: 12 })
+    assert.deepEqual(parseAiMusicList({ ...ANSWER, flagged: [...ANSWER.flagged, { id: 11, why: 'hum' }, { id: '12', why: 'probable' }, null] }),
+      { flagged: ANSWER.flagged, kept: [3], checked: 5676, toCheck: 12 })
   })
-  it('carries what is known of the artist, and nothing that isn’t one', () => {
-    const rows = [{ id: 1, why: 'confirmed' }, { id: 2, why: 'sure', since: 2009, live: true }, { id: 3, why: 'sure', since: 'then', live: 'yes' }]
-    assert.deepEqual(parseAiMusicList({ ...ANSWER, flagged: rows })?.flagged, [{ id: 1, why: 'confirmed' }, { id: 2, why: 'sure', since: 2009, live: true }, { id: 3, why: 'sure' }])
+  it('carries what is known of the recording, and nothing that isn’t one', () => {
+    const rows = [{ id: 2, why: 'probable', isrc: 'QT8CK2600001', year: 2026, deezer: 77, since: 2016, listed: true }, { id: 3, why: 'probable', isrc: '<b>', year: 'then', listed: 'yes', says: '  ' }]
+    assert.deepEqual(parseAiMusicList({ ...ANSWER, flagged: rows })?.flagged, [rows[0], { id: 3, why: 'probable' }])
   })
-  it('each answer in plain words', () => {
-    assert.equal(aiMusicWhyLine({ why: 'confirmed' }), 'AI-made. It has the pattern, and a public list of AI acts has the name.')
-    assert.equal(aiMusicWhyLine({ why: 'sure' }), 'Clear AI pattern')
-    assert.equal(aiMusicWhyLine({ why: 'sure', since: 2009, live: true }), 'Clear AI pattern, but the artist has music from 2009.')
-    assert.equal(aiMusicWhyLine({ why: 'sure', live: true }), 'Clear AI pattern, but the artist plays live.')
-    assert.equal(aiMusicWhyLine({ why: 'trace' }), 'Faint AI pattern')
-    assert.equal(aiMusicWhyLine({ why: 'listed' }), 'Faint AI pattern, and a public list of AI acts has the name.')
+  it('every reason in plain words, with where it comes from, and what speaks against it', () => {
+    const all = aiMusicReasons({ id: 1, why: 'probable', year: 2026, deezer: 77, since: 2016, listed: true })
+    assert.deepEqual(all.map((r) => r.text), [
+      'Every part of the song has the pattern AI music generators leave.',
+      'A real recording that was restored or remastered with AI tools can have it too.', 'This recording was registered in 2026.',
+      'The name is also on a public list of AI acts. That alone is never enough to flag a song.', 'The artist’s page goes back to 2016, so this could be a real musician using AI, or someone else with the same name.',
+    ])
+    assert.equal(all[2].url, 'https://www.deezer.com/track/77')
+    assert.ok(all.every((r) => !r.url || r.url.startsWith('https://')))
+    assert.deepEqual(aiMusicReasons({ id: 1, why: 'confirmed', says: 'made with suno' }), [{ text: 'The file’s own notes say “made with suno”.' }])
+    assert.equal(aiMusicReasons({ id: 1, why: 'probable', year: 2026, since: 2026 }).length, 3)   // being new is no reason
   })
   it('anything else is no list, never an empty one', () => {
     for (const bad of [null, [], {}, { ok: false }, { ok: true, flagged: [] }, '<html>']) assert.equal(parseAiMusicList(bad), null)
