@@ -173,7 +173,7 @@ describe('where it hangs', () => {
   /** Every start in a file has its note on the lines just above it. */
   const STARTS = [
     'utils/libraryMenus.ts', 'components/SongTable.tsx', 'components/TrackGridView.tsx', 'components/HomeHero.tsx', 'components/HomeShelves.tsx', 'components/HomeMonthRow.tsx',
-    'components/HomeShows.tsx', 'components/MadeForYou.tsx', 'components/MusicManChat.tsx', 'components/GoAnywhere.tsx', 'components/IpodProposalsPanel.tsx', 'components/BandcampImportToast.tsx',
+    'components/HomeShows.tsx', 'components/MadeForYou.tsx', 'components/MusicManChat.tsx', 'components/GoAnywhere.tsx', 'components/IpodProposalsPanel.tsx', 'components/AiMusicSection.tsx', 'components/BandcampImportToast.tsx',
     'components/yir/YirStory.tsx', 'components/yir/YirPage.tsx', 'components/playback/QueuePanel.tsx', 'components/playback/SearchPanel.tsx', 'components/playback/Toolbar.tsx',
     'components/playback/NowPlayingActions.tsx', 'components/sidebar/AlbumArtPanel.tsx', 'components/sidebar/Sidebar.tsx',
     'views/AlbumDetailView.tsx', 'views/AlbumsView.tsx', 'views/ArtistDetailView.tsx', 'views/ArtistsView.tsx', 'views/ConcertsView.tsx', 'views/ConcertDetailView.tsx', 'views/MixDetailView.tsx',

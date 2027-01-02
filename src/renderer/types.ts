@@ -1390,6 +1390,8 @@ declare global {
       homeShelvesLocalPlays?: () => Promise<{ ok: boolean; plays?: Array<{ id: number | string; ts: number }> }>
       onHomeShelvesUpdated?: (callback: (state: import('../common/home-shelves-doc').HomeShelvesState) => void) => () => void
       // 2026-10-20 — the phone's and workmini's plays, display only; see src/common/plays-elsewhere.ts.
+      aiMusicGet?: () => Promise<{ ok: boolean; list?: import('../common/ai-music').AiMusicList }>
+      aiMusicKeep?: (input: { id: number; keep: boolean }) => Promise<{ ok: boolean }>
       recentlyHeardGet?: () => Promise<{ ok: boolean; heard: Record<string, number> }>
       recentlyHeardNote?: (id: number) => Promise<{ ok: boolean }>
       playsElsewhereGet?: () => Promise<{ ok: boolean; state?: import('../common/plays-elsewhere').PlaysElsewhereState }>

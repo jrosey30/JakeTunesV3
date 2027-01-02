@@ -28,6 +28,7 @@ import { withCompanionInit } from '../hub-companion.ts'
 import { registerPlaysElsewhereIpc } from './plays-elsewhere-ipc.ts'
 import { registerRecentlyHeardIpc } from './recently-heard-ipc.ts'
 import { registerAiMixtapesIpc } from './ai-mixtapes-ipc.ts'
+import { registerAiMusicIpc } from './ai-music-ipc.ts'
 import { registerJakeTunesRadioIpc } from './jaketunes-radio-ipc.ts'
 import { addWindowed } from '../../common/plays-elsewhere.ts'
 import { songIdsFromMixTracks } from '../../common/song-id.ts'
@@ -65,6 +66,8 @@ export function registerMobileReadsIpc(ipc: IpcRegistrar, host: MobileReadsIpcHo
   const elsewhere = registerPlaysElsewhereIpc(ipc, { isReplica: host.isReplica })
   // 2027-01-01 — when a song was last heard here, finished or not.
   registerRecentlyHeardIpc(ipc, STATE_DIR)
+  // 2027-01-01 — songs that sound AI-made, for Preferences.
+  registerAiMusicIpc(ipc, MOBILE_BACKEND_URL.replace(/\/audio$/, ''))
   // 2026-10-22 — the phone's daily AI tapes (Home rail + Keep + the shelf).
   registerAiMixtapesIpc(ipc)
   // 2026-12-13 — JakeTunes Radio: homemini's stations and their live plans.
