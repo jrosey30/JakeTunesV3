@@ -34,6 +34,11 @@
   "build": {
     "appId": "com.jacobrosenbaum.jaketunes",
     "productName": "JakeTunes",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    },
     "directories": {
       "output": "release"
     },
@@ -124,7 +129,7 @@
     "electron-updater": "^6.8.3",
     "fuse.js": "^7.5.0",
     "howler": "^2.2.4",
-    "music-metadata": "^11.12.3",
+    "music-metadata": "^11.16.1",
     "qrcode-generator": "1.4.4",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
